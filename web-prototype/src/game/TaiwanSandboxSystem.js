@@ -25,6 +25,7 @@ export class TaiwanSandboxSystem {
     this.drivenVehicleType = 'scooter'; // 'scooter' | 'taxi' | 'van' | 'truck'
     this.hijackedMesh = null;
     this.originalScooterVisible = true;
+    this.parkedScooterPos = null;
 
     // Create On-Foot Pedestrian Character
     this.footRider = this.factory.createRider();
@@ -103,7 +104,16 @@ export class TaiwanSandboxSystem {
     // 5. 3D Overhead Navigation Compass Arrow
     this.createNavigationArrow();
 
-    // 6. UI References
+    // 6. Prologue Progression State
+    this.prologueActive = false;
+    this.prologueStage = 'completed';
+    this.scooterLocked = false;
+    this.bigIceMilkTeaTimer = 0;
+
+    // 7. Walk-In Stores System (7-11, 永和豆漿, 雙子星檳榔攤)
+    this.initStores();
+
+    // 8. UI References
     this.dom = {
       prompt: document.getElementById('vehicle-interact-prompt'),
       promptText: document.getElementById('prompt-text'),
@@ -131,7 +141,18 @@ export class TaiwanSandboxSystem {
       taxiTimer: document.getElementById('taxi-timer'),
       taxiFareVal: document.getElementById('taxi-fare-val'),
       taxiDestName: document.getElementById('taxi-dest-name'),
-      taxiNote: document.getElementById('taxi-passenger-note')
+      taxiNote: document.getElementById('taxi-passenger-note'),
+      // Prologue DOM
+      prologueBanner: document.getElementById('prologue-banner'),
+      prologueDesc: document.getElementById('prologue-desc'),
+      // Walk-In Store Modal DOM
+      storeModal: document.getElementById('store-dialog-modal'),
+      storeAvatar: document.getElementById('store-avatar'),
+      storeName: document.getElementById('store-name'),
+      storeGreeting: document.getElementById('store-greeting'),
+      storeItemsList: document.getElementById('store-items-list'),
+      storeCashVal: document.getElementById('store-cash-val'),
+      btnCloseStore: document.getElementById('btn-close-store')
     };
 
     this.setupUIHandlers();
@@ -205,6 +226,10 @@ export class TaiwanSandboxSystem {
     this.dom.btnRadio?.addEventListener('click', () => {
       this.cycleRadio();
     });
+
+    this.dom.btnCloseStore?.addEventListener('click', () => {
+      this.closeStoreModal();
+    });
   }
 
   setupTrafficRadioBroadcasts() {
@@ -219,6 +244,236 @@ export class TaiwanSandboxSystem {
         const alert = alerts[Math.floor(Math.random() * alerts.length)];
         this.speakVoice(alert);
       };
+    }
+  }
+
+  // ==========================================
+  // WALK-IN STREET STORES SYSTEM (7-11, 永和豆漿, 檳榔攤)
+  // ==========================================
+
+  initStores() {
+    this.stores = [
+      {
+        id: 'seven_eleven',
+        name: '7-11 萬華旗艦門市',
+        avatar: '🏪',
+        pos: new THREE.Vector3(-8.0, 0, -95),
+        greeting: '「叮咚～歡迎光臨！今天想來點什麼補給？」',
+        color: 0x10b981,
+        symbol: '超',
+        items: [
+          { id: 'frozen_water', name: '🧊 急凍結冰水', price: 50, buff: '瞬間補滿 100% 氮氣 Boost 噴射！', type: 'nitro' },
+          { id: 'onigiri', name: '🍙 特選鮪魚御飯糰', price: 45, buff: '外送茶湯封膜與貨物耐久 100% 回滿！', type: 'durability' },
+          { id: 'power_bank', name: '🔋 台電高容量行動電源', price: 30, buff: '外送小費額外加碼 +$200！', type: 'tip_boost' }
+        ]
+      },
+      {
+        id: 'yonghe_breakfast',
+        name: '永和豆漿大王',
+        avatar: '🥤',
+        pos: new THREE.Vector3(8.0, 0, -35),
+        greeting: '「帥哥！今天要吃蛋餅、熱狗還是燒餅油條？」',
+        color: 0xf59e0b,
+        symbol: '豆',
+        items: [
+          { id: 'big_ice_milk_tea', name: '🥤 傳奇大冰奶', price: 35, buff: '【極限竄稀暴衝】極速 +40%，甩尾大幅增強 25 秒！', type: 'ice_milk_tea' },
+          { id: 'bacon_egg_pancake', name: '🍳 特製培根蛋餅', price: 40, buff: '體力飽滿，徒步疾跑衝刺速度提升！', type: 'stamina' }
+        ]
+      },
+      {
+        id: 'betelnut_stand',
+        name: '雙子星檳榔旗艦攤',
+        avatar: '💃',
+        pos: new THREE.Vector3(-8.0, 0, 15),
+        greeting: '「帥哥～又來捧場啦？今天算你便宜一點～」',
+        color: 0xec4899,
+        symbol: '榔',
+        items: [
+          { id: 'betelnut_pack', name: '🌿 幼齒雙子星', price: 100, buff: '【江湖人面廣】立即消除 1 顆警網通緝星級 ★！', type: 'clear_wanted' },
+          { id: 'red_bull', name: '🐂 結冰紅牛能量飲', price: 65, buff: '狂飆加速持久度 +50%！', type: 'speed_boost' }
+        ]
+      }
+    ];
+
+    this.storeBeacons = [];
+    this.stores.forEach(store => {
+      const group = new THREE.Group();
+      group.position.copy(store.pos);
+
+      // Entrance Mat / Ring
+      const matGeo = new THREE.RingGeometry(0.5, 1.8, 24);
+      const matMat = new THREE.MeshBasicMaterial({
+        color: store.color,
+        transparent: true,
+        opacity: 0.7,
+        side: THREE.DoubleSide
+      });
+      const ring = new THREE.Mesh(matGeo, matMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      group.add(ring);
+
+      // Subtle light cylinder
+      const lightGeo = new THREE.CylinderGeometry(0.5, 0.5, 6, 16, 1, true);
+      const lightMat = new THREE.MeshBasicMaterial({
+        color: store.color,
+        transparent: true,
+        opacity: 0.18,
+        side: THREE.FrontSide,
+        depthWrite: false
+      });
+      const light = new THREE.Mesh(lightGeo, lightMat);
+      light.position.y = 3;
+      group.add(light);
+
+      this.scene.add(group);
+      this.storeBeacons.push({ group, ring, store });
+    });
+  }
+
+  openStoreModal(store) {
+    if (!this.dom.storeModal) return;
+    this.currentStore = store;
+    if (this.dom.storeAvatar) this.dom.storeAvatar.textContent = store.avatar;
+    if (this.dom.storeName) this.dom.storeName.textContent = store.name;
+    if (this.dom.storeGreeting) this.dom.storeGreeting.textContent = store.greeting;
+    if (this.dom.storeCashVal && this.gameMode) {
+      this.dom.storeCashVal.textContent = `$${this.gameMode.totalEarnings || 0}`;
+    }
+
+    // Render Items
+    if (this.dom.storeItemsList) {
+      this.dom.storeItemsList.innerHTML = store.items.map(item => `
+        <div class="store-item-card">
+          <div class="store-item-left">
+            <div class="store-item-icon">${item.name.slice(0, 2)}</div>
+            <div>
+              <div class="store-item-name">${item.name}</div>
+              <div class="store-item-buff">${item.buff}</div>
+            </div>
+          </div>
+          <button class="btn-buy-item" data-item-id="${item.id}" data-item-price="${item.price}" data-item-type="${item.type}">
+            購買 $${item.price}
+          </button>
+        </div>
+      `).join('');
+
+      // Add buy listeners
+      this.dom.storeItemsList.querySelectorAll('.btn-buy-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const price = parseInt(btn.getAttribute('data-item-price'), 10);
+          const type = btn.getAttribute('data-item-type');
+          this.buyStoreItem(type, price);
+        });
+      });
+    }
+
+    this.dom.storeModal.classList.remove('hidden');
+    if (store.id === 'seven_eleven') {
+      this.sound?.playConvenienceDoorbell();
+    }
+    this.speakVoice(`${store.name}，歡迎光臨！`);
+  }
+
+  closeStoreModal() {
+    this.currentStore = null;
+    this.dom.storeModal?.classList.add('hidden');
+  }
+
+  buyStoreItem(type, price) {
+    const cash = this.gameMode?.totalEarnings || 0;
+    if (cash < price) {
+      this.showActionToast(`⚠️ 現金不足！需要 $${price}，目前只有 $${cash}！多跑幾張外送賺錢吧！`);
+      return;
+    }
+
+    if (this.gameMode) this.gameMode.totalEarnings -= price;
+    if (this.dom.storeCashVal && this.gameMode) {
+      this.dom.storeCashVal.textContent = `$${this.gameMode.totalEarnings}`;
+    }
+
+    this.sound?.playCash?.();
+
+    if (type === 'nitro') {
+      this.controller.isNitro = true;
+      this.controller.nitroTimer = 10;
+      this.showActionToast('🧊 喝下結冰水！滿格氮氣狂飆推進啟動！');
+      this.speakVoice('結冰水灌下去，油門催到底！');
+    } else if (type === 'durability') {
+      if (this.gameMode) this.gameMode.boxHealth = 100;
+      this.showActionToast('🍙 吃下特選御飯糰！茶湯封膜耐久度 100% 回滿！');
+    } else if (type === 'tip_boost') {
+      this.showActionToast('🔋 行動電源充飽！下一筆外送加碼 +$200！');
+      if (this.gameMode) this.gameMode.tipBonus = (this.gameMode.tipBonus || 0) + 200;
+    } else if (type === 'ice_milk_tea') {
+      this.sound?.playDrinkSlurp?.();
+      this.bigIceMilkTeaTimer = 25;
+      this.controller.maxSpeed = 28; // ~100 km/h!
+      this.showActionToast('🥤 喝下傳奇大冰奶！腸胃劇烈翻滾，發動【極限竄稀暴衝】時速突破 100 KM/H！');
+      this.speakVoice('大冰奶發作了！快衝啊！');
+    } else if (type === 'stamina') {
+      this.showActionToast('🍳 吃完培根蛋餅！體力充沛，跑步疾跑速度提升！');
+    } else if (type === 'clear_wanted') {
+      this.traffic?.addWantedHeat(-1);
+      this.showActionToast('🌿 嚼起幼齒雙子星！江湖人面廣，消除 1 顆通緝星級！');
+    }
+
+    this.closeStoreModal();
+  }
+
+  // ==========================================
+  // GTA TAIPEI PROLOGUE (序章：徒步領車與解鎖)
+  // ==========================================
+
+  initPrologue() {
+    this.prologueActive = true;
+    this.prologueStage = 'find_ming';
+    this.scooterLocked = true;
+
+    // Park scooter at boba shop
+    const scooterPos = new THREE.Vector3(0, 0, -138);
+    this.controller.reset(scooterPos.x, scooterPos.z, 0);
+
+    // Put player on foot on the sidewalk next to the scooter
+    this.dismountToOnFoot();
+    this.parkedScooterPos = scooterPos.clone();
+    if (this.controller.mesh) {
+      this.controller.mesh.position.copy(this.parkedScooterPos);
+      this.controller.mesh.visible = true;
+    }
+    this.footPos.set(-4.5, 0, -135);
+    this.footRider.position.copy(this.footPos);
+    this.controller.position.copy(this.footPos);
+
+    // Show Prologue Banner
+    if (this.dom.prologueBanner) {
+      this.dom.prologueBanner.classList.remove('hidden');
+      if (this.dom.prologueDesc) {
+        this.dom.prologueDesc.textContent = '走到前方的【阿明改裝車行】找阿明表哥 [E] 拿車鑰匙！';
+      }
+    }
+
+    this.showActionToast('🚶 初來乍到台北！先走到前方的改裝車行找表哥阿明 [E] 對話！');
+    this.speakVoice('初次抵達台北！先去前面找表哥阿明拿車！');
+  }
+
+  handleInteractKey() {
+    const pPos = this.playerMode === 'on_foot' ? this.footPos : this.controller.position;
+
+    // 1. Check Store entrances (must be on foot)
+    if (this.playerMode === 'on_foot' && this.stores) {
+      const nearStore = this.stores.find(s => s.pos.distanceTo(pPos) < 4.0);
+      if (nearStore) {
+        this.openStoreModal(nearStore);
+        return;
+      }
+    }
+
+    // 2. Check NPC Quest beacons
+    const nearQuest = this.quests.find(q => q.pos.distanceTo(pPos) < 4.0);
+    if (nearQuest) {
+      this.openQuestModal(nearQuest);
+      return;
     }
   }
 
@@ -398,11 +653,27 @@ export class TaiwanSandboxSystem {
 
   openQuestModal(quest) {
     this.pendingQuest = quest;
+
+    if (this.prologueActive && this.prologueStage === 'find_ming' && quest.id === 'ming_tea') {
+      if (this.dom.questAvatar) this.dom.questAvatar.textContent = '👨‍🦱';
+      if (this.dom.questNpcName) this.dom.questNpcName.textContent = '表哥阿明';
+      if (this.dom.questNpcTitle) this.dom.questNpcTitle.textContent = '阿明改裝車行 (西門總店)';
+      if (this.dom.questDialogueText) {
+        this.dom.questDialogueText.textContent = '「欸！表弟！你終於搭國光客運到台北了喔！這台改好的勁戰四代鑰匙給你，還有這 $500 零用錢拿去買大冰奶跟結冰水！去把停在前面的機車騎過來，我們準備幹大事！」';
+      }
+      if (this.dom.questRewardVal) this.dom.questRewardVal.textContent = '🔑 機車鑰匙 ＋ 現金 $500 零用錢';
+      if (this.dom.btnAcceptQuest) this.dom.btnAcceptQuest.textContent = '拿鑰匙出發！';
+      if (this.dom.questModal) this.dom.questModal.classList.remove('hidden');
+      this.speakVoice('表弟你終於來了！鑰匙給你，去把車騎過來！');
+      return;
+    }
+
     if (this.dom.questAvatar) this.dom.questAvatar.textContent = quest.avatar;
     if (this.dom.questNpcName) this.dom.questNpcName.textContent = quest.npcName;
     if (this.dom.questNpcTitle) this.dom.questNpcTitle.textContent = quest.npcTitle;
     if (this.dom.questDialogueText) this.dom.questDialogueText.textContent = quest.dialogue;
     if (this.dom.questRewardVal) this.dom.questRewardVal.textContent = quest.rewardText;
+    if (this.dom.btnAcceptQuest) this.dom.btnAcceptQuest.textContent = '接受任務！';
     if (this.dom.questModal) this.dom.questModal.classList.remove('hidden');
 
     // Trigger voice dialogue via speech synth or chimes
@@ -415,6 +686,19 @@ export class TaiwanSandboxSystem {
   }
 
   startQuest(quest) {
+    if (this.prologueActive && this.prologueStage === 'find_ming' && quest.id === 'ming_tea') {
+      this.scooterLocked = false;
+      this.prologueStage = 'board_scooter';
+      if (this.gameMode) this.gameMode.totalEarnings = (this.gameMode.totalEarnings || 0) + 500;
+      this.sound?.playCash?.();
+      this.showActionToast('🔑 拿到機車鑰匙與 $500 零用錢！走回停車處按 [F] 發動機車！');
+      this.speakVoice('鑰匙拿到了！快去騎車！');
+      if (this.dom.prologueDesc) {
+        this.dom.prologueDesc.textContent = '🔑 已拿到鑰匙！走回停車處按 [F] 騎上改裝機車！';
+      }
+      return;
+    }
+
     this.activeQuest = quest;
     this.questTimer = quest.timeLimit;
     this.sound?.playCelebrationChime();
@@ -446,17 +730,14 @@ export class TaiwanSandboxSystem {
       this.dismountToOnFoot();
     } else {
       // On foot: check if close to any vehicle to enter
+      const distToScooter = this.footPos.distanceTo(this.parkedScooterPos || this.controller.position);
       const nearby = this.findNearbyVehicle();
-      if (nearby) {
+      if (distToScooter < 3.8) {
+        this.mountScooter();
+      } else if (nearby) {
         this.mountVehicle(nearby);
       } else {
-        // Return to parked scooter if nearby
-        const distToScooter = this.footPos.distanceTo(this.controller.scooterMesh?.position || this.controller.position);
-        if (distToScooter < 4.0) {
-          this.mountScooter();
-        } else {
-          this.showActionToast('🚶 請走到車輛旁邊再按 [F] 上車！');
-        }
+        this.showActionToast('🚶 請走到車輛旁邊再按 [F] 上車！');
       }
     }
   }
@@ -467,6 +748,7 @@ export class TaiwanSandboxSystem {
     this.footPos.x -= 1.2; // Step off to left
     this.footHeading = this.controller.heading;
     this.footSpeed = 0;
+    this.parkedScooterPos = this.controller.position.clone();
 
     // Stop vehicle movement
     this.controller.speed = 0;
@@ -489,8 +771,19 @@ export class TaiwanSandboxSystem {
   }
 
   mountScooter() {
+    if (this.scooterLocked) {
+      this.showActionToast('🔒 機車已上鎖！先走路去找表哥阿明 [E] 拿鑰匙！');
+      this.sound?.playDoorOpen?.();
+      return;
+    }
+
     this.playerMode = 'driving';
     this.footRider.visible = false;
+
+    if (this.parkedScooterPos) {
+      this.controller.position.copy(this.parkedScooterPos);
+      this.controller.mesh?.position.copy(this.parkedScooterPos);
+    }
 
     // Restore rider on scooter
     const scooterRider = this.controller.mesh?.getObjectByName('scooterRider');
@@ -509,11 +802,29 @@ export class TaiwanSandboxSystem {
     this.activeTaxiFare = null;
 
     if (this.dom.btnHijack) this.dom.btnHijack.textContent = '🚶 下車 (F)';
-    this.showActionToast('🛵 已回到神車上！油門催下去！');
-    this.sound?.playDoorOpen?.();
+
+    if (this.prologueActive && this.prologueStage === 'board_scooter') {
+      this.prologueActive = false;
+      this.prologueStage = 'completed';
+      if (this.dom.prologueBanner) this.dom.prologueBanner.classList.add('hidden');
+      this.sound?.playEngineIgnition?.();
+      this.showActionToast('🔥 引擎發動！轟隆～解鎖台北開放世界自由狂飆！');
+      this.speakVoice('引擎發動，出發啦！');
+      setTimeout(() => {
+        this.cycleRadio();
+      }, 1200);
+    } else {
+      this.showActionToast('🛵 已回到神車上！油門催下去！');
+      this.sound?.playDoorOpen?.();
+    }
   }
 
   mountVehicle(veh) {
+    if (this.prologueActive && this.scooterLocked) {
+      this.showActionToast('🔒 初來乍到台北！先走路去找表哥阿明 [E] 拿車鑰匙，別急著搶車！');
+      return;
+    }
+
     this.playerMode = 'driving';
     this.footRider.visible = false;
 
@@ -686,22 +997,49 @@ export class TaiwanSandboxSystem {
       this.footRider.position.copy(this.footPos);
       this.footRider.rotation.y = this.footHeading;
 
+      // Keep parked scooter mesh at parked position
+      if (this.controller.mesh && this.parkedScooterPos) {
+        this.controller.mesh.position.copy(this.parkedScooterPos);
+      }
+
       // Sync controller position so camera and minimap follow seamlessly
       this.controller.position.copy(this.footPos);
       this.controller.heading = this.footHeading;
 
       // Check nearby vehicle for hijack prompt
       const nearbyVeh = this.findNearbyVehicle();
-      const distToScooter = this.footPos.distanceTo(this.controller.scooterMesh?.position || this.controller.position);
+      const distToScooter = this.footPos.distanceTo(this.parkedScooterPos || this.controller.position);
 
+      let promptShowing = false;
       if (nearbyVeh && this.dom.prompt) {
         this.dom.prompt.classList.remove('hidden');
         if (this.dom.promptText) this.dom.promptText.textContent = `搶奪並駕駛 ${nearbyVeh.name} [F]`;
+        promptShowing = true;
       } else if (distToScooter < 3.5 && this.dom.prompt) {
         this.dom.prompt.classList.remove('hidden');
-        if (this.dom.promptText) this.dom.promptText.textContent = `騎上機車出發 [F]`;
-      } else {
-        this.dom.prompt?.classList.add('hidden');
+        if (this.dom.promptText) {
+          this.dom.promptText.textContent = this.scooterLocked ? `🔒 機車已上鎖 (需向阿明 [E] 拿鑰匙)` : `騎上機車出發 [F]`;
+        }
+        promptShowing = true;
+      }
+
+      // Check walk-in store entrances
+      if (this.stores) {
+        this.storeBeacons.forEach(sb => {
+          sb.ring.rotation.z += dt * 1.5;
+          const dist = sb.group.position.distanceTo(this.footPos);
+          if (dist < 3.2 && !this.currentStore && !promptShowing) {
+            if (this.dom.prompt && this.dom.promptText) {
+              this.dom.prompt.classList.remove('hidden');
+              this.dom.promptText.textContent = `進入【${sb.store.name}】按 [E] 購物補給`;
+              promptShowing = true;
+            }
+          }
+        });
+      }
+
+      if (!promptShowing && this.dom.prompt) {
+        this.dom.prompt.classList.add('hidden');
       }
     } else {
       // In Driving Mode
@@ -712,6 +1050,16 @@ export class TaiwanSandboxSystem {
       this.dom.prompt?.classList.add('hidden');
     }
 
+    // Update Big Ice Milk Tea Buff Timer
+    if (this.bigIceMilkTeaTimer > 0) {
+      this.bigIceMilkTeaTimer -= dt;
+      if (this.bigIceMilkTeaTimer <= 0) {
+        this.bigIceMilkTeaTimer = 0;
+        this.controller.maxSpeed = 20;
+        this.showActionToast('💨 傳奇大冰奶【極限竄稀暴衝】Buff 結束！極速恢復正常。');
+      }
+    }
+
     // 2. Animate Quest Beacons and Check Distance
     const playerPos = this.playerMode === 'on_foot' ? this.footPos : this.controller.position;
     this.beaconMeshes.forEach(b => {
@@ -719,9 +1067,10 @@ export class TaiwanSandboxSystem {
       b.ring.rotation.z += dt * 1.5;
 
       const dist = b.group.position.distanceTo(playerPos);
-      if (dist < 3.2 && !this.activeQuest && !b.quest.completed) {
-        // Close to beacon! Trigger dialogue!
-        this.openQuestModal(b.quest);
+      if (dist < 3.2 && !this.activeQuest && !b.quest.completed && (!this.prologueActive || this.prologueStage === 'find_ming')) {
+        if (!this.dom.questModal || this.dom.questModal.classList.contains('hidden')) {
+          this.openQuestModal(b.quest);
+        }
       }
     });
 
@@ -780,7 +1129,14 @@ export class TaiwanSandboxSystem {
 
     // 5. Update 3D Overhead Navigation Compass Arrow
     let activeNavDest = null;
-    if (this.activeTaxiFare) {
+    if (this.prologueActive) {
+      if (this.prologueStage === 'find_ming') {
+        const mingQuest = this.quests.find(q => q.id === 'ming_tea');
+        if (mingQuest) activeNavDest = mingQuest.pos;
+      } else if (this.prologueStage === 'board_scooter') {
+        activeNavDest = this.parkedScooterPos || new THREE.Vector3(0, 0, -138);
+      }
+    } else if (this.activeTaxiFare) {
       activeNavDest = this.activeTaxiFare.destPos;
     } else if (this.activeQuest) {
       activeNavDest = this.activeQuest.targetPos;

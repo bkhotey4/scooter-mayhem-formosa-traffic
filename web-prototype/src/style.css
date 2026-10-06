@@ -3000,3 +3000,149 @@ body.touch-enabled .touch-controls,
   background: rgba(168, 85, 247, 0.35) !important;
   box-shadow: 0 0 12px rgba(168, 85, 247, 0.5);
 }
+
+/* ========================================================
+   GTA TAIPEI: PROLOGUE ON-FOOT BANNER & WALK-IN STORE MODAL
+   ======================================================== */
+.prologue-banner {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.94);
+  border: 2px solid #f59e0b;
+  border-radius: 20px;
+  box-shadow: 0 0 25px rgba(245, 158, 11, 0.45);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px;
+  z-index: 1000;
+  animation: radioPopIn 0.3s ease;
+  backdrop-filter: blur(8px);
+}
+.prologue-icon {
+  font-size: 26px;
+  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.8));
+}
+.prologue-info {
+  display: flex;
+  flex-direction: column;
+}
+.prologue-badge {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #fbbf24;
+  text-transform: uppercase;
+}
+.prologue-desc {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+/* Walk-In Street Store Modal */
+.store-box {
+  max-width: 500px;
+  background: rgba(15, 23, 42, 0.96) !important;
+  border: 2px solid #10b981 !important;
+  box-shadow: 0 0 35px rgba(16, 185, 129, 0.35) !important;
+}
+.store-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+}
+.store-avatar-badge {
+  width: 52px;
+  height: 52px;
+  background: rgba(16, 185, 129, 0.2);
+  border: 2px solid #10b981;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
+}
+.store-name {
+  font-size: 20px;
+  font-weight: 900;
+  color: #34d399;
+}
+.store-greeting {
+  font-size: 13px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+.store-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.store-item-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(30, 41, 59, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+  transition: all 0.2s ease;
+}
+.store-item-card:hover {
+  background: rgba(30, 41, 59, 0.95);
+  border-color: #34d399;
+  transform: translateX(3px);
+}
+.store-item-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.store-item-icon {
+  font-size: 28px;
+}
+.store-item-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #f1f5f9;
+}
+.store-item-buff {
+  font-size: 12px;
+  color: #6ee7b7;
+  margin-top: 2px;
+}
+.btn-buy-item {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  padding: 8px 16px;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3);
+  transition: all 0.15s ease;
+}
+.btn-buy-item:hover {
+  transform: scale(1.04);
+  box-shadow: 0 6px 14px rgba(16, 185, 129, 0.5);
+}
+.store-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 14px;
+}
+.store-player-cash {
+  font-size: 14px;
+  color: #cbd5e1;
+}
+

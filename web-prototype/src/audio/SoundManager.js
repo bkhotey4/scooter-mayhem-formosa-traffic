@@ -1259,5 +1259,98 @@ export class SoundManager {
     playLofiChord();
     this.radioTimer = setInterval(playLofiChord, 1460); // 4 beats per chord
   }
+
+  // 35. Taiwanese Convenience Store Doorbell Chime (7-11 / 全家 叮咚～歡迎光臨)
+  playConvenienceDoorbell() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [
+      { freq: 659.25, time: 0 },
+      { freq: 523.25, time: 0.16 },
+      { freq: 392.00, time: 0.32 },
+      { freq: 523.25, time: 0.48 }
+    ];
+
+    notes.forEach(n => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.time);
+
+      gain.gain.setValueAtTime(0.22, now + n.time);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + n.time + 0.32);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + n.time);
+      osc.stop(now + n.time + 0.34);
+    });
+  }
+
+  // 36. Scooter Starter Motor Ignition & Engine Crank (發動機車電發發動聲 喀喀喀～轟！)
+  playEngineIgnition() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    [0, 0.08, 0.16].forEach(delay => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now + delay);
+      osc.frequency.exponentialRampToValueAtTime(45, now + delay + 0.06);
+
+      gain.gain.setValueAtTime(0.25, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.07);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.075);
+    });
+
+    const revOsc = this.ctx.createOscillator();
+    const revFilter = this.ctx.createBiquadFilter();
+    const revGain = this.ctx.createGain();
+
+    revOsc.type = 'sawtooth';
+    revOsc.frequency.setValueAtTime(65, now + 0.24);
+    revOsc.frequency.linearRampToValueAtTime(140, now + 0.45);
+    revOsc.frequency.linearRampToValueAtTime(75, now + 0.85);
+
+    revFilter.type = 'lowpass';
+    revFilter.frequency.setValueAtTime(450, now + 0.24);
+
+    revGain.gain.setValueAtTime(0.001, now + 0.24);
+    revGain.gain.linearRampToValueAtTime(0.35, now + 0.42);
+    revGain.gain.exponentialRampToValueAtTime(0.01, now + 0.9);
+
+    revOsc.connect(revFilter);
+    revFilter.connect(revGain);
+    revGain.connect(this.out);
+
+    revOsc.start(now + 0.24);
+    revOsc.stop(now + 0.95);
+  }
+
+  // 37. Drink Slurp / Gulp Sound (大口吸珍奶/大冰奶聲 咕嚕～哈！)
+  playDrinkSlurp() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [0, 0.12, 0.24].forEach((delay, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(320 + idx * 60, now + delay);
+      osc.frequency.exponentialRampToValueAtTime(160, now + delay + 0.09);
+
+      gain.gain.setValueAtTime(0.2, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.1);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.11);
+    });
+  }
 }
 

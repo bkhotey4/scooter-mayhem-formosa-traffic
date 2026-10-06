@@ -555,6 +555,9 @@ class GameApp {
       this.streetLife.reset();
       this.running = true;
       this.gameMode.startDelivery(this.selectedMode);
+      if (this.selectedMode !== 'practice') {
+        this.taiwanSandbox?.initPrologue();
+      }
       this.updateCamera(1);
       this.updateHUD();
     });
@@ -662,11 +665,8 @@ class GameApp {
         this.taiwanSandbox?.triggerMemeHorn();
       }
       if (e.key.toLowerCase() === 'e') {
-        const nearbyQuest = this.taiwanSandbox?.quests.find(q => q.pos.distanceTo(this.controller.position) < 4.0);
-        if (nearbyQuest) {
-          e.preventDefault();
-          this.taiwanSandbox.openQuestModal(nearbyQuest);
-        }
+        e.preventDefault();
+        this.taiwanSandbox?.handleInteractKey();
       }
     });
 
@@ -1406,6 +1406,28 @@ class GameApp {
       });
     }
 
+    // 4.85 Walk-In Street Stores (7-11, 永和豆漿, 雙子星檳榔攤)
+    if (this.taiwanSandbox?.stores) {
+      this.taiwanSandbox.stores.forEach(s => {
+        const sr = worldToRadar(s.pos.x, s.pos.z);
+        if (Math.hypot(sr.x - cx, sr.y - cy) < 55) {
+          ctx.fillStyle = `#${s.color.toString(16).padStart(6, '0')}`;
+          ctx.beginPath();
+          ctx.arc(sr.x, sr.y, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 7px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(s.symbol, sr.x, sr.y);
+        }
+      });
+    }
+
     // 4.9 Crazy Taxi Passengers (when driving Taxi)
     if (this.taiwanSandbox?.drivenVehicleType === 'taxi' && this.taiwanSandbox?.taxiPassengers) {
       this.taiwanSandbox.taxiPassengers.forEach(p => {
@@ -1444,7 +1466,13 @@ class GameApp {
 
     // 4.11 Dynamic GPS Navigation Line to Destination
     let navTarget = null;
-    if (this.taiwanSandbox?.activeTaxiFare) {
+    if (this.taiwanSandbox?.prologueActive) {
+      if (this.taiwanSandbox.prologueStage === 'find_ming') {
+        navTarget = this.taiwanSandbox.quests.find(q => q.id === 'ming_tea')?.pos;
+      } else if (this.taiwanSandbox.prologueStage === 'board_scooter') {
+        navTarget = this.taiwanSandbox.parkedScooterPos || new THREE.Vector3(0, 0, -138);
+      }
+    } else if (this.taiwanSandbox?.activeTaxiFare) {
       navTarget = this.taiwanSandbox.activeTaxiFare.destPos;
     } else if (this.taiwanSandbox?.activeQuest) {
       navTarget = this.taiwanSandbox.activeQuest.targetPos;
@@ -1550,8 +1578,10 @@ class GameApp {
       // 4. Traffic System & AI (with Two-Stage Hook Turn Waiting Boxes)
       this.traffic.update(dt, this.controller, this.countySystem?.currentCounty?.id, this.cityData.hookTurnBoxes);
 
-      // 4. Game Mission Loop
-      this.gameMode.update(dt, this.controller.position, this.controller.speed);
+      // 4. Game Mission Loop (Paused during GTA prologue walk until scooter is boarded)
+      if (!this.taiwanSandbox?.prologueActive) {
+        this.gameMode.update(dt, this.controller.position, this.controller.speed);
+      }
 
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
       this.taiwanSandbox?.update(dt, this.controller.keys);

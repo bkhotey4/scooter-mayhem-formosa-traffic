@@ -137,6 +137,15 @@
       <div id="county-banner-tag" class="county-banner-tag">「永和有永和路，中和也有永和路！」</div>
     </div>
 
+    <!-- GTA-Style Prologue On-Foot Objective Banner -->
+    <div id="prologue-banner" class="prologue-banner hidden">
+      <div class="prologue-icon">🚶</div>
+      <div class="prologue-info">
+        <div class="prologue-badge">序章任務 · 徒步探索</div>
+        <div id="prologue-desc" class="prologue-desc">走到前方的【阿明改裝車行】找阿明表哥 [E] 拿車鑰匙！</div>
+      </div>
+    </div>
+
     <!-- Screen Camera Flash Overlay -->
     <div id="screen-flash" class="screen-flash"></div>
 
@@ -763,6 +772,31 @@
         </button>
         <button id="btn-decline-quest" class="return-menu-button" type="button" style="margin: 0; padding: 12px 18px; font-size: 14px;">
           👋 先不要，等等再來
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Walk-In Street Store Modal (便利商店 7-11 / 永和豆漿 / 雙子星檳榔攤) -->
+  <div id="store-dialog-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" style="z-index: 10050;">
+    <div class="modal-box store-box">
+      <div class="store-header">
+        <div class="store-avatar-badge" id="store-avatar">🏪</div>
+        <div class="store-meta">
+          <div class="store-name" id="store-name">7-11 萬華旗艦門市</div>
+          <div class="store-greeting" id="store-greeting">「叮咚～歡迎光臨！今天想來點什麼補給？」</div>
+        </div>
+      </div>
+      <div class="store-items-list" id="store-items-list">
+        <!-- Rendered dynamically -->
+      </div>
+      <div class="store-footer">
+        <div class="store-player-cash">
+          <span>錢包餘額：</span>
+          <b id="store-cash-val" style="color: #4ade80; font-size: 18px;">$1500</b>
+        </div>
+        <button id="btn-close-store" class="return-menu-button" type="button" style="margin: 0; padding: 10px 20px;">
+          🚪 離開商店
         </button>
       </div>
     </div>
