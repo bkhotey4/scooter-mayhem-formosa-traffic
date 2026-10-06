@@ -69,7 +69,7 @@ export class TaiwanSandboxSystem {
         npcName: '北宜過彎王阿強',
         npcTitle: '傳說中的山道車神',
         avatar: '🏍️',
-        pos: new THREE.Vector3(0, 0, -145),
+        pos: new THREE.Vector3(6.5, 0, 110),
         dialogue: '「少年欸！看你過彎都在壓車喔？敢不敢跟我比一場北門圓環到台北橋的極速衝刺？限時內飆過 4 個路口！輸的請吃大腸包小腸！」',
         rewardText: '現金 $2000 ＋ 傳奇白鐵管榮譽',
         rewardMoney: 2000,
@@ -97,7 +97,13 @@ export class TaiwanSandboxSystem {
       '油門催到底啦！'
     ];
 
-    // 4. UI References
+    // 4. Crazy Taxi Passenger Side Mission System
+    this.initTaxiPassengers();
+
+    // 5. 3D Overhead Navigation Compass Arrow
+    this.createNavigationArrow();
+
+    // 6. UI References
     this.dom = {
       prompt: document.getElementById('vehicle-interact-prompt'),
       promptText: document.getElementById('prompt-text'),
@@ -114,10 +120,22 @@ export class TaiwanSandboxSystem {
       btnDeclineQuest: document.getElementById('btn-decline-quest'),
       speechBubble: document.getElementById('speech-bubble'),
       speechText: document.getElementById('speech-text'),
-      btnHijack: document.getElementById('btn-hijack')
+      btnHijack: document.getElementById('btn-hijack'),
+      // GTA Radio DOM
+      radioBanner: document.getElementById('radio-banner'),
+      radioFreq: document.getElementById('radio-banner-freq'),
+      radioName: document.getElementById('radio-banner-name'),
+      btnRadio: document.getElementById('btn-radio'),
+      // Crazy Taxi Meter DOM
+      taxiMeter: document.getElementById('taxi-meter-hud'),
+      taxiTimer: document.getElementById('taxi-timer'),
+      taxiFareVal: document.getElementById('taxi-fare-val'),
+      taxiDestName: document.getElementById('taxi-dest-name'),
+      taxiNote: document.getElementById('taxi-passenger-note')
     };
 
     this.setupUIHandlers();
+    this.setupTrafficRadioBroadcasts();
   }
 
   createQuestBeacons() {
@@ -126,16 +144,16 @@ export class TaiwanSandboxSystem {
       beaconGroup.position.copy(quest.pos);
 
       // 1. Glowing Light Cylinder
-      const lightGeo = new THREE.CylinderGeometry(1.2, 1.2, 18, 16, 1, true);
+      const lightGeo = new THREE.CylinderGeometry(0.6, 0.6, 12, 16, 1, true);
       const lightMat = new THREE.MeshBasicMaterial({
         color: quest.color,
         transparent: true,
-        opacity: 0.35,
-        side: THREE.DoubleSide,
+        opacity: 0.22,
+        side: THREE.FrontSide,
         depthWrite: false
       });
       const lightMesh = new THREE.Mesh(lightGeo, lightMat);
-      lightMesh.position.y = 9;
+      lightMesh.position.y = 6;
       beaconGroup.add(lightMesh);
 
       // 2. Ground Energy Rings
@@ -183,6 +201,199 @@ export class TaiwanSandboxSystem {
     this.dom.btnHijack?.addEventListener('click', () => {
       this.handleHijackOrDismount();
     });
+
+    this.dom.btnRadio?.addEventListener('click', () => {
+      this.cycleRadio();
+    });
+  }
+
+  setupTrafficRadioBroadcasts() {
+    if (this.sound) {
+      this.sound.onTrafficBroadcast = () => {
+        const alerts = [
+          '警廣即時路況：市民大道高架疑似有改裝排氣管炸街，警察巡邏中！',
+          '警廣插播：台北車站前車多擁擠，請駕駛人減速慢行！',
+          '警廣路況：重慶南路書店街前測速照相機運作中，請勿超速！',
+          '警廣插播：西門町徒步區有三寶逆向，請用路人特別注意！'
+        ];
+        const alert = alerts[Math.floor(Math.random() * alerts.length)];
+        this.speakVoice(alert);
+      };
+    }
+  }
+
+  cycleRadio() {
+    if (!this.sound) return;
+    const station = this.sound.cycleRadioStation();
+    this.showRadioBanner(station);
+  }
+
+  showRadioBanner(station) {
+    if (!this.dom.radioBanner) return;
+    if (this.dom.radioFreq) this.dom.radioFreq.textContent = station.freq;
+    if (this.dom.radioName) this.dom.radioName.textContent = station.name;
+    this.dom.radioBanner.classList.remove('hidden');
+
+    clearTimeout(this.radioBannerTimeout);
+    this.radioBannerTimeout = setTimeout(() => {
+      this.dom.radioBanner?.classList.add('hidden');
+    }, 3200);
+  }
+
+  initTaxiPassengers() {
+    this.taxiPassengerLocations = [
+      { pos: new THREE.Vector3(7.0, 0, -45), name: '趕高鐵上班族', dialogue: '「司機！麻煩衝去台北車站西三門，我趕高鐵，快快快！」' },
+      { pos: new THREE.Vector3(-7.0, 0, 35), name: '逛街大包小包阿姨', dialogue: '「少年仔！送我去西門町阿宗麵線，開穩一點喔！」' },
+      { pos: new THREE.Vector3(7.0, 0, 115), name: '求姻緣熱血文青', dialogue: '「請問有跳錶嗎？去迪化街霞海城隍廟，趕著拜月老！」' }
+    ];
+    this.taxiPassengers = [];
+    this.activeTaxiFare = null;
+    this.taxiDestinations = [
+      { name: '台北車站 (西三門)', pos: new THREE.Vector3(-14, 0, 150) },
+      { name: '西門町 (漢中徒步區)', pos: new THREE.Vector3(16, 0, -130) },
+      { name: '迪化街 (霞海城隍廟)', pos: new THREE.Vector3(-18, 0, -50) },
+      { name: '雙子星大樓 (門口迴車道)', pos: new THREE.Vector3(14, 0, 70) }
+    ];
+
+    this.taxiPassengerLocations.forEach((loc) => {
+      const pGroup = new THREE.Group();
+      pGroup.position.copy(loc.pos);
+
+      // Stylized pedestrian mesh
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6 });
+      const bodyGeo = new THREE.CylinderGeometry(0.28, 0.28, 1.2, 8);
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      body.position.y = 0.9;
+      pGroup.add(body);
+
+      // Head
+      const headMat = new THREE.MeshStandardMaterial({ color: 0xfde047 });
+      const headGeo = new THREE.SphereGeometry(0.24, 12, 12);
+      const head = new THREE.Mesh(headGeo, headMat);
+      head.position.y = 1.7;
+      pGroup.add(head);
+
+      // Floating Taxi Hail Ground Ring
+      const haloGeo = new THREE.RingGeometry(0.3, 0.8, 16);
+      const haloMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide });
+      const halo = new THREE.Mesh(haloGeo, haloMat);
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.y = 0.05;
+      pGroup.add(halo);
+
+      // Floating Overhead 3D Badge (TAXI 招車)
+      const badgeGeo = new THREE.BoxGeometry(0.8, 0.4, 0.08);
+      const badgeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      const badge = new THREE.Mesh(badgeGeo, badgeMat);
+      badge.position.y = 2.3;
+      pGroup.add(badge);
+
+      pGroup.visible = false; // only visible when driving taxi!
+      this.scene.add(pGroup);
+
+      this.taxiPassengers.push({
+        group: pGroup,
+        badge,
+        halo,
+        pos: loc.pos,
+        name: loc.name,
+        dialogue: loc.dialogue,
+        active: true
+      });
+    });
+  }
+
+  createNavigationArrow() {
+    const arrowGroup = new THREE.Group();
+
+    // 3D Ground GPS Arrow projected onto the road asphalt ahead of vehicle
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 1.4);
+    shape.lineTo(0.8, -0.6);
+    shape.lineTo(0.35, -0.3);
+    shape.lineTo(0, -0.15);
+    shape.lineTo(-0.35, -0.3);
+    shape.lineTo(-0.8, -0.6);
+    shape.closePath();
+
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2); // Lay flat on the street road
+
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x00f0ff,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = 0.08;
+    arrowGroup.add(mesh);
+
+    arrowGroup.visible = false;
+    this.scene.add(arrowGroup);
+    this.navArrow = arrowGroup;
+  }
+
+  pickupTaxiPassenger(p) {
+    p.active = false;
+    p.group.visible = false;
+    this.sound?.playDoorOpen?.();
+
+    // Random destination
+    const dest = this.taxiDestinations[Math.floor(Math.random() * this.taxiDestinations.length)];
+    this.activeTaxiFare = {
+      passenger: p,
+      destName: dest.name,
+      destPos: dest.pos,
+      baseFare: 85,
+      meter: 85,
+      timer: 55
+    };
+
+    // Show Taxi Meter HUD
+    if (this.dom.taxiMeter) this.dom.taxiMeter.classList.remove('hidden');
+    if (this.dom.taxiDestName) this.dom.taxiDestName.textContent = dest.name;
+    if (this.dom.taxiNote) this.dom.taxiNote.textContent = p.dialogue;
+
+    this.showSpeechBubble(p.dialogue);
+    this.speakVoice(`運將！去${dest.name}！拜託開快一點！`);
+    this.showActionToast(`🚕 乘客上車！前往【${dest.name}】，限時跳錶計費中！`);
+  }
+
+  completeTaxiFare(fare) {
+    const finalMeter = Math.floor(fare.meter);
+    const tip = 150 + Math.floor(Math.random() * 100);
+    const total = finalMeter + tip;
+
+    this.sound?.playCelebrationChime?.();
+    this.sound?.playCash?.();
+    this.gameMode?.addCombo(`小黃跳錶載客完成：${fare.destName}`, 1200);
+    if (this.gameMode) this.gameMode.totalEarnings += total;
+
+    this.showActionToast(`💰 乘客到達目的地！車資 $${finalMeter} + 小費 $${tip} = 總計 +$${total}！`);
+    this.speakVoice('讚啦！開得有夠快，五星好評給你！');
+
+    if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
+    this.activeTaxiFare = null;
+
+    // Respawn passenger after 6s
+    setTimeout(() => {
+      if (fare.passenger) fare.passenger.active = true;
+    }, 6000);
+  }
+
+  failTaxiFare(fare) {
+    this.showActionToast(`⏱️ 載客逾時！乘客生氣下車，僅獲得基本車資 $85！`);
+    this.speakVoice('厚！開這麼慢，下次不坐你的車了啦！');
+    if (this.gameMode) this.gameMode.totalEarnings += 85;
+
+    if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
+    this.activeTaxiFare = null;
+
+    setTimeout(() => {
+      if (fare.passenger) fare.passenger.active = true;
+    }, 6000);
   }
 
   openQuestModal(quest) {
@@ -271,6 +482,8 @@ export class TaiwanSandboxSystem {
     if (scooterRider) scooterRider.visible = false;
 
     if (this.dom.btnHijack) this.dom.btnHijack.textContent = '🛵 上車 (F)';
+    if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
+    this.controller.maxSpeed = 20;
     this.showActionToast('🚶 已下車！使用 W/A/S/D 步行，Shift 跑步，靠近車輛按 [F] 上車！');
     this.sound?.playDoorOpen?.();
   }
@@ -291,6 +504,10 @@ export class TaiwanSandboxSystem {
     if (this.controller.mesh) this.controller.mesh.visible = true;
 
     this.drivenVehicleType = 'scooter';
+    this.controller.maxSpeed = 20;
+    if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
+    this.activeTaxiFare = null;
+
     if (this.dom.btnHijack) this.dom.btnHijack.textContent = '🚶 下車 (F)';
     this.showActionToast('🛵 已回到神車上！油門催下去！');
     this.sound?.playDoorOpen?.();
@@ -303,6 +520,18 @@ export class TaiwanSandboxSystem {
     // If it's a traffic vehicle, steal it!
     if (veh.isTraffic) {
       this.drivenVehicleType = veh.type;
+
+      // Handling & Max Speed Tuning
+      if (veh.type === 'taxi') {
+        this.controller.maxSpeed = 25.0; // ~90 km/h
+        this.showActionToast(`🚕 劫奪【${veh.name}】！極速升至 90 KM/H，可沿街招攬乘客跳錶載客！`);
+      } else if (veh.type === 'truck') {
+        this.controller.maxSpeed = 18.0;
+        this.showActionToast(`🚚 劫奪【${veh.name}】！發財車厚實耐撞，衝撞防護大幅提升！`);
+      } else if (veh.type === 'van') {
+        this.controller.maxSpeed = 22.5;
+        this.showActionToast(`🚐 劫奪【${veh.name}】！頂級保母車防撞裝甲護體！`);
+      }
       
       // Hide scooter mesh and replace with hijacked vehicle model
       if (this.controller.mesh) this.controller.mesh.visible = false;
@@ -319,7 +548,6 @@ export class TaiwanSandboxSystem {
       // Increase Wanted Level!
       this.traffic?.addWantedHeat(1);
       this.gameMode?.addCombo(`街頭劫車：${veh.name}`, 800);
-      this.showActionToast(`🚗 街頭劫車成功！開走了【${veh.name}】！警網通緝上升！`);
       this.sound?.playCrash?.();
       this.speakVoice('我的車被搶了啦！');
     } else {
@@ -512,7 +740,73 @@ export class TaiwanSandboxSystem {
       }
     }
 
-    // 4. Update Wanted Stars HUD
+    // 4. Crazy Taxi Passengers & Active Fare Update
+    const isDrivingTaxi = (this.playerMode === 'driving' && this.drivenVehicleType === 'taxi');
+    this.taxiPassengers.forEach(p => {
+      p.group.visible = isDrivingTaxi && p.active && !this.activeTaxiFare;
+      if (p.group.visible) {
+        p.badge.rotation.y += dt * 3.0;
+        p.halo.rotation.z += dt * 2.0;
+
+        // Check distance for pickup
+        const dist = playerPos.distanceTo(p.pos);
+        const speed = Math.abs(this.controller.speed);
+        if (dist < 5.0 && speed < 4.2) {
+          this.pickupTaxiPassenger(p);
+        }
+      }
+    });
+
+    if (this.activeTaxiFare) {
+      this.activeTaxiFare.timer -= dt;
+      this.activeTaxiFare.meter += dt * 4.2; // ~$4.2/sec meter ticking
+
+      if (this.dom.taxiTimer) {
+        this.dom.taxiTimer.textContent = `⏱️ ${Math.max(0, Math.ceil(this.activeTaxiFare.timer))}s`;
+      }
+      if (this.dom.taxiFareVal) {
+        this.dom.taxiFareVal.textContent = `$${Math.floor(this.activeTaxiFare.meter)}`;
+      }
+
+      // Check dropoff destination
+      const distToDest = playerPos.distanceTo(this.activeTaxiFare.destPos);
+      const speed = Math.abs(this.controller.speed);
+      if (distToDest < 6.5 && speed < 4.2) {
+        this.completeTaxiFare(this.activeTaxiFare);
+      } else if (this.activeTaxiFare.timer <= 0) {
+        this.failTaxiFare(this.activeTaxiFare);
+      }
+    }
+
+    // 5. Update 3D Overhead Navigation Compass Arrow
+    let activeNavDest = null;
+    if (this.activeTaxiFare) {
+      activeNavDest = this.activeTaxiFare.destPos;
+    } else if (this.activeQuest) {
+      activeNavDest = this.activeQuest.targetPos;
+    } else if (this.gameMode?.currentTarget) {
+      activeNavDest = this.gameMode.currentTarget.pos;
+    }
+
+    if (activeNavDest && this.navArrow) {
+      this.navArrow.visible = true;
+      const heading = this.playerMode === 'on_foot' ? this.footHeading : this.controller.heading;
+      // Project 2.8m in front of vehicle on the road pavement
+      const fx = playerPos.x + Math.sin(heading) * 2.8;
+      const fz = playerPos.z + Math.cos(heading) * 2.8;
+      this.navArrow.position.set(fx, 0.08, fz);
+
+      const angle = Math.atan2(activeNavDest.x - fx, activeNavDest.z - fz);
+      this.navArrow.rotation.y = angle;
+
+      // Gentle pulsing scale
+      const s = 1.0 + Math.sin(Date.now() * 0.008) * 0.15;
+      this.navArrow.scale.set(s, s, s);
+    } else if (this.navArrow) {
+      this.navArrow.visible = false;
+    }
+
+    // 6. Update Wanted Stars HUD
     this.updateWantedHUD();
   }
 

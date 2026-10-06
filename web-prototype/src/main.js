@@ -647,6 +647,10 @@ class GameApp {
         this.cycleVehicle();
       }
       if (e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        this.taiwanSandbox?.cycleRadio();
+      }
+      if (e.key === 'Backspace') {
         this.controller.reset(0, this.controller.position.z, Math.cos(this.controller.heading) >= 0 ? 0 : Math.PI);
       }
       if (e.key.toLowerCase() === 'f') {
@@ -1372,6 +1376,110 @@ class GameApp {
         ctx.arc(sobR.x, sobR.y, 3.5, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    // 4.8 GTA Taipei Quest Beacons (阿明、小美、阿強)
+    if (this.taiwanSandbox?.quests) {
+      this.taiwanSandbox.quests.forEach(q => {
+        if (q.completed) return;
+        const qr = worldToRadar(q.pos.x, q.pos.z);
+        const dist = Math.hypot(qr.x - cx, qr.y - cy);
+        let rx = qr.x, ry = qr.y;
+        if (dist > 52) {
+          const ang = Math.atan2(qr.y - cy, qr.x - cx);
+          rx = cx + Math.cos(ang) * 51;
+          ry = cy + Math.sin(ang) * 51;
+        }
+        ctx.fillStyle = `#${q.color.toString(16).padStart(6, '0')}`;
+        ctx.beginPath();
+        ctx.arc(rx, ry, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(q.symbol, rx, ry);
+      });
+    }
+
+    // 4.9 Crazy Taxi Passengers (when driving Taxi)
+    if (this.taiwanSandbox?.drivenVehicleType === 'taxi' && this.taiwanSandbox?.taxiPassengers) {
+      this.taiwanSandbox.taxiPassengers.forEach(p => {
+        if (!p.active) return;
+        const pr = worldToRadar(p.pos.x, p.pos.z);
+        if (Math.hypot(pr.x - cx, pr.y - cy) < 55) {
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.arc(pr.x, pr.y, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#000000';
+          ctx.font = 'bold 7px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('客', pr.x, pr.y);
+        }
+      });
+    }
+
+    // 4.10 Police Pursuit Cruisers (Flashing Red/Blue)
+    if (this.traffic?.wantedHeat > 0 && this.traffic?.policeCruisers) {
+      const isRed = Math.floor(Date.now() / 180) % 2 === 0;
+      ctx.fillStyle = isRed ? '#ef4444' : '#3b82f6';
+      this.traffic.policeCruisers.forEach(pc => {
+        const pr = worldToRadar(pc.mesh.position.x, pc.mesh.position.z);
+        if (Math.hypot(pr.x - cx, pr.y - cy) < 55) {
+          ctx.beginPath();
+          ctx.arc(pr.x, pr.y, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      });
+    }
+
+    // 4.11 Dynamic GPS Navigation Line to Destination
+    let navTarget = null;
+    if (this.taiwanSandbox?.activeTaxiFare) {
+      navTarget = this.taiwanSandbox.activeTaxiFare.destPos;
+    } else if (this.taiwanSandbox?.activeQuest) {
+      navTarget = this.taiwanSandbox.activeQuest.targetPos;
+    } else if (this.gameMode?.currentTarget) {
+      navTarget = this.gameMode.currentTarget.pos;
+    }
+
+    if (navTarget) {
+      const nr = worldToRadar(navTarget.x, navTarget.z);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([4, 4]);
+      ctx.lineDashOffset = -Date.now() * 0.02;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(nr.x, nr.y);
+      ctx.stroke();
+      ctx.restore();
+
+      // Pulsing destination pin on radar border if far
+      const dist = Math.hypot(nr.x - cx, nr.y - cy);
+      let px = nr.x, py = nr.y;
+      if (dist > 52) {
+        const ang = Math.atan2(nr.y - cy, nr.x - cx);
+        px = cx + Math.cos(ang) * 51;
+        py = cy + Math.sin(ang) * 51;
+      }
+      ctx.fillStyle = '#00f0ff';
+      ctx.beginPath();
+      ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
     }
 
     // 5. Draw Player at Center (Cyan forward arrow)

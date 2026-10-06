@@ -88,6 +88,39 @@
       <div id="wanted-sub" class="wanted-sub">警網高速攔截追逐中！</div>
     </div>
 
+    <!-- GTA-Style Radio Station Popup Banner -->
+    <div id="radio-banner" class="radio-banner hidden">
+      <div class="radio-banner-icon">📻</div>
+      <div class="radio-banner-info">
+        <div id="radio-banner-freq" class="radio-banner-freq">FM 94.87</div>
+        <div id="radio-banner-name" class="radio-banner-name">警廣即時路況台</div>
+      </div>
+      <div class="radio-banner-bars">
+        <span></span><span></span><span></span><span></span>
+      </div>
+    </div>
+
+    <!-- Crazy Taxi Fare Meter HUD -->
+    <div id="taxi-meter-hud" class="taxi-meter-hud hidden">
+      <div class="taxi-meter-header">
+        <span class="taxi-badge">🚕 台灣大車隊 · 跳錶營業</span>
+        <span id="taxi-timer" class="taxi-timer">⏱️ 48s</span>
+      </div>
+      <div class="taxi-meter-body">
+        <div class="taxi-meter-fare-box">
+          <span class="taxi-fare-label">跳錶車資</span>
+          <span id="taxi-fare-val" class="taxi-fare-val">$85</span>
+        </div>
+        <div class="taxi-meter-dest-box">
+          <span class="taxi-dest-label">乘客目的地：</span>
+          <span id="taxi-dest-name" class="taxi-dest-name">台北車站 (西三門)</span>
+        </div>
+      </div>
+      <div class="taxi-meter-dialogue" id="taxi-passenger-note">
+        「司機大哥拜託快點！要趕不上高鐵了！」
+      </div>
+    </div>
+
     <div class="street-card">
       <div class="street-eyebrow">FORMOSA / 街區探索</div>
       <div id="district-name">民生早餐街</div>
@@ -184,12 +217,13 @@
       <div class="quick-controls">
         <button id="btn-horn" class="hud-btn btn-horn">📢 叭叭！(H)</button>
         <button id="btn-hijack" class="hud-btn btn-hijack" style="border-color: #38bdf8; color: #38bdf8; font-weight: bold;">🚶 下車 (F)</button>
+        <button id="btn-radio" class="hud-btn btn-radio" style="border-color: #a855f7; color: #d8b4fe; font-weight: bold;">📻 電台 (R)</button>
         <button id="btn-camera" class="hud-btn">🎥 視角 (C)</button>
         <button id="btn-weather" class="hud-btn btn-weather">🌅 逢甲黃昏 (T)</button>
         <button id="btn-toggle-touch" class="hud-btn btn-touch-toggle">📱 觸控鍵盤</button>
         <button id="btn-shop" class="hud-btn btn-shop">🏪 車行改裝</button>
         <button id="btn-mute" class="hud-btn">🔊 聲音</button>
-        <button id="btn-reset" class="hud-btn">🔄 重生 (R)</button>
+        <button id="btn-reset" class="hud-btn">🔄 重生 (Bksp)</button>
         <button id="btn-hud-quit" class="hud-btn btn-quit" title="暫停並離開遊戲 (Esc)">🚪 離開 (Esc)</button>
       </div>
     </div>
@@ -210,12 +244,13 @@
       <span><b>W / ↑</b> 加速／前進</span>
       <span><b>A D / ← →</b> 壓車轉彎</span>
       <span><b>F</b> 下車／搶車</span>
+      <span><b>R</b> 切換電台</span>
+      <span><b>H</b> 按喇叭／喊話</span>
       <span><b>Shift / Q</b> 翹孤輪／疾跑</span>
       <span><b>空白鍵</b> 煞車／跳躍</span>
       <span><b>S / ↓</b> 減速／倒退</span>
-      <span><b>H</b> 按喇叭／喊話</span>
       <span><b>V</b> 換車</span>
-      <span><b>水溝蓋</b> 極限加速</span>
+      <span><b>Backspace</b> 重生</span>
     </div>
 
     <!-- Floating Vehicle Hijack & Interact Prompt -->

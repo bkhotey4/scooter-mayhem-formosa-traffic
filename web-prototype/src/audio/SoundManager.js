@@ -17,6 +17,18 @@ export class SoundManager {
     this.bgmPlaying = false;
     this.bgmTimer = null;
 
+    // GTA Taipei Radio Stations System
+    this.radioStations = [
+      { id: 0, name: '電台關閉 (OFF)', freq: 'OFF', genre: 'MUTE', desc: '安靜享受台北街頭與車流聲' },
+      { id: 1, name: '警廣即時路況台', freq: 'FM 94.87', genre: 'TRAFFIC', desc: '警民連線 · 掌握三寶與測速即時路況' },
+      { id: 2, name: '金光閃閃台客電音台', freq: 'FM 88.8', genre: 'TECHNO', desc: '台客重低音 · 128 BPM 狂飆重低音節奏' },
+      { id: 3, name: '台北深夜 Lo-Fi 金曲台', freq: 'FM 106.9', genre: 'LOFI', desc: '深夜微醺 · 療癒爵士電鋼琴與暖心旋律' }
+    ];
+    this.currentRadioStationIndex = 0;
+    this.radioTimer = null;
+    this.radioActiveNode = null;
+    this.onTrafficBroadcast = null;
+
     // Master bus & recording stream destination
     this.masterOut = null;
     this.streamDest = null;
@@ -1003,6 +1015,249 @@ export class SoundManager {
     gain.connect(this.out);
     noise.start(now);
     noise.stop(now + 0.46);
+  }
+
+  // ==========================================
+  // GTA TAIPEI VEHICLE RADIO SYSTEM
+  // ==========================================
+
+  playRadioTuningChirp() {
+    if (!this.initialized || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    
+    // Tuning dial click & static squeak
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1400, now);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.14);
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+
+  cycleRadioStation() {
+    if (!this.initialized) this.init();
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+    this.playRadioTuningChirp();
+    const nextIdx = (this.currentRadioStationIndex + 1) % this.radioStations.length;
+    return this.setRadioStation(nextIdx);
+  }
+
+  setRadioStation(idx) {
+    if (idx < 0 || idx >= this.radioStations.length) idx = 0;
+    this.stopRadioStation();
+    this.currentRadioStationIndex = idx;
+    const station = this.radioStations[idx];
+
+    if (idx !== 0 && !this.muted) {
+      this.startRadioPlayback(station);
+    }
+    return station;
+  }
+
+  stopRadioStation() {
+    if (this.radioTimer) {
+      clearInterval(this.radioTimer);
+      this.radioTimer = null;
+    }
+    if (this.radioNoiseNode) {
+      try {
+        this.radioNoiseNode.stop();
+        this.radioNoiseNode.disconnect();
+      } catch (_) {}
+      this.radioNoiseNode = null;
+    }
+    if (this.radioNoiseGain) {
+      try { this.radioNoiseGain.disconnect(); } catch (_) {}
+      this.radioNoiseGain = null;
+    }
+  }
+
+  startRadioPlayback(station) {
+    if (!this.ctx || this.muted) return;
+    if (station.genre === 'TRAFFIC') {
+      this.startPoliceTrafficRadio();
+    } else if (station.genre === 'TECHNO') {
+      this.startTechnoRadio();
+    } else if (station.genre === 'LOFI') {
+      this.startLofiRadio();
+    }
+  }
+
+  startPoliceTrafficRadio() {
+    // 1. Radio Carrier Static Hiss
+    const bufferSize = Math.floor(this.ctx.sampleRate * 2.0);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * 0.4;
+    }
+    this.radioNoiseNode = this.ctx.createBufferSource();
+    this.radioNoiseNode.buffer = buffer;
+    this.radioNoiseNode.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, this.ctx.currentTime);
+    filter.Q.setValueAtTime(2.2, this.ctx.currentTime);
+
+    this.radioNoiseGain = this.ctx.createGain();
+    this.radioNoiseGain.gain.setValueAtTime(0.007, this.ctx.currentTime);
+
+    this.radioNoiseNode.connect(filter);
+    filter.connect(this.radioNoiseGain);
+    this.radioNoiseGain.connect(this.out);
+    this.radioNoiseNode.start();
+
+    // 2. Initial radio alert beeps
+    const playRadioBeep = () => {
+      if (!this.ctx || this.currentRadioStationIndex !== 1) return;
+      const now = this.ctx.currentTime;
+      [880, 1174.66].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now + idx * 0.12);
+        g.gain.setValueAtTime(0.12, now + idx * 0.12);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.1);
+        osc.connect(g);
+        g.connect(this.out);
+        osc.start(now + idx * 0.12);
+        osc.stop(now + idx * 0.12 + 0.12);
+      });
+      // Fire traffic announcement callback
+      this.onTrafficBroadcast?.();
+    };
+
+    playRadioBeep();
+    this.radioTimer = setInterval(playRadioBeep, 14000);
+  }
+
+  startTechnoRadio() {
+    // 128 BPM Tai-Ke Techno Synth Rhythm (~234ms per step)
+    const bassNotes = [58.27, 58.27, 69.30, 77.78, 58.27, 58.27, 87.31, 77.78]; // Bb0, Bb0, Db1, Eb1...
+    let step = 0;
+
+    const playTechnoStep = () => {
+      if (!this.ctx || this.currentRadioStationIndex !== 2) return;
+      const now = this.ctx.currentTime;
+
+      // Punchy Bass Kick on steps 0, 2, 4, 6
+      if (step % 2 === 0) {
+        const kickOsc = this.ctx.createOscillator();
+        const kickGain = this.ctx.createGain();
+        kickOsc.type = 'sine';
+        kickOsc.frequency.setValueAtTime(140, now);
+        kickOsc.frequency.exponentialRampToValueAtTime(38, now + 0.09);
+        kickGain.gain.setValueAtTime(0.28, now);
+        kickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        kickOsc.connect(kickGain);
+        kickGain.connect(this.out);
+        kickOsc.start(now);
+        kickOsc.stop(now + 0.11);
+      } else {
+        // Offbeat Hi-hat
+        const hhOsc = this.ctx.createOscillator();
+        const hhGain = this.ctx.createGain();
+        hhOsc.type = 'square';
+        hhOsc.frequency.setValueAtTime(9500, now);
+        hhGain.gain.setValueAtTime(0.03, now);
+        hhGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+        hhOsc.connect(hhGain);
+        hhGain.connect(this.out);
+        hhOsc.start(now);
+        hhOsc.stop(now + 0.06);
+      }
+
+      // Synth Bassline on every 8th note
+      const noteFreq = bassNotes[step % bassNotes.length] * 2.0;
+      const bOsc = this.ctx.createOscillator();
+      const bFilter = this.ctx.createBiquadFilter();
+      const bGain = this.ctx.createGain();
+
+      bOsc.type = 'sawtooth';
+      bOsc.frequency.setValueAtTime(noteFreq, now);
+
+      bFilter.type = 'lowpass';
+      bFilter.frequency.setValueAtTime(650, now);
+      bFilter.Q.setValueAtTime(5.0, now);
+
+      bGain.gain.setValueAtTime(0.09, now);
+      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+      bOsc.connect(bFilter);
+      bFilter.connect(bGain);
+      bGain.connect(this.out);
+      bOsc.start(now);
+      bOsc.stop(now + 0.21);
+
+      step++;
+    };
+
+    playTechnoStep();
+    this.radioTimer = setInterval(playTechnoStep, 234);
+  }
+
+  startLofiRadio() {
+    // 82 BPM Taipei Midnight Lo-Fi Jazz Chords (~365ms per beat)
+    const chords = [
+      [146.83, 220.00, 261.63, 329.63], // Dm9
+      [196.00, 246.94, 329.63, 392.00], // G13
+      [130.81, 196.00, 246.94, 293.66], // Cmaj9
+      [110.00, 174.61, 220.00, 277.18]  // A7(b13)
+    ];
+    let chordIdx = 0;
+
+    const playLofiChord = () => {
+      if (!this.ctx || this.currentRadioStationIndex !== 3) return;
+      const now = this.ctx.currentTime;
+      const notes = chords[chordIdx % chords.length];
+
+      notes.forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = i === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.02);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(950, now);
+
+        gain.gain.setValueAtTime(0.06, now + i * 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.out);
+        osc.start(now + i * 0.02);
+        osc.stop(now + 1.4);
+      });
+
+      // Soft lofi kick on beat
+      const kick = this.ctx.createOscillator();
+      const kGain = this.ctx.createGain();
+      kick.type = 'sine';
+      kick.frequency.setValueAtTime(95, now);
+      kick.frequency.exponentialRampToValueAtTime(32, now + 0.15);
+      kGain.gain.setValueAtTime(0.18, now);
+      kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      kick.connect(kGain);
+      kGain.connect(this.out);
+      kick.start(now);
+      kick.stop(now + 0.17);
+
+      chordIdx++;
+    };
+
+    playLofiChord();
+    this.radioTimer = setInterval(playLofiChord, 1460); // 4 beats per chord
   }
 }
 
