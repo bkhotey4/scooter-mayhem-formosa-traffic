@@ -32,9 +32,20 @@ async function testGtaPrologueStores() {
   });
   console.log('Prologue state:', prologueState);
 
+  // Capture character in upright stance
   const screenshotPrologueFoot = 'C:/Users/凱/.gemini/antigravity/brain/4eb164eb-a55c-418c-ae54-c60d3fa2f58a/gta_prologue_on_foot.png';
   await page.screenshot({ path: screenshotPrologueFoot });
   console.log('Captured gta_prologue_on_foot.png');
+
+  // Walk forward by holding 'KeyW' to see walking gait
+  console.log('Walking forward with W key to test walking animation...');
+  await page.keyboard.down('KeyW');
+  await new Promise(r => setTimeout(r, 800)); // walk for 800ms
+  const screenshotWalking = 'C:/Users/凱/.gemini/antigravity/brain/4eb164eb-a55c-418c-ae54-c60d3fa2f58a/gta_character_walking_gait.png';
+  await page.screenshot({ path: screenshotWalking });
+  console.log('Captured gta_character_walking_gait.png');
+  await page.keyboard.up('KeyW');
+  await new Promise(r => setTimeout(r, 400));
 
   // 3. Approach Cousin Ming's Garage and trigger dialogue
   console.log('Talking to Cousin Ming at garage...');

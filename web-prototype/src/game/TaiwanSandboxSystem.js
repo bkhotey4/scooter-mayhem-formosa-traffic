@@ -27,8 +27,8 @@ export class TaiwanSandboxSystem {
     this.originalScooterVisible = true;
     this.parkedScooterPos = null;
 
-    // Create On-Foot Pedestrian Character
-    this.footRider = this.factory.createRider();
+    // Create On-Foot Pedestrian Character with Articulated Limbs
+    this.footRider = this.createWalkingPlayerCharacter();
     this.footRider.name = 'playerOnFootRider';
     this.footRider.visible = false;
     this.scene.add(this.footRider);
@@ -983,18 +983,19 @@ export class TaiwanSandboxSystem {
 
         // Walk Animation (Swing limbs)
         this.walkAnimPhase += dt * (isSprint ? 16 : 9);
-        this.animateRiderLimbs(this.footRider, this.walkAnimPhase);
+        this.animateWalkingCharacter(this.footRider, this.walkAnimPhase, true, isSprint, dt);
       } else {
         this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, 0, dt * 12);
-        this.resetRiderLimbs(this.footRider);
+        this.animateWalkingCharacter(this.footRider, this.walkAnimPhase, false, false, dt);
       }
 
       // Bound player within city road and sidewalk corridor
       this.footPos.x = THREE.MathUtils.clamp(this.footPos.x, -75, 75);
       this.footPos.z = THREE.MathUtils.clamp(this.footPos.z, -190, 190);
 
-      // Sync 3D Foot Mesh
-      this.footRider.position.copy(this.footPos);
+      // Sync 3D Foot Mesh (retains y bounce from walking gait)
+      this.footRider.position.x = this.footPos.x;
+      this.footRider.position.z = this.footPos.z;
       this.footRider.rotation.y = this.footHeading;
 
       // Keep parked scooter mesh at parked position
@@ -1198,24 +1199,246 @@ export class TaiwanSandboxSystem {
     }
   }
 
-  animateRiderLimbs(rider, phase) {
-    // Subtle leg & arm rotation during walk
-    const legSwing = Math.sin(phase) * 0.35;
-    const armSwing = -Math.sin(phase) * 0.35;
-    
-    // Find limbs if available
-    rider.traverse(child => {
-      if (child.name?.includes('Arm') || child.name?.includes('Leg')) {
-        child.rotation.x = legSwing;
-      }
+  createWalkingPlayerCharacter() {
+    const root = new THREE.Group();
+    root.name = 'walkingPlayerRoot';
+
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdbac, roughness: 0.6 });
+    const jacketMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.5 }); // Delivery Cyan/Blue
+    const jeansMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }); // Dark Denim Jeans
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }); // Black sneakers
+    const soleMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc }); // White shoe sole
+    const helmetMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.3 }); // Retro Emerald 3/4 Helmet
+    const reflectiveMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 }); // High-vis reflective stripes
+    const backpackMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5 }); // Courier Thermal Bag
+
+    // 1. Torso & Upper Body
+    const torsoGroup = new THREE.Group();
+    torsoGroup.name = 'torso';
+    torsoGroup.position.set(0, 1.02, 0);
+
+    // Torso Jacket
+    const torsoGeo = new THREE.BoxGeometry(0.36, 0.46, 0.24);
+    const torsoMesh = new THREE.Mesh(torsoGeo, jacketMat);
+    torsoMesh.castShadow = true;
+    torsoGroup.add(torsoMesh);
+
+    // High-visibility safety belt across chest
+    const visGeo = new THREE.BoxGeometry(0.37, 0.05, 0.25);
+    const visMesh = new THREE.Mesh(visGeo, reflectiveMat);
+    visMesh.position.y = 0.05;
+    torsoGroup.add(visMesh);
+
+    // Delivery Thermal Backpack
+    const bagGeo = new THREE.BoxGeometry(0.34, 0.38, 0.24);
+    const bagMesh = new THREE.Mesh(bagGeo, backpackMat);
+    bagMesh.position.set(0, 0.02, -0.22);
+    bagMesh.castShadow = true;
+    torsoGroup.add(bagMesh);
+
+    // Backpack reflective patch
+    const bagPatch = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.01), reflectiveMat);
+    bagPatch.position.set(0, 0.02, -0.345);
+    torsoGroup.add(bagPatch);
+
+    // Shoulder Straps
+    [-0.11, 0.11].forEach(sx => {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.02), reflectiveMat);
+      strap.position.set(sx, 0.02, 0.125);
+      torsoGroup.add(strap);
     });
+
+    root.add(torsoGroup);
+
+    // 2. Head & Helmet
+    const headGroup = new THREE.Group();
+    headGroup.name = 'head';
+    headGroup.position.set(0, 1.40, 0);
+
+    // Face / Head
+    const face = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 14), skinMat);
+    headGroup.add(face);
+
+    // Retro Taiwanese 3/4 Motorcycle Helmet
+    const helmetGeo = new THREE.SphereGeometry(0.152, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.65);
+    const helmet = new THREE.Mesh(helmetGeo, helmetMat);
+    helmet.position.set(0, 0.03, -0.01);
+    headGroup.add(helmet);
+
+    // Helmet Edge Trim
+    const trimGeo = new THREE.TorusGeometry(0.15, 0.012, 8, 24);
+    const trim = new THREE.Mesh(trimGeo, new THREE.MeshBasicMaterial({ color: 0x111827 }));
+    trim.rotation.x = Math.PI / 2;
+    trim.position.set(0, -0.01, -0.01);
+    headGroup.add(trim);
+
+    // Tinted Flip-up Visor
+    const visorGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.12, 16, 1, true, -Math.PI / 3, (Math.PI * 2) / 3);
+    const visorMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      transparent: true,
+      opacity: 0.65,
+      roughness: 0.1
+    });
+    const visor = new THREE.Mesh(visorGeo, visorMat);
+    visor.position.set(0, 0, 0.04);
+    headGroup.add(visor);
+
+    root.add(headGroup);
+
+    // 3. Left Leg (Hip Joint Pivot at y = 0.75)
+    const leftLeg = new THREE.Group();
+    leftLeg.name = 'leftLeg';
+    leftLeg.position.set(-0.12, 0.75, 0);
+
+    const lThigh = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.36, 10), jeansMat);
+    lThigh.position.set(0, -0.18, 0);
+    lThigh.castShadow = true;
+    leftLeg.add(lThigh);
+
+    const lCalf = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.36, 10), jeansMat);
+    lCalf.position.set(0, -0.52, 0);
+    lCalf.castShadow = true;
+    leftLeg.add(lCalf);
+
+    const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.22), shoeMat);
+    lShoe.position.set(0, -0.68, 0.04);
+    lShoe.castShadow = true;
+    leftLeg.add(lShoe);
+
+    const lSole = new THREE.Mesh(new THREE.BoxGeometry(0.122, 0.02, 0.222), soleMat);
+    lSole.position.set(0, -0.71, 0.04);
+    leftLeg.add(lSole);
+
+    root.add(leftLeg);
+
+    // 4. Right Leg (Hip Joint Pivot at y = 0.75)
+    const rightLeg = new THREE.Group();
+    rightLeg.name = 'rightLeg';
+    rightLeg.position.set(0.12, 0.75, 0);
+
+    const rThigh = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.36, 10), jeansMat);
+    rThigh.position.set(0, -0.18, 0);
+    rThigh.castShadow = true;
+    rightLeg.add(rThigh);
+
+    const rCalf = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.36, 10), jeansMat);
+    rCalf.position.set(0, -0.52, 0);
+    rCalf.castShadow = true;
+    rightLeg.add(rCalf);
+
+    const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.22), shoeMat);
+    rShoe.position.set(0, -0.68, 0.04);
+    rShoe.castShadow = true;
+    rightLeg.add(rShoe);
+
+    const rSole = new THREE.Mesh(new THREE.BoxGeometry(0.122, 0.02, 0.222), soleMat);
+    rSole.position.set(0, -0.71, 0.04);
+    rightLeg.add(rSole);
+
+    root.add(rightLeg);
+
+    // 5. Left Arm (Shoulder Pivot at y = 1.22)
+    const leftArm = new THREE.Group();
+    leftArm.name = 'leftArm';
+    leftArm.position.set(-0.24, 1.22, 0);
+
+    const lSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.32, 10), jacketMat);
+    lSleeve.position.set(0, -0.16, 0);
+    lSleeve.castShadow = true;
+    leftArm.add(lSleeve);
+
+    const lForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.04, 0.26, 10), skinMat);
+    lForearm.position.set(0, -0.42, 0);
+    lForearm.castShadow = true;
+    leftArm.add(lForearm);
+
+    const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), skinMat);
+    lHand.position.set(0, -0.55, 0);
+    leftArm.add(lHand);
+
+    root.add(leftArm);
+
+    // 6. Right Arm (Shoulder Pivot at y = 1.22)
+    const rightArm = new THREE.Group();
+    rightArm.name = 'rightArm';
+    rightArm.position.set(0.24, 1.22, 0);
+
+    const rSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.32, 10), jacketMat);
+    rSleeve.position.set(0, -0.16, 0);
+    rSleeve.castShadow = true;
+    rightArm.add(rSleeve);
+
+    const rForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.04, 0.26, 10), skinMat);
+    rForearm.position.set(0, -0.42, 0);
+    rForearm.castShadow = true;
+    rightArm.add(rForearm);
+
+    const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), skinMat);
+    rHand.position.set(0, -0.55, 0);
+    rightArm.add(rHand);
+
+    root.add(rightArm);
+
+    // Cache child references on userData for fast 60fps animation without scene graph traversal
+    root.userData = {
+      torso: torsoGroup,
+      head: headGroup,
+      leftLeg,
+      rightLeg,
+      leftArm,
+      rightArm
+    };
+
+    return root;
   }
 
-  resetRiderLimbs(rider) {
-    rider.traverse(child => {
-      if (child.name?.includes('Arm') || child.name?.includes('Leg')) {
-        child.rotation.x = 0;
+  animateWalkingCharacter(character, phase, isMoving, isSprint, dt) {
+    const { torso, leftLeg, rightLeg, leftArm, rightArm } = character.userData || {};
+    if (!leftLeg || !rightLeg || !leftArm || !rightArm) return;
+
+    if (isMoving) {
+      const amp = isSprint ? 0.75 : 0.50; // Swing amplitude in radians (~43 deg)
+      const legPhase = Math.sin(phase);
+
+      // 1. Natural Leg Swing (Left & Right opposite phase)
+      leftLeg.rotation.x = legPhase * amp;
+      rightLeg.rotation.x = -legPhase * amp;
+
+      // 2. Natural Arm Swing (Opposite to corresponding leg)
+      leftArm.rotation.x = -legPhase * amp * 0.85;
+      rightArm.rotation.x = legPhase * amp * 0.85;
+
+      // 3. Subtle Arm Splay Outwards (跑步時雙臂自然微張)
+      leftArm.rotation.z = isSprint ? -0.15 : -0.06;
+      rightArm.rotation.z = isSprint ? 0.15 : 0.06;
+
+      // 4. Vertical Step Bobbing (踩踏步態上下起伏)
+      const stepBounce = Math.abs(Math.sin(phase)) * (isSprint ? 0.07 : 0.035);
+      character.position.y = stepBounce;
+
+      // 5. Torso & Shoulder Counter-Twist (骨盆與軀幹自然反向扭轉)
+      if (torso) {
+        torso.rotation.y = -legPhase * 0.12;
+        torso.rotation.z = Math.cos(phase) * 0.03;
       }
-    });
+    } else {
+      // Smoothly blend back to standing neutral stance
+      leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, 0, dt * 12);
+      rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, 0, dt * 12);
+      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, 0, dt * 12);
+      rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, 0, dt * 12);
+      leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, 0, dt * 12);
+      rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, 0, dt * 12);
+
+      // Subtle breathing motion while standing still
+      const breath = Math.sin(Date.now() * 0.003) * 0.012;
+      character.position.y = THREE.MathUtils.lerp(character.position.y, breath, dt * 8);
+
+      if (torso) {
+        torso.rotation.y = THREE.MathUtils.lerp(torso.rotation.y, 0, dt * 10);
+        torso.rotation.z = THREE.MathUtils.lerp(torso.rotation.z, 0, dt * 10);
+      }
+    }
   }
 }
