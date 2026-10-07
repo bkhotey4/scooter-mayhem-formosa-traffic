@@ -190,7 +190,9 @@ export class TutorialGuide {
 
   update(dt, ctxSources) {
     const c = this.buildContext(ctxSources, dt);
-    this.tipAge += dt;
+    // While the new-order popup is up the tip is hidden by CSS; don't age it.
+    const popupOpen = typeof document !== 'undefined' && document.body?.classList?.contains('order-popup-open');
+    if (!popupOpen) this.tipAge += dt;
 
     if (this.subtitleTimer > 0) {
       this.subtitleTimer -= dt;

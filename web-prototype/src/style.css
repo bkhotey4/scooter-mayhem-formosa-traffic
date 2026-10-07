@@ -2947,7 +2947,7 @@ body.touch-enabled .touch-controls,
    ======================================================== */
 .radio-banner {
   position: absolute;
-  top: 76px;
+  top: 118px; /* below the countdown timer card */
   left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 42, 0.94);
@@ -3511,6 +3511,7 @@ body.touch-enabled .touch-controls,
 }
 
 /* Step-by-step tutorial guide (tip card + NPC subtitles) */
+.order-popup-open .tut-tip { display: none; }
 .hud-prologue .mission-card,
 .hud-prologue .timer-card { display: none; }
 .tut-tip {

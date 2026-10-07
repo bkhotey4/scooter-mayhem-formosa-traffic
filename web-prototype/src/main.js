@@ -1065,6 +1065,7 @@ class GameApp {
     if (this.ui.orderCardNote) this.ui.orderCardNote.innerText = `「${order.note}」`;
 
     this.ui.orderCardPopup.classList.remove('hidden');
+    document.body.classList.add('order-popup-open');
     requestAnimationFrame(() => {
       this.ui.orderCardPopup.classList.add('animate-in');
     });
@@ -1074,6 +1075,7 @@ class GameApp {
       this.ui.orderCardPopup.classList.remove('animate-in');
       setTimeout(() => {
         this.ui.orderCardPopup.classList.add('hidden');
+        document.body.classList.remove('order-popup-open');
       }, 400);
     }, 4800);
   }

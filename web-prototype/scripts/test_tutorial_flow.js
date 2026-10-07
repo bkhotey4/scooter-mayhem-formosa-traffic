@@ -33,6 +33,8 @@ try {
     const tip = document.querySelector('.tut-tip');
     return {
       tip: tip.classList.contains('hidden') ? null : tip.querySelector('.tut-tip-title').textContent,
+      tipDisplayed: getComputedStyle(tip).display !== 'none',
+      orderPopupOpen: document.body.classList.contains('order-popup-open'),
       subtitle: document.querySelector('.tut-subtitle').classList.contains('hidden') ? null : document.querySelector('.tut-subtitle').innerText,
       stage: sb.prologueActive ? sb.prologueStage : 'completed',
       foot: { x: sb.footPos.x, z: sb.footPos.z },
@@ -57,26 +59,19 @@ try {
   assert.ok(walked > 6, `W walks the player on foot (walked ${walked.toFixed(1)}m)`);
   assert.notEqual(s.tip, '移動', 'walk tip dismisses after walking');
 
-  // Ming's greeting subtitle once within range; then step into his beacon.
-  await page.evaluate(() => {
-    const sb = window.app.taiwanSandbox;
-    const ming = sb.quests.find(q => q.id === 'ming_tea').pos;
-    sb.footPos.set(ming.x - 5, 0, ming.z - 2);
-  });
-  await wait(500);
-  s = await state();
-  assert.equal(s.tip, '對話', 'talk tip appears near Ming');
-  assert.match(s.subtitle || '', /表哥阿明/, 'Ming greets with a subtitle');
+  // Keep walking straight: Ming stands ~31 m up the start sidewalk.
+  const t0 = Date.now();
+  let sawGreeting = false;
+  await page.keyboard.down('w');
+  for (let i = 0; i < 100 && !(s = await state()).questModalOpen; i++) {
+    sawGreeting ||= /表哥阿明/.test(s.subtitle || '');
+    await wait(150);
+  }
+  await page.keyboard.up('w');
+  console.log(`Reached Ming on foot in ${((Date.now() - t0) / 1000).toFixed(1)}s (headless)`);
+  assert.equal(s.questModalOpen, true, 'walking straight ahead reaches Ming and opens his dialogue');
+  assert.ok(sawGreeting, 'Ming greets with a subtitle');
   await page.screenshot({ path: `${SHOTS}/tutorial-02-talk-tip.png` });
-
-  await page.evaluate(() => {
-    const sb = window.app.taiwanSandbox;
-    const ming = sb.quests.find(q => q.id === 'ming_tea').pos;
-    sb.footPos.set(ming.x - 1, 0, ming.z);
-  });
-  await wait(400);
-  s = await state();
-  assert.equal(s.questModalOpen, true, 'Ming dialogue opens on entering his beacon');
   assert.equal(await page.$eval('#quest-npc-name', el => el.textContent), '表哥阿明');
   await page.click('#btn-accept-quest');
   await wait(500);
@@ -98,6 +93,9 @@ try {
   s = await state();
   assert.equal(s.stage, 'completed');
   assert.equal(s.tip, '催油門', 'riding tips start after boarding');
+  assert.equal(s.tipDisplayed, !s.orderPopupOpen, 'tip waits while the new-order popup is up');
+  await page.waitForFunction(() => !document.body.classList.contains('order-popup-open'), { timeout: 15000 });
+  assert.equal((await state()).tipDisplayed, true, 'tip shows after the popup closes');
   assert.equal(s.missionCardVisible, true, 'delivery card returns after the prologue');
 
   await page.keyboard.down('w');

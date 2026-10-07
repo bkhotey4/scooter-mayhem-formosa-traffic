@@ -41,7 +41,8 @@ export class TaiwanSandboxSystem {
         npcName: '表哥阿明',
         npcTitle: '西門町改裝車行老手',
         avatar: '👨‍🦱',
-        pos: new THREE.Vector3(4.5, 0, -45),
+        // ~31 m straight up the start sidewalk, so the prologue walk stays short.
+        pos: new THREE.Vector3(-5.5, 0, -104),
         dialogue: '「欸！表弟！這裡啦！你那台車改得很秋喔！剛剛那台發財車在前面被三寶卡住了，快幫我去重慶南路送這箱特級茶葉！限時 65 秒，小費算你 $1200！」',
         rewardText: '現金 $1200 ＋ 滿格氮氣瓶',
         rewardMoney: 1200,
