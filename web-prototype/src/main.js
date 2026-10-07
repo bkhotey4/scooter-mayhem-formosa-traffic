@@ -525,6 +525,7 @@ class GameApp {
     this.timeWeather.onModeChange = (mode) => {
       if (this.ui.btnWeather) this.ui.btnWeather.innerText = `${mode.name} (T)`;
       this.artDirection.setMode(mode, this.factory);
+      this.city?.dressing?.setNeon(mode.neonMultiplier);
       this.postFx?.setMood({ night: mode.id === 'MIDNIGHT', storm: mode.id === 'STORM' });
       this.controller.isStormWeather = mode.id === 'STORM';
     };
@@ -1881,6 +1882,7 @@ class GameApp {
     this.lastFrameTime = now;
     const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
     this.artDirection.update(dt, this.controller.position);
+    if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
     this.worldMap.update(active);
     // Keep the high-resolution shadow area around the player, not the whole map.

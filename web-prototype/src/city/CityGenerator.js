@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { WORLD_BOUNDS, ROADS, LANDMARKS, expandWorld } from './ExplorationWorld.js';
 import { enrichStreet, batchStaticStreet } from './StreetLife.js';
+import { CityDressing } from './CityDressing.js';
 
 export class CityGenerator {
   constructor(scene, modelFactory) {
@@ -19,6 +20,7 @@ export class CityGenerator {
     this.speedBumps = [];
     this.airCompressorPos = new THREE.Vector3(-6.2, 0, 148);
     this.sobrietyCheckpointPos = new THREE.Vector3(2.5, 0, 45);
+    this.dressing = new CityDressing(scene, modelFactory);
   }
 
   generateCity() {
@@ -32,6 +34,9 @@ export class CityGenerator {
     enrichStreet(this.scene, this.factory, this.colliders);
     expandWorld(this.scene, this.factory, this.colliders);
     batchStaticStreet(this.scene, this.scene.children.filter(o => !existing.has(o)));
+    // Added after batching: the signs are already one merged mesh and the
+    // crowd is instanced + animated, so they must stay out of the static batch.
+    this.dressing.finalize();
     this.createDeliveryPoints();
 
     return {
@@ -452,47 +457,21 @@ export class CityGenerator {
 
     blockRanges.forEach(b => {
       for (let z = b.minZ + 8; z <= b.maxZ - 6; z += b.stepZ) {
-        // 1. Central West Shophouses facing Main Avenue (X = -18)
-        const signW = signs[signIdx % signs.length]; signIdx++;
-        const bldgW = this.factory.createTaiwanBuilding(15, 14 + Math.random() * 8, 15, signW.text, signW.sub);
-        bldgW.position.set(-18, 0, z);
-        bldgW.rotation.y = Math.PI / 2;
-        this.scene.add(bldgW);
-
-        // 2. Central East Shophouses facing Main Avenue (X = 18)
-        const signE = signs[signIdx % signs.length]; signIdx++;
-        const bldgE = this.factory.createTaiwanBuilding(15, 14 + Math.random() * 8, 15, signE.text, signE.sub);
-        bldgE.position.set(18, 0, z);
-        bldgE.rotation.y = -Math.PI / 2;
-        this.scene.add(bldgE);
-
-        // 3. Mid West Shophouses facing West Alley & Avenue (X = -48)
-        const signOutW = signs[signIdx % signs.length]; signIdx++;
-        const bldgOutW = this.factory.createTaiwanBuilding(14, 12 + Math.random() * 6, 15, signOutW.text, signOutW.sub);
-        bldgOutW.position.set(-48, 0, z);
-        bldgOutW.rotation.y = Math.PI / 2;
-        this.scene.add(bldgOutW);
-
-        // 4. Mid East Shophouses facing East Alley & Avenue (X = 48)
-        const signOutE = signs[signIdx % signs.length]; signIdx++;
-        const bldgOutE = this.factory.createTaiwanBuilding(14, 12 + Math.random() * 6, 15, signOutE.text, signOutE.sub);
-        bldgOutE.position.set(48, 0, z);
-        bldgOutE.rotation.y = -Math.PI / 2;
-        this.scene.add(bldgOutE);
-
-        // 5. Far West Commercial Buildings (between West Ave and Waterfront Ave, X = -95)
-        const signFarW = signs[signIdx % signs.length]; signIdx++;
-        const bldgFarW = this.factory.createTaiwanBuilding(20, 16 + Math.random() * 8, 15, signFarW.text, signFarW.sub);
-        bldgFarW.position.set(-95, 0, z);
-        bldgFarW.rotation.y = Math.PI / 2;
-        this.scene.add(bldgFarW);
-
-        // 6. Far East Commercial Buildings (between East Ave and East Ring, X = 95)
-        const signFarE = signs[signIdx % signs.length]; signIdx++;
-        const bldgFarE = this.factory.createTaiwanBuilding(20, 16 + Math.random() * 8, 15, signFarE.text, signFarE.sub);
-        bldgFarE.position.set(95, 0, z);
-        bldgFarE.rotation.y = -Math.PI / 2;
-        this.scene.add(bldgFarE);
+        // Shophouse rows: [x, width, base height, height jitter, facing]
+        // Central (±18) face Main Avenue, mid (±48) the alleys, far (±95) the avenues.
+        [
+          [-18, 15, 14, 8, Math.PI / 2], [18, 15, 14, 8, -Math.PI / 2],
+          [-48, 14, 12, 6, Math.PI / 2], [48, 14, 12, 6, -Math.PI / 2],
+          [-95, 20, 16, 8, Math.PI / 2], [95, 20, 16, 8, -Math.PI / 2]
+        ].forEach(([x, w, baseH, jitter, rotY]) => {
+          const sign = signs[signIdx % signs.length]; signIdx++;
+          const h = baseH + Math.random() * jitter;
+          const bldg = this.factory.createTaiwanBuilding(w, h, 15, sign.text, sign.sub);
+          bldg.position.set(x, 0, z);
+          bldg.rotation.y = rotY;
+          this.scene.add(bldg);
+          this.dressing.addBuilding(bldg, w, h, 15);
+        });
       }
 
       // Solid Colliders for the 6 urban blocks in this Z slice

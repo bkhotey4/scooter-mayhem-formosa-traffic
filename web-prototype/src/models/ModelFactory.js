@@ -45,7 +45,8 @@ export class ModelFactory {
       potteryRed: new THREE.MeshStandardMaterial({ color: 0xbf360c, roughness: 0.75 }),
       plantGreen: new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.5 }),
       taipowerGreen: new THREE.MeshStandardMaterial({ color: 0x33691e, roughness: 0.55 }),
-      metalGutter: new THREE.MeshStandardMaterial({ color: 0x607d8b, roughness: 0.3, metalness: 0.85 }),
+      // Cast-iron grates are dull; a shiny metal reads as a light tube under bloom.
+      metalGutter: new THREE.MeshStandardMaterial({ color: 0x607d8b, roughness: 0.6, metalness: 0.6, envMapIntensity: 0.5 }),
       neonYellow: new THREE.MeshStandardMaterial({ color: 0xffd54f, emissive: 0xffb300, emissiveIntensity: 1.5 }),
       neonRed: new THREE.MeshStandardMaterial({ color: 0xff5252, emissive: 0xd50000, emissiveIntensity: 1.5 }),
       neonCyan: new THREE.MeshStandardMaterial({ color: 0x18ffff, emissive: 0x00e5ff, emissiveIntensity: 1.5 }),
