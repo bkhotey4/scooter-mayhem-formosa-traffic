@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 const browser=await puppeteer.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:'new',args:['--use-gl=angle','--use-angle=d3d11'],defaultViewport:{width:1440,height:900}});
 const page=await browser.newPage(),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
 try{
+// Clicks HUD buttons, which the default minimal HUD hides.
+await page.evaluateOnNewDocument(()=>localStorage.setItem('formosa.hudMode','full'));
 await page.goto('http://127.0.0.1:3001/',{waitUntil:'domcontentloaded',timeout:60000});await page.waitForFunction(()=>window.app?.worldMap);
 await page.click('[data-play-mode="practice"]');await page.click('#btn-start-game');
 const blocked=await page.evaluate(()=>{

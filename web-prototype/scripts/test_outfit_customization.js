@@ -12,6 +12,10 @@ async function main() {
   });
 
   const page = await browser.newPage();
+
+  // These checks click HUD buttons, which the default minimal HUD hides.
+
+  await page.evaluateOnNewDocument(() => localStorage.setItem('formosa.hudMode', 'full'));
   await page.setViewport({ width: 1440, height: 900 });
 
   console.log('Navigating to http://localhost:3001 ...');

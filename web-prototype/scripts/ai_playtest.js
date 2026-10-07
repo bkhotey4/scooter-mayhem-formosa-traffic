@@ -29,6 +29,10 @@ async function runPlaytest() {
 
   const page = await browser.newPage();
 
+  // These checks click HUD buttons, which the default minimal HUD hides.
+
+  await page.evaluateOnNewDocument(() => localStorage.setItem('formosa.hudMode', 'full'));
+
   const logs = [];
   page.on('console', msg => {
     logs.push(`[Console ${msg.type()}]: ${msg.text()}`);

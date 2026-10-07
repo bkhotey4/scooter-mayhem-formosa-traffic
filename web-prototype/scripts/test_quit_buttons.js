@@ -10,6 +10,10 @@ async function testQuitButtons() {
   });
 
   const page = await browser.newPage();
+
+  // These checks click HUD buttons, which the default minimal HUD hides.
+
+  await page.evaluateOnNewDocument(() => localStorage.setItem('formosa.hudMode', 'full'));
   await page.setViewport({ width: 1280, height: 720 });
   await page.goto('http://localhost:3001/', { waitUntil: 'domcontentloaded' });
   await new Promise(r => setTimeout(r, 1200));

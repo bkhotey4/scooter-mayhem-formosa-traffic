@@ -564,6 +564,21 @@ class GameApp {
   }
 
   setupUIEvents() {
+    let savedHud = 'minimal';
+    try { savedHud = localStorage.getItem('formosa.hudMode') || 'minimal'; } catch (_) {}
+    this.setHudMode(savedHud);
+    document.querySelectorAll('.pause-quick-btn[data-proxy]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const source = document.getElementById(btn.dataset.proxy);
+        if (!source) return;
+        if (btn.dataset.resume) this.setPaused(false);
+        source.click();
+        this.refreshPauseQuickButtons();
+      });
+    });
+    document.getElementById('btn-hud-mode')?.addEventListener('click', () => {
+      this.setHudMode(this.hudMode === 'minimal' ? 'full' : 'minimal');
+    });
     document.querySelectorAll('[data-play-mode]').forEach(button => {
       button.addEventListener('click', () => {
         this.selectedMode = button.dataset.playMode;
@@ -829,6 +844,10 @@ class GameApp {
       if (e.key.toLowerCase() === 'c') {
         this.toggleCamera();
       }
+      if (e.key.toLowerCase() === 'i') {
+        this.setHudMode(this.hudMode === 'minimal' ? 'full' : 'minimal');
+        this.showComboPopup(this.hudMode === 'minimal' ? '介面：精簡' : '介面：完整', 0);
+      }
       if (e.key.toLowerCase() === 't') {
         this.timeWeather?.nextMode();
       }
@@ -924,7 +943,37 @@ class GameApp {
     this.controller.hornPressed = false;
     document.querySelectorAll('.touch-btn.active').forEach(b => b.classList.remove('active'));
     document.getElementById('pause-modal').classList.toggle('hidden', !paused);
-    if (paused) this.sound.updateEngine(0, false);
+    if (paused) {
+      this.sound.updateEngine(0, false);
+      this.refreshPauseQuickButtons();
+    }
+  }
+
+  // Minimal HUD keeps only what is needed while riding; full restores every panel.
+  setHudMode(mode) {
+    this.hudMode = mode;
+    document.body.classList.toggle('hud-minimal', mode === 'minimal');
+    try { localStorage.setItem('formosa.hudMode', mode); } catch (_) {}
+    this.refreshPauseQuickButtons();
+  }
+
+  refreshPauseQuickButtons() {
+    document.querySelectorAll('.pause-quick-btn[data-proxy]').forEach(btn => {
+      if (btn.dataset.resume) return;
+      const source = document.getElementById(btn.dataset.proxy);
+      btn.textContent = source ? source.textContent.trim() : '';
+      btn.hidden = !source;
+    });
+    const hudBtn = document.getElementById('btn-hud-mode');
+    if (hudBtn) hudBtn.textContent = this.hudMode === 'minimal' ? '🧩 介面：精簡 (I)' : '🧩 介面：完整 (I)';
+  }
+
+  // Shows a minimal-HUD panel briefly (district/road changes), like a GTA location card.
+  flashHudPanel(el, ms = 4000) {
+    if (!el) return;
+    el.classList.add('hud-flash');
+    clearTimeout(el.hudFlashTimer);
+    el.hudFlashTimer = setTimeout(() => el.classList.remove('hud-flash'), ms);
   }
 
   returnToMainMenu() {
@@ -1339,6 +1388,12 @@ class GameApp {
     if (roadNameEl && roadNameEl.innerText !== road.name) {
       roadNameEl.innerText = road.name;
       if (roadSubEl) roadSubEl.innerText = road.sub;
+      this.flashHudPanel(document.getElementById('road-sign-badge'), 3500);
+    }
+    const streetKey = `${document.getElementById('district-name')?.textContent}|${document.getElementById('street-progress')?.textContent}`;
+    if (streetKey !== this.lastStreetKey) {
+      this.lastStreetKey = streetKey;
+      this.flashHudPanel(document.querySelector('.street-card'), 4500);
     }
   }
 
