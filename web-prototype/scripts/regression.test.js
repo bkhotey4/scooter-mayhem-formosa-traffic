@@ -636,3 +636,34 @@ test('curbside scooter row topples like dominoes and reports the chain size', as
   dressing.checkCurbHits(new THREE.Vector3(first.wx, 0, first.wz), first.row.axis.clone(), 30);
   assert.equal(hits, 1, 'fallen scooters do not re-trigger');
 });
+
+test('shift: clock ends the shift, report has title and records, daily challenge rewards once', async () => {
+  const { ShiftManager, dailyChallengeFor, shiftTitle, DAILY_CHALLENGES, SHIFT_SECONDS } = await import('../src/game/ShiftManager.js');
+  const store = {};
+  globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+  const date = new Date(2026, 9, 7);
+  const shift = new ShiftManager({ date });
+  const ch = dailyChallengeFor(date);
+  assert.equal(shift.challenge.id, ch.id);
+  assert.equal(dailyChallengeFor(new Date(2026, 9, 8)).id, DAILY_CHALLENGES[(DAILY_CHALLENGES.indexOf(ch) + 1) % DAILY_CHALLENGES.length].id, 'rotates daily');
+
+  let report = null;
+  shift.onEnd = r => { report = r; };
+  shift.start();
+  assert.equal(shift.update(1, 500, 0), 0);
+  assert.equal(shift.stats.earnings, 0, 'baseline taken on first on-clock frame');
+
+  // Satisfy whatever today's challenge is, exactly once.
+  Object.assign(shift.stats, { orders: 9, goodOrders: 9, fiveStars: 9, bestChain: 9, knocked: 30 });
+  const reward = shift.update(1, 500 + 5000, 0);
+  assert.equal(reward, ch.reward);
+  assert.equal(shift.update(1, 500 + 5000, 0), 0, 'reward only once');
+
+  shift.update(SHIFT_SECONDS, 500 + 5000, 0);
+  assert.equal(shift.active, false);
+  assert.ok(report.title);
+  assert.equal(report.records.earnings, true);
+  assert.equal(new ShiftManager({ date }).isChallengeDoneToday(), true, 'completion persisted for the day');
+  assert.equal(shiftTitle({ orders: 0 }), '🛋️ 帶薪摸魚仔');
+  delete globalThis.localStorage;
+});

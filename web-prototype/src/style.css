@@ -3704,3 +3704,43 @@ body:not(.hud-minimal) .story-objective { top: 172px; }
 @media (max-width: 600px) {
   .story-objective { top: 120px; left: 14px; font-size: 12px; }
 }
+
+/* ===== 外送班表 (shift clock, report, daily challenge) ===== */
+.shift-clock {
+  position: absolute;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 14px;
+  border-radius: 4px;
+  background: #172e32e6;
+  color: #f6e7cb;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 20;
+}
+.shift-clock.hidden { display: none; }
+.shift-clock-urgent { color: #fff; background: #b42318e6; animation: chain-pulse 0.5s ease-in-out infinite alternate; }
+body:not(.hud-minimal) .shift-clock { top: 112px; }
+/* Transient top-center pop-ups sit below the shift clock. */
+.radio-banner, .story-call { top: 124px; }
+body:not(.hud-minimal) .radio-banner, body:not(.hud-minimal) .story-call { top: 150px; }
+.daily-challenge-line {
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffd27a;
+  text-align: center;
+}
+.shift-box { max-width: 460px; text-align: center; }
+.shift-rank { margin: 6px 0 14px; font-size: 26px; font-weight: 900; color: var(--amber, #efc786); }
+.shift-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+.shift-stats div { display: flex; justify-content: space-between; padding: 8px 12px; border-radius: 5px; background: #ffffff0f; font-size: 14px; }
+.shift-stats b { font-size: 16px; color: #fff; }
+.shift-records { min-height: 20px; margin-bottom: 8px; font-size: 13px; color: #8edbc3; }
+.shift-challenge { margin-bottom: 14px; padding: 8px 12px; border-radius: 5px; background: #ffd27a1a; font-size: 13px; color: #ffd27a; }
+@media (max-width: 600px) {
+  .shift-clock { font-size: 11px; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
+}

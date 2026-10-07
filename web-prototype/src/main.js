@@ -18,6 +18,7 @@ import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
 import { TutorialGuide } from './game/TutorialGuide.js';
 import { StoryDirector } from './game/StoryDirector.js';
+import { ShiftManager } from './game/ShiftManager.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
 import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
 
@@ -575,6 +576,7 @@ class GameApp {
         this.controller.cameraShakeImpulse = Math.max(this.controller.cameraShakeImpulse || 0, 0.3);
       };
       dressing.onDominoEnd = (count) => {
+        this.grantChallengeReward(this.shift?.recordKnocked(count));
         if (count >= 2 && this.canScoreStunts()) this.gameMode.addCombo(`骨牌效應！撞倒 ${count} 台違停機車`, 80 * count);
         if (count >= 5) this.sound?.speak('哇靠！整排都倒了！');
       };
@@ -589,6 +591,7 @@ class GameApp {
   }
 
   setupUIEvents() {
+    this.setupShift();
     let savedHud = 'minimal';
     try { savedHud = localStorage.getItem('formosa.hudMode') || 'minimal'; } catch (_) {}
     this.setHudMode(savedHud);
@@ -765,11 +768,13 @@ class GameApp {
       this.sound.init();
       this.sound.startBGM();
       this.ui.startModal.classList.add('hidden');
+      this.applyShiftRules(this.selectedMode !== 'practice');
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
       this.gameMode.initMissions(this.cityData.destinations);
       this.streetLife.reset();
       this.running = true;
       this.gameMode.startDelivery(this.selectedMode);
+      if (this.selectedMode !== 'practice') this.shift.start();
       if (this.selectedMode !== 'practice') {
         if (TaiwanSandboxSystem.hasCompletedPrologue()) {
           this.taiwanSandbox?.startOnScooter();
@@ -791,6 +796,12 @@ class GameApp {
 
     this.ui.btnRetry.addEventListener('click', () => {
       this.ui.gameoverModal?.classList.add('hidden');
+      if (this.shift.active) {
+        // The shift goes on: drop the failed order, keep riding from here.
+        this.boba.reset();
+        this.gameMode.nextOrder();
+        return;
+      }
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
       this.boba.reset();
       this.gameMode.initMissions(this.cityData.destinations);
@@ -1029,6 +1040,10 @@ class GameApp {
   }
 
   returnToMainMenu() {
+    this.shift.active = false;
+    this.gameMode.forcedCargoId = null;
+    this.ui.shiftModal?.classList.add('hidden');
+    this.renderDailyChallengeLine();
     this.running = false;
     this.setPaused(false);
     this.gameMode.state = 'START';
@@ -1136,6 +1151,94 @@ class GameApp {
     setTimeout(() => badge.remove(), 2000);
   }
 
+  // ---------- 外送班表 (timed shift + daily challenge) ----------
+  setupShift() {
+    this.shift = new ShiftManager();
+    this.shift.onEnd = report => this.showShiftReport(report);
+    this.ui.shiftModal = document.getElementById('shift-modal');
+    this.shiftClock = document.createElement('div');
+    this.shiftClock.className = 'shift-clock hidden';
+    document.getElementById('hud-container')?.appendChild(this.shiftClock);
+    document.getElementById('btn-shift-again')?.addEventListener('click', () => this.startNextShift());
+    document.getElementById('btn-shift-menu')?.addEventListener('click', () => this.returnToMainMenu());
+    this.renderDailyChallengeLine();
+  }
+
+  // Daily challenge modifiers (weather / pinned cargo) apply to shifts only.
+  applyShiftRules(isShift) {
+    const ch = this.shift.challenge;
+    this.gameMode.forcedCargoId = isShift ? ch.cargo || null : null;
+    if (isShift && ch.weather) this.timeWeather?.setMode(ch.weather);
+  }
+
+  startNextShift() {
+    this.ui.shiftModal?.classList.add('hidden');
+    this.applyShiftRules(true);
+    this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
+    this.boba.reset();
+    this.gameMode.initMissions(this.cityData.destinations);
+    this.streetLife.reset();
+    this.gameMode.startDelivery('delivery');
+    this.shift.start();
+    this.updateHUD();
+  }
+
+  grantChallengeReward(reward) {
+    if (!reward) return;
+    this.gameMode.totalEarnings += reward;
+    this.showComboPopup(`📅 今日挑戰「${this.shift.challenge.title}」完成！ 獎金 +$${reward}`, 0);
+    this.sound?.playCelebrationChime?.();
+    this.sound?.speak('今日挑戰完成！');
+  }
+
+  updateShiftHud() {
+    const on = this.shift.active && this.gameMode.state !== 'START';
+    this.shiftClock.classList.toggle('hidden', !on);
+    if (!on) return;
+    const ch = this.shift.challenge;
+    const goal = this.shift.challengeDone ? '✅ 已完成' : `${this.shift.challengeProgress} / ${ch.target}`;
+    this.shiftClock.textContent = `🕐 班表 ${this.shift.clockText()} · 今日挑戰「${ch.title}」${goal}`;
+    this.shiftClock.classList.toggle('shift-clock-urgent', this.shift.remaining <= 30);
+  }
+
+  showShiftReport(r) {
+    this.gameMode.state = 'SHIFT_END';
+    if (this.gameMode.navArrow) this.gameMode.navArrow.visible = false;
+    this.gameMode.resetChain?.();
+    this.ui.summaryModal?.classList.add('hidden');
+    this.ui.gameoverModal?.classList.add('hidden');
+    this.sound?.updateEngine(0, false);
+    this.sound?.playCelebrationChime?.();
+    this.sound?.speak(`下班囉！今天賺了 ${r.earnings} 元！`);
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('shift-rank', r.title);
+    set('shift-earnings', `$${r.earnings}`);
+    set('shift-orders', r.orders);
+    set('shift-stars', r.orders ? `${r.avgStars.toFixed(1)} ★` : '—');
+    set('shift-chain', r.bestChain);
+    set('shift-knocked', r.knocked);
+    set('shift-fails', r.fails);
+    const recs = [];
+    if (r.records.earnings && r.earnings > 0) recs.push(`🏆 收入新紀錄（前次最佳 $${r.best.earnings}）`);
+    if (r.records.orders && r.orders > 0) recs.push('🏆 單數新紀錄');
+    if (r.records.bestChain && r.bestChain > 0) recs.push('🏆 連段新紀錄');
+    set('shift-records', recs.join('　') || `個人最佳：$${Math.max(r.best.earnings, r.earnings)} · ${Math.max(r.best.orders, r.orders)} 單`);
+    set('shift-challenge', r.challengeDone
+      ? `📅 今日挑戰「${r.challenge.title}」✅ 已完成`
+      : `📅 今日挑戰「${r.challenge.title}」${r.challengeProgress} / ${r.challenge.target} — ${r.challenge.desc}`);
+    this.ui.shiftModal?.classList.remove('hidden');
+    this.renderDailyChallengeLine();
+  }
+
+  renderDailyChallengeLine() {
+    const el = document.getElementById('daily-challenge-line');
+    if (!el || !this.shift) return;
+    const ch = this.shift.challenge;
+    el.textContent = this.shift.isChallengeDoneToday()
+      ? `📅 今日挑戰「${ch.title}」✅ 已完成，明天再來！`
+      : `📅 今日挑戰「${ch.title}」${ch.desc} · 獎金 $${ch.reward}`;
+  }
+
   // Riding stunts only count while actually on a vehicle outside the on-foot prologue.
   canScoreStunts() {
     const sb = this.taiwanSandbox;
@@ -1184,6 +1287,7 @@ class GameApp {
   handleGameStateChange(state, data) {
     if (state === 'SUMMARY') {
       const res = data.result;
+      this.grantChallengeReward(this.shift.recordOrder(res.stars, this.gameMode.totalEarnings));
       if (this.countySystem?.currentCounty?.id === 'TAINAN' && (res.liquidLeft >= 90 || res.eggsIntact >= 9)) {
         this.achievementManager?.addProgress('TAINAN_SUGAR', 1);
       }
@@ -1219,6 +1323,8 @@ class GameApp {
       if (this.ui.goReason) this.ui.goReason.innerText = data?.reason || '外送失敗！';
       if (this.ui.goScore) this.ui.goScore.innerText = data?.score ?? 0;
       if (this.ui.goEarnings) this.ui.goEarnings.innerText = `$ ${data?.earnings ?? 0}`;
+      this.shift.recordFail();
+      this.ui.btnRetry.textContent = this.shift.active ? '📦 接下一單（班表繼續）' : '🔄 重新挑戰！';
       if (this.ui.gameoverModal) this.ui.gameoverModal.classList.remove('hidden');
       this.sound?.updateEngine(0, false);
     }
@@ -1974,6 +2080,12 @@ class GameApp {
 
       // 7. Radar Mini-Map
       this.renderRadar();
+
+      // 7.5 外送班表 clock (only while actually delivering)
+      if (this.gameMode.state === 'DELIVERING' && !this.taiwanSandbox?.prologueActive) {
+        this.grantChallengeReward(this.shift.update(dt, this.gameMode.totalEarnings, this.gameMode.chainCount));
+      }
+      this.updateShiftHud();
 
       // 8. HUD Numbers & Bars
       this.updateHUD();

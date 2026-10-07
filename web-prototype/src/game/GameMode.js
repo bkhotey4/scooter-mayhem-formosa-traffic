@@ -133,13 +133,18 @@ export class GameMode {
     return arrow;
   }
 
+  // A daily challenge can pin the cargo (e.g. 挫冰之日); otherwise use the default.
+  pickCargo(fallback) {
+    return CARGO_TYPES.find(c => c.id === this.forcedCargoId) || fallback;
+  }
+
   initMissions(destinations) {
     this.orders = destinations;
     this.currentOrderIdx = 0;
     this.streak = 0;
     this.currentTarget = this.orders[0];
     this.timeRemaining = 65;
-    this.currentCargo = CARGO_TYPES[0];
+    this.currentCargo = this.pickCargo(CARGO_TYPES[0]);
     this.boba.setCargoType(this.currentCargo.id);
     this.updateBeacons();
   }
@@ -347,8 +352,7 @@ export class GameMode {
     }
 
     // Randomly select next cargo type
-    const cargoIdx = Math.floor(Math.random() * CARGO_TYPES.length);
-    this.currentCargo = CARGO_TYPES[cargoIdx];
+    this.currentCargo = this.pickCargo(CARGO_TYPES[Math.floor(Math.random() * CARGO_TYPES.length)]);
     this.boba.setCargoType(this.currentCargo.id);
 
     this.currentTarget = this.orders[this.currentOrderIdx];

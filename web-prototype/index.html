@@ -392,6 +392,7 @@
           <span class="quick-start-main">▶ 開始遊戲</span>
           <span id="quick-start-sub" class="quick-start-sub">第一次玩從這裡開始：回到台北，找表哥阿明拿車</span>
         </button>
+        <div id="daily-challenge-line" class="daily-challenge-line"></div>
         <div class="quick-start-or">或自訂出發 ↓</div>
       </div>
 
@@ -640,6 +641,27 @@
   </div>
 
   <!-- Game Over Modal Overlay -->
+  <!-- 外送班表: end-of-shift report -->
+  <div id="shift-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="shift-title">
+    <div class="modal-box shift-box">
+      <div class="retro-badge">SHIFT REPORT · 下班打卡</div>
+      <h2 id="shift-title">辛苦了！今天的班結束囉</h2>
+      <div id="shift-rank" class="shift-rank">🛵 認真打工仔</div>
+      <div class="shift-stats">
+        <div><span>本班收入</span><b id="shift-earnings">$0</b></div>
+        <div><span>完成訂單</span><b id="shift-orders">0</b></div>
+        <div><span>平均星等</span><b id="shift-stars">—</b></div>
+        <div><span>最高連段</span><b id="shift-chain">0</b></div>
+        <div><span>撞倒違停機車</span><b id="shift-knocked">0</b></div>
+        <div><span>失敗訂單</span><b id="shift-fails">0</b></div>
+      </div>
+      <div id="shift-records" class="shift-records"></div>
+      <div id="shift-challenge" class="shift-challenge"></div>
+      <button id="btn-shift-again" class="btn-primary-start">🛵 再上一班</button>
+      <button id="btn-shift-menu" class="return-menu-button">🏠 回主選單</button>
+    </div>
+  </div>
+
   <div id="gameover-modal" class="modal-overlay hidden">
     <div class="modal-box gameover-box">
       <div class="gameover-title">💀 外送失敗！</div>
