@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ModelFactory } from './models/ModelFactory.js';
 import { ScooterController } from './physics/ScooterController.js';
 import { modelLoader } from './models/ModelLoader.js';
+import { CHARACTER_OUTFITS, getOutfit } from './game/CharacterOutfits.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x233438);
@@ -84,6 +85,9 @@ async function selectModel(id) {
   }
 
   current = models.get(id); current.visible = true;
+  if (id === 'cygnus' || id === 'vespa') {
+    factory.updateRiderOutfit(current, currentOutfit);
+  }
   if (metadata[id]) {
     document.getElementById('model-title').textContent = metadata[id][0];
     document.getElementById('model-detail').textContent = metadata[id][1];
@@ -97,6 +101,38 @@ async function selectModel(id) {
 }
 
 document.querySelectorAll('[data-model]').forEach(b => b.addEventListener('click', () => selectModel(b.dataset.model)));
+
+let currentOutfit = 'courier';
+try {
+  currentOutfit = localStorage.getItem('formosa.characterOutfit') || 'courier';
+} catch (_) {}
+
+function updateOutfitUI() {
+  document.querySelectorAll('[data-outfit]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.outfit === currentOutfit));
+  });
+  const outfit = getOutfit(currentOutfit);
+  const detailEl = document.getElementById('outfit-detail');
+  if (detailEl && outfit) {
+    detailEl.textContent = outfit.desc;
+  }
+}
+
+function applyOutfit(outfitId) {
+  currentOutfit = outfitId;
+  try {
+    localStorage.setItem('formosa.characterOutfit', outfitId);
+  } catch (_) {}
+  updateOutfitUI();
+  if (current) {
+    factory.updateRiderOutfit(current, currentOutfit);
+  }
+}
+
+document.querySelectorAll('[data-outfit]').forEach(b => {
+  b.addEventListener('click', () => applyOutfit(b.dataset.outfit));
+});
+updateOutfitUI();
 
 document.getElementById('toggle-rotation').addEventListener('click', e => {
   controls.autoRotate = !controls.autoRotate;
