@@ -174,15 +174,153 @@ class GameApp {
   }
 
   init() {
-    this.setupThree();
-    this.setupWorld();
-    this.setupUIEvents();
-    this.setupMultiplayerUIEvents();
-    this.onResize();
-    this.updateCamera(1);
-    this.updateHUD();
+    const loader = this.initLoadingScreen();
+    // Yield to the browser between heavy steps so the loading screen can paint
+    // and its progress reflects real work instead of freezing at 0%.
+    const nextFrame = () => new Promise((resolve) => {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(resolve, 0));
+      else setTimeout(resolve, 0);
+    });
 
-    window.addEventListener('resize', () => this.onResize());
+    this.ready = (async () => {
+      await nextFrame();
+      this.setupThree();
+      loader?.reach(25);
+      await nextFrame();
+      this.setupWorld();
+      loader?.reach(60);
+      await nextFrame();
+      this.setupUIEvents();
+      this.setupMultiplayerUIEvents();
+      this.onResize();
+      this.updateCamera(1);
+      this.updateHUD();
+      loader?.reach(80);
+      await nextFrame();
+      // Pre-compile shaders so the first gameplay frame doesn't hitch
+      try { this.renderer.compile(this.scene, this.camera); } catch (_) {}
+      loader?.reach(95);
+      window.addEventListener('resize', () => this.onResize());
+      loader?.complete();
+    })();
+    return this.ready;
+  }
+
+  initLoadingScreen() {
+    const loader = document.getElementById('game-loader');
+    if (!loader) return;
+
+    const tipHeader = document.getElementById('loader-tip-header');
+    const tipText = document.getElementById('loader-tip-text');
+    const stageTitle = document.getElementById('loader-stage-title');
+    const stageEn = document.getElementById('loader-stage-en');
+    const pctDisplay = document.getElementById('loader-pct-display');
+    const barFill = document.getElementById('loader-bar-fill');
+
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => setTimeout(cb, 16);
+
+    // Trigger progressive background unblurring
+    raf(() => {
+      loader.classList.add('sharpen');
+    });
+
+    const TIPS = [
+      { header: '—— 臺北外送小知識', text: '夜市晚上七點以後最熱鬧：雞排、臭豆腐、珍珠奶茶。' },
+      { header: '—— 駕駛守則', text: '在臺北騎車記得兩段式左轉，待轉區是外送員的第二個家。' },
+      { header: '—— 都市傳說', text: '打右方向燈卻突然左轉的阿嬤，是臺北街道最神秘的傳說。' },
+      { header: '—— 外送秘技', text: '外送大箱一定要放杯架，顛簸晃動會導致封膜破損與奶茶灑落！' },
+      { header: '—— 交通路況', text: '台北橋「機車瀑布」尖峰時刻每分鐘湧入數百輛機車，務必保持安全車距。' },
+      { header: '—— 狂飆警報', text: '按 [W / ↑] 或觸控油門起步，在車陣中穿梭狂飆送出熱騰騰的訂單！' },
+      { header: '—— 跑單技巧', text: '按下 [H] 或喇叭按鈕可以鳴笛驚退突發違規三寶，但過度按喇叭會增加違規關注度。' },
+      { header: '—— 店家指引', text: '找到黃色驚嘆號或 Cousin Ming「明」接取新委託，解鎖專屬外送神車！' }
+    ];
+
+    const STAGES = [
+      { minPct: 0, title: '調校聲音環境', en: 'Tuning 3D soundscape' },
+      { minPct: 25, title: '生成街道與騎樓', en: 'Building city grid & arcades' },
+      { minPct: 50, title: '喚醒車流與三寶阿嬤', en: 'Simulating traffic swarm & grandmas' },
+      { minPct: 75, title: '沖泡封膜黑糖珍珠奶茶', en: 'Sealing fresh brown sugar boba' },
+      { minPct: 95, title: '發動引擎！準備狂飆', en: 'Ready to Rush!' }
+    ];
+
+    let tipIndex = 0;
+    const tipInterval = setInterval(() => {
+      if (!loader.parentNode || loader.classList.contains('fade-out')) {
+        clearInterval(tipInterval);
+        return;
+      }
+      tipIndex = (tipIndex + 1) % TIPS.length;
+      if (tipText) {
+        tipText.style.opacity = '0';
+        setTimeout(() => {
+          if (tipHeader) tipHeader.innerText = TIPS[tipIndex].header;
+          tipText.innerText = TIPS[tipIndex].text;
+          tipText.style.opacity = '1';
+        }, 200);
+      }
+    }, 2400);
+
+    let progress = 0;      // displayed value
+    let target = 8;        // real-work floor reported by init()
+    let ready = false;     // init() finished
+    let finished = false;
+    const MIN_SHOW_MS = 1800; // keep the cinematic screen up briefly even on fast machines
+    const shownAt = Date.now();
+
+    const renderStage = () => {
+      const shown = Math.floor(progress);
+      if (barFill) barFill.style.width = `${shown}%`;
+      if (pctDisplay) pctDisplay.innerText = `${shown}%`;
+      loader.setAttribute('aria-valuenow', String(shown));
+      for (let i = STAGES.length - 1; i >= 0; i--) {
+        if (shown >= STAGES[i].minPct) {
+          if (stageTitle && stageTitle.innerText !== STAGES[i].title) stageTitle.innerText = STAGES[i].title;
+          if (stageEn && stageEn.innerText !== STAGES[i].en) stageEn.innerText = STAGES[i].en;
+          break;
+        }
+      }
+    };
+
+    const finishLoading = () => {
+      if (finished) return;
+      finished = true;
+      clearInterval(tipInterval);
+      progress = 100;
+      renderStage();
+      setTimeout(() => {
+        loader.classList.add('fade-out');
+        setTimeout(() => { loader.style.display = 'none'; }, 650);
+      }, 350);
+    };
+
+    let lastTs = null;
+    const updateLoader = (now) => {
+      if (finished) return;
+      const ts = typeof now === 'number' ? now : Date.now();
+      const dt = lastTs === null ? 16 : Math.min(100, ts - lastTs);
+      lastTs = ts;
+      // Ease toward the real floor; once ready, sweep to 100 respecting the minimum show time
+      const goal = ready ? 100 : target;
+      const speed = ready ? 0.09 : 0.035; // % per ms
+      progress = Math.min(goal, progress + speed * dt);
+      renderStage();
+      if (ready && progress >= 100 && Date.now() - shownAt >= MIN_SHOW_MS) {
+        finishLoading();
+        return;
+      }
+      raf(updateLoader);
+    };
+    raf(updateLoader);
+
+    // Fast-forward skip on click/tap/keypress once the world is actually ready
+    const skipHandler = () => { if (ready && !finished) finishLoading(); };
+    loader.addEventListener('click', skipHandler);
+    window.addEventListener('keydown', skipHandler);
+
+    return {
+      reach: (pct) => { target = Math.max(target, Math.min(99, pct)); },
+      complete: () => { ready = true; }
+    };
   }
 
   setupThree() {
@@ -404,6 +542,12 @@ class GameApp {
       this.traffic,
       this.gameMode
     );
+
+    // Apply initial equipped visual upgrades & character outfit styling
+    if (this.shop) {
+      this.controller.updateVisualUpgrades(this.shop.equipped, this.factory);
+      this.taiwanSandbox.updateRiderOutfit(this.shop.equipped.outfit);
+    }
   }
 
   setupUIEvents() {
@@ -612,6 +756,35 @@ class GameApp {
         this.controller.updateVisualUpgrades(this.shop.equipped, this.factory);
         this.sound?.playUpgradeChime();
         this.updateHUD();
+      });
+    });
+
+    // Starter Character Outfit Card Selector Click
+    const outfitCards = document.querySelectorAll('.outfit-card');
+    const currentOutfitId = this.shop?.equipped?.outfit || 'courier';
+    outfitCards.forEach(card => {
+      const oid = card.getAttribute('data-outfit');
+      if (oid === currentOutfitId) {
+        card.classList.add('active');
+        card.setAttribute('aria-checked', 'true');
+      } else {
+        card.classList.remove('active');
+        card.setAttribute('aria-checked', 'false');
+      }
+      card.addEventListener('click', () => {
+        const selectedOid = card.getAttribute('data-outfit');
+        outfitCards.forEach(c => {
+          c.classList.remove('active');
+          c.setAttribute('aria-checked', 'false');
+        });
+        card.classList.add('active');
+        card.setAttribute('aria-checked', 'true');
+        if (this.shop) {
+          this.shop.buyOrEquip('outfit', selectedOid, this.gameMode?.totalEarnings || 0);
+        }
+        this.controller?.updateVisualUpgrades(this.shop.equipped, this.factory);
+        this.taiwanSandbox?.updateRiderOutfit(selectedOid);
+        this.sound?.playUpgradeChime();
       });
     });
 
@@ -1182,6 +1355,7 @@ class GameApp {
     this.renderShopCategory('exhaust', 'cards-exhaust');
     this.renderShopCategory('horn', 'cards-horn');
     this.renderShopCategory('mudguard', 'cards-mudguard');
+    this.renderShopCategory('outfit', 'cards-outfit');
     this.ui.shopModal.classList.remove('hidden');
   }
 
@@ -1217,6 +1391,14 @@ class GameApp {
             this.gameMode.totalEarnings -= res.costDeducted;
           }
           this.controller.updateVisualUpgrades(this.shop.equipped, this.factory);
+          if (catKey === 'outfit') {
+            this.taiwanSandbox?.updateRiderOutfit(item.id);
+            document.querySelectorAll('.outfit-card').forEach(oc => {
+              const matches = oc.getAttribute('data-outfit') === item.id;
+              oc.classList.toggle('active', matches);
+              oc.setAttribute('aria-checked', String(matches));
+            });
+          }
           this.openShop();
           this.updateHUD();
         } else {
@@ -1770,5 +1952,11 @@ window.addEventListener('DOMContentLoaded', () => {
   const app = new GameApp();
   window.app = app;
   window.game = app;
-  app.animate();
+  app.ready.then(() => app.animate()).catch((err) => {
+    console.error('Game init failed:', err);
+    const loader = document.getElementById('game-loader');
+    const title = document.getElementById('loader-stage-title');
+    if (title) title.innerText = '載入失敗，請重新整理頁面';
+    loader?.classList.remove('fade-out');
+  });
 });

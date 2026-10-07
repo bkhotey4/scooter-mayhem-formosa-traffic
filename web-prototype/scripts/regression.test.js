@@ -8,6 +8,7 @@ import { UpgradeShop } from '../src/game/UpgradeShop.js';
 import { CountySystem } from '../src/game/CountySystem.js';
 import { bodyShell, createDetailedCar } from '../src/models/VehicleModels.js';
 import { dampedSpring, cameraProfile, isTypingTarget } from '../src/game/RideFeedback.js';
+import { CHARACTER_OUTFITS, getOutfit } from '../src/game/CharacterOutfits.js';
 
 // These tests simulate physics/state directly, with no browser or audio device.
 globalThis.window = { addEventListener() {} };
@@ -473,4 +474,45 @@ test('game over modal gracefully displays with gameover-reason id and suppresses
   assert.equal(mockApp.paused, false);
   assert.equal(pauseModal.classList.classes.has('hidden'), true);
 });
+
+test('character outfit catalog contains all 5 iconic Taiwanese styles and equips seamlessly in UpgradeShop', () => {
+  const { shop, c } = systems();
+  assert.ok(shop.items.outfit, 'outfit category must exist in shop items');
+  assert.equal(shop.items.outfit.length, 5, 'must include 5 iconic Taiwanese outfits');
+
+  const expectedIds = ['courier', 'hypebeast', 'taiwan_uncle', 'tech_engineer', 'temple_rider'];
+  expectedIds.forEach(id => {
+    const item = shop.items.outfit.find(i => i.id === id);
+    assert.ok(item, `outfit ${id} must exist in shop catalog`);
+    assert.equal(item.cost, 0, 'all outfits should be free to style');
+    assert.equal(item.owned, true, 'all outfits should be owned by default');
+  });
+
+  // Equip each outfit and verify scooter controller equipped state
+  expectedIds.forEach(id => {
+    const res = shop.buyOrEquip('outfit', id, 0);
+    assert.equal(res.success, true);
+    assert.equal(shop.equipped.outfit, id);
+    assert.equal(c.equippedOutfit, id);
+  });
+});
+
+test('CharacterOutfits module provides complete color palettes and tags parts for 3D meshes', () => {
+  const outfitIds = ['courier', 'hypebeast', 'taiwan_uncle', 'tech_engineer', 'temple_rider'];
+  outfitIds.forEach(id => {
+    const def = getOutfit(id);
+    assert.ok(def, `outfit definition for ${id} must exist`);
+    assert.ok(def.colors, `outfit ${id} must specify color palette`);
+    assert.ok(typeof def.colors.jacket === 'number', 'jacket color must be a hex number');
+    assert.ok(typeof def.colors.pants === 'number', 'pants color must be a hex number');
+    assert.ok(typeof def.colors.helmet === 'number', 'helmet color must be a hex number');
+    assert.ok(typeof def.colors.shoes === 'number', 'shoes color must be a hex number');
+    assert.ok(typeof def.colors.accent === 'number', 'accent color must be a hex number');
+  });
+
+  // Verify fallback behavior
+  const fallback = getOutfit('non_existent_id');
+  assert.equal(fallback.id, 'courier', 'fallback must return default courier outfit');
+});
+
 

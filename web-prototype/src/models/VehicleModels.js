@@ -126,25 +126,50 @@ export function createDetailedCar(factory, kind = 'van') {
 
 export function createDetailedRider(factory) {
   const g = new THREE.Group(), m = factory.materials;
-  const jacket = paint(0xcc9957, 0.87), jeans = paint(0x344b5a, 0.93);
+  const jacket = paint(0x0284c7, 0.75), jeans = paint(0x334155, 0.85);
   const torso = part(g, new THREE.CapsuleGeometry(0.155, 0.22, 5, 12), jacket, 0, 0.26);
   torso.scale.set(1.18, 1, 0.8); torso.rotation.x = 0.18;
-  part(g, new THREE.SphereGeometry(0.135, 20, 16), m.skin, 0, 0.6, 0.1);
-  part(g, new THREE.SphereGeometry(0.16, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.6), paint(0x284e43, 0.25, 0.15), 0, 0.63, 0.1);
+  torso.userData.partType = 'jacket';
+
+  const face = part(g, new THREE.SphereGeometry(0.135, 20, 16), m.skin, 0, 0.6, 0.1);
+  face.userData.partType = 'skin';
+
+  const helmet = part(g, new THREE.SphereGeometry(0.16, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.6), paint(0x10b981, 0.3, 0.1), 0, 0.63, 0.1);
+  helmet.userData.partType = 'helmet';
+
   const brim = part(g, new THREE.TorusGeometry(0.152, 0.01, 6, 24), m.blackPlastic, 0, 0.58, 0.1); brim.rotation.x = Math.PI / 2;
+  brim.userData.partType = 'helmet';
+
+  // Rider Backpack / Courier Thermal Bag
+  const backpack = box(g, 0.28, 0.32, 0.18, paint(0x0f766e, 0.6), 0, 0.26, -0.19, 0.02);
+  backpack.userData.partType = 'backpack';
+
   for (const side of [-1, 1]) {
     // Bent limbs connect shoulder → elbow → grip and hip → knee → footboard.
-    rod(g, [side * 0.15, 0.4, 0.02], [side * 0.25, 0.19, 0.18], 0.062, jacket);
-    part(g, new THREE.SphereGeometry(0.055, 12, 8), jacket, side * 0.25, 0.19, 0.18);
-    rod(g, [side * 0.25, 0.19, 0.18], [side * 0.32, 0.17, 0.43], 0.04, m.skin);
-    box(g, 0.08, 0.075, 0.09, m.blackPlastic, side * 0.32, 0.17, 0.43, 0.03);
-    rod(g, [side * 0.12, 0, 0], [side * 0.23, -0.12, 0.29], 0.078, jeans);
-    rod(g, [side * 0.23, -0.12, 0.29], [side * 0.23, -0.39, 0.24], 0.055, jeans);
-    box(g, 0.13, 0.075, 0.25, paint(0x283a3d), side * 0.23, -0.4, 0.3, 0.035);
-    box(g, 0.13, 0.012, 0.23, paint(0xd1d0bb), side * 0.23, -0.43, 0.3);
-    box(g, 0.032, 0.32, 0.012, paint(0xdfdcc7), side * 0.1, 0.25, -0.123);
+    const uArm = rod(g, [side * 0.15, 0.4, 0.02], [side * 0.25, 0.19, 0.18], 0.062, jacket);
+    uArm.userData.partType = 'jacket';
+    const shld = part(g, new THREE.SphereGeometry(0.055, 12, 8), jacket, side * 0.25, 0.19, 0.18);
+    shld.userData.partType = 'jacket';
+    const fArm = rod(g, [side * 0.25, 0.19, 0.18], [side * 0.32, 0.17, 0.43], 0.04, m.skin);
+    fArm.userData.partType = 'skin';
+    const hand = box(g, 0.08, 0.075, 0.09, m.blackPlastic, side * 0.32, 0.17, 0.43, 0.03);
+    hand.userData.partType = 'hands';
+
+    const thigh = rod(g, [side * 0.12, 0, 0], [side * 0.23, -0.12, 0.29], 0.078, jeans);
+    thigh.userData.partType = 'pants';
+    const calf = rod(g, [side * 0.23, -0.12, 0.29], [side * 0.23, -0.39, 0.24], 0.055, jeans);
+    calf.userData.partType = 'pants';
+
+    const shoe = box(g, 0.13, 0.075, 0.25, paint(0x0f172a), side * 0.23, -0.4, 0.3, 0.035);
+    shoe.userData.partType = 'shoes';
+    const sole = box(g, 0.13, 0.012, 0.23, paint(0xf8fafc), side * 0.23, -0.43, 0.3);
+    sole.userData.partType = 'sole';
+
+    const strap = box(g, 0.032, 0.32, 0.012, paint(0xfacc15), side * 0.1, 0.25, -0.123);
+    strap.userData.partType = 'accent';
   }
-  box(g, 0.26, 0.028, 0.012, paint(0xdfdcc7), 0, 0.25, -0.137);
+  const waistStrap = box(g, 0.26, 0.028, 0.012, paint(0xfacc15), 0, 0.25, -0.137);
+  waistStrap.userData.partType = 'accent';
   return g;
 }
 

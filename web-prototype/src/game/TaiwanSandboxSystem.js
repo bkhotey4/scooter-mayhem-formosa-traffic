@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { createDetailedRider } from '../models/VehicleModels.js';
+import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
 
 export class TaiwanSandboxSystem {
   constructor(scene, factory, sound, controller, traffic, gameMode) {
@@ -292,6 +293,22 @@ export class TaiwanSandboxSystem {
           { id: 'betelnut_pack', name: '🌿 幼齒雙子星', price: 100, buff: '【江湖人面廣】立即消除 1 顆警網通緝星級 ★！', type: 'clear_wanted' },
           { id: 'red_bull', name: '🐂 結冰紅牛能量飲', price: 65, buff: '狂飆加速持久度 +50%！', type: 'speed_boost' }
         ]
+      },
+      {
+        id: 'ximen_wardrobe',
+        name: '西門町潮流選物服飾店',
+        avatar: '👕',
+        pos: new THREE.Vector3(8.0, 0, 45),
+        greeting: '「欸！帥哥！我們店新進了今年最頂的街頭行頭與神裝！快來試穿！」',
+        color: 0x38bdf8,
+        symbol: '潮',
+        items: [
+          { id: 'try_courier', name: '🛵 換回：經典外送騎士裝', price: 0, buff: '青空防風夾克與翡翠安全帽，標準跑單首選！', type: 'outfit_swap', outfitId: 'courier' },
+          { id: 'try_hypebeast', name: '🧢 換裝：西門町山道猴神裝', price: 0, buff: '螢光粉黑拼接衛衣與消光黑全罩帽，過彎壓車必備！', type: 'outfit_swap', outfitId: 'hypebeast' },
+          { id: 'try_uncle', name: '🩴 換裝：正宗藍白拖阿北', price: 0, buff: '透氣白汗衫與正港藍白拖，霸氣穿梭巷弄！', type: 'outfit_swap', outfitId: 'taiwan_uncle' },
+          { id: 'try_engineer', name: '💻 換裝：竹科/內科工程師', price: 0, buff: '深藍格紋襯衫與識別證掛繩，下班趕單改 code！', type: 'outfit_swap', outfitId: 'tech_engineer' },
+          { id: 'try_temple', name: '🚩 換裝：宮廟陣頭戰袍', price: 0, buff: '大紅龍紋刺繡戰袍與媽祖平安紅盔，神明護體！', type: 'outfit_swap', outfitId: 'temple_rider' }
+        ]
       }
     ];
 
@@ -363,7 +380,8 @@ export class TaiwanSandboxSystem {
         btn.addEventListener('click', () => {
           const price = parseInt(btn.getAttribute('data-item-price'), 10);
           const type = btn.getAttribute('data-item-type');
-          this.buyStoreItem(type, price);
+          const itemId = btn.getAttribute('data-item-id');
+          this.buyStoreItem(type, price, itemId, store);
         });
       });
     }
@@ -380,7 +398,7 @@ export class TaiwanSandboxSystem {
     this.dom.storeModal?.classList.add('hidden');
   }
 
-  buyStoreItem(type, price) {
+  buyStoreItem(type, price, itemId, store) {
     const cash = this.gameMode?.totalEarnings || 0;
     if (cash < price) {
       this.showActionToast(`⚠️ 現金不足！需要 $${price}，目前只有 $${cash}！多跑幾張外送賺錢吧！`);
@@ -416,6 +434,16 @@ export class TaiwanSandboxSystem {
     } else if (type === 'clear_wanted') {
       this.traffic?.addWantedHeat(-1);
       this.showActionToast('🌿 嚼起幼齒雙子星！江湖人面廣，消除 1 顆通緝星級！');
+    } else if (type === 'outfit_swap') {
+      const itemObj = store?.items?.find(i => i.id === itemId);
+      const outfitId = itemObj?.outfitId || 'courier';
+      this.updateRiderOutfit(outfitId);
+      if (typeof window !== 'undefined' && window.app?.shop) {
+        window.app.shop.buyOrEquip('outfit', outfitId, 0);
+        window.app.controller?.updateVisualUpgrades(window.app.shop.equipped, window.app.factory);
+      }
+      this.showActionToast(`👕 換裝完成！已換上【${itemObj?.name || '專屬造型'}】！`);
+      this.speakVoice('換裝完成！這套很秋喔！');
     }
 
     this.closeStoreModal();
@@ -1221,12 +1249,14 @@ export class TaiwanSandboxSystem {
     const torsoGeo = new THREE.BoxGeometry(0.36, 0.46, 0.24);
     const torsoMesh = new THREE.Mesh(torsoGeo, jacketMat);
     torsoMesh.castShadow = true;
+    torsoMesh.userData.partType = 'jacket';
     torsoGroup.add(torsoMesh);
 
     // High-visibility safety belt across chest
     const visGeo = new THREE.BoxGeometry(0.37, 0.05, 0.25);
     const visMesh = new THREE.Mesh(visGeo, reflectiveMat);
     visMesh.position.y = 0.05;
+    visMesh.userData.partType = 'accent';
     torsoGroup.add(visMesh);
 
     // Delivery Thermal Backpack
@@ -1234,17 +1264,20 @@ export class TaiwanSandboxSystem {
     const bagMesh = new THREE.Mesh(bagGeo, backpackMat);
     bagMesh.position.set(0, 0.02, -0.22);
     bagMesh.castShadow = true;
+    bagMesh.userData.partType = 'backpack';
     torsoGroup.add(bagMesh);
 
     // Backpack reflective patch
     const bagPatch = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.01), reflectiveMat);
     bagPatch.position.set(0, 0.02, -0.345);
+    bagPatch.userData.partType = 'accent';
     torsoGroup.add(bagPatch);
 
     // Shoulder Straps
     [-0.11, 0.11].forEach(sx => {
       const strap = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.02), reflectiveMat);
       strap.position.set(sx, 0.02, 0.125);
+      strap.userData.partType = 'accent';
       torsoGroup.add(strap);
     });
 
@@ -1257,12 +1290,14 @@ export class TaiwanSandboxSystem {
 
     // Face / Head
     const face = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 14), skinMat);
+    face.userData.partType = 'skin';
     headGroup.add(face);
 
     // Retro Taiwanese 3/4 Motorcycle Helmet
     const helmetGeo = new THREE.SphereGeometry(0.152, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.65);
     const helmet = new THREE.Mesh(helmetGeo, helmetMat);
     helmet.position.set(0, 0.03, -0.01);
+    helmet.userData.partType = 'helmet';
     headGroup.add(helmet);
 
     // Helmet Edge Trim
@@ -1282,6 +1317,7 @@ export class TaiwanSandboxSystem {
     });
     const visor = new THREE.Mesh(visorGeo, visorMat);
     visor.position.set(0, 0, 0.04);
+    visor.userData.partType = 'visor';
     headGroup.add(visor);
 
     root.add(headGroup);
@@ -1294,20 +1330,24 @@ export class TaiwanSandboxSystem {
     const lThigh = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.36, 10), jeansMat);
     lThigh.position.set(0, -0.18, 0);
     lThigh.castShadow = true;
+    lThigh.userData.partType = 'pants';
     leftLeg.add(lThigh);
 
     const lCalf = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.36, 10), jeansMat);
     lCalf.position.set(0, -0.52, 0);
     lCalf.castShadow = true;
+    lCalf.userData.partType = 'pants';
     leftLeg.add(lCalf);
 
     const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.22), shoeMat);
     lShoe.position.set(0, -0.68, 0.04);
     lShoe.castShadow = true;
+    lShoe.userData.partType = 'shoes';
     leftLeg.add(lShoe);
 
     const lSole = new THREE.Mesh(new THREE.BoxGeometry(0.122, 0.02, 0.222), soleMat);
     lSole.position.set(0, -0.71, 0.04);
+    lSole.userData.partType = 'sole';
     leftLeg.add(lSole);
 
     root.add(leftLeg);
@@ -1320,20 +1360,24 @@ export class TaiwanSandboxSystem {
     const rThigh = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.36, 10), jeansMat);
     rThigh.position.set(0, -0.18, 0);
     rThigh.castShadow = true;
+    rThigh.userData.partType = 'pants';
     rightLeg.add(rThigh);
 
     const rCalf = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.36, 10), jeansMat);
     rCalf.position.set(0, -0.52, 0);
     rCalf.castShadow = true;
+    rCalf.userData.partType = 'pants';
     rightLeg.add(rCalf);
 
     const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.22), shoeMat);
     rShoe.position.set(0, -0.68, 0.04);
     rShoe.castShadow = true;
+    rShoe.userData.partType = 'shoes';
     rightLeg.add(rShoe);
 
     const rSole = new THREE.Mesh(new THREE.BoxGeometry(0.122, 0.02, 0.222), soleMat);
     rSole.position.set(0, -0.71, 0.04);
+    rSole.userData.partType = 'sole';
     rightLeg.add(rSole);
 
     root.add(rightLeg);
@@ -1346,15 +1390,18 @@ export class TaiwanSandboxSystem {
     const lSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.32, 10), jacketMat);
     lSleeve.position.set(0, -0.16, 0);
     lSleeve.castShadow = true;
+    lSleeve.userData.partType = 'jacket';
     leftArm.add(lSleeve);
 
     const lForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.04, 0.26, 10), skinMat);
     lForearm.position.set(0, -0.42, 0);
     lForearm.castShadow = true;
+    lForearm.userData.partType = 'skin';
     leftArm.add(lForearm);
 
     const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), skinMat);
     lHand.position.set(0, -0.55, 0);
+    lHand.userData.partType = 'skin';
     leftArm.add(lHand);
 
     root.add(leftArm);
@@ -1367,15 +1414,18 @@ export class TaiwanSandboxSystem {
     const rSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.32, 10), jacketMat);
     rSleeve.position.set(0, -0.16, 0);
     rSleeve.castShadow = true;
+    rSleeve.userData.partType = 'jacket';
     rightArm.add(rSleeve);
 
     const rForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.04, 0.26, 10), skinMat);
     rForearm.position.set(0, -0.42, 0);
     rForearm.castShadow = true;
+    rForearm.userData.partType = 'skin';
     rightArm.add(rForearm);
 
     const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), skinMat);
     rHand.position.set(0, -0.55, 0);
+    rHand.userData.partType = 'skin';
     rightArm.add(rHand);
 
     root.add(rightArm);
@@ -1441,4 +1491,12 @@ export class TaiwanSandboxSystem {
       }
     }
   }
+
+  updateRiderOutfit(outfitId) {
+    this.currentOutfit = outfitId;
+    if (this.footRider) {
+      applyWalkingRiderOutfit(this.footRider, outfitId);
+    }
+  }
 }
+

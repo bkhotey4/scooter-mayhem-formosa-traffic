@@ -11,6 +11,64 @@
   <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
 </head>
 <body>
+  <!-- GTA Taipei Authentic Loading Screen (GTA 臺北狂飆風格載入畫面) -->
+  <div id="game-loader" class="game-loader" role="progressbar" aria-label="臺北狂飆 載入中" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div class="loader-bg">
+      <img id="loader-bg-img" src="/title/loader-1600.webp" alt="Taipei 101 Dusk Art" class="loader-bg-photo">
+      <div class="loader-vignette"></div>
+    </div>
+    
+    <!-- Top Bar Brand -->
+    <div class="loader-top-bar">
+      <div class="loader-badge">GTA FORMOSA · TAIPEI CITY OPEN WORLD</div>
+    </div>
+
+    <!-- Bottom Container Layout -->
+    <div class="loader-bottom-container">
+      <!-- Bottom Left: Iconic GTA Taipei Logo -->
+      <div class="loader-logo-wrap">
+        <svg viewBox="0 0 492 214" class="loader-svg-logo" role="img" aria-label="臺北狂飆 去臺北狂飆">
+          <g font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif">
+            <rect x="4" y="4" width="104" height="206" rx="3" fill="#d81f2a" stroke="#09090c" stroke-width="6"></rect>
+            <rect x="13.5" y="13.5" width="85" height="187" fill="none" stroke="#fff" stroke-width="2.4" opacity=".92"></rect>
+            <text x="56" y="95" font-size="72" font-weight="900" fill="#fff" text-anchor="middle">臺</text>
+            <text x="56" y="182" font-size="72" font-weight="900" fill="#fff" text-anchor="middle">北</text>
+            <g font-size="142" font-weight="900" stroke="#09090c" stroke-width="5" paint-order="stroke" transform="skewX(-6)">
+              <text x="146" y="141" fill="#d81f2a">狂飆</text>
+              <text x="140" y="135" fill="#fff">狂飆</text>
+            </g>
+            <rect x="126" y="160" width="232" height="46" fill="#09090c"></rect>
+            <text x="142" y="193" font-size="28" font-weight="800" fill="#fff" letter-spacing="7">去臺北狂飆</text>
+            <text x="370" y="179" font-size="13" font-weight="800" fill="#ff4b52" letter-spacing="3.2" font-family="'Avenir Next Condensed','Bahnschrift','DIN Condensed','Roboto Condensed','Arial Narrow',sans-serif">TAIPEI</text>
+            <text x="370" y="197" font-size="13" font-weight="800" fill="#fff" letter-spacing="3.2" font-family="'Avenir Next Condensed','Bahnschrift','DIN Condensed','Roboto Condensed','Arial Narrow',sans-serif">RUSH</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Bottom Center: Rotating Taiwanese Lore & Gameplay Tips -->
+      <div class="loader-tip-wrap">
+        <div class="loader-tip-header" id="loader-tip-header">—— 臺北外送小知識</div>
+        <div class="loader-tip-text" id="loader-tip-text">夜市晚上七點以後最熱鬧：雞排、臭豆腐、珍珠奶茶。</div>
+      </div>
+
+      <!-- Bottom Right: Dynamic Progress & Stage Spinner -->
+      <div class="loader-progress-wrap">
+        <div class="loader-stage-row">
+          <div class="loader-spinner"></div>
+          <div class="loader-stage-col">
+            <div class="loader-stage-title" id="loader-stage-title">調校聲音環境</div>
+            <div class="loader-stage-en" id="loader-stage-en">Tuning 3D soundscape</div>
+          </div>
+          <div class="loader-pct" id="loader-pct-display">0%</div>
+        </div>
+        <div class="loader-track">
+          <div class="loader-bar-fill" id="loader-bar-fill"></div>
+          <div class="loader-bar-sweep"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 3D Canvas -->
   <div id="canvas-container"></div>
   <button id="btn-handling" class="handling-button" aria-pressed="true" title="穩定輔助：柔和起步、高速轉向減敏、最高約56km/h；切換街機挑戰可恢復高速。">操控：穩定輔助</button>
@@ -312,7 +370,7 @@
       <!-- Two-Step Navigation Tabs -->
       <nav class="start-step-nav" aria-label="出發步驟導航">
         <button id="tab-start-step1" class="start-step-btn active" type="button" aria-controls="start-page-1" aria-selected="true">
-          <span class="step-num">①</span> 挑選出發地圖 ＆ 神車
+          <span class="step-num">①</span> 地圖・神車 ＆ 角色打扮
         </button>
         <button id="tab-start-step2" class="start-step-btn" type="button" aria-controls="start-page-2" aria-selected="false">
           <span class="step-num">②</span> 選擇遊玩模式 ＆ 發動出發
@@ -346,7 +404,7 @@
             </div>
           </section>
 
-          <!-- Right Window: Scooter Selector -->
+          <!-- Right Window: Scooter & Outfit Selector -->
           <section class="start-split-col start-col-right" aria-labelledby="scooter-selector-title">
             <div class="start-col-box">
               <div class="start-col-header">
@@ -380,6 +438,55 @@
                   <div class="starter-card-desc">後座雙桶瓦斯 ｜ 氣閥噴射推進</div>
                 </div>
               </div>
+
+              <!-- Character Outfit Customization -->
+              <div class="start-col-header" style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed rgba(232, 223, 192, 0.2);">
+                <div class="start-col-title" id="outfit-selector-title">👔 第三步：自訂外送員造型打扮</div>
+                <p class="map-selector-hint">隨時切換角色穿搭風格與專屬塗裝：</p>
+              </div>
+              <div class="starter-outfit-grid" id="starter-outfit-grid" role="radiogroup" aria-label="角色穿搭打扮">
+                <div class="outfit-card active" data-outfit="courier" role="radio" aria-checked="true">
+                  <div class="outfit-card-icon">🛵</div>
+                  <div class="outfit-card-info">
+                    <div class="outfit-card-name">經典外送騎士</div>
+                    <div class="outfit-card-desc">青空夾克 ｜ 翡翠安全帽 ｜ 反光背心</div>
+                  </div>
+                  <span class="outfit-badge">跑單首選</span>
+                </div>
+                <div class="outfit-card" data-outfit="hypebeast" role="radio" aria-checked="false">
+                  <div class="outfit-card-icon">🧢</div>
+                  <div class="outfit-card-info">
+                    <div class="outfit-card-name">西門町山道猴</div>
+                    <div class="outfit-card-desc">螢光衛衣 ｜ 消光黑全罩 ｜ 電鍍鏡片</div>
+                  </div>
+                  <span class="outfit-badge">極限壓車</span>
+                </div>
+                <div class="outfit-card" data-outfit="taiwan_uncle" role="radio" aria-checked="false">
+                  <div class="outfit-card-icon">🩴</div>
+                  <div class="outfit-card-info">
+                    <div class="outfit-card-name">正宗藍白拖阿北</div>
+                    <div class="outfit-card-desc">透氣汗衫 ｜ 金黃西瓜皮 ｜ 正港藍白拖</div>
+                  </div>
+                  <span class="outfit-badge">巷弄霸主</span>
+                </div>
+                <div class="outfit-card" data-outfit="tech_engineer" role="radio" aria-checked="false">
+                  <div class="outfit-card-icon">💻</div>
+                  <div class="outfit-card-info">
+                    <div class="outfit-card-name">竹科/內科工程師</div>
+                    <div class="outfit-card-desc">深藍格紋 ｜ 識別證掛繩 ｜ 筆電後背包</div>
+                  </div>
+                  <span class="outfit-badge">加班趕單</span>
+                </div>
+                <div class="outfit-card card-full-span" data-outfit="temple_rider" role="radio" aria-checked="false">
+                  <div class="outfit-card-icon">🚩</div>
+                  <div class="outfit-card-info">
+                    <div class="outfit-card-name">宮廟陣頭戰將</div>
+                    <div class="outfit-card-desc">大紅龍紋戰袍 ｜ 黑色功夫褲 ｜ 媽祖金符紅盔</div>
+                  </div>
+                  <span class="outfit-badge">神明護體</span>
+                </div>
+              </div>
+
               <div class="start-col-footer" style="margin-top: 14px;">
                 <button id="btn-goto-page2" class="btn-primary-start" type="button" style="font-size: 18px; padding: 15px 24px; width: 100%;">下一步：選擇模式與出發 ➔</button>
               </div>
@@ -572,6 +679,12 @@
         <div class="shop-section">
           <div class="shop-sec-title">🪪 經典擋泥板女神與貼紙</div>
           <div class="shop-item-cards" id="cards-mudguard"></div>
+        </div>
+
+        <!-- Character Outfit Section -->
+        <div class="shop-section">
+          <div class="shop-sec-title">👔 外送員潮流穿搭與角色造型 (Character Outfits)</div>
+          <div class="shop-item-cards" id="cards-outfit"></div>
         </div>
       </div>
 

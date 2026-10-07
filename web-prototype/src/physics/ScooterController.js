@@ -1093,6 +1093,12 @@ export class ScooterController {
       this.equippedMudguard = equipped.mudguard;
       this.mudguardMesh = this.mesh.getObjectByName('scooterMudguard');
     }
+
+    // 4. Character Outfit Styling (外送員潮流打扮換裝)
+    if (equipped.outfit && factory?.updateRiderOutfit) {
+      factory.updateRiderOutfit(this.mesh, equipped.outfit);
+      this.equippedOutfit = equipped.outfit;
+    }
   }
 
   setCargoType(cargoType) {

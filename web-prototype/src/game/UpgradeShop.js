@@ -37,8 +37,22 @@ export class UpgradeShop {
         { id: 'dream', name: '追夢人', cost: 0, desc: '莫忘初衷經典照片', icon: '🏍️', owned: true },
         { id: 'queen', name: '擋泥板女神', cost: 250, desc: '90年代玉女偶像加持', icon: '👸', owned: false },
         { id: 'try_me', name: '檢舉我試試看', cost: 500, desc: '挑釁字樣，檢舉魔人拍照率 -50%', icon: '😈', owned: false }
+      ],
+      outfit: [
+        { id: 'courier', name: '經典外送騎士', cost: 0, desc: '青空防風夾克 ｜ 復古翡翠安全帽 ｜ 高辨識反光背心', icon: '🛵', owned: true },
+        { id: 'hypebeast', name: '西門町山道猴', cost: 0, desc: '螢光粉黑連帽衛衣 ｜ 潮流束口工裝褲 ｜ 消光電鍍鏡片', icon: '🧢', owned: true },
+        { id: 'taiwan_uncle', name: '正宗藍白拖阿北', cost: 0, desc: '台味透氣白汗衫 ｜ 經典金黃西瓜皮 ｜ 巷弄無敵藍白拖', icon: '🩴', owned: true },
+        { id: 'tech_engineer', name: '竹科/內科工程師', cost: 0, desc: '深藍格紋襯衫 ｜ 識別證掛繩 ｜ 雙肩防潑水筆電包', icon: '💻', owned: true },
+        { id: 'temple_rider', name: '宮廟陣頭戰將', cost: 0, desc: '紅金刺繡戰袍 ｜ 黑色武術功夫褲 ｜ 媽祖金符平安帽', icon: '🚩', owned: true }
       ]
     };
+
+    let savedOutfit = 'courier';
+    try {
+      if (typeof localStorage !== 'undefined') {
+        savedOutfit = localStorage.getItem('formosa.characterOutfit') || 'courier';
+      }
+    } catch (_) {}
 
     // Current equipped IDs
     this.equipped = {
@@ -47,7 +61,8 @@ export class UpgradeShop {
       seal: 'thin',
       exhaust: 'stock',
       horn: 'stock',
-      mudguard: 'dream'
+      mudguard: 'dream',
+      outfit: savedOutfit
     };
   }
 
@@ -68,6 +83,13 @@ export class UpgradeShop {
     }
 
     this.equipped[category] = itemId;
+    if (category === 'outfit') {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('formosa.characterOutfit', itemId);
+        }
+      } catch (_) {}
+    }
     this.applyUpgrades();
     return { success: true, item, costDeducted };
   }
@@ -136,6 +158,7 @@ export class UpgradeShop {
     this.scooter.equippedBox = this.equipped.box;
     this.scooter.equippedExhaust = this.equipped.exhaust;
     this.scooter.equippedMudguard = this.equipped.mudguard;
+    this.scooter.equippedOutfit = this.equipped.outfit;
     this.scooter.setMudguard?.(this.equipped.mudguard);
   }
 

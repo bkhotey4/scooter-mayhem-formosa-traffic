@@ -1615,14 +1615,23 @@ body { font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; }
   background: rgba(9, 26, 32, 0.94) !important;
   border: 2px solid rgba(137, 210, 186, 0.5) !important;
   border-radius: 18px !important;
-  padding: 24px 28px !important;
+  padding: 20px 24px !important;
   box-shadow: 0 16px 45px rgba(0, 0, 0, 0.75), 0 0 28px rgba(137, 210, 186, 0.12) !important;
   display: flex !important;
   flex-direction: column !important;
-  justify-content: space-between !important;
-  height: 100% !important;
+  justify-content: flex-start !important;
+  max-height: min(740px, calc(88vh - 120px)) !important;
+  overflow-y: auto !important;
   box-sizing: border-box !important;
   backdrop-filter: blur(12px) !important;
+}
+
+.start-col-right .start-col-box::-webkit-scrollbar {
+  width: 6px;
+}
+.start-col-right .start-col-box::-webkit-scrollbar-thumb {
+  background: rgba(137, 210, 186, 0.4);
+  border-radius: 3px;
 }
 
 .start-col-title {
@@ -1707,7 +1716,7 @@ body { font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; }
 }
 
 #starter-vehicle-grid .starter-card {
-  padding: 14px 16px !important;
+  padding: 10px 14px !important;
   background: rgba(255, 255, 255, 0.05) !important;
   border: 1.5px solid rgba(232, 223, 192, 0.22) !important;
   border-radius: 12px !important;
@@ -1729,8 +1738,8 @@ body { font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; }
 }
 
 #starter-vehicle-grid .starter-card-icon {
-  font-size: 32px !important;
-  margin-bottom: 4px !important;
+  font-size: 26px !important;
+  margin-bottom: 3px !important;
 }
 
 #starter-vehicle-grid .starter-card-name {
@@ -1760,6 +1769,85 @@ body { font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; }
 #starter-vehicle-grid .starter-card.card-full-span .starter-card-icon {
   font-size: 38px !important;
   margin-bottom: 0 !important;
+}
+
+/* Starter Character Outfit Customization Grid */
+#starter-outfit-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, 1fr) !important;
+  gap: 10px !important;
+  margin-top: 6px !important;
+}
+
+#starter-outfit-grid .outfit-card {
+  padding: 10px 14px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1.5px solid rgba(232, 223, 192, 0.2) !important;
+  border-radius: 10px !important;
+  cursor: pointer !important;
+  transition: all 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+  text-align: left !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  position: relative !important;
+}
+
+#starter-outfit-grid .outfit-card:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: #38bdf8 !important;
+  transform: translateY(-2px) !important;
+}
+
+#starter-outfit-grid .outfit-card.active {
+  background: rgba(56, 189, 248, 0.16) !important;
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.35) !important;
+}
+
+#starter-outfit-grid .outfit-card-icon {
+  font-size: 26px !important;
+  flex-shrink: 0 !important;
+}
+
+#starter-outfit-grid .outfit-card-info {
+  flex: 1 !important;
+  min-width: 0 !important;
+}
+
+#starter-outfit-grid .outfit-card-name {
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+  color: #ffffff !important;
+  margin-bottom: 2px !important;
+}
+
+#starter-outfit-grid .outfit-card.active .outfit-card-name {
+  color: #7dd3fc !important;
+}
+
+#starter-outfit-grid .outfit-card-desc {
+  font-size: 11.5px !important;
+  color: #94a3b8 !important;
+  line-height: 1.3 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#starter-outfit-grid .outfit-badge {
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  padding: 2px 7px !important;
+  border-radius: 4px !important;
+  background: rgba(14, 165, 233, 0.2) !important;
+  color: #38bdf8 !important;
+  border: 1px solid rgba(56, 189, 248, 0.4) !important;
+  flex-shrink: 0 !important;
+}
+
+#starter-outfit-grid .outfit-card.card-full-span {
+  grid-column: span 2 !important;
 }
 
 /* Launch Ready Prep Card */
@@ -2075,6 +2163,12 @@ body.touch-enabled .touch-controls,
   .starter-card-icon { font-size: 18px; }
   .starter-card-name { font-size: 11px; }
   .starter-card-desc { font-size: 9px; }
+  #starter-outfit-grid { grid-template-columns: 1fr !important; }
+  #starter-outfit-grid .outfit-card.card-full-span { grid-column: span 1 !important; }
+  .outfit-card { padding: 8px 10px !important; }
+  .outfit-card-icon { font-size: 20px !important; }
+  .outfit-card-name { font-size: 12px !important; }
+  .outfit-card-desc { font-size: 10px !important; }
   .county-banner { width: 90%; }
   .county-banner-name { font-size: 26px; }
   .county-banner-title { font-size: 12px; }
@@ -3144,5 +3238,229 @@ body.touch-enabled .touch-controls,
 .store-player-cash {
   font-size: 14px;
   color: #cbd5e1;
+}
+
+/* ==========================================================================
+   GTA TAIPEI AUTHENTIC LOADING SCREEN (臺北狂飆風格載入畫面)
+   ========================================================================== */
+.game-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: #07080c;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 36px 48px;
+  box-sizing: border-box;
+  opacity: 1;
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+  user-select: none;
+}
+
+.game-loader.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loader-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.loader-bg-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(8px) brightness(0.85);
+  transform: scale(1.05);
+  transition: filter 1.2s ease-out, transform 8s ease-out;
+}
+
+.game-loader.sharpen .loader-bg-photo {
+  filter: blur(0px) brightness(0.92);
+  transform: scale(1.0);
+}
+
+.loader-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(7, 8, 12, 0.75) 0%,
+    rgba(7, 8, 12, 0.15) 30%,
+    rgba(7, 8, 12, 0.15) 60%,
+    rgba(7, 8, 12, 0.95) 100%
+  );
+  box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.85);
+}
+
+/* Top bar badge */
+.loader-top-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.loader-badge {
+  font-family: 'Avenir Next Condensed', 'DIN Condensed', 'Bahnschrift', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: #ff4b52;
+  background: rgba(9, 9, 12, 0.85);
+  padding: 6px 16px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 75, 82, 0.3);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+/* Bottom Container Layout */
+.loader-bottom-container {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 32px;
+}
+
+.loader-logo-wrap {
+  flex-shrink: 0;
+  filter: drop-shadow(0 10px 25px rgba(0, 0, 0, 0.8));
+}
+
+.loader-svg-logo {
+  width: 270px;
+  height: auto;
+  display: block;
+}
+
+/* Tips */
+.loader-tip-wrap {
+  flex: 1;
+  max-width: 480px;
+  margin-bottom: 8px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.loader-tip-header {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ff4b52;
+  letter-spacing: 2px;
+  margin-bottom: 6px;
+}
+
+.loader-tip-text {
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: #f1f5f9;
+  font-weight: 500;
+  opacity: 1;
+  transition: opacity 0.3s ease;
+}
+
+/* Progress & Stages */
+.loader-progress-wrap {
+  width: 320px;
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+
+.loader-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.loader-spinner {
+  width: 22px;
+  height: 22px;
+  border: 2.5px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #00f0ff;
+  border-right-color: #d81f2a;
+  border-radius: 50%;
+  animation: ld-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes ld-spin {
+  to { transform: rotate(360deg); }
+}
+
+.loader-stage-col {
+  flex: 1;
+}
+
+.loader-stage-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+}
+
+.loader-stage-en {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.loader-pct {
+  font-family: 'Avenir Next Condensed', 'Bahnschrift', 'DIN Condensed', monospace;
+  font-size: 26px;
+  font-weight: 900;
+  color: #ffffff;
+  min-width: 58px;
+  text-align: right;
+}
+
+.loader-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 2px;
+  position: relative;
+  overflow: hidden;
+}
+
+.loader-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #d81f2a, #ff4b52, #00f0ff);
+  border-radius: 2px;
+  transition: width 0.25s ease-out;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.8);
+}
+
+.loader-bar-sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  transform: translateX(-100%);
+  animation: ld-sweep 1.8s infinite;
+}
+
+@keyframes ld-sweep {
+  to { transform: translateX(100%); }
+}
+
+@media (max-width: 900px) {
+  .game-loader { padding: 20px 24px; }
+  .loader-bottom-container { flex-direction: column; align-items: flex-start; gap: 20px; }
+  .loader-svg-logo { width: 200px; }
+  .loader-progress-wrap { width: 100%; }
 }
 

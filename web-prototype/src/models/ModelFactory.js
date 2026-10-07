@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { detailScooter, detailBuilding } from './StreetArt.js';
 import { createDetailedCar, createDetailedRider, polishScooter, polishTruck } from './VehicleModels.js';
+import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
 export class ModelFactory {
   constructor() {
@@ -501,6 +502,14 @@ export class ModelFactory {
 
   createRider() {
     return createDetailedRider(this);
+  }
+
+  updateRiderOutfit(scooterMesh, outfitId) {
+    if (!scooterMesh) return;
+    const rider = scooterMesh.getObjectByName('rider');
+    if (rider) {
+      applyMountedRiderOutfit(rider, outfitId);
+    }
   }
 
   // 1.5. Ghost-Cutting Vegetable Market Grandma (菜市場三寶阿嬤 50cc)
