@@ -586,3 +586,25 @@ test('tutorial tip hides when its situation no longer applies without being mark
   assert.notEqual(guide.current?.id, 'walk');
   assert.equal(guide.completed.has('walk'), false);
 });
+
+test('story director rings Ming after the first order and walks the quest chain, skipping done quests', async () => {
+  const { StoryDirector, STORY_CHAPTERS } = await import('../src/game/StoryDirector.js');
+  const quests = [{ id: 'ming_tea', completed: false, pos: new THREE.Vector3() }, { id: 'xiaomei_betelnut', completed: false, pos: new THREE.Vector3() }, { id: 'strong_race', completed: false, pos: new THREE.Vector3() }];
+  const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 0 };
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: null, sound: null });
+  const calls = [];
+  story.startCall = ch => { calls.push(ch.id); story.activeObjective = ch.questId ? ch : null; };
+  const tick = () => story.update(0.1, new THREE.Vector3());
+
+  tick();
+  assert.deepEqual(calls, [], 'no call before any delivery');
+  gameMode.ordersCompleted = 1; tick();
+  assert.deepEqual(calls, ['ch1_tea']);
+
+  // Player finds Xiaomei on their own before Ming's chapter-2 call.
+  quests[1].completed = true;
+  quests[0].completed = true;
+  tick();
+  assert.deepEqual(calls, ['ch1_tea', 'ch3_race'], 'skips the chapter whose quest is already done');
+  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch4_finale');
+});

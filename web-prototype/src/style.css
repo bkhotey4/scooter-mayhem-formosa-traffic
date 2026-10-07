@@ -3661,3 +3661,46 @@ body.touch-enabled .touch-controls,
 .quick-start-main { font-size: 24px; font-weight: 900; letter-spacing: 2px; }
 .quick-start-sub { font-size: 13px; font-weight: 600; opacity: 0.75; }
 .quick-start-or { margin-top: 10px; font-size: 12px; color: #f6e7cb99; letter-spacing: 1px; }
+
+/* Main story: Ming's phone call + objective line */
+.story-call {
+  position: absolute;
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border-radius: 24px;
+  background: #102824ee;
+  border: 1px solid #8edbc3;
+  color: #f6e7cb;
+  font-size: 15px;
+  z-index: 1001;
+  pointer-events: none;
+}
+.story-call.hidden, .story-objective.hidden { display: none; }
+.story-call-icon { font-size: 20px; animation: story-ring 0.35s ease-in-out infinite alternate; }
+.story-call.answered .story-call-icon { animation: none; }
+.story-call.answered .story-call-text::after { content: ' · 通話中'; color: #8edbc3; }
+@keyframes story-ring { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+.story-objective {
+  position: absolute;
+  top: 142px;
+  left: 22px;
+  padding: 6px 12px;
+  border-left: 3px solid #ff7aa8;
+  border-radius: 0 5px 5px 0;
+  background: #172e32e6;
+  color: #f6e7cb;
+  font-size: 14px;
+  font-weight: 700;
+  z-index: 20;
+  pointer-events: none;
+}
+.hud-minimal .street-card { top: 188px; }
+body:not(.hud-minimal) .story-objective { top: 172px; }
+@media (max-width: 600px) {
+  .story-objective { top: 120px; left: 14px; font-size: 12px; }
+}

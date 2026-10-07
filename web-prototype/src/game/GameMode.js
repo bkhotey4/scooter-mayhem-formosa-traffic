@@ -100,6 +100,7 @@ export class GameMode {
     this.timeRemaining = 65; // seconds
     this.totalEarnings = 0;
     this.streak = 0; // Consecutive delivery streak
+    this.ordersCompleted = 0; // Lifetime (this session), unlike streak which resets on failure
     this.arrivalProgress = 0;
     this.deliveryRadius = 3.5;
     this.deliveryHoldSeconds = 0.75;
@@ -298,6 +299,7 @@ export class GameMode {
     this.cashOutChain();
     this.state = 'SUMMARY';
     this.streak++;
+    this.ordersCompleted++;
     const result = this.boba.getDeliveryResult();
 
     // Generate personalized customer feedback review

@@ -17,6 +17,7 @@ import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
 import { TutorialGuide } from './game/TutorialGuide.js';
+import { StoryDirector } from './game/StoryDirector.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
 import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
 
@@ -561,6 +562,7 @@ class GameApp {
     );
     this.tutorial = new TutorialGuide();
     this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
+    this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound });
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {
@@ -1738,6 +1740,16 @@ class GameApp {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(q.symbol, rx, ry);
+
+        // Pulse the current main-story target.
+        if (this.story?.activeObjective?.questId === q.id) {
+          const pulse = (performance.now() % 1200) / 1200;
+          ctx.strokeStyle = `rgba(255, 122, 168, ${1 - pulse})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(rx, ry, 6 + pulse * 8, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       });
     }
 
@@ -1930,6 +1942,7 @@ class GameApp {
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
       this.taiwanSandbox?.update(dt, this.controller.keys);
       this.tutorial?.update(dt, { sandbox: this.taiwanSandbox, controller: this.controller, gameMode: this.gameMode });
+      this.story?.update(dt, this.controller.position);
 
       // 5. Camera Follow
       this.updateCamera(dt);
