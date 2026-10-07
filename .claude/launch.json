@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-prototype",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--prefix", "web-prototype", "vite", "web-prototype", "--port", "3017", "--strictPort"],
+      "port": 3017
+    }
+  ]
+}

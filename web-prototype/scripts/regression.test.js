@@ -516,3 +516,30 @@ test('CharacterOutfits module provides complete color palettes and tags parts fo
 });
 
 
+
+test('stunt chain raises multiplier, banks bonus, and pays out only without a crash', () => {
+  const game = new GameMode(null, new BobaPhysics(null));
+  game.state = 'DELIVERING';
+  const events = [];
+  game.onChainEvent = (type, data) => events.push({ type, ...data });
+
+  game.addCombo('A', 100);
+  game.addCombo('B', 100);
+  game.addCombo('C', 100);
+  assert.equal(game.comboMultiplier, 2);
+  assert.equal(game.score, 300);
+  assert.equal(game.chainBank, 50 + 100);
+
+  game.update(game.chainWindow + 0.1, new THREE.Vector3(999, 0, 999), 10);
+  assert.equal(events[0].type, 'cashout');
+  assert.equal(game.score, 450);
+  assert.equal(game.orderStuntCash, Math.floor(150 / 20));
+  assert.equal(game.chainCount, 0);
+
+  game.addCombo('D', 100);
+  game.addCombo('E', 100);
+  game.breakChain();
+  assert.equal(events[1].type, 'broken');
+  assert.equal(game.score, 650);
+  assert.equal(game.comboMultiplier, 1);
+});

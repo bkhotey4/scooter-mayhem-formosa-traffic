@@ -766,6 +766,13 @@ export class TrafficSystem {
       const dist = veh.pos.distanceTo(playerPos);
       if (dist < 1.8) {
         playerController.triggerCrash(10);
+      } else if (dist < 3.0 && playerSpeed > 35 && !playerController.isCrashed) {
+        // Near miss (擦身而過): small, frequent points that keep a stunt chain alive.
+        const now = performance.now();
+        if (!veh.nearMissAt || now - veh.nearMissAt > 3000) {
+          veh.nearMissAt = now;
+          this.triggerCombo('擦身而過！', 150);
+        }
       }
     });
 

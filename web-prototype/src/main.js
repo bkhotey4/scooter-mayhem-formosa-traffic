@@ -81,6 +81,10 @@ class GameApp {
       sealBar: document.getElementById('seal-bar'),
       bobaAlert: document.getElementById('boba-alert'),
       comboContainer: document.getElementById('combo-container'),
+      chainMeter: document.getElementById('chain-meter'),
+      chainMult: document.getElementById('chain-mult'),
+      chainInfo: document.getElementById('chain-info'),
+      chainBar: document.getElementById('chain-bar'),
       startModal: document.getElementById('start-modal'),
       summaryModal: document.getElementById('summary-modal'),
       gameoverModal: document.getElementById('gameover-modal'),
@@ -460,7 +464,8 @@ class GameApp {
     };
 
     this.gameMode.onStateChange = (state, data) => this.handleGameStateChange(state, data);
-    this.gameMode.onComboPopup = (title, pts) => this.showComboPopup(title, pts);
+    this.gameMode.onComboPopup = (title, pts, mult) => this.showComboPopup(title, pts, mult);
+    this.gameMode.onChainEvent = (type, data) => this.showChainResult(type, data);
     this.gameMode.onOrderReceived = (order) => this.showOrderCardPopup(order);
     this.streetLife = new StreetLife(this.scene, this.factory, this.gameMode);
     this.worldMap = new WorldMap(this);
@@ -985,15 +990,40 @@ class GameApp {
     }, 1800);
   }
 
-  showComboPopup(title, pts) {
+  showComboPopup(title, pts, mult = 1) {
     const badge = document.createElement('div');
     badge.className = 'combo-badge';
-    badge.innerText = `【${title}】 +${pts}`;
+    badge.innerText = mult > 1 ? `【${title}】 +${pts} ×${mult}` : `【${title}】 +${pts}`;
     this.ui.comboContainer.appendChild(badge);
 
     setTimeout(() => {
       if (badge.parentNode) badge.parentNode.removeChild(badge);
     }, 1200);
+  }
+
+  showChainResult(type, { count, bank, cash = 0 }) {
+    const badge = document.createElement('div');
+    badge.className = `chain-result chain-result-${type}`;
+    badge.innerText = type === 'cashout'
+      ? `${count} 連段炸街成功！ +${bank} 分 · 賞金 $${cash}`
+      : `摔車！${count} 連段中斷 · 損失 ${bank} 分`;
+    this.ui.comboContainer.appendChild(badge);
+    if (type === 'broken') this.sound?.playTone?.(140, 0.35, 'sawtooth', 0.2);
+    if (type === 'cashout' && count >= 5) this.sound?.speak(`${count} 連段！炸街之王！`);
+    setTimeout(() => badge.remove(), 2000);
+  }
+
+  updateChainMeter() {
+    const gm = this.gameMode;
+    const meter = this.ui.chainMeter;
+    if (!meter) return;
+    const show = gm.state === 'DELIVERING' && gm.chainCount > 0;
+    meter.classList.toggle('hidden', !show);
+    if (!show) return;
+    this.ui.chainMult.textContent = `×${gm.comboMultiplier}`;
+    this.ui.chainInfo.textContent = `${gm.chainCount} 連段 · 待入袋 +${gm.chainBank}`;
+    this.ui.chainBar.style.width = `${Math.max(0, gm.chainTimer / gm.chainWindow) * 100}%`;
+    meter.classList.toggle('chain-hot', gm.comboMultiplier >= 3);
   }
 
   showOrderCardPopup(order) {
@@ -1044,7 +1074,7 @@ class GameApp {
       const payout = data.payout;
       if (payout) {
         document.getElementById('summary-payout').textContent =
-          `品質小費 $${payout.baseTip} ＋ 時效 $${payout.speedBonus} ＋ 連單 $${payout.streakBonus} ＋ 挑戰 $${payout.challengeBonus}`;
+          `品質小費 $${payout.baseTip} ＋ 時效 $${payout.speedBonus} ＋ 連單 $${payout.streakBonus} ＋ 挑戰 $${payout.challengeBonus} ＋ 炸街賞金 $${payout.stuntBonus}（最高 ${payout.bestChain} 連段）`;
       }
       if (this.ui.summaryNote) {
         this.ui.summaryNote.innerText = data.note ? `「${data.note}」` : '無特殊備註';
@@ -1760,6 +1790,10 @@ class GameApp {
       // 4. Traffic System & AI (with Two-Stage Hook Turn Waiting Boxes)
       this.traffic.update(dt, this.controller, this.countySystem?.currentCounty?.id, this.cityData.hookTurnBoxes);
 
+      // A crash forfeits the unbanked stunt chain bonus.
+      if (this.controller.isCrashed && !this.wasCrashed) this.gameMode.breakChain();
+      this.wasCrashed = this.controller.isCrashed;
+
       // 4. Game Mission Loop (Paused during GTA prologue walk until scooter is boarded)
       if (!this.taiwanSandbox?.prologueActive) {
         this.gameMode.update(dt, this.controller.position, this.controller.speed);
@@ -1779,6 +1813,7 @@ class GameApp {
 
       // 8. HUD Numbers & Bars
       this.updateHUD();
+      this.updateChainMeter();
     }
 
     // 9. Update Multiplayer State and Synchronization

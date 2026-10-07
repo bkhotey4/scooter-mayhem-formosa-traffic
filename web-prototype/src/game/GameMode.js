@@ -83,6 +83,16 @@ export class GameMode {
     this.combos = [];
     this.comboMultiplier = 1;
 
+    // Stunt chain (炸街連段): stunts inside the window raise the multiplier; the
+    // bonus portion is banked and only paid out if the chain ends without a crash.
+    this.chainWindow = 4.5;
+    this.chainCount = 0;
+    this.chainTimer = 0;
+    this.chainBank = 0;
+    this.bestChain = 0;
+    this.orderStuntCash = 0;
+    this.onChainEvent = null; // (type: 'cashout' | 'broken', data)
+
     // Mission specs
     this.currentOrderIdx = 0;
     this.orders = [];
@@ -158,6 +168,7 @@ export class GameMode {
 
   startDelivery(mode = 'delivery') {
     this.arrivalProgress = 0;
+    this.resetOrderStunts();
     this.state = mode === 'practice' ? 'EXPLORING' : 'DELIVERING';
     this.timeRemaining = 65;
     this.currentNote = QUIRKY_CUSTOMER_NOTES[Math.floor(Math.random() * QUIRKY_CUSTOMER_NOTES.length)];
@@ -184,13 +195,48 @@ export class GameMode {
 
   addCombo(title, points) {
     if (this.state !== 'DELIVERING') return;
-    const totalPoints = points * this.comboMultiplier;
-    this.score += totalPoints;
+    this.chainCount++;
+    this.chainTimer = this.chainWindow;
+    this.bestChain = Math.max(this.bestChain, this.chainCount);
+    this.comboMultiplier = Math.min(5, 1 + (this.chainCount - 1) * 0.5);
+
+    // Base points are safe immediately; the multiplier bonus rides on the chain.
+    const bonus = Math.round(points * (this.comboMultiplier - 1));
+    this.score += points;
+    this.chainBank += bonus;
     this.timeRemaining = Math.min(this.timeRemaining + 3, 99);
+    if (this.chainCount > 1) this.sound?.playComboSound(Math.min(this.chainCount - 1, 4));
 
     if (this.onComboPopup) {
-      this.onComboPopup(title, totalPoints);
+      this.onComboPopup(title, points + bonus, this.comboMultiplier);
     }
+  }
+
+  cashOutChain() {
+    const bank = this.chainBank;
+    const count = this.chainCount;
+    this.resetChain();
+    if (count < 2 || bank <= 0) return;
+    this.score += bank;
+    const cash = Math.floor(bank / 20);
+    this.orderStuntCash += cash;
+    this.sound?.playCelebrationChime?.();
+    if (this.onChainEvent) this.onChainEvent('cashout', { count, bank, cash });
+  }
+
+  breakChain() {
+    const bank = this.chainBank;
+    const count = this.chainCount;
+    this.resetChain();
+    if (count < 2 || bank <= 0) return;
+    if (this.onChainEvent) this.onChainEvent('broken', { count, bank });
+  }
+
+  resetChain() {
+    this.chainCount = 0;
+    this.chainTimer = 0;
+    this.chainBank = 0;
+    this.comboMultiplier = 1;
   }
 
   update(dt, playerPos, speed = 0) {
@@ -198,6 +244,11 @@ export class GameMode {
 
     // 1. Countdown timer
     this.timeRemaining -= dt;
+
+    if (this.chainCount > 0) {
+      this.chainTimer -= dt;
+      if (this.chainTimer <= 0) this.cashOutChain();
+    }
 
     if (this.timeRemaining <= 0) {
       this.timeRemaining = 0;
@@ -244,6 +295,7 @@ export class GameMode {
 
   completeOrder() {
     if (this.state !== 'DELIVERING') return;
+    this.cashOutChain();
     this.state = 'SUMMARY';
     this.streak++;
     const result = this.boba.getDeliveryResult();
@@ -256,7 +308,8 @@ export class GameMode {
     const speedBonus = Math.floor(this.timeRemaining * 12);
     const streakBonus = (this.streak - 1) * 60;
     const challengeBonus = this.challenge.qualifies(result, this.timeRemaining) ? this.challenge.bonus : 0;
-    const orderTotal = baseTip + speedBonus + streakBonus + challengeBonus;
+    const stuntBonus = this.orderStuntCash;
+    const orderTotal = baseTip + speedBonus + streakBonus + challengeBonus + stuntBonus;
 
     result.comment += challengeBonus
       ? ` 【${this.challenge.title}】達成加碼 $${challengeBonus}！`
@@ -272,7 +325,7 @@ export class GameMode {
       this.onStateChange(this.state, {
         result,
         orderTotal,
-        payout: { baseTip, speedBonus, streakBonus, challengeBonus },
+        payout: { baseTip, speedBonus, streakBonus, challengeBonus, stuntBonus, bestChain: this.bestChain },
         totalEarnings: this.totalEarnings,
         streak: this.streak,
         courierRank: this.getCourierRank(),
@@ -285,6 +338,7 @@ export class GameMode {
 
   nextOrder() {
     this.arrivalProgress = 0;
+    this.resetOrderStunts();
     this.currentOrderIdx++;
     if (this.currentOrderIdx >= this.orders.length) {
       this.currentOrderIdx = 0;
@@ -318,7 +372,14 @@ export class GameMode {
     if (this.onStateChange) this.onStateChange(this.state);
   }
 
+  resetOrderStunts() {
+    this.resetChain();
+    this.bestChain = 0;
+    this.orderStuntCash = 0;
+  }
+
   gameOver(reason) {
+    this.resetChain();
     this.state = 'GAME_OVER';
     this.sound?.playGameOverSound?.();
     this.sound?.speak('外送失敗！');
