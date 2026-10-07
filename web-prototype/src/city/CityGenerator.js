@@ -754,9 +754,11 @@ export class CityGenerator {
     const cylMat = new THREE.MeshBasicMaterial({
       color: hexColor,
       transparent: true,
-      opacity: 0.055,
+      opacity: 0.09,
       depthWrite: false,
-      side: THREE.DoubleSide
+      // Front faces only: from outside it reads as a light column, and standing
+      // inside it no longer tints the whole screen.
+      side: THREE.FrontSide
     });
     const cyl = new THREE.Mesh(cylGeo, cylMat);
     cyl.position.y = 3.0;

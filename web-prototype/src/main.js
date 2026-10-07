@@ -17,6 +17,7 @@ import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
 import { TutorialGuide } from './game/TutorialGuide.js';
+import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
 import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
 
 class GameApp {
@@ -370,6 +371,10 @@ class GameApp {
     this.scene.add(this.dirLight.target);
     this.scene.add(this.dirLight);
     this.artDirection = new ArtDirection(this.scene, this.renderer);
+    this.postFx = new PostFX(this.renderer, this.scene, this.camera);
+    let savedFx = null;
+    try { savedFx = localStorage.getItem('formosa.postfx'); } catch (_) {}
+    this.postFx.setLevel(savedFx || defaultPostFxLevel());
 
     // Colored accent point lights for neon alley glow
     [-70, 0, 70].forEach(z => {
@@ -519,6 +524,7 @@ class GameApp {
     this.timeWeather.onModeChange = (mode) => {
       if (this.ui.btnWeather) this.ui.btnWeather.innerText = `${mode.name} (T)`;
       this.artDirection.setMode(mode, this.factory);
+      this.postFx?.setMood({ night: mode.id === 'MIDNIGHT', storm: mode.id === 'STORM' });
       this.controller.isStormWeather = mode.id === 'STORM';
     };
     this.timeWeather.setMode('DUSK');
@@ -575,6 +581,13 @@ class GameApp {
         source.click();
         this.refreshPauseQuickButtons();
       });
+    });
+    document.getElementById('btn-postfx')?.addEventListener('click', () => {
+      const next = POSTFX_LEVELS[(POSTFX_LEVELS.indexOf(this.postFx.level) + 1) % POSTFX_LEVELS.length];
+      this.postFx.setLevel(next);
+      this.postFx.setMood({ night: this.timeWeather?.currentMode?.id === 'MIDNIGHT', storm: this.timeWeather?.currentMode?.id === 'STORM' });
+      try { localStorage.setItem('formosa.postfx', next); } catch (_) {}
+      this.refreshPauseQuickButtons();
     });
     document.getElementById('btn-hud-mode')?.addEventListener('click', () => {
       this.setHudMode(this.hudMode === 'minimal' ? 'full' : 'minimal');
@@ -982,6 +995,8 @@ class GameApp {
       btn.textContent = source ? source.textContent.trim() : '';
       btn.hidden = !source;
     });
+    const fxBtn = document.getElementById('btn-postfx');
+    if (fxBtn && this.postFx) fxBtn.textContent = `🎨 畫質：${POSTFX_LABELS[this.postFx.level]}`;
     const hudBtn = document.getElementById('btn-hud-mode');
     if (hudBtn) hudBtn.textContent = this.hudMode === 'minimal' ? '🧩 介面：精簡 (I)' : '🧩 介面：完整 (I)';
   }
@@ -1933,7 +1948,7 @@ class GameApp {
     // 9. Update Multiplayer State and Synchronization
     this.network?.update(dt, this.controller);
 
-    this.renderer.render(this.scene, this.camera);
+    this.postFx.render();
   }
 
   setupMultiplayerUIEvents() {
@@ -2093,6 +2108,7 @@ class GameApp {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.postFx?.setSize(window.innerWidth, window.innerHeight);
   }
 }
 

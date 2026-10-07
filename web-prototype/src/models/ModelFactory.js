@@ -1388,8 +1388,10 @@ export class ModelFactory {
     const plateGeo = new THREE.BoxGeometry(width, 0.08, length);
     const plateMat = new THREE.MeshStandardMaterial({
       color: 0x546e7a,
-      roughness: 0.35,
-      metalness: 0.85
+      // Worn road steel is dull; a near-mirror blows out under bloom.
+      roughness: 0.6,
+      metalness: 0.55,
+      envMapIntensity: 0.5
     });
     const plate = new THREE.Mesh(plateGeo, plateMat);
     plate.position.set(0, 0.04, 0);
