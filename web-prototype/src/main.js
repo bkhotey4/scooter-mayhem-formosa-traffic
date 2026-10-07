@@ -647,6 +647,17 @@ class GameApp {
     };
 
     document.getElementById('btn-goto-page2')?.addEventListener('click', () => this.showStartStep(2));
+    // One-click start: default map/scooter/outfit, delivery mode.
+    document.getElementById('btn-quick-start')?.addEventListener('click', () => {
+      document.querySelector('[data-play-mode="delivery"]')?.click();
+      this.ui.btnStart.click();
+    });
+    const quickSub = document.getElementById('quick-start-sub');
+    if (quickSub) {
+      quickSub.textContent = TaiwanSandboxSystem.hasCompletedPrologue()
+        ? '直接上車接單，地圖與造型可在下方自訂'
+        : '第一次玩從這裡開始：回到台北，找表哥阿明拿車';
+    }
     document.getElementById('btn-goto-page1')?.addEventListener('click', () => this.showStartStep(1));
     tabStartStep1?.addEventListener('click', () => this.showStartStep(1));
     tabStartStep2?.addEventListener('click', () => this.showStartStep(2));
@@ -728,7 +739,14 @@ class GameApp {
       this.running = true;
       this.gameMode.startDelivery(this.selectedMode);
       if (this.selectedMode !== 'practice') {
-        this.taiwanSandbox?.initPrologue();
+        if (TaiwanSandboxSystem.hasCompletedPrologue()) {
+          this.taiwanSandbox?.startOnScooter();
+          // Keep the $500 Ming hands over in the prologue.
+          if (!this.startingCashGiven) this.gameMode.totalEarnings += 500;
+        } else {
+          this.taiwanSandbox?.initPrologue();
+        }
+        this.startingCashGiven = true;
       }
       this.updateCamera(1);
       this.updateHUD();

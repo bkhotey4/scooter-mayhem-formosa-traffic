@@ -486,6 +486,22 @@ export class TaiwanSandboxSystem {
     this.speakVoice('初次抵達台北！先去前面找表哥阿明拿車！');
   }
 
+  static hasCompletedPrologue() {
+    try { return localStorage.getItem('formosa.prologueDone') === '1'; } catch (_) { return false; }
+  }
+
+  // Returning players skip the on-foot prologue and start on the scooter.
+  startOnScooter() {
+    this.prologueActive = false;
+    this.prologueStage = 'completed';
+    this.scooterLocked = false;
+    this.dom.prologueBanner?.classList.add('hidden');
+    if (this.playerMode === 'on_foot') {
+      this.parkedScooterPos = this.controller.position.clone();
+      this.mountScooter();
+    }
+  }
+
   handleInteractKey() {
     const pPos = this.playerMode === 'on_foot' ? this.footPos : this.controller.position;
 
@@ -836,6 +852,7 @@ export class TaiwanSandboxSystem {
     if (this.prologueActive && this.prologueStage === 'board_scooter') {
       this.prologueActive = false;
       this.prologueStage = 'completed';
+      try { localStorage.setItem('formosa.prologueDone', '1'); } catch (_) {}
       if (this.dom.prologueBanner) this.dom.prologueBanner.classList.add('hidden');
       this.sound?.playEngineIgnition?.();
       this.showActionToast('🔥 引擎發動！轟隆～解鎖台北開放世界自由狂飆！');

@@ -3638,3 +3638,26 @@ body.touch-enabled .touch-controls,
   .hud-minimal .minimal-hint { display: none; }
 }
 .hud-minimal .tut-tip { top: 290px; }
+
+/* One-click start (Taipei Rush style: press start, you're in the city) */
+.btn-quick-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: min(440px, 100%);
+  margin: 14px auto 0;
+  padding: 14px 24px;
+  border: 0;
+  border-left: 4px solid #e53935;
+  border-radius: 6px;
+  background: #f6e7cb;
+  color: #172e32;
+  cursor: pointer;
+  box-shadow: 0 8px 24px #0005;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.btn-quick-start:hover, .btn-quick-start:focus-visible { transform: translateY(-2px); box-shadow: 0 12px 30px #0007; }
+.quick-start-main { font-size: 24px; font-weight: 900; letter-spacing: 2px; }
+.quick-start-sub { font-size: 13px; font-weight: 600; opacity: 0.75; }
+.quick-start-or { margin-top: 10px; font-size: 12px; color: #f6e7cb99; letter-spacing: 1px; }
