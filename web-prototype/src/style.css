@@ -3509,3 +3509,60 @@ body.touch-enabled .touch-controls,
   .chain-mult { font-size: 26px; }
   .chain-result { font-size: 15px; }
 }
+
+/* Step-by-step tutorial guide (tip card + NPC subtitles) */
+.hud-prologue .mission-card,
+.hud-prologue .timer-card { display: none; }
+.tut-tip {
+  position: absolute;
+  top: 335px;
+  left: 18px;
+  width: 270px;
+  padding: 10px 14px 12px;
+  background: #102824ee;
+  border-left: 3px solid var(--amber, #efc786);
+  border-radius: 6px;
+  color: #f6e7cb;
+  z-index: 1001;
+  animation: radioPopIn 0.3s ease;
+}
+.tut-tip.hidden, .tut-subtitle.hidden { display: none; }
+.tut-tip-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.tut-tip-title { font-size: 13px; font-weight: 800; color: var(--amber, #efc786); letter-spacing: 1px; }
+.tut-tip-title::before { content: '💡 '; }
+.tut-tip-close { background: none; border: 0; color: #f6e7cb99; font-size: 18px; cursor: pointer; line-height: 1; padding: 0 2px; }
+.tut-tip-close:hover { color: #fff; }
+.tut-tip-body { font-size: 14px; line-height: 1.6; }
+.tut-keys kbd {
+  display: inline-block;
+  min-width: 22px;
+  margin-right: 4px;
+  padding: 1px 6px;
+  border: 1px solid #f6e7cb88;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #ffffff14;
+  font: 700 12px/1.5 inherit;
+  text-align: center;
+}
+.tut-subtitle {
+  position: absolute;
+  bottom: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 6px 16px;
+  background: #000a;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+  z-index: 1001;
+}
+.tut-speaker { color: #ff7aa8; }
+@media (max-width: 600px) {
+  .tut-tip { top: auto; bottom: 210px; left: 16px; right: 16px; width: auto; }
+  .tut-subtitle { font-size: 15px; bottom: 260px; }
+}

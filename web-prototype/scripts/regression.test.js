@@ -543,3 +543,30 @@ test('stunt chain raises multiplier, banks bonus, and pays out only without a cr
   assert.equal(game.score, 650);
   assert.equal(game.comboMultiplier, 1);
 });
+
+test('tutorial guide advances one tip at a time and silently skips steps already performed', async () => {
+  const { TutorialGuide } = await import('../src/game/TutorialGuide.js');
+  const guide = new TutorialGuide();
+  const ming = { id: 'ming_tea', pos: new THREE.Vector3(0, 0, 30) };
+  const sandbox = { playerMode: 'on_foot', footPos: new THREE.Vector3(), quests: [ming], prologueActive: true, prologueStage: 'find_ming' };
+  const ctrl = { position: new THREE.Vector3(), yawRate: 0, getSpeedKmH: () => 0 };
+  const gameMode = { state: 'DELIVERING', streak: 0, chainCount: 0 };
+  const tick = () => guide.update(0.1, { sandbox, controller: ctrl, gameMode });
+
+  tick();
+  assert.equal(guide.current?.id, 'walk');
+  sandbox.footPos.set(0, 0, 27);
+  tick();
+  assert.equal(guide.current, null);
+  tick();
+  assert.equal(guide.current?.id, 'talk');
+
+  sandbox.prologueStage = 'board_scooter';
+  tick(); tick();
+  assert.equal(guide.current?.id, 'board');
+  sandbox.prologueActive = false;
+  sandbox.playerMode = 'driving';
+  tick(); tick();
+  assert.equal(guide.current?.id, 'throttle');
+  assert.ok(guide.completed.has('board'));
+});

@@ -498,7 +498,7 @@ export class TaiwanSandboxSystem {
     }
 
     // 2. Check NPC Quest beacons
-    const nearQuest = this.quests.find(q => q.pos.distanceTo(pPos) < 4.0);
+    const nearQuest = this.quests.find(q => q.pos.distanceTo(pPos) < 4.0 && (!this.prologueActive || q.id === 'ming_tea'));
     if (nearQuest) {
       this.openQuestModal(nearQuest);
       return;
@@ -720,6 +720,7 @@ export class TaiwanSandboxSystem {
       if (this.gameMode) this.gameMode.totalEarnings = (this.gameMode.totalEarnings || 0) + 500;
       this.sound?.playCash?.();
       this.showActionToast('🔑 拿到機車鑰匙與 $500 零用錢！走回停車處按 [F] 發動機車！');
+      this.onSubtitle?.('表哥阿明', '車就停在後面那台勁戰，騎過來我們出發！');
       this.speakVoice('鑰匙拿到了！快去騎車！');
       if (this.dom.prologueDesc) {
         this.dom.prologueDesc.textContent = '🔑 已拿到鑰匙！走回停車處按 [F] 騎上改裝機車！';
@@ -837,6 +838,7 @@ export class TaiwanSandboxSystem {
       if (this.dom.prologueBanner) this.dom.prologueBanner.classList.add('hidden');
       this.sound?.playEngineIgnition?.();
       this.showActionToast('🔥 引擎發動！轟隆～解鎖台北開放世界自由狂飆！');
+      this.onSubtitle?.('表哥阿明', '以後在台北，表哥罩你！先去把第一單送掉！', 4.5);
       this.speakVoice('引擎發動，出發啦！');
       setTimeout(() => {
         this.cycleRadio();
@@ -990,14 +992,15 @@ export class TaiwanSandboxSystem {
   update(dt, keys) {
     // 1. On-Foot Player Movement
     if (this.playerMode === 'on_foot') {
-      const isSprint = keys['ShiftLeft'] || keys['ShiftRight'];
+      // ScooterController records keys by lower-cased e.key ('w', 'arrowup', 'shift').
+      const isSprint = keys['shift'];
       const speedMax = isSprint ? 7.2 : 3.6; // m/s
       let moveX = 0, moveZ = 0;
 
-      if (keys['KeyW'] || keys['ArrowUp']) moveZ += 1;
-      if (keys['KeyS'] || keys['ArrowDown']) moveZ -= 1;
-      if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
-      if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+      if (keys['w'] || keys['arrowup']) moveZ += 1;
+      if (keys['s'] || keys['arrowdown']) moveZ -= 1;
+      if (keys['a'] || keys['arrowleft']) moveX -= 1;
+      if (keys['d'] || keys['arrowright']) moveX += 1;
 
       if (moveX !== 0 || moveZ !== 0) {
         const len = Math.hypot(moveX, moveZ);
@@ -1096,7 +1099,14 @@ export class TaiwanSandboxSystem {
       b.ring.rotation.z += dt * 1.5;
 
       const dist = b.group.position.distanceTo(playerPos);
-      if (dist < 3.2 && !this.activeQuest && !b.quest.completed && (!this.prologueActive || this.prologueStage === 'find_ming')) {
+      // Open only on entering range, so declining doesn't instantly reopen it;
+      // during the prologue only Ming's beacon is live.
+      const wasInRange = b.inRange;
+      b.inRange = dist < 3.2;
+      const questAllowed = this.prologueActive
+        ? this.prologueStage === 'find_ming' && b.quest.id === 'ming_tea'
+        : true;
+      if (b.inRange && !wasInRange && !this.activeQuest && !b.quest.completed && questAllowed) {
         if (!this.dom.questModal || this.dom.questModal.classList.contains('hidden')) {
           this.openQuestModal(b.quest);
         }

@@ -16,6 +16,7 @@ import { ArtDirection } from './game/ArtDirection.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
+import { TutorialGuide } from './game/TutorialGuide.js';
 import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
 
 class GameApp {
@@ -403,7 +404,7 @@ class GameApp {
 
     // Connect combo callbacks
     this.traffic.onComboEvent = (title, pts) => {
-      if (this.gameMode.state !== 'DELIVERING') return;
+      if (!this.canScoreStunts()) return;
       this.gameMode.addCombo(title, pts);
       if (title.includes('台北橋')) this.achievementManager?.addProgress('TAIPEI_SWARM', 1);
       if (title.includes('酒測')) this.achievementManager?.addProgress('SOBRIETY_KING', 1);
@@ -485,7 +486,7 @@ class GameApp {
     };
 
     this.controller.onComboCallback = (title, pts) => {
-      if (this.gameMode.state !== 'DELIVERING') return;
+      if (!this.canScoreStunts()) return;
       this.gameMode.addCombo(title, pts);
       if (title.includes('水溝蓋')) this.achievementManager?.addProgress('GUTTER_GOD', 2);
       if (title.includes('翹孤輪')) this.achievementManager?.addProgress('WHEELIE_GHOST', 1);
@@ -547,6 +548,8 @@ class GameApp {
       this.traffic,
       this.gameMode
     );
+    this.tutorial = new TutorialGuide();
+    this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {
@@ -1013,11 +1016,17 @@ class GameApp {
     setTimeout(() => badge.remove(), 2000);
   }
 
+  // Riding stunts only count while actually on a vehicle outside the on-foot prologue.
+  canScoreStunts() {
+    const sb = this.taiwanSandbox;
+    return this.gameMode.state === 'DELIVERING' && !sb?.prologueActive && sb?.playerMode !== 'on_foot';
+  }
+
   updateChainMeter() {
     const gm = this.gameMode;
     const meter = this.ui.chainMeter;
     if (!meter) return;
-    const show = gm.state === 'DELIVERING' && gm.chainCount > 0;
+    const show = gm.state === 'DELIVERING' && gm.chainCount >= 2;
     meter.classList.toggle('hidden', !show);
     if (!show) return;
     this.ui.chainMult.textContent = `×${gm.comboMultiplier}`;
@@ -1801,6 +1810,7 @@ class GameApp {
 
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
       this.taiwanSandbox?.update(dt, this.controller.keys);
+      this.tutorial?.update(dt, { sandbox: this.taiwanSandbox, controller: this.controller, gameMode: this.gameMode });
 
       // 5. Camera Follow
       this.updateCamera(dt);
