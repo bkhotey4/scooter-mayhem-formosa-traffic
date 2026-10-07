@@ -24,7 +24,23 @@ export const TIME_MODES = {
     ambientIntensity: 0.35,
     sunColor: 0x4466aa,
     sunIntensity: 0.45,
-    neonMultiplier: 2.4
+    neonMultiplier: 2.4,
+    night: true
+  },
+  // Wet neon night: rain, slick roads and sign reflections streaking the asphalt.
+  RAIN_NIGHT: {
+    id: 'RAIN_NIGHT',
+    name: '🌧️ 西門雨夜',
+    skyColor: 0x070b12,
+    fogColor: 0x1b2633,
+    fogDensity: 0.014,
+    ambientColor: 0x22324a,
+    ambientIntensity: 0.32,
+    sunColor: 0x3d5a80,
+    sunIntensity: 0.35,
+    neonMultiplier: 2.6,
+    night: true,
+    rain: true
   },
   STORM: {
     id: 'STORM',
@@ -36,7 +52,8 @@ export const TIME_MODES = {
     ambientIntensity: 0.4,
     sunColor: 0x667799,
     sunIntensity: 0.5,
-    neonMultiplier: 1.6
+    neonMultiplier: 1.6,
+    rain: true
   }
 };
 
@@ -90,7 +107,7 @@ export class TimeWeatherSystem {
   }
 
   nextMode() {
-    const keys = ['DUSK', 'MIDNIGHT', 'STORM'];
+    const keys = ['DUSK', 'MIDNIGHT', 'RAIN_NIGHT', 'STORM'];
     const idx = keys.indexOf(this.currentMode.id);
     const nextKey = keys[(idx + 1) % keys.length];
     this.setMode(nextKey);

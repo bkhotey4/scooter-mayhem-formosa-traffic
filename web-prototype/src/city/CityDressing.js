@@ -105,6 +105,34 @@ function personGeometry() {
   };
 }
 
+// Additive ground streak: the cheap stand-in for a wet-asphalt reflection of the
+// sign above it. Real reflections stretch toward the viewer, and the camera looks
+// down the street, so the streak runs along the facade (local x), brightest under
+// the sign and fading out at both ends.
+function streakGeometry(x, length, z, width, y, hex, peak) {
+  const g = new THREE.PlaneGeometry(length, width, 6, 1);
+  g.rotateX(-Math.PI / 2);
+  g.translate(x, y, z);
+  // Slightly >1 so the brightest smears just touch the bloom threshold; much more
+  // and additive blending washes every colour out to white.
+  const c = new THREE.Color(hex).multiplyScalar(1.15), pos = g.attributes.position;
+  const rgba = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.abs(pos.getX(i) - x) / (length / 2);
+    rgba.set([c.r, c.g, c.b, peak * Math.pow(Math.max(0, 1 - t), 1.6)], i * 4);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(rgba, 4));
+  g.deleteAttribute('uv');
+  return g;
+}
+
+function brighter(a, b) {
+  const lum = hex => { const c = new THREE.Color(hex); return c.r * 0.3 + c.g * 0.59 + c.b * 0.11; };
+  return lum(a) >= lum(b) ? a : b;
+}
+
+const DOMINO_DELAY = 0.09, FALL_TIME = 0.4, FALLEN_ROLL = 1.35, RECOVER_AFTER = 25;
+
 const SCOOTER_COLORS = [0xf2f2f2, 0x1f1f1f, 0xc8202a, 0x2563eb, 0x9ca3af, 0x0f766e, 0xf59e0b, 0xe5e7eb];
 const SHIRT_COLORS = [0xe11d48, 0x2563eb, 0xf8fafc, 0x16a34a, 0xfacc15, 0x7c3aed, 0x0f172a, 0xf97316, 0x94a3b8];
 
@@ -116,12 +144,20 @@ export class CityDressing {
     this.signGeos = [];
     this.scooterMatrices = [];
     this.walkers = [];
-    this.atlas = typeof document !== 'undefined' ? buildSignAtlas() : null;
+    this.streakGeos = [];
+    this.curb = [];            // sidewalk-edge parked scooters that can be knocked over
+    this.curbBuckets = new Map();
+    this.domino = null;        // current knock-over event {count, quiet}
+    this.onDominoHit = null;   // (firstHit: boolean) => void — player ran into the row
+    this.onDominoEnd = null;   // (count) => void — chain settled
+    this.atlas = typeof document?.createElement === 'function' ? buildSignAtlas() : null;
   }
 
   // Call once per shophouse after it has its final position/rotation.
   // Local frame: front facade at +depth/2, arcade between front-1.9 and front.
-  addBuilding(building, width, height, depth) {
+  // mainStreet: the facade faces Main Avenue, whose sidewalk spans front+0.8..front+3.6
+  // with the road beyond — gets wet-road sign streaks and a curbside scooter row.
+  addBuilding(building, width, height, depth, { mainStreet = false } = {}) {
     building.updateMatrixWorld(true);
     const m = building.matrixWorld;
     const front = depth / 2;
@@ -141,6 +177,17 @@ export class CityDressing {
       g.translate(x, y, front + 0.75);
       g.applyMatrix4(m);
       this.signGeos.push(g);
+      if (mainStreet) {
+        const [, bg, fg] = BLADE_SIGNS[idx];
+        const hex = brighter(bg, fg), w = 0.7 + r() * 0.4;
+        // Sidewalk sheen just below the sign, and a longer smear on the road past the curb.
+        this.streakGeos.push(streakGeometry(x, 2.5 + h * 0.4, front + 2.4, w, 0.27, hex, 0.38).applyMatrix4(m));
+        this.streakGeos.push(streakGeometry(x, 5 + h + r() * 3, front + 4.6 + r() * 1.2, w * 1.3, 0.06, hex, 0.34).applyMatrix4(m));
+      }
+    }
+    if (mainStreet) {
+      // Warm shop-light spill under the storefront lightbox.
+      this.streakGeos.push(streakGeometry(0, width - 1, front + 1.6, 1.6, 0.27, 0xffc46b, 0.18).applyMatrix4(m));
     }
 
     // Scooters parked nose-in along the arcade, in clusters with gaps.
@@ -152,6 +199,25 @@ export class CityDressing {
       tmp.rotation.set(0, Math.PI + (r() - 0.5) * 0.25, 0);
       tmp.updateMatrix();
       this.scooterMatrices.push(new THREE.Matrix4().multiplyMatrices(m, tmp.matrix));
+    }
+
+    // Curbside row on the Main Avenue sidewalk, noses toward the shops.
+    if (mainStreet) {
+      const row = [];
+      for (let x = -width / 2 + 0.8; x < width / 2 - 0.6; x += 0.8) {
+        if (r() < 0.22) { x += 0.9; continue; }
+        const s = { m, x: x + (r() - 0.5) * 0.1, z: front + 1.4, yaw: Math.PI + (r() - 0.5) * 0.2, roll: 0, state: 'stand', t: 0, dir: 0, row };
+        const w = new THREE.Vector3(s.x, 0, s.z).applyMatrix4(m);
+        s.wx = w.x; s.wz = w.z;
+        s.index = this.curb.length;
+        row.push(s);
+        this.curb.push(s);
+        const key = `${Math.floor(s.wx / 4)},${Math.floor(s.wz / 4)}`;
+        if (!this.curbBuckets.has(key)) this.curbBuckets.set(key, []);
+        this.curbBuckets.get(key).push(s);
+      }
+      // Row direction in world space, for deciding which way a hit topples.
+      row.axis = new THREE.Vector3(m.elements[0], m.elements[1], m.elements[2]).normalize();
     }
 
     // 1–3 people walking the arcade edge or browsing a shopfront.
@@ -198,6 +264,31 @@ export class CityDressing {
     this.scooters.name = 'parkedScooters';
     this.scene.add(this.scooters);
 
+    if (this.streakGeos.length) {
+      this.streaks = new THREE.Mesh(mergeGeometries(this.streakGeos), new THREE.MeshBasicMaterial({
+        vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+      }));
+      this.streaks.name = 'wetSignReflections';
+      this.streaks.visible = false;
+      this.streaks.renderOrder = 1;
+      this.scene.add(this.streaks);
+      this.streakGeos.forEach(g => g.dispose());
+      this.streakGeos = [];
+    }
+
+    if (this.curb.length) {
+      this.curbMesh = new THREE.InstancedMesh(scooterGeometry(), scooterMat, this.curb.length);
+      this.curb.forEach(s => {
+        this.curbMesh.setColorAt(s.index, new THREE.Color(SCOOTER_COLORS[Math.floor(this.rng() * SCOOTER_COLORS.length)]));
+        this.writeCurb(s);
+      });
+      this.curbMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.curbMesh.frustumCulled = false;
+      this.curbMesh.name = 'curbScooters';
+      this.scene.add(this.curbMesh);
+    }
+
     const person = personGeometry();
     const n = this.walkers.length;
     const personMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
@@ -212,6 +303,88 @@ export class CityDressing {
     this.local = new THREE.Object3D();
     this.world = new THREE.Matrix4();
     this.update(0);
+  }
+
+  setRain(on) {
+    if (this.streaks) this.streaks.visible = on;
+  }
+
+  writeCurb(s) {
+    this.curbLocal = this.curbLocal || new THREE.Object3D();
+    this.curbWorld = this.curbWorld || new THREE.Matrix4();
+    const o = this.curbLocal;
+    o.position.set(s.x, 0, s.z);
+    // Euler XYZ: roll about the scooter's own nose axis, then yaw.
+    o.rotation.set(0, s.yaw, s.roll);
+    o.updateMatrix();
+    this.curbMesh.setMatrixAt(s.index, this.curbWorld.multiplyMatrices(s.m, o.matrix));
+  }
+
+  topple(s, dir) {
+    if (s.state !== 'stand') return;
+    s.state = 'fall';
+    s.t = 0;
+    s.dir = dir;
+    if (!this.domino) this.domino = { count: 0, quiet: 0 };
+    this.domino.count++;
+    this.domino.quiet = 0;
+    // Knock the next one in the fall direction if it's close enough.
+    const next = s.row[s.row.indexOf(s) + dir];
+    if (next && Math.abs(next.x - s.x) < 1.1) s.pending = { target: next, at: DOMINO_DELAY };
+  }
+
+  // Player at `pos` moving along `forward` at `kmh`: knock over any curb scooter it touches.
+  checkCurbHits(pos, forward, kmh) {
+    if (!this.curbMesh || kmh < 5) return;
+    const bx = Math.floor(pos.x / 4), bz = Math.floor(pos.z / 4);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const s of this.curbBuckets.get(`${bx + i},${bz + j}`) || []) {
+        if (s.state !== 'stand' || Math.hypot(s.wx - pos.x, s.wz - pos.z) > 0.65) continue;
+        const along = forward.dot(s.row.axis);
+        const dir = Math.abs(along) < 0.3 ? (this.rng() < 0.5 ? -1 : 1) : Math.sign(along);
+        const first = !this.domino;
+        this.topple(s, dir);
+        this.onDominoHit?.(first);
+      }
+    }
+  }
+
+  updateCurb(dt, playerPos) {
+    if (!this.curbMesh) return;
+    let dirty = false;
+    for (const s of this.curb) {
+      if (s.pending) {
+        s.pending.at -= dt;
+        if (s.pending.at <= 0) { this.topple(s.pending.target, s.dir); s.pending = null; }
+      }
+      if (s.state === 'fall') {
+        s.t += dt;
+        const k = Math.min(1, s.t / FALL_TIME);
+        // Ease-in fall with a small bounce on landing.
+        const bounce = k < 1 ? 0 : Math.sin(Math.min(1, (s.t - FALL_TIME) / 0.25) * Math.PI) * 0.06;
+        s.roll = s.dir * FALLEN_ROLL * (k * k - bounce);
+        if (s.t > FALL_TIME + 0.25) { s.state = 'down'; s.t = 0; s.roll = s.dir * FALLEN_ROLL; }
+        this.writeCurb(s);
+        dirty = true;
+      } else if (s.state === 'down') {
+        s.t += dt;
+        // Quietly stood back up once the player is well away.
+        if (s.t > RECOVER_AFTER && (!playerPos || Math.hypot(s.wx - playerPos.x, s.wz - playerPos.z) > 25)) {
+          s.state = 'stand';
+          s.roll = 0;
+          this.writeCurb(s);
+          dirty = true;
+        }
+      }
+    }
+    if (dirty) this.curbMesh.instanceMatrix.needsUpdate = true;
+    if (this.domino) {
+      this.domino.quiet += dt;
+      if (this.domino.quiet > 1.0 && !this.curb.some(c => c.pending || c.state === 'fall')) {
+        this.onDominoEnd?.(this.domino.count);
+        this.domino = null;
+      }
+    }
   }
 
   // Night markets glow brighter: follow the scene's neon multiplier, toned down

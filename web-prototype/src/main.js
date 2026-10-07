@@ -526,8 +526,9 @@ class GameApp {
       if (this.ui.btnWeather) this.ui.btnWeather.innerText = `${mode.name} (T)`;
       this.artDirection.setMode(mode, this.factory);
       this.city?.dressing?.setNeon(mode.neonMultiplier);
-      this.postFx?.setMood({ night: mode.id === 'MIDNIGHT', storm: mode.id === 'STORM' });
-      this.controller.isStormWeather = mode.id === 'STORM';
+      this.postFx?.setMood({ night: !!mode.night, storm: !!mode.rain });
+      this.city?.dressing?.setRain(!!mode.rain);
+      this.controller.isStormWeather = !!mode.rain;
     };
     this.timeWeather.setMode('DUSK');
     this.timeWeather.onLightningFlash = () => {
@@ -563,6 +564,21 @@ class GameApp {
     );
     this.tutorial = new TutorialGuide();
     this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
+    // Riding into the curbside scooter row knocks it over like dominoes.
+    const dressing = this.city?.dressing;
+    if (dressing) {
+      dressing.onDominoHit = (first) => {
+        this.sound?.playTone?.(95 + Math.random() * 40, 0.12, 'square', 0.14);
+        if (!first) return;
+        this.controller.speed *= 0.55;
+        this.controller.bumpJolt = Math.max(this.controller.bumpJolt || 0, 0.35);
+        this.controller.cameraShakeImpulse = Math.max(this.controller.cameraShakeImpulse || 0, 0.3);
+      };
+      dressing.onDominoEnd = (count) => {
+        if (count >= 2 && this.canScoreStunts()) this.gameMode.addCombo(`骨牌效應！撞倒 ${count} 台違停機車`, 80 * count);
+        if (count >= 5) this.sound?.speak('哇靠！整排都倒了！');
+      };
+    }
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound });
 
     // Apply initial equipped visual upgrades & character outfit styling
@@ -588,7 +604,7 @@ class GameApp {
     document.getElementById('btn-postfx')?.addEventListener('click', () => {
       const next = POSTFX_LEVELS[(POSTFX_LEVELS.indexOf(this.postFx.level) + 1) % POSTFX_LEVELS.length];
       this.postFx.setLevel(next);
-      this.postFx.setMood({ night: this.timeWeather?.currentMode?.id === 'MIDNIGHT', storm: this.timeWeather?.currentMode?.id === 'STORM' });
+      this.postFx.setMood({ night: !!this.timeWeather?.currentMode?.night, storm: !!this.timeWeather?.currentMode?.rain });
       try { localStorage.setItem('formosa.postfx', next); } catch (_) {}
       this.refreshPauseQuickButtons();
     });
@@ -1918,7 +1934,7 @@ class GameApp {
       // 3.5. Time & Atmosphere System (Thunderstorms, Lightning)
       if (this.timeWeather) {
         this.timeWeather.update(dt);
-        this.controller.isStormWeather = (this.timeWeather.currentMode?.id === 'STORM');
+        this.controller.isStormWeather = !!this.timeWeather.currentMode?.rain;
       }
 
       // Live Achievement Milestones
@@ -1945,6 +1961,10 @@ class GameApp {
       this.taiwanSandbox?.update(dt, this.controller.keys);
       this.tutorial?.update(dt, { sandbox: this.taiwanSandbox, controller: this.controller, gameMode: this.gameMode });
       this.story?.update(dt, this.controller.position);
+      const sb = this.taiwanSandbox;
+      const playerPos = sb?.playerMode === 'on_foot' ? sb.footPos : this.controller.position;
+      this.city?.dressing?.checkCurbHits(playerPos, this.controller.getForwardVector(), this.controller.getSpeedKmH());
+      this.city?.dressing?.updateCurb(dt, playerPos);
 
       // 5. Camera Follow
       this.updateCamera(dt);

@@ -5,7 +5,7 @@ import puppeteer from 'puppeteer-core';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const BASE = process.argv[2] || 'http://localhost:3017/';
+const BASE = process.argv[2] || 'http://localhost:3017/'; // argv[3]: comma-separated modes
 const SHOTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/playtest_screenshots');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -24,6 +24,11 @@ try {
   });
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.app?.postFx && window.app.artDirection, { timeout: 60000 });
+  await page.waitForFunction(() => {
+    const btn = document.getElementById('btn-quick-start');
+    const r = btn?.getBoundingClientRect();
+    return r && r.width > 0 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#btn-quick-start');
+  }, { timeout: 60000 });
   await page.click('#btn-quick-start');
   await page.waitForFunction(() => !document.body.classList.contains('order-popup-open'), { timeout: 15000 });
   await page.keyboard.down('w');
@@ -37,13 +42,13 @@ try {
     requestAnimationFrame(tick);
   }));
 
-  for (const mood of ['DUSK', 'MIDNIGHT']) {
+  for (const mood of (process.argv[3] || 'DUSK,MIDNIGHT,RAIN_NIGHT').split(',')) {
     await page.evaluate(m => window.app.timeWeather.setMode(m), mood);
     for (const level of ['off', 'medium', 'high']) {
       await page.evaluate(l => {
         window.app.postFx.setLevel(l);
-        const id = window.app.timeWeather.currentMode.id;
-        window.app.postFx.setMood({ night: id === 'MIDNIGHT', storm: id === 'STORM' });
+        const m = window.app.timeWeather.currentMode;
+        window.app.postFx.setMood({ night: !!m.night, storm: !!m.rain });
       }, level);
       await wait(500);
       const rate = await fps();

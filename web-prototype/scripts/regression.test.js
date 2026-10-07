@@ -608,3 +608,31 @@ test('story director rings Ming after the first order and walks the quest chain,
   assert.deepEqual(calls, ['ch1_tea', 'ch3_race'], 'skips the chapter whose quest is already done');
   assert.equal(STORY_CHAPTERS.at(-1).id, 'ch4_finale');
 });
+
+test('curbside scooter row topples like dominoes and reports the chain size', async () => {
+  const { CityDressing } = await import('../src/city/CityDressing.js');
+  const scene = new THREE.Scene();
+  const dressing = new CityDressing(scene, { materials: {} }, { rng: () => 0.5 });
+  const bldg = new THREE.Group();
+  bldg.position.set(18, 0, 0);
+  bldg.rotation.y = -Math.PI / 2;
+  dressing.addBuilding(bldg, 15, 16, 15, { mainStreet: true });
+  dressing.finalize();
+  assert.ok(dressing.curb.length >= 10, 'row is populated');
+  assert.ok(dressing.streaks, 'wet reflections built');
+  assert.equal(dressing.streaks.visible, false, 'reflections only show in rain');
+  dressing.setRain(true);
+  assert.equal(dressing.streaks.visible, true);
+
+  let hits = 0, chain = 0;
+  dressing.onDominoHit = () => hits++;
+  dressing.onDominoEnd = n => { chain = n; };
+  const first = dressing.curb[0];
+  dressing.checkCurbHits(new THREE.Vector3(first.wx, 0, first.wz), first.row.axis.clone(), 30);
+  assert.equal(hits, 1);
+  for (let i = 0; i < 400 && !chain; i++) dressing.updateCurb(0.016, new THREE.Vector3(first.wx, 0, first.wz));
+  assert.equal(chain, dressing.curb.length, 'a gapless row falls all the way down');
+  assert.ok(dressing.curb.every(s => s.state === 'down'));
+  dressing.checkCurbHits(new THREE.Vector3(first.wx, 0, first.wz), first.row.axis.clone(), 30);
+  assert.equal(hits, 1, 'fallen scooters do not re-trigger');
+});

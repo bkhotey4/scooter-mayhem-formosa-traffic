@@ -46,14 +46,23 @@ export class ArtDirection {
     this.rainPositions[j + 5] = this.rainPositions[j + 2];
   }
   setMode(mode, factory) {
-    const night = mode.id === 'MIDNIGHT', storm = mode.id === 'STORM';
-    this.fill.intensity = night ? 0.65 : storm ? 1 : 1.7;
+    const night = !!mode.night, wet = !!mode.rain;
+    this.fill.intensity = night ? (wet ? 0.55 : 0.65) : wet ? 1 : 1.7;
     this.scene.environmentIntensity = night ? 0.3 : 0.55;
-    this.sky.material.uniforms.top.value.setHex(night ? 0x101e36 : storm ? 0x304853 : 0x527d94);
-    this.sky.material.uniforms.bottom.value.setHex(night ? 0x455168 : storm ? 0x72868a : 0xe7b88c);
-    this.rain.visible = storm;
-    factory.materials.asphalt.roughness = storm ? 0.32 : 0.88;
-    factory.materials.asphalt.metalness = storm ? 0.2 : 0.04;
+    this.sky.material.uniforms.top.value.setHex(night ? (wet ? 0x0b1422 : 0x101e36) : wet ? 0x304853 : 0x527d94);
+    this.sky.material.uniforms.bottom.value.setHex(night ? (wet ? 0x2c3a4d : 0x455168) : wet ? 0x72868a : 0xe7b88c);
+    this.rain.visible = wet;
+    this.rain.material.opacity = night ? 0.6 : 0.45;
+    // Wet asphalt: lower roughness gives headlight/lamp sheen. Much below ~0.4 the
+    // highlights concentrate enough to blow out under bloom.
+    factory.materials.asphalt.roughness = wet ? 0.45 : 0.88;
+    factory.materials.asphalt.metalness = wet ? 0.05 : 0.04;
+    // Water darkens asphalt; without this the glossy grazing-angle sheen reads pale grey.
+    factory.materials.asphalt.color.setHex(wet ? (night ? 0x5a5a5a : 0x8a8a8a) : 0xffffff);
+    // The studio environment map is white; on wet night asphalt it reads as grey haze
+    // and drowns the neon reflections, so damp it.
+    factory.materials.asphalt.envMapIntensity = wet && night ? 0.12 : 1;
+    if (factory.materials.sidewalk) factory.materials.sidewalk.envMapIntensity = wet && night ? 0.35 : 1;
     ['neonYellow', 'neonRed', 'neonCyan', 'neonGreen'].forEach(key => {
       factory.materials[key].emissiveIntensity = mode.neonMultiplier;
     });

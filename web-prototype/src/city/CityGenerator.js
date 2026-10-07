@@ -470,7 +470,7 @@ export class CityGenerator {
           bldg.position.set(x, 0, z);
           bldg.rotation.y = rotY;
           this.scene.add(bldg);
-          this.dressing.addBuilding(bldg, w, h, 15);
+          this.dressing.addBuilding(bldg, w, h, 15, { mainStreet: Math.abs(x) === 18 });
         });
       }
 

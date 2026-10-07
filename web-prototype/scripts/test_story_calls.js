@@ -24,6 +24,11 @@ try {
   });
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.app?.story && window.app.artDirection, { timeout: 60000 });
+  await page.waitForFunction(() => {
+    const btn = document.getElementById('btn-quick-start');
+    const r = btn?.getBoundingClientRect();
+    return r && r.width > 0 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#btn-quick-start');
+  }, { timeout: 60000 });
   await page.click('#btn-quick-start');
   await page.waitForFunction(() => !document.body.classList.contains('order-popup-open'), { timeout: 15000 });
 
