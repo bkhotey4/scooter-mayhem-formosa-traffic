@@ -3566,3 +3566,20 @@ body.touch-enabled .touch-controls,
   .tut-tip { top: auto; bottom: 210px; left: 16px; right: 16px; width: auto; }
   .tut-subtitle { font-size: 15px; bottom: 260px; }
 }
+
+/* Chain edge glow: amber while chaining, red at ×3+, red flash on break */
+.chain-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  transition: opacity 0.35s ease, box-shadow 0.35s ease;
+}
+.chain-vignette[data-tier="1"] { opacity: 1; box-shadow: inset 0 0 70px 6px #efc78655; }
+.chain-vignette[data-tier="2"] { opacity: 1; box-shadow: inset 0 0 110px 14px #ff5a3c77; }
+.chain-vignette.chain-broken { animation: chain-break-flash 0.6s ease-out; }
+@keyframes chain-break-flash {
+  from { opacity: 1; box-shadow: inset 0 0 160px 40px #d81b1bbb; }
+  to { opacity: 0; box-shadow: inset 0 0 160px 40px #d81b1b00; }
+}

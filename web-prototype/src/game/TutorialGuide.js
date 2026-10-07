@@ -65,7 +65,8 @@ export const TUTORIAL_STEPS = [
     keys: ['Shift'],
     text: '連續做特技（翹孤輪、鑽車縫、擦身而過）會疊倍率。連段結束才入袋，摔車就全部泡湯！',
     when: c => c.chainCount >= 1,
-    done: c => c.chainCount === 0 && c.tipAge > 3
+    done: c => c.chainCount === 0 && c.tipAge > 3,
+    sticky: true
   }
 ];
 
@@ -130,6 +131,11 @@ export class TutorialGuide {
     if (!step) return;
     this.completed.add(step.id);
     saveDone(this.completed);
+    this.current = null;
+    this.dom?.tip.classList.add('hidden');
+  }
+
+  hide() {
     this.current = null;
     this.dom?.tip.classList.add('hidden');
   }
@@ -202,6 +208,8 @@ export class TutorialGuide {
 
     if (this.current) {
       if (this.current.done(c)) this.finish(this.current);
+      // Situation passed (e.g. walked away from Ming): hide, but show again when relevant.
+      else if (!this.current.sticky && !this.current.when(c)) this.hide();
       return;
     }
     const next = TUTORIAL_STEPS.find(s => !this.completed.has(s.id) && s.when(c));

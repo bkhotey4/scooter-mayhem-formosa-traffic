@@ -54,6 +54,7 @@ class GameApp {
     this.cameraHeight = 3.0;
     this.cameraApexOffset = 0;
     this.cameraShakeTimer = 0;
+    this.slowMoTimer = 0;
     this.cameraJolt = 0;
 
     // Timing
@@ -86,6 +87,7 @@ class GameApp {
       chainMult: document.getElementById('chain-mult'),
       chainInfo: document.getElementById('chain-info'),
       chainBar: document.getElementById('chain-bar'),
+      chainVignette: document.getElementById('chain-vignette'),
       startModal: document.getElementById('start-modal'),
       summaryModal: document.getElementById('summary-modal'),
       gameoverModal: document.getElementById('gameover-modal'),
@@ -465,7 +467,10 @@ class GameApp {
     };
 
     this.gameMode.onStateChange = (state, data) => this.handleGameStateChange(state, data);
-    this.gameMode.onComboPopup = (title, pts, mult) => this.showComboPopup(title, pts, mult);
+    this.gameMode.onComboPopup = (title, pts, mult) => {
+      this.showComboPopup(title, pts, mult);
+      if (mult !== undefined) this.onChainBeat(mult);
+    };
     this.gameMode.onChainEvent = (type, data) => this.showChainResult(type, data);
     this.gameMode.onOrderReceived = (order) => this.showOrderCardPopup(order);
     this.streetLife = new StreetLife(this.scene, this.factory, this.gameMode);
@@ -1004,6 +1009,15 @@ class GameApp {
     }, 1200);
   }
 
+  onChainBeat(mult) {
+    const motion = cameraProfile(this.cameraMotion);
+    if (motion.shake > 0) this.cameraJolt = Math.max(this.cameraJolt, (0.12 + mult * 0.04) * motion.shake);
+    if (mult === 3 || mult === 5) {
+      this.slowMoTimer = 0.3;
+      this.sound?.speak(mult === 5 ? '五倍！炸街之神！' : '三倍！手感發燙！');
+    }
+  }
+
   showChainResult(type, { count, bank, cash = 0 }) {
     const badge = document.createElement('div');
     badge.className = `chain-result chain-result-${type}`;
@@ -1011,7 +1025,12 @@ class GameApp {
       ? `${count} 連段炸街成功！ +${bank} 分 · 賞金 $${cash}`
       : `摔車！${count} 連段中斷 · 損失 ${bank} 分`;
     this.ui.comboContainer.appendChild(badge);
-    if (type === 'broken') this.sound?.playTone?.(140, 0.35, 'sawtooth', 0.2);
+    if (type === 'broken') {
+      this.sound?.playTone?.(140, 0.35, 'sawtooth', 0.2);
+      this.ui.chainVignette?.classList.remove('chain-broken');
+      void this.ui.chainVignette?.offsetWidth;
+      this.ui.chainVignette?.classList.add('chain-broken');
+    }
     if (type === 'cashout' && count >= 5) this.sound?.speak(`${count} 連段！炸街之王！`);
     setTimeout(() => badge.remove(), 2000);
   }
@@ -1027,6 +1046,9 @@ class GameApp {
     const meter = this.ui.chainMeter;
     if (!meter) return;
     const show = gm.state === 'DELIVERING' && gm.chainCount >= 2;
+    if (this.ui.chainVignette) {
+      this.ui.chainVignette.dataset.tier = !show ? '0' : gm.comboMultiplier >= 3 ? '2' : '1';
+    }
     meter.classList.toggle('hidden', !show);
     if (!show) return;
     this.ui.chainMult.textContent = `×${gm.comboMultiplier}`;
@@ -1204,7 +1226,8 @@ class GameApp {
 
     // 4. Dynamic Speed & Nitro Lens FOV Warp
     const speedFov = (speedKmH / 100.0) * 11.0;
-    const targetFov = 60 + motion.fov * (speedFov + (this.controller.isNitro ? 12 : 0) + (this.controller.isOnGutter ? 4 : 0));
+    const chainFov = this.gameMode.chainCount >= 2 ? (this.gameMode.comboMultiplier - 1) * 2 : 0;
+    const targetFov = 60 + motion.fov * (speedFov + chainFov + (this.controller.isNitro ? 12 : 0) + (this.controller.isOnGutter ? 4 : 0));
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6.5, dt);
     this.camera.updateProjectionMatrix();
 
@@ -1213,9 +1236,10 @@ class GameApp {
 
     // 6. Dynamic Speedlines Vignette Overlay (極速動態速度線光暈)
     if (this.ui.speedlinesOverlay) {
-      const speedLinesAlpha = (speedKmH > 58 || this.controller.isNitro)
-        ? Math.min(0.92, Math.max(0, (speedKmH - 58) / 36) + (this.controller.isNitro ? 0.35 : 0))
-        : 0;
+      const chainLines = this.gameMode.chainCount >= 2 ? (this.gameMode.comboMultiplier - 1) * 0.12 : 0;
+      const speedLinesAlpha = Math.min(0.92, chainLines + ((speedKmH > 58 || this.controller.isNitro)
+        ? Math.max(0, (speedKmH - 58) / 36) + (this.controller.isNitro ? 0.35 : 0)
+        : 0));
       this.ui.speedlinesOverlay.style.opacity = (speedLinesAlpha * motion.lines).toFixed(2);
     }
   }
@@ -1746,7 +1770,12 @@ class GameApp {
     requestAnimationFrame(() => this.animate());
 
     const now = performance.now();
-    const dt = Math.min((now - this.lastFrameTime) / 1000, 0.05);
+    let dt = Math.min((now - this.lastFrameTime) / 1000, 0.05);
+    // Brief slow-motion beat on chain milestones.
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer -= dt;
+      dt *= 0.35;
+    }
     this.lastFrameTime = now;
     const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
     this.artDirection.update(dt, this.controller.position);
