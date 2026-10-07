@@ -65,9 +65,11 @@ async function selectModel(id) {
   if (!models.has(id)) {
     let model = null;
     
-    // Check if a real .glb exists in /models/ or memory
+    // Check if a real .glb exists in /models/ or memory for non-scooter vehicles or user uploads
     try {
-      model = await modelLoader.loadVehicle(id);
+      if (modelLoader.customModels.has(id) || (id !== 'cygnus' && id !== 'vespa')) {
+        model = await modelLoader.loadVehicle(id);
+      }
     } catch (_) {}
 
     if (!model) {
@@ -76,7 +78,7 @@ async function selectModel(id) {
       else if (id === 'truck') model = factory.createBlueTruck();
       else {
         model = factory.createPlayerScooter({ lights: false });
-        ScooterController.prototype.updateVisualUpgrades.call({ mesh: model, currentCargoType: 'boba' }, { vehicle: id, exhaust: 'stock' }, factory);
+        ScooterController.prototype.updateVisualUpgrades.call({ mesh: model, currentCargoType: 'boba' }, { vehicle: id, exhaust: 'stock', outfit: currentOutfit }, factory);
       }
     }
 
@@ -128,6 +130,8 @@ function applyOutfit(outfitId) {
     factory.updateRiderOutfit(current, currentOutfit);
   }
 }
+
+window.__showroom = { scene, factory, models, getCurrent: () => current, applyOutfit };
 
 document.querySelectorAll('[data-outfit]').forEach(b => {
   b.addEventListener('click', () => applyOutfit(b.dataset.outfit));
