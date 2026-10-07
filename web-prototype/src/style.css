@@ -3241,7 +3241,7 @@ body.touch-enabled .touch-controls,
 }
 
 /* ==========================================================================
-   GTA TAIPEI AUTHENTIC LOADING SCREEN (臺北狂飆風格載入畫面)
+   LOADING SCREEN (違停大作戰・罰單 logo over in-game night-market render)
    ========================================================================== */
 .game-loader {
   position: fixed;
@@ -3336,7 +3336,7 @@ body.touch-enabled .touch-controls,
 }
 
 .loader-svg-logo {
-  width: 270px;
+  width: 360px;
   height: auto;
   display: block;
 }
@@ -3460,7 +3460,7 @@ body.touch-enabled .touch-controls,
 @media (max-width: 900px) {
   .game-loader { padding: 20px 24px; }
   .loader-bottom-container { flex-direction: column; align-items: flex-start; gap: 20px; }
-  .loader-svg-logo { width: 200px; }
+  .loader-svg-logo { width: 240px; }
   .loader-progress-wrap { width: 100%; }
 }
 
@@ -3639,7 +3639,7 @@ body.touch-enabled .touch-controls,
 }
 .hud-minimal .tut-tip { top: 290px; }
 
-/* One-click start (Taipei Rush style: press start, you're in the city) */
+/* One-click start: press start and you're in the city */
 .btn-quick-start {
   display: flex;
   flex-direction: column;

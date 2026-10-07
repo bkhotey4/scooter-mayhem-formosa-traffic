@@ -11,36 +11,50 @@
   <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
 </head>
 <body>
-  <!-- GTA Taipei Authentic Loading Screen (GTA 臺北狂飆風格載入畫面) -->
-  <div id="game-loader" class="game-loader" role="progressbar" aria-label="臺北狂飆 載入中" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+  <!-- Loading Screen: 《違停大作戰》 parking-ticket logo over our own night-market render -->
+  <div id="game-loader" class="game-loader" role="progressbar" aria-label="違停大作戰 載入中" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
     <div class="loader-bg">
-      <img id="loader-bg-img" src="/title/loader-1600.webp" alt="Taipei 101 Dusk Art" class="loader-bg-photo">
+      <img id="loader-bg-img" src="/title/loader-nightmarket.webp" alt="福爾摩沙夜市牌樓夜景（遊戲內畫面）" class="loader-bg-photo">
       <div class="loader-vignette"></div>
     </div>
-    
+
     <!-- Top Bar Brand -->
     <div class="loader-top-bar">
-      <div class="loader-badge">GTA FORMOSA · TAIPEI CITY OPEN WORLD</div>
+      <div class="loader-badge">FORMOSA · STREET STORIES</div>
     </div>
 
     <!-- Bottom Container Layout -->
     <div class="loader-bottom-container">
-      <!-- Bottom Left: Iconic GTA Taipei Logo -->
+      <!-- Bottom Left: 違停罰單 Logo -->
       <div class="loader-logo-wrap">
-        <svg viewBox="0 0 492 214" class="loader-svg-logo" role="img" aria-label="臺北狂飆 去臺北狂飆">
-          <g font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif">
-            <rect x="4" y="4" width="104" height="206" rx="3" fill="#d81f2a" stroke="#09090c" stroke-width="6"></rect>
-            <rect x="13.5" y="13.5" width="85" height="187" fill="none" stroke="#fff" stroke-width="2.4" opacity=".92"></rect>
-            <text x="56" y="95" font-size="72" font-weight="900" fill="#fff" text-anchor="middle">臺</text>
-            <text x="56" y="182" font-size="72" font-weight="900" fill="#fff" text-anchor="middle">北</text>
-            <g font-size="142" font-weight="900" stroke="#09090c" stroke-width="5" paint-order="stroke" transform="skewX(-6)">
-              <text x="146" y="141" fill="#d81f2a">狂飆</text>
-              <text x="140" y="135" fill="#fff">狂飆</text>
+        <svg viewBox="0 0 520 236" class="loader-svg-logo" overflow="visible" role="img" aria-label="違停大作戰 福爾摩沙機車狂潮">
+          <defs>
+            <pattern id="hazard" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="11" height="22" fill="#ffd21f"></rect>
+              <rect x="11" width="11" height="22" fill="#111"></rect>
+            </pattern>
+          </defs>
+          <g font-family="'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif">
+            <!-- Ticket body with perforated top edge -->
+            <g transform="rotate(-2 260 118)">
+              <rect x="10" y="14" width="470" height="196" rx="6" fill="#f6efdc" stroke="#111" stroke-width="5"></rect>
+              <g fill="#111">
+                <circle cx="40" cy="14" r="5"></circle><circle cx="80" cy="14" r="5"></circle><circle cx="120" cy="14" r="5"></circle><circle cx="160" cy="14" r="5"></circle><circle cx="200" cy="14" r="5"></circle><circle cx="240" cy="14" r="5"></circle><circle cx="280" cy="14" r="5"></circle><circle cx="320" cy="14" r="5"></circle><circle cx="360" cy="14" r="5"></circle><circle cx="400" cy="14" r="5"></circle><circle cx="440" cy="14" r="5"></circle>
+              </g>
+              <rect x="10" y="26" width="470" height="34" fill="#c8202a"></rect>
+              <text x="28" y="50" font-size="19" font-weight="800" fill="#fff" letter-spacing="4">交通違規舉發單</text>
+              <text x="420" y="50" font-size="13" font-weight="700" fill="#ffd9d9" text-anchor="end" letter-spacing="1.5">NO. 0815-TW</text>
+              <text x="26" y="140" font-size="86" font-weight="900" fill="#111" letter-spacing="2">違停大作戰</text>
+              <rect x="10" y="160" width="470" height="20" fill="url(#hazard)"></rect>
+              <text x="28" y="201" font-size="17" font-weight="800" fill="#111" letter-spacing="3">福爾摩沙機車狂潮</text>
+              <text x="462" y="201" font-size="14" font-weight="800" fill="#c8202a" text-anchor="end" letter-spacing="3" font-family="'Black Ops One','Bahnschrift','Arial Narrow',sans-serif">SCOOTER MAYHEM</text>
             </g>
-            <rect x="126" y="160" width="232" height="46" fill="#09090c"></rect>
-            <text x="142" y="193" font-size="28" font-weight="800" fill="#fff" letter-spacing="7">去臺北狂飆</text>
-            <text x="370" y="179" font-size="13" font-weight="800" fill="#ff4b52" letter-spacing="3.2" font-family="'Avenir Next Condensed','Bahnschrift','DIN Condensed','Roboto Condensed','Arial Narrow',sans-serif">TAIPEI</text>
-            <text x="370" y="197" font-size="13" font-weight="800" fill="#fff" letter-spacing="3.2" font-family="'Avenir Next Condensed','Bahnschrift','DIN Condensed','Roboto Condensed','Arial Narrow',sans-serif">RUSH</text>
+            <!-- Red 罰 stamp -->
+            <g transform="translate(476 44) rotate(14)" opacity="0.95">
+              <circle r="36" fill="#f6efdc" stroke="#d81f2a" stroke-width="5"></circle>
+              <circle r="29" fill="none" stroke="#d81f2a" stroke-width="1.6"></circle>
+              <text y="15" font-size="40" font-weight="900" fill="#d81f2a" text-anchor="middle">罰</text>
+            </g>
           </g>
         </svg>
       </div>
