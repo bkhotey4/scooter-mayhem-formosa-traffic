@@ -44,7 +44,9 @@ try {
   // Line up behind a long run of the curb row and ride straight into it.
   const start = await page.evaluate(() => {
     const d = window.app.city.dressing;
-    const row = d.curb.find(s => s.wx > 0 && s.row.length >= 12 && s.row.indexOf(s) === 0).row;
+    // A fixed, unobstructed stretch (random rows can start behind stalls/hazards and flake).
+    const rows = d.curb.filter(s => s.wx > 0 && s.row.indexOf(s) === 0 && s.wz > -90 && s.wz < -20).map(s => s.row);
+    const row = rows.sort((a, b) => b.length - a.length)[0];
     const first = row[0];
     const c = window.app.controller;
     const heading = Math.atan2(row.axis.x, row.axis.z);
@@ -60,10 +62,15 @@ try {
   await wait(300);
   const result = await page.evaluate(() => ({
     down: window.app.city.dressing.curb.filter(s => s.state !== 'stand').length,
-    score: window.app.gameMode.score
+    score: window.app.gameMode.score,
+    pos: [+window.app.controller.position.x.toFixed(1), +window.app.controller.position.z.toFixed(1)],
+    crashed: window.app.controller.isCrashed,
+    state: window.app.gameMode.state,
+    mode: window.app.taiwanSandbox.playerMode,
+    modals: [...document.querySelectorAll('.modal-overlay:not(.hidden)')].map(m => m.id)
   }));
   await page.screenshot({ path: `${SHOTS}/domino-knockover.png` });
-  assert.ok(result.down >= 2, `riding into the row knocks scooters over (down=${result.down})`);
+  assert.ok(result.down >= 2, `riding into the row knocks scooters over: ${JSON.stringify({ start, result })}`);
   assert.ok(result.score > 0, 'domino chain scores a combo');
   console.log('Domino + rain OK:', rain, start, result);
 } finally {
