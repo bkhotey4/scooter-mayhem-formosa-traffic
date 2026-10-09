@@ -667,3 +667,41 @@ test('shift: clock ends the shift, report has title and records, daily challenge
   assert.equal(shiftTitle({ orders: 0 }), '🛋️ 帶薪摸魚仔');
   delete globalThis.localStorage;
 });
+
+test('order types: first order plain, rush doubles tip, multi-drop needs both stops, rival can beat you', async () => {
+  const { ORDER_TYPES, rollOrderType } = await import('../src/game/OrderTypes.js');
+  assert.equal(rollOrderType(0, () => 0.99).id, 'normal', 'first order is always plain');
+  assert.equal(rollOrderType(5, () => 0.6).id, 'rush');
+
+  const boba = new BobaPhysics(null);
+  const dest = (name, x, z) => ({ name, pos: new THREE.Vector3(x, 0, z) });
+  const orders = [dest('A', 0, 10), dest('B', 0, 40), dest('C', 0, 80)];
+  const game = new GameMode(null, boba);
+  game.initMissions(orders);
+  game.startDelivery();
+  assert.equal(game.orderType.id, 'normal');
+
+  // Multi-drop: first stop advances instead of completing.
+  game.rng = () => 0.8; // weight 70..85 → multi
+  game.nextOrder();
+  assert.equal(game.orderType.id, 'multi');
+  assert.equal(game.stops.length, 2);
+  const first = game.currentTarget;
+  for (let i = 0; i < 60; i++) game.update(0.05, first.pos, 0);
+  assert.equal(game.state, 'DELIVERING', 'still delivering after stop 1');
+  assert.notEqual(game.currentTarget, first);
+  let summary = null;
+  game.onStateChange = (s, d) => { if (s === 'SUMMARY') summary = d; };
+  for (let i = 0; i < 60; i++) game.update(0.05, game.currentTarget.pos, 0);
+  assert.equal(game.state, 'SUMMARY');
+  assert.equal(summary.payout.typeBonus, ORDER_TYPES.multi.bonus);
+
+  // Rival: standing still far away loses the race.
+  game.onStateChange = null;
+  game.rng = () => 0.95; // → rival
+  game.nextOrder();
+  assert.equal(game.orderType.id, 'rival');
+  const far = new THREE.Vector3(500, 0, 500);
+  for (let i = 0; i < 2000 && game.state === 'DELIVERING'; i++) game.update(0.05, far, 0);
+  assert.equal(game.state, 'GAME_OVER');
+});

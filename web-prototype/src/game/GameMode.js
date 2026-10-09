@@ -1,5 +1,6 @@
 // GameMode.js - Crazy Taxi Style Multi-Cargo Delivery Loop, Streak & Scoring
 import * as THREE from 'three';
+import { ORDER_TYPES, rollOrderType, rivalEta, RIVAL_TAUNTS } from './OrderTypes.js';
 
 export const CARGO_TYPES = [
   { id: 'boba', name: '黑糖珍珠鮮奶兩杯', icon: '🧋', prep: '現煮珍珠波濤洶湧，小心封膜！' },
@@ -101,6 +102,14 @@ export class GameMode {
     this.totalEarnings = 0;
     this.streak = 0; // Consecutive delivery streak
     this.ordersCompleted = 0; // Lifetime (this session), unlike streak which resets on failure
+    this.ordersIssued = 0;
+    this.orderType = ORDER_TYPES.normal;
+    this.stops = [];
+    this.stopIdx = 0;
+    this.rival = null;
+    this.rng = Math.random;
+    this.onStopReached = null; // (stopNumber, totalStops) => void
+    this.onRivalTaunt = null;  // (text) => void
     this.arrivalProgress = 0;
     this.deliveryRadius = 3.5;
     this.deliveryHoldSeconds = 0.75;
@@ -169,6 +178,8 @@ export class GameMode {
   updateBeacons() {
     this.orders.forEach(order => {
       if (order.beaconMesh) order.beaconMesh.visible = this.state !== 'EXPLORING' && (order === this.currentTarget);
+      // Later stops of a multi-drop order glow too, so the route is readable.
+      if (order.beaconMesh && this.stops?.includes(order) && this.state === 'DELIVERING') order.beaconMesh.visible = true;
     });
   }
 
@@ -177,6 +188,8 @@ export class GameMode {
     this.resetOrderStunts();
     this.state = mode === 'practice' ? 'EXPLORING' : 'DELIVERING';
     this.timeRemaining = 65;
+    this.ordersIssued = 0;
+    if (mode !== 'practice') this.setupOrderType();
     this.currentNote = QUIRKY_CUSTOMER_NOTES[Math.floor(Math.random() * QUIRKY_CUSTOMER_NOTES.length)];
     this.navArrow.visible = this.state === 'DELIVERING';
     this.updateBeacons();
@@ -189,7 +202,9 @@ export class GameMode {
           customer: this.currentTarget.name,
           note: this.currentNote,
           bonus: this.challenge.bonus,
-          challenge: this.challenge.title
+          challenge: this.challenge.title,
+          orderType: this.orderType,
+          stops: this.stops.length
         });
       }
     } else {
@@ -282,13 +297,34 @@ export class GameMode {
       return;
     }
 
+    // 1.5 Rival courier racing to the same customer
+    if (this.rival) {
+      if (this.rival.eta === null) {
+        this.rival.eta = rivalEta(Math.hypot(playerPos.x - this.currentTarget.pos.x, playerPos.z - this.currentTarget.pos.z));
+      }
+      this.rival.elapsed += dt;
+      const taunt = RIVAL_TAUNTS[this.rival.taunted];
+      if (taunt && this.rivalProgress >= taunt[0]) {
+        this.rival.taunted++;
+        this.onRivalTaunt?.(taunt[1]);
+      }
+      if (this.rivalProgress >= 1) {
+        this.streak = 0;
+        this.gameOver('🏁 被對手外送員搶先送達！客人取消了你的單');
+        return;
+      }
+    }
+
     // 2. Check Arrival at Destination Beacon
     if (this.currentTarget) {
       const dist = Math.hypot(playerPos.x - this.currentTarget.pos.x, playerPos.z - this.currentTarget.pos.z);
       // Require a brief slow stop; a high-speed drive-through is not a handoff.
       if (dist <= this.deliveryRadius && Math.abs(speed) <= 1) {
         this.arrivalProgress = Math.min(1, this.arrivalProgress + dt / this.deliveryHoldSeconds);
-        if (this.arrivalProgress >= 1) this.completeOrder();
+        if (this.arrivalProgress >= 1) {
+          if (this.stopIdx < this.stops.length - 1) this.advanceStop();
+          else this.completeOrder();
+        }
       } else this.arrivalProgress = 0;
 
       // Update Nav Arrow
@@ -297,6 +333,16 @@ export class GameMode {
         this.navArrow.lookAt(this.currentTarget.pos.x, this.navArrow.position.y, this.currentTarget.pos.z);
       }
     }
+  }
+
+  advanceStop() {
+    this.stopIdx++;
+    this.currentTarget = this.stops[this.stopIdx];
+    this.arrivalProgress = 0;
+    this.timeRemaining = Math.min(this.timeRemaining + (this.orderType.stopTimeBonus || 0), 99);
+    this.updateBeacons();
+    this.sound?.playAppNotification?.();
+    this.onStopReached?.(this.stopIdx, this.stops.length);
   }
 
   completeOrder() {
@@ -316,7 +362,9 @@ export class GameMode {
     const streakBonus = (this.streak - 1) * 60;
     const challengeBonus = this.challenge.qualifies(result, this.timeRemaining) ? this.challenge.bonus : 0;
     const stuntBonus = this.orderStuntCash;
-    const orderTotal = baseTip + speedBonus + streakBonus + challengeBonus + stuntBonus;
+    // Rush doubles the quality tip; multi-stop and a won race pay a flat bonus.
+    const typeBonus = this.orderType.id === 'rush' ? baseTip : this.orderType.bonus || 0;
+    const orderTotal = baseTip + speedBonus + streakBonus + challengeBonus + stuntBonus + typeBonus;
 
     result.comment += challengeBonus
       ? ` 【${this.challenge.title}】達成加碼 $${challengeBonus}！`
@@ -332,7 +380,10 @@ export class GameMode {
       this.onStateChange(this.state, {
         result,
         orderTotal,
-        payout: { baseTip, speedBonus, streakBonus, challengeBonus, stuntBonus, bestChain: this.bestChain },
+        // payout holds money only, so its values always sum to orderTotal.
+        payout: { baseTip, speedBonus, streakBonus, challengeBonus, stuntBonus, typeBonus },
+        bestChain: this.bestChain,
+        orderTypeLabel: this.orderType.label,
         totalEarnings: this.totalEarnings,
         streak: this.streak,
         courierRank: this.getCourierRank(),
@@ -346,10 +397,8 @@ export class GameMode {
   nextOrder() {
     this.arrivalProgress = 0;
     this.resetOrderStunts();
-    this.currentOrderIdx++;
-    if (this.currentOrderIdx >= this.orders.length) {
-      this.currentOrderIdx = 0;
-    }
+    // Skip past every stop the last order already visited (multi-drop uses two).
+    this.currentOrderIdx = (this.currentOrderIdx + Math.max(1, this.stops.length)) % this.orders.length;
 
     // Randomly select next cargo type
     this.currentCargo = this.pickCargo(CARGO_TYPES[Math.floor(Math.random() * CARGO_TYPES.length)]);
@@ -357,8 +406,8 @@ export class GameMode {
 
     this.currentTarget = this.orders[this.currentOrderIdx];
     this.currentNote = QUIRKY_CUSTOMER_NOTES[Math.floor(Math.random() * QUIRKY_CUSTOMER_NOTES.length)];
+    this.setupOrderType();
     this.updateBeacons();
-    this.timeRemaining = 65;
 
     this.state = 'DELIVERING';
     this.sound?.playAppNotification();
@@ -370,12 +419,32 @@ export class GameMode {
         customer: this.currentTarget.name,
         note: this.currentNote,
         bonus: this.challenge.bonus,
-        challenge: this.challenge.title
+        challenge: this.challenge.title,
+        orderType: this.orderType,
+        stops: this.stops.length
       });
     }
 
     if (this.onCargoChange) this.onCargoChange(this.currentCargo);
     if (this.onStateChange) this.onStateChange(this.state);
+  }
+
+  // Roll this order's type and apply its rules (time, stops, rival).
+  setupOrderType() {
+    const type = rollOrderType(this.ordersIssued++, this.rng);
+    this.orderType = type;
+    this.timeRemaining = type.time;
+    this.rival = type.id === 'rival' ? { elapsed: 0, eta: null, taunted: 0 } : null;
+    this.stops = [this.currentTarget];
+    if (type.stops > 1 && this.orders.length > 1) {
+      const next = this.orders[(this.currentOrderIdx + 1) % this.orders.length];
+      if (next !== this.currentTarget) this.stops.push(next);
+    }
+    this.stopIdx = 0;
+  }
+
+  get rivalProgress() {
+    return this.rival?.eta ? Math.min(1, this.rival.elapsed / this.rival.eta) : 0;
   }
 
   resetOrderStunts() {

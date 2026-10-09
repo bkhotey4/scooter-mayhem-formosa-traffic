@@ -479,6 +479,20 @@ class GameApp {
       if (mult !== undefined) this.onChainBeat(mult);
     };
     this.gameMode.onChainEvent = (type, data) => this.showChainResult(type, data);
+    this.gameMode.onStopReached = (n, total) => {
+      this.showComboPopup(`📍 第 ${n} 站送達！前往第 ${n + 1} / ${total} 站`, 0);
+      this.sound?.speak(`第 ${n} 站送達，下一站！`);
+    };
+    this.gameMode.onRivalTaunt = (text) => this.tutorial?.say('對手外送員', text.replace(/^對手外送員：/, ''), 3);
+    this.orderTypeEl = document.createElement('div');
+    this.orderTypeEl.className = 'order-type-line hidden';
+    this.orderTypeEl.innerHTML = '<span></span><div class="race-bars hidden"><div class="race-row"><span>你</span><div class="race-track"><div class="race-you"></div></div></div><div class="race-row"><span>對手</span><div class="race-track"><div class="race-rival"></div></div></div></div>';
+    // Order-type line and story objective share one column under the order card so
+    // they stack instead of overlapping when the rival race bars expand.
+    this.leftStack = document.createElement('div');
+    this.leftStack.className = 'hud-left-stack';
+    this.leftStack.append(this.orderTypeEl);
+    document.getElementById('hud-container')?.appendChild(this.leftStack);
     this.gameMode.onOrderReceived = (order) => this.showOrderCardPopup(order);
     this.streetLife = new StreetLife(this.scene, this.factory, this.gameMode);
     this.worldMap = new WorldMap(this);
@@ -582,6 +596,7 @@ class GameApp {
       };
     }
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound });
+    if (this.story.dom?.objective) this.leftStack?.append(this.story.dom.objective);
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {
@@ -1245,6 +1260,30 @@ class GameApp {
     return this.gameMode.state === 'DELIVERING' && !sb?.prologueActive && sb?.playerMode !== 'on_foot';
   }
 
+  // Order-type line under the order card: rush tag, multi-drop stop count, rival race bar.
+  updateOrderTypeHud() {
+    const gm = this.gameMode, el = this.orderTypeEl;
+    if (!el) return;
+    const type = gm.orderType;
+    const show = gm.state === 'DELIVERING' && type && type.id !== 'normal';
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    let text = `${type.badge} ${type.label}`;
+    if (type.id === 'multi') text += ` · 第 ${gm.stopIdx + 1} / ${gm.stops.length} 站`;
+    if (type.id === 'rush') text += ' · 小費 ×2';
+    el.firstChild.textContent = text;
+    const race = el.querySelector('.race-bars');
+    race.classList.toggle('hidden', type.id !== 'rival');
+    if (type.id === 'rival' && gm.currentTarget) {
+      const p = this.controller.position, t = gm.currentTarget.pos;
+      const dist = Math.hypot(p.x - t.x, p.z - t.z);
+      this.raceStartDist = gm.rival?.elapsed < 0.2 || !this.raceStartDist ? Math.max(dist, 1) : this.raceStartDist;
+      const mine = Math.max(0, Math.min(1, 1 - dist / this.raceStartDist));
+      race.querySelector('.race-you').style.width = `${mine * 100}%`;
+      race.querySelector('.race-rival').style.width = `${gm.rivalProgress * 100}%`;
+    }
+  }
+
   updateChainMeter() {
     const gm = this.gameMode;
     const meter = this.ui.chainMeter;
@@ -1266,6 +1305,10 @@ class GameApp {
     if (this.ui.orderCardCustomer) this.ui.orderCardCustomer.innerText = order.customer;
     if (this.ui.orderCardCargo) this.ui.orderCardCargo.innerText = `${order.cargo.icon} ${order.cargo.name}`;
     if (this.ui.orderCardBonus) this.ui.orderCardBonus.innerText = `加碼 +$${order.bonus}`;
+    const badge = document.querySelector('.order-card-badge');
+    const type = order.orderType;
+    if (badge) badge.textContent = type && type.id !== 'normal' ? `${type.badge} ${type.label}・${type.desc}` : '📱 熊貓外送新單推播';
+    this.ui.orderCardPopup.classList.toggle('order-special', !!type && type.id !== 'normal');
     if (this.ui.orderCardNote) this.ui.orderCardNote.innerText = `「${order.note}」`;
 
     this.ui.orderCardPopup.classList.remove('hidden');
@@ -1312,7 +1355,8 @@ class GameApp {
       const payout = data.payout;
       if (payout) {
         document.getElementById('summary-payout').textContent =
-          `品質小費 $${payout.baseTip} ＋ 時效 $${payout.speedBonus} ＋ 連單 $${payout.streakBonus} ＋ 挑戰 $${payout.challengeBonus} ＋ 炸街賞金 $${payout.stuntBonus}（最高 ${payout.bestChain} 連段）`;
+          `品質小費 $${payout.baseTip} ＋ 時效 $${payout.speedBonus} ＋ 連單 $${payout.streakBonus} ＋ 挑戰 $${payout.challengeBonus} ＋ 炸街賞金 $${payout.stuntBonus}（最高 ${data.bestChain} 連段）`
+          + (payout.typeBonus ? ` ＋ ${data.orderTypeLabel}加成 $${payout.typeBonus}` : '');
       }
       if (this.ui.summaryNote) {
         this.ui.summaryNote.innerText = data.note ? `「${data.note}」` : '無特殊備註';
@@ -2090,6 +2134,7 @@ class GameApp {
       // 8. HUD Numbers & Bars
       this.updateHUD();
       this.updateChainMeter();
+      this.updateOrderTypeHud();
     }
 
     // 9. Update Multiplayer State and Synchronization

@@ -1,0 +1,32 @@
+// Order variety: each type changes how a delivery plays, not just its payout.
+export const ORDER_TYPES = {
+  normal: { id: 'normal', badge: '📦', label: '一般單', time: 65, desc: '' },
+  rush: { id: 'rush', badge: '⚡', label: '急件', time: 38, desc: '時間只剩一半，品質小費 ×2' },
+  multi: { id: 'multi', badge: '📍', label: '多點配送', time: 95, stops: 2, bonus: 300, stopTimeBonus: 15, desc: '一次兩站，全部送達加碼 $300' },
+  rival: { id: 'rival', badge: '🏁', label: '搶單', time: 65, bonus: 400, desc: '對手外送員也接了這單，先到先贏 +$400' }
+};
+
+const WEIGHTS = [['normal', 50], ['rush', 20], ['multi', 15], ['rival', 15]];
+
+// The first order of a run is always a plain one so new players learn the basics.
+export function rollOrderType(orderNumber, rng = Math.random) {
+  if (orderNumber < 1) return ORDER_TYPES.normal;
+  const total = WEIGHTS.reduce((s, [, w]) => s + w, 0);
+  let roll = rng() * total;
+  for (const [id, w] of WEIGHTS) {
+    if ((roll -= w) < 0) return ORDER_TYPES[id];
+  }
+  return ORDER_TYPES.normal;
+}
+
+// Rival courier: an abstract racer with an ETA. Path factor approximates the
+// street grid vs. straight-line distance; the head start keeps it beatable.
+export const RIVAL_SPEED = 11; // m/s, a bit under a committed player's average
+export function rivalEta(distance) {
+  return (distance * 1.4) / RIVAL_SPEED + 4;
+}
+
+export const RIVAL_TAUNTS = [
+  [0.5, '對手外送員：「這單是我的啦！」'],
+  [0.8, '對手外送員：「我快到了喔～掰掰！」']
+];
