@@ -118,6 +118,15 @@ export class ScooterController {
     this.inWestAlley = false;
     this.inEastAlley = false;
 
+    // Power-Slide Drift, Apex Exit Mini-Turbo & Slipstream State (動力滑胎、出彎渦輪與鑽車縫尾流)
+    this.isPowerSliding = false;
+    this.driftChargeTimer = 0;
+    this.driftSlipAngle = 0;
+    this.apexBoostTimer = 0;
+    this.slipstreamTimer = 0;
+    this.launchBiteTimer = 0;
+    this.wallScrapeCooldown = 0;
+
     // Input state
     this.keys = {};
     this.handlingMode = 'comfort';
@@ -345,21 +354,39 @@ export class ScooterController {
       this.isTireBoosted = false;
     }
 
+    this.wallScrapeCooldown = Math.max(0, (this.wallScrapeCooldown || 0) - dt);
+    this.apexBoostTimer = Math.max(0, (this.apexBoostTimer || 0) - dt);
+    this.slipstreamTimer = Math.max(0, (this.slipstreamTimer || 0) - dt);
+    this.launchBiteTimer = Math.max(0, (this.launchBiteTimer || 0) - dt);
+
     // 1. Process Inputs
     let throttle = 0;
     if (this.keys['w'] || this.keys['arrowup']) throttle += 1;
     if (this.keys['s'] || this.keys['arrowdown']) throttle -= 1;
 
-    let steer = 0;
-    if (this.keys['a'] || this.keys['arrowleft']) steer += 1;
-    if (this.keys['d'] || this.keys['arrowright']) steer -= 1;
+    let rawSteer = 0;
+    if (this.keys['a'] || this.keys['arrowleft']) rawSteer += 1;
+    if (this.keys['d'] || this.keys['arrowright']) rawSteer -= 1;
 
     const brake = !!this.keys[' '];
     const comfort = this.handlingMode === 'comfort';
-    // Space is a reliable brake. Deliberate sport riding can still tighten turns.
-    const drift = brake && !comfort;
-    this.smoothedSteer = THREE.MathUtils.damp(this.smoothedSteer, steer, steer === 0 ? 14 : 9, dt);
-    steer = this.smoothedSteer;
+
+    // Power-Slide Drift: holding throttle + brake (Space) while actively steering at speed
+    const wantsPowerSlide = brake && throttle > 0 && Math.abs(rawSteer) > 0.1 && this.speed > 5.0;
+    if (wantsPowerSlide) {
+      this.isPowerSliding = true;
+      this.driftChargeTimer += dt;
+    } else {
+      if (this.isPowerSliding && this.driftChargeTimer >= 0.42 && this.speed > 4.5 && !this.isCrashed) {
+        this.triggerApexBoost();
+      }
+      this.isPowerSliding = false;
+      this.driftChargeTimer = 0;
+    }
+
+    const drift = this.isPowerSliding || (brake && !comfort);
+    this.smoothedSteer = THREE.MathUtils.damp(this.smoothedSteer, rawSteer, rawSteer === 0 ? 14 : 9, dt);
+    const steer = this.smoothedSteer;
     this.throttleInput = throttle;
     this.steerInput = steer;
     this.driftInput = drift;
@@ -395,8 +422,8 @@ export class ScooterController {
       effectiveFriction *= 1.15;
     }
 
-    // 2. Acceleration / Deceleration & Nitro Boost
-    let targetMaxSpeed = comfort ? Math.min(this.maxSpeed, 15.5) : this.maxSpeed;
+    // 2. Acceleration / Deceleration, CVT Torque Curve & Boosts
+    let targetMaxSpeed = comfort ? Math.min(this.maxSpeed, 16.0) : this.maxSpeed;
     if (this.isNitro) {
       targetMaxSpeed = comfort ? 24 : this.nitroSpeed;
       this.nitroTimer -= dt;
@@ -407,11 +434,34 @@ export class ScooterController {
     } else if (this.isOnGutter) {
       targetMaxSpeed = comfort ? 18 : this.boostSpeed;
     }
+    if (this.apexBoostTimer > 0) {
+      targetMaxSpeed += 4.2;
+      this.emitNitroFlames(this.position);
+    }
+    if (this.slipstreamTimer > 0) {
+      targetMaxSpeed += 3.5;
+    }
 
-    const currentAccel = this.acceleration * (comfort ? 0.48 : 0.8) * (this.isNitro ? 1.5 : 1);
+    // CVT Clutch Engagement Bite on throttle re-application
+    if (this.prevThrottle <= 0 && throttle > 0 && this.speed >= 0 && this.speed < 12) {
+      this.launchBiteTimer = 0.32;
+    }
+    const cvtTorque = 1.0 + (1.0 - Math.min(Math.abs(this.speed) / 9.5, 1.0)) * 0.38 + (this.launchBiteTimer > 0 ? 0.24 : 0);
+    const boostAccelMult = (this.isNitro ? 1.5 : 1) * (this.apexBoostTimer > 0 ? 1.35 : 1);
+    const currentAccel = this.acceleration * (comfort ? 0.62 : 0.85) * cvtTorque * boostAccelMult;
 
-    if (brake) {
-      const braking = this.brakeForce * Math.max(comfort ? 0.75 : 0.4, effectiveFriction) * dt;
+    if (this.isPowerSliding) {
+      // Power-slide carves through the corner while maintaining momentum above drift floor
+      this.reverseHold = 0;
+      const slideFloor = Math.min(this.speed, 9.5);
+      this.speed = Math.max(slideFloor, this.speed - 4.2 * dt);
+      this.emitTireSmoke(this.position);
+      if (this.driftChargeTimer >= 0.42) {
+        this.emitGutterSparks(this.position);
+      }
+    } else if (brake) {
+      const overrideMult = throttle > 0 ? 1.15 : 1.0;
+      const braking = this.brakeForce * overrideMult * Math.max(comfort ? 0.75 : 0.4, effectiveFriction) * dt;
       this.speed = Math.sign(this.speed) * Math.max(0, Math.abs(this.speed) - braking);
       this.reverseHold = 0;
     } else if (throttle > 0) {
@@ -446,7 +496,7 @@ export class ScooterController {
     // Modified Exhaust Backfire Pop & Bang (改裝白鐵管回火放炮炸街)
     this.backfireTimer = Math.max(0, this.backfireTimer - dt);
     const isWhiteIron = this.equippedExhaust === 'white_iron';
-    const isDecel = (this.prevThrottle > 0 && throttle <= 0) || (brake && Math.abs(this.speed) > 10);
+    const isDecel = (this.prevThrottle > 0 && throttle <= 0) || (brake && !this.isPowerSliding && Math.abs(this.speed) > 10);
     if (this.backfireTimer <= 0 && isDecel && !this.isCrashed) {
       if (isWhiteIron && Math.abs(this.speed) > 8) {
         this.backfireTimer = 1.4;
@@ -469,12 +519,16 @@ export class ScooterController {
     this.prevThrottle = throttle;
 
     // 3. Steering & Yaw calculation
-    // Scooters turn sharper at low-mid speeds; drift increases yaw rate
+    // Scooters turn sharper at low-mid speeds; power-slide drift increases yaw rate and slip angle
     const speedAbs = Math.abs(this.speed);
     const turnSensitivity = THREE.MathUtils.lerp(1.75, comfort ? 0.62 : 1.05, Math.min(speedAbs / 18, 1));
     const speedFactor = Math.min(speedAbs / 2.5, 1);
     const wetLineSlip = (this.isOnWetLine && speedAbs > 5.5 && (Math.abs(steer) > 0.25 || brake)) ? (comfort ? 1.08 : 1.65) : 1.0;
-    this.yawRate = -steer * turnSensitivity * speedFactor * (drift ? 1.25 : 1) * wetLineSlip;
+    const slideTurnMult = this.isPowerSliding ? 1.48 : (drift ? 1.25 : 1);
+    this.yawRate = -steer * turnSensitivity * speedFactor * slideTurnMult * wetLineSlip;
+
+    const targetSlipAngle = this.isPowerSliding ? (-steer * 0.34) : 0;
+    this.driftSlipAngle = THREE.MathUtils.damp(this.driftSlipAngle || 0, targetSlipAngle, this.isPowerSliding ? 10 : 12, dt);
 
     if (Math.abs(this.speed) > 0.1) {
       this.heading += this.yawRate * dt * Math.sign(this.speed);
@@ -515,13 +569,14 @@ export class ScooterController {
     }
 
     // 4. Scooter Leaning (壓車傾角) & Wheelie Pitch (翹孤輪) + Crosswind Roll
-    // Leaning depends on steering rate and speed, reversed when drifting for counter-steering!
-    const targetLean = drift
-      ? steer * this.maxLean * 0.7 // Counter lean while drifting
-      : steer * this.maxLean * Math.min(Math.abs(this.speed) / this.maxSpeed, 1) * (comfort ? 0.65 : 1);
+    const targetLean = this.isPowerSliding
+      ? steer * this.maxLean * 1.15 // Deep aggressive lean while power-sliding
+      : (drift
+        ? steer * this.maxLean * 0.7
+        : steer * this.maxLean * Math.min(Math.abs(this.speed) / this.maxSpeed, 1) * (comfort ? 0.75 : 1));
 
     // External crosswind roll pushes scooter chassis sideways
-    this.rollAngle = THREE.MathUtils.lerp(this.rollAngle, targetLean + this.externalRoll, dt * 8);
+    this.rollAngle = THREE.MathUtils.lerp(this.rollAngle, targetLean + this.externalRoll, dt * 9);
 
     // Wheelie Trigger (Shift or Q)
     const wheelieRequested = (this.keys['shift'] || this.keys['q']) && this.speed > 5;
@@ -554,7 +609,8 @@ export class ScooterController {
     } else {
       this.isWheelie = false;
       this.wheelieTimer = 0;
-      this.pitchAngle = THREE.MathUtils.lerp(this.pitchAngle, 0, dt * 10);
+      const launchLift = (this.launchBiteTimer > 0 && throttle > 0) ? 0.045 : 0;
+      this.pitchAngle = THREE.MathUtils.lerp(this.pitchAngle, launchLift, dt * 10);
       this.isPlateHidden = false;
     }
 
@@ -566,7 +622,7 @@ export class ScooterController {
     for (let step = 0; step < substeps; step++) {
       this.position.add(deltaMove);
 
-    // 5.5. Solid Obstacle & Building Wall Collision Resolution (防穿牆物理推擠)
+    // 5.5. Solid Obstacle & Building Wall Collision Resolution (防穿牆與擦撞滑牆救車物理)
     if (colliders && colliders.length > 0) {
       const radius = 0.55; // Scooter collision radius
       for (const c of colliders) {
@@ -602,9 +658,9 @@ export class ScooterController {
           this.position.x += nx * pen;
           this.position.z += nz * pen;
 
-          // Impact response
+          // Impact response: distinguish head-on crash vs glancing wall scrape
           const normalDot = (forward.x * nx + forward.z * nz) * Math.sign(this.speed);
-          if (normalDot < -0.25 && Math.abs(this.speed) > 5) {
+          if (normalDot < -0.65 && Math.abs(this.speed) > 5) {
             if (Math.abs(this.speed) > 13) {
               this.triggerCrash(12);
               this.sound?.playCrash();
@@ -614,8 +670,29 @@ export class ScooterController {
               this.sound?.playCrash();
             }
             this.bumpJolt = 0.45;
-          } else {
-            this.speed *= 0.95;
+          } else if (normalDot < -0.01 && Math.abs(this.speed) > 2) {
+            // Glancing blow / wall slide: deflect heading along wall tangent, emit sparks, keep momentum
+            const dot = forward.x * nx + forward.z * nz;
+            const tx = forward.x - dot * nx;
+            const tz = forward.z - dot * nz;
+            if (tx * tx + tz * tz > 0.0001) {
+              const tangentHeading = Math.atan2(tx, tz);
+              const diff = Math.atan2(Math.sin(tangentHeading - this.heading), Math.cos(tangentHeading - this.heading));
+              this.heading += Math.abs(diff) < 0.15 ? diff : diff * 0.78;
+              forward.set(Math.sin(this.heading), 0, Math.cos(this.heading));
+              deltaMove.copy(forward).multiplyScalar(distance / substeps);
+            }
+            this.emitGutterSparks(this.position);
+            if (normalDot < -0.12) {
+              this.bumpJolt = Math.max(this.bumpJolt, 0.16);
+              this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.14);
+              if (this.wallScrapeCooldown <= 0) {
+                this.speed *= 0.86;
+                this.wallScrapeCooldown = 0.25;
+                this.sound?.playWallScrape?.();
+                this.triggerHaptic([18]);
+              }
+            }
           }
         }
       }
@@ -790,14 +867,15 @@ export class ScooterController {
       this.position.z
     );
 
-    // Orientation: Heading (Y) + Leaning roll (Z) + Wheelie/Suspension pitch (X)
+    // Orientation: Heading (Y) + Power-slide slip angle + Leaning roll (Z) + Wheelie/Suspension pitch (X)
     this.mesh.rotation.set(0, 0, 0);
-    this.mesh.rotation.y = this.heading;
+    this.mesh.rotation.y = this.heading + (this.driftSlipAngle || 0);
     this.mesh.rotateZ(this.rollAngle + engineVibeRoll);
     this.mesh.rotateX(-this.pitchAngle + this.suspensionPitch);
 
-    // Steering Handlebar & Front Wheel Articulation (含單缸怠速龍頭抖動)
-    const steerAngle = -steer * 0.45;
+    // Steering Handlebar & Front Wheel Articulation (含單缸怠速龍頭抖動與甩尾反打龍頭)
+    const counterSteerOffset = this.isPowerSliding ? -(this.driftSlipAngle || 0) * 0.65 : 0;
+    const steerAngle = -steer * 0.45 + counterSteerOffset;
     if (this.steeringStem) {
       const idleHandlebarJitter = isIdle
         ? Math.sin(this.engineVibePhase * 36.0) * 0.016
@@ -835,7 +913,7 @@ export class ScooterController {
     if (this.rider) {
       this.rider.rotation.z = -this.rollAngle * 0.35;
       const speedTuck = speedKmH > 45 ? Math.min(0.09, (speedKmH - 45) / 100 * 0.12) : 0;
-      const riderPitch = -this.suspensionPitch * 0.65 - (throttle > 0 ? 0.06 : 0) + (brake ? 0.08 : 0) - speedTuck;
+      const riderPitch = -this.suspensionPitch * 0.65 - (throttle > 0 ? 0.06 : 0) + (brake && !this.isPowerSliding ? 0.08 : 0) - speedTuck;
       this.rider.rotation.x = riderPitch;
       this.rider.position.x = -Math.sin(this.rollAngle) * 0.04;
       this.rider.position.y = 0.78 + engineVibeY * 0.35 + (this.suspensionY * 0.45);
@@ -853,7 +931,8 @@ export class ScooterController {
     const braking = brake || (throttle < 0 && this.speed > 0.1);
     if (brakeLamp) brakeLamp.material.emissiveIntensity = braking ? 3.2 : 0.65;
     if (brakeGlow) brakeGlow.intensity = braking ? 2.6 : 0.7;
-    this.sound?.updateEngine(this.getSpeedKmH(), throttle > 0);
+    const isBoosted = this.isNitro || this.apexBoostTimer > 0 || this.slipstreamTimer > 0;
+    this.sound?.updateEngine(this.getSpeedKmH(), throttle > 0, this.isPowerSliding, isBoosted);
 
     // 10. Update particle systems
     this.updateParticles(dt);
@@ -922,6 +1001,27 @@ export class ScooterController {
     }
   }
 
+  triggerApexBoost(duration = 1.2) {
+    this.apexBoostTimer = duration;
+    this.speed = Math.min(this.speed + 5.2, this.maxSpeed + 4.2);
+    this.emitBackfire(this.position);
+    this.emitNitroFlames(this.position);
+    this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.22);
+    this.sound?.playDriftBoost?.();
+    this.triggerHaptic([25, 15, 35]);
+    if (this.onComboCallback) {
+      this.onComboCallback('【極限壓車甩尾・出彎彈射推進！】', 450);
+    }
+  }
+
+  triggerSlipstreamBoost(duration = 1.15) {
+    this.slipstreamTimer = Math.max(this.slipstreamTimer, duration);
+    this.speed = Math.min(this.speed + 2.8, this.maxSpeed + 3.5);
+    this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.14);
+    this.sound?.playNearMissWhoosh?.();
+    this.triggerHaptic([15]);
+  }
+
   triggerNitro(duration = 5.0) {
     this.isNitro = true;
     this.nitroTimer = duration;
@@ -970,6 +1070,13 @@ export class ScooterController {
     this.isOnGutter = false;
     this.isOnWetLine = false;
     this.wetDriftTimer = 0;
+    this.isPowerSliding = false;
+    this.driftChargeTimer = 0;
+    this.driftSlipAngle = 0;
+    this.apexBoostTimer = 0;
+    this.slipstreamTimer = 0;
+    this.launchBiteTimer = 0;
+    this.wallScrapeCooldown = 0;
     this.bumpJolt = 0;
     this.lastBumpTail = 0;
     this.suspensionPitch = 0;

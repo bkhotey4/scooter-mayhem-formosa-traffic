@@ -705,3 +705,88 @@ test('order types: first order plain, rush doubles tip, multi-drop needs both st
   for (let i = 0; i < 2000 && game.state === 'DELIVERING'; i++) game.update(0.05, far, 0);
   assert.equal(game.state, 'GAME_OVER');
 });
+
+test('power-slide drift charges apex exit mini-turbo and slipstream boost increases speed', () => {
+  const c = controller();
+  c.speed = 16;
+  c.keys.w = true;
+  c.keys[' '] = true;
+  c.keys.d = true;
+
+  for (let i = 0; i < 35; i++) c.update(1 / 60, null, [], []);
+  assert.equal(c.isPowerSliding, true, 'holding throttle + brake + steer at speed enters power-slide');
+  assert.ok(c.driftChargeTimer > 0.45, 'drift charge timer accumulates during slide');
+  assert.ok(Math.abs(c.driftSlipAngle) > 0.1, 'chassis develops a visible slip angle during slide');
+  assert.ok(c.speed >= 7.5, 'power-slide preserves cornering momentum above drift floor');
+
+  const speedBeforeRelease = c.speed;
+  c.keys[' '] = false; // release brake at corner exit while keeping throttle held
+  c.update(1 / 60, null, [], []);
+  assert.equal(c.isPowerSliding, false);
+  assert.ok(c.apexBoostTimer > 0.7, 'releasing charged power-slide triggers apex exit boost');
+  assert.ok(c.speed > speedBeforeRelease + 3.5, 'apex exit boost delivers immediate forward surge');
+
+  // Test slipstream boost from near-miss
+  const preSlipSpeed = c.speed;
+  c.triggerSlipstreamBoost(1.2);
+  assert.ok(c.slipstreamTimer >= 1.15);
+  assert.ok(c.speed > preSlipSpeed + 2.0, 'slipstream boost adds immediate velocity');
+});
+
+test('glancing wall-scrape deflects along tangent and preserves momentum while head-on impact crashes', () => {
+  const wall = [{ minX: -20, maxX: 20, minZ: 1.0, maxZ: 5.0 }];
+
+  // 1. Glancing angle approach (~63 degrees from normal, normalDot ~ -0.45)
+  const glancing = controller();
+  glancing.position.set(0, 0, 0);
+  glancing.heading = Math.acos(0.45); // cos(heading) = 0.45 toward +Z wall
+  glancing.speed = 18;
+  glancing.keys.w = true;
+  for (let i = 0; i < 15; i++) glancing.update(1 / 60, null, [], wall);
+  assert.equal(glancing.isCrashed, false, 'glancing wall scrape should not cause a full crash');
+  assert.ok(glancing.speed > 12, 'glancing wall scrape retains most forward momentum');
+
+  // 2. Head-on approach (heading = 0 straight into +Z wall, normalDot = -1.0)
+  const headOn = controller();
+  headOn.position.set(0, 0, 0);
+  headOn.heading = 0;
+  headOn.speed = 18;
+  headOn.keys.w = true;
+  for (let i = 0; i < 15; i++) headOn.update(1 / 60, null, [], wall);
+  assert.equal(headOn.isCrashed, true, 'head-on wall impact triggers crash state');
+  assert.ok(headOn.speed <= 0, 'head-on wall impact stops/rebounds forward speed');
+});
+
+test('on-foot jump, smooth rotation, and solid building collider resolution in TaiwanSandboxSystem', async () => {
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+  const scene = new THREE.Scene();
+  const c = controller();
+  const sb = new TaiwanSandboxSystem(scene, null, null, c, null, null);
+  sb.playerMode = 'on_foot';
+  sb.prologueActive = false;
+  sb.footPos.set(0, 0, 0);
+  c.heading = 0;
+
+  // 1. Jump with Space and land back on ground
+  sb.update(1 / 60, { ' ': true }, []);
+  assert.equal(sb.isFootGrounded, false, 'pressing Space on foot launches a jump');
+  assert.ok(sb.footJumpVel > 5, 'jump velocity is initialized upward');
+  sb.update(0.1, {}, []);
+  assert.ok(sb.footY > 0.3, 'character rises into the air during jump');
+  for (let i = 0; i < 60; i++) sb.update(1 / 60, {}, []);
+  assert.equal(sb.isFootGrounded, true, 'character lands back on the ground');
+  assert.equal(sb.footY, 0, 'footY resets to 0 on landing');
+
+  // 2. Reversing with S does not whip camera heading 180 degrees
+  const initialCameraHeading = c.heading;
+  sb.update(0.1, { s: true }, []);
+  assert.equal(c.heading, initialCameraHeading, 'backing up with S preserves camera heading');
+  assert.ok(sb.footPos.z < 0, 'backing up with S moves footPos backward');
+
+  // 3. Solid building collider prevents walking through walls
+  sb.footPos.set(0, 0, 0.5);
+  const buildingWall = [{ minX: -5, maxX: 5, minZ: 1.0, maxZ: 6.0 }];
+  for (let i = 0; i < 20; i++) sb.update(1 / 60, { w: true }, buildingWall);
+  assert.ok(sb.footPos.z <= 1.0 - 0.42 + 1e-4, 'building collider stops on-foot player from penetrating wall');
+});
+

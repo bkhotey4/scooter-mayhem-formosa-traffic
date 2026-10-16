@@ -22,6 +22,9 @@ export class TaiwanSandboxSystem {
     this.footPos = new THREE.Vector3(0, 0, 0);
     this.footHeading = 0;
     this.footSpeed = 0;
+    this.footY = 0;
+    this.footJumpVel = 0;
+    this.isFootGrounded = true;
     this.walkAnimPhase = 0;
     this.drivenVehicleType = 'scooter'; // 'scooter' | 'taxi' | 'van' | 'truck'
     this.hijackedMesh = null;
@@ -116,45 +119,48 @@ export class TaiwanSandboxSystem {
     this.initStores();
 
     // 8. UI References
+    const byId = id => (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+      ? document.getElementById(id)
+      : null;
     this.dom = {
-      prompt: document.getElementById('vehicle-interact-prompt'),
-      promptText: document.getElementById('prompt-text'),
-      wantedBadge: document.getElementById('wanted-badge'),
-      wantedStars: document.getElementById('wanted-stars'),
-      wantedSub: document.getElementById('wanted-sub'),
-      questModal: document.getElementById('quest-dialog-modal'),
-      questAvatar: document.getElementById('quest-avatar'),
-      questNpcName: document.getElementById('quest-npc-name'),
-      questNpcTitle: document.getElementById('quest-npc-title'),
-      questDialogueText: document.getElementById('quest-dialogue-text'),
-      questRewardVal: document.getElementById('quest-reward-val'),
-      btnAcceptQuest: document.getElementById('btn-accept-quest'),
-      btnDeclineQuest: document.getElementById('btn-decline-quest'),
-      speechBubble: document.getElementById('speech-bubble'),
-      speechText: document.getElementById('speech-text'),
-      btnHijack: document.getElementById('btn-hijack'),
+      prompt: byId('vehicle-interact-prompt'),
+      promptText: byId('prompt-text'),
+      wantedBadge: byId('wanted-badge'),
+      wantedStars: byId('wanted-stars'),
+      wantedSub: byId('wanted-sub'),
+      questModal: byId('quest-dialog-modal'),
+      questAvatar: byId('quest-avatar'),
+      questNpcName: byId('quest-npc-name'),
+      questNpcTitle: byId('quest-npc-title'),
+      questDialogueText: byId('quest-dialogue-text'),
+      questRewardVal: byId('quest-reward-val'),
+      btnAcceptQuest: byId('btn-accept-quest'),
+      btnDeclineQuest: byId('btn-decline-quest'),
+      speechBubble: byId('speech-bubble'),
+      speechText: byId('speech-text'),
+      btnHijack: byId('btn-hijack'),
       // GTA Radio DOM
-      radioBanner: document.getElementById('radio-banner'),
-      radioFreq: document.getElementById('radio-banner-freq'),
-      radioName: document.getElementById('radio-banner-name'),
-      btnRadio: document.getElementById('btn-radio'),
+      radioBanner: byId('radio-banner'),
+      radioFreq: byId('radio-banner-freq'),
+      radioName: byId('radio-banner-name'),
+      btnRadio: byId('btn-radio'),
       // Crazy Taxi Meter DOM
-      taxiMeter: document.getElementById('taxi-meter-hud'),
-      taxiTimer: document.getElementById('taxi-timer'),
-      taxiFareVal: document.getElementById('taxi-fare-val'),
-      taxiDestName: document.getElementById('taxi-dest-name'),
-      taxiNote: document.getElementById('taxi-passenger-note'),
+      taxiMeter: byId('taxi-meter-hud'),
+      taxiTimer: byId('taxi-timer'),
+      taxiFareVal: byId('taxi-fare-val'),
+      taxiDestName: byId('taxi-dest-name'),
+      taxiNote: byId('taxi-passenger-note'),
       // Prologue DOM
-      prologueBanner: document.getElementById('prologue-banner'),
-      prologueDesc: document.getElementById('prologue-desc'),
+      prologueBanner: byId('prologue-banner'),
+      prologueDesc: byId('prologue-desc'),
       // Walk-In Store Modal DOM
-      storeModal: document.getElementById('store-dialog-modal'),
-      storeAvatar: document.getElementById('store-avatar'),
-      storeName: document.getElementById('store-name'),
-      storeGreeting: document.getElementById('store-greeting'),
-      storeItemsList: document.getElementById('store-items-list'),
-      storeCashVal: document.getElementById('store-cash-val'),
-      btnCloseStore: document.getElementById('btn-close-store')
+      storeModal: byId('store-dialog-modal'),
+      storeAvatar: byId('store-avatar'),
+      storeName: byId('store-name'),
+      storeGreeting: byId('store-greeting'),
+      storeItemsList: byId('store-items-list'),
+      storeCashVal: byId('store-cash-val'),
+      btnCloseStore: byId('btn-close-store')
     };
 
     this.setupUIHandlers();
@@ -1007,12 +1013,12 @@ export class TaiwanSandboxSystem {
     }
   }
 
-  update(dt, keys) {
+  update(dt, keys, colliders = null) {
     // 1. On-Foot Player Movement
     if (this.playerMode === 'on_foot') {
       // ScooterController records keys by lower-cased e.key ('w', 'arrowup', 'shift').
       const isSprint = keys['shift'];
-      const speedMax = isSprint ? 7.2 : 3.6; // m/s
+      const speedMax = isSprint ? 7.6 : 4.2; // Snappier, responsive walking & sprinting
       let moveX = 0, moveZ = 0;
 
       if (keys['w'] || keys['arrowup']) moveZ += 1;
@@ -1020,29 +1026,66 @@ export class TaiwanSandboxSystem {
       if (keys['a'] || keys['arrowleft']) moveX -= 1;
       if (keys['d'] || keys['arrowright']) moveX += 1;
 
+      // On-Foot Jump (Spacebar)
+      if (keys[' '] && this.isFootGrounded) {
+        this.footJumpVel = 5.6;
+        this.isFootGrounded = false;
+        this.sound?.playJump?.();
+      }
+      if (!this.isFootGrounded) {
+        this.footY += this.footJumpVel * dt;
+        this.footJumpVel -= 17.5 * dt;
+        if (this.footY <= 0) {
+          this.footY = 0;
+          this.footJumpVel = 0;
+          this.isFootGrounded = true;
+          this.sound?.playSuspensionThud?.();
+        }
+      }
+
       if (moveX !== 0 || moveZ !== 0) {
         const len = Math.hypot(moveX, moveZ);
         const normX = moveX / len;
         const normZ = moveZ / len;
-        this.footHeading = Math.atan2(normX, normZ);
+        const targetHeading = Math.atan2(normX, normZ);
+        const angleDiff = Math.atan2(Math.sin(targetHeading - this.footHeading), Math.cos(targetHeading - this.footHeading));
+        this.footHeading += angleDiff * Math.min(1, dt * 14);
 
-        this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, speedMax, dt * 10);
+        this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, speedMax, dt * 12);
         this.footPos.x += normX * this.footSpeed * dt;
         this.footPos.z += normZ * this.footSpeed * dt;
 
         // Walk Animation (Swing limbs)
-        this.walkAnimPhase += dt * (isSprint ? 16 : 9);
+        this.walkAnimPhase += dt * (isSprint ? 16 : 10);
         this.animateWalkingCharacter(this.footRider, this.walkAnimPhase, true, isSprint, dt);
       } else {
-        this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, 0, dt * 12);
+        this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, 0, dt * 14);
         this.animateWalkingCharacter(this.footRider, this.walkAnimPhase, false, false, dt);
+      }
+
+      // Resolve solid obstacle & building wall collisions on foot
+      if (colliders && colliders.length > 0) {
+        const radius = 0.42;
+        for (const c of colliders) {
+          const closestX = Math.max(c.minX, Math.min(this.footPos.x, c.maxX));
+          const closestZ = Math.max(c.minZ, Math.min(this.footPos.z, c.maxZ));
+          const dx = this.footPos.x - closestX;
+          const dz = this.footPos.z - closestZ;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < radius * radius && distSq > 1e-8) {
+            const dist = Math.sqrt(distSq);
+            const pen = radius - dist;
+            this.footPos.x += (dx / dist) * pen;
+            this.footPos.z += (dz / dist) * pen;
+          }
+        }
       }
 
       // Bound player within city road and sidewalk corridor
       this.footPos.x = THREE.MathUtils.clamp(this.footPos.x, -75, 75);
       this.footPos.z = THREE.MathUtils.clamp(this.footPos.z, -190, 190);
 
-      // Sync 3D Foot Mesh (retains y bounce from walking gait)
+      // Sync 3D Foot Mesh (retains y bounce from walking gait + jump height)
       this.footRider.position.x = this.footPos.x;
       this.footRider.position.z = this.footPos.z;
       this.footRider.rotation.y = this.footHeading;
@@ -1052,9 +1095,13 @@ export class TaiwanSandboxSystem {
         this.controller.mesh.position.copy(this.parkedScooterPos);
       }
 
-      // Sync controller position so camera and minimap follow seamlessly
+      // Sync controller position for minimap & camera without whipping camera 180° when backing up
       this.controller.position.copy(this.footPos);
-      this.controller.heading = this.footHeading;
+      this.controller.speed = 0;
+      if (moveZ > 0) {
+        const camDiff = Math.atan2(Math.sin(this.footHeading * 0.25 - this.controller.heading), Math.cos(this.footHeading * 0.25 - this.controller.heading));
+        this.controller.heading += camDiff * Math.min(1, dt * 4);
+      }
 
       // Check nearby vehicle for hijack prompt
       const nearbyVeh = this.findNearbyVehicle();
@@ -1475,8 +1522,25 @@ export class TaiwanSandboxSystem {
     const { torso, leftLeg, rightLeg, leftArm, rightArm } = character.userData || {};
     if (!leftLeg || !rightLeg || !leftArm || !rightArm) return;
 
+    const jumpY = this.footY || 0;
+
+    if (!this.isFootGrounded && jumpY > 0.02) {
+      // Mid-air dynamic jump pose
+      leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, 0.48, dt * 14);
+      rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, -0.36, dt * 14);
+      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, -0.55, dt * 14);
+      rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, -0.35, dt * 14);
+      leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, -0.32, dt * 14);
+      rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, 0.32, dt * 14);
+      character.position.y = jumpY;
+      if (torso) {
+        torso.rotation.x = THREE.MathUtils.lerp(torso.rotation.x || 0, 0.12, dt * 12);
+      }
+      return;
+    }
+
     if (isMoving) {
-      const amp = isSprint ? 0.75 : 0.50; // Swing amplitude in radians (~43 deg)
+      const amp = isSprint ? 0.78 : 0.52; // Swing amplitude in radians
       const legPhase = Math.sin(phase);
 
       // 1. Natural Leg Swing (Left & Right opposite phase)
@@ -1491,12 +1555,13 @@ export class TaiwanSandboxSystem {
       leftArm.rotation.z = isSprint ? -0.15 : -0.06;
       rightArm.rotation.z = isSprint ? 0.15 : 0.06;
 
-      // 4. Vertical Step Bobbing (踩踏步態上下起伏)
-      const stepBounce = Math.abs(Math.sin(phase)) * (isSprint ? 0.07 : 0.035);
-      character.position.y = stepBounce;
+      // 4. Vertical Step Bobbing (踩踏步態上下起伏 + 跳躍高度)
+      const stepBounce = Math.abs(Math.sin(phase)) * (isSprint ? 0.075 : 0.038);
+      character.position.y = jumpY + stepBounce;
 
-      // 5. Torso & Shoulder Counter-Twist (骨盆與軀幹自然反向扭轉)
+      // 5. Torso & Shoulder Counter-Twist + Sprint Forward Lean (骨盆反向扭轉 + 衝刺前傾)
       if (torso) {
+        torso.rotation.x = THREE.MathUtils.lerp(torso.rotation.x || 0, isSprint ? 0.14 : 0.04, dt * 10);
         torso.rotation.y = -legPhase * 0.12;
         torso.rotation.z = Math.cos(phase) * 0.03;
       }
@@ -1511,9 +1576,10 @@ export class TaiwanSandboxSystem {
 
       // Subtle breathing motion while standing still
       const breath = Math.sin(Date.now() * 0.003) * 0.012;
-      character.position.y = THREE.MathUtils.lerp(character.position.y, breath, dt * 8);
+      character.position.y = jumpY + THREE.MathUtils.lerp(character.position.y - jumpY, breath, dt * 8);
 
       if (torso) {
+        torso.rotation.x = THREE.MathUtils.lerp(torso.rotation.x || 0, 0, dt * 10);
         torso.rotation.y = THREE.MathUtils.lerp(torso.rotation.y, 0, dt * 10);
         torso.rotation.z = THREE.MathUtils.lerp(torso.rotation.z, 0, dt * 10);
       }

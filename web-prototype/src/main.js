@@ -48,8 +48,8 @@ class GameApp {
 
     // Camera modes
     this.cameraMode = 'chase'; // 'chase', 'hood'
-    this.cameraMotion = 'comfort';
-    try { if (localStorage.getItem('formosa.cameraMotion') === 'dynamic') this.cameraMotion = 'dynamic'; } catch (_) {}
+    this.cameraMotion = 'dynamic';
+    try { if (localStorage.getItem('formosa.cameraMotion') === 'comfort') this.cameraMotion = 'comfort'; } catch (_) {}
     this.cameraHeading = 0;
     this.cameraOffset = new THREE.Vector3(0, 2.4, -4.8);
     this.cameraLookOffset = new THREE.Vector3(0, 1.2, 3.5);
@@ -1392,45 +1392,57 @@ class GameApp {
 
   updateCamera(dt) {
     const motion = cameraProfile(this.cameraMotion);
-    const playerPos = this.controller.position;
-    const speedKmH = Math.abs(this.controller.getSpeedKmH());
+    const isOnFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+    const playerPos = isOnFoot ? this.taiwanSandbox.footPos : this.controller.position;
+    const speedKmH = isOnFoot ? 0 : Math.abs(this.controller.getSpeedKmH());
 
     // Camera follow heading with speed-adaptive lag
-    const turnLag = THREE.MathUtils.lerp(9.5, 7.0, Math.min(speedKmH / 90, 1));
+    const turnLag = isOnFoot ? 8.2 : THREE.MathUtils.lerp(9.5, 7.0, Math.min(speedKmH / 90, 1));
     const angleDelta = Math.atan2(Math.sin(this.controller.heading - this.cameraHeading), Math.cos(this.controller.heading - this.cameraHeading));
     this.cameraHeading += angleDelta * (1 - Math.exp(-turnLag * dt));
     const forward = new THREE.Vector3(Math.sin(this.cameraHeading), 0, Math.cos(this.cameraHeading));
     const lateralRight = new THREE.Vector3(forward.z, 0, -forward.x);
 
-    // 1. Longitudinal G-Force Camera Weight Transfer (拉遠/推近慣性)
-    const longAccel = (this.controller.longAccel || 0) * motion.weight;
-    let targetDist = 5.6;
-    let targetHeight = 2.9;
+    // 1. Longitudinal G-Force Camera Weight Transfer & On-Foot Framing (拉遠/推近慣性)
+    const longAccel = isOnFoot ? 0 : (this.controller.longAccel || 0) * motion.weight;
+    let targetDist = isOnFoot ? 4.4 : 5.6;
+    let targetHeight = isOnFoot ? 2.35 : 2.9;
 
-    if (longAccel > 0) {
-      // Accel thrust: camera pulls back and lowers slightly toward tarmac
-      targetDist = 5.6 + Math.min(1.35, longAccel * 0.075);
-      targetHeight = 2.9 - Math.min(0.32, longAccel * 0.018);
-    } else if (longAccel < 0) {
-      // Hard brake dive: camera surges forward toward handlebars, height rises
-      targetDist = 5.6 - Math.min(1.05, -longAccel * 0.065);
-      targetHeight = 2.9 + Math.min(0.42, -longAccel * 0.022);
+    if (!isOnFoot) {
+      if (longAccel > 0) {
+        // Accel thrust: camera pulls back and lowers slightly toward tarmac
+        targetDist = 5.6 + Math.min(1.35, longAccel * 0.075);
+        targetHeight = 2.9 - Math.min(0.32, longAccel * 0.018);
+      } else if (longAccel < 0) {
+        // Hard brake dive: camera surges forward toward handlebars, height rises
+        targetDist = 5.6 - Math.min(1.05, -longAccel * 0.065);
+        targetHeight = 2.9 + Math.min(0.42, -longAccel * 0.022);
+      }
+      if (this.controller.isPowerSliding) {
+        targetDist -= 0.35;
+        targetHeight -= 0.14;
+      }
     }
     this.cameraDistance = THREE.MathUtils.damp(this.cameraDistance, targetDist, 6.0, dt);
     this.cameraHeight = THREE.MathUtils.damp(this.cameraHeight, targetHeight, 6.0, dt);
 
-    // 2. Cornering Apex Look-Ahead (過彎向心前瞻點頭)
-    const targetApex = -this.controller.rollAngle * 2.1 * motion.weight;
+    // 2. Cornering Apex Look-Ahead + Power-Slide Lateral Framing (過彎前瞻與甩尾橫移視角)
+    const slideOffset = (!isOnFoot && this.controller.driftSlipAngle) ? (this.controller.driftSlipAngle * 1.85 * motion.weight) : 0;
+    const targetApex = isOnFoot ? 0 : (-this.controller.rollAngle * 2.1 * motion.weight + slideOffset);
     this.cameraApexOffset = THREE.MathUtils.damp(this.cameraApexOffset, targetApex, 5.5, dt);
 
     // 3. Speed-Scaled Road Micro-Shake & Rumble Strip / Bump Feedback
     this.cameraShakeTimer += dt;
     const speedShake = speedKmH > 30 ? Math.min(0.018, ((speedKmH - 30) / 80) * 0.018) : 0;
     let rumbleShake = 0;
-    if (this.controller.onRumbleStrip) {
-      rumbleShake = 0.036;
-    } else if (this.controller.isOnGutter) {
-      rumbleShake = 0.022;
+    if (!isOnFoot) {
+      if (this.controller.onRumbleStrip) {
+        rumbleShake = 0.036;
+      } else if (this.controller.isOnGutter) {
+        rumbleShake = 0.022;
+      } else if (this.controller.isPowerSliding && this.controller.driftChargeTimer > 0.42) {
+        rumbleShake = 0.016;
+      }
     }
 
     if (this.controller.cameraShakeImpulse > 0.001) {
@@ -1446,18 +1458,21 @@ class GameApp {
     let targetCamPos;
     let targetLookAt;
 
-    if (this.cameraMode === 'chase') {
-      // Dynamic chase camera following behind with lean tilt and suspension height damping
-      const suspYOffset = (this.controller.suspensionY || 0) * 0.45 * motion.suspension;
+    if (this.cameraMode === 'chase' || isOnFoot) {
+      // Dynamic chase camera following behind with lean tilt, jump tracking, and suspension height damping
+      const suspYOffset = isOnFoot
+        ? (this.taiwanSandbox?.footY || 0) * 0.55
+        : (this.controller.suspensionY || 0) * 0.45 * motion.suspension;
+      const slideCamSwing = (!isOnFoot && this.controller.driftSlipAngle) ? (-this.controller.driftSlipAngle * 0.85 * motion.weight) : 0;
       targetCamPos = playerPos.clone()
         .sub(forward.clone().multiplyScalar(this.cameraDistance))
         .add(new THREE.Vector3(0, this.cameraHeight + suspYOffset, 0))
-        .add(lateralRight.clone().multiplyScalar(shakeX))
+        .add(lateralRight.clone().multiplyScalar(shakeX + slideCamSwing))
         .add(new THREE.Vector3(0, shakeY, 0));
 
       targetLookAt = playerPos.clone()
-        .add(forward.clone().multiplyScalar(3.4))
-        .add(new THREE.Vector3(0, 1.15 + suspYOffset * 0.3, 0))
+        .add(forward.clone().multiplyScalar(isOnFoot ? 2.4 : 3.4))
+        .add(new THREE.Vector3(0, (isOnFoot ? 1.35 : 1.15) + suspYOffset * 0.35, 0))
         .add(lateralRight.clone().multiplyScalar(this.cameraApexOffset));
     } else {
       // First-person handlebar / visor camera with head-bob and suspension response
@@ -1477,20 +1492,26 @@ class GameApp {
     this.camera.position.lerp(targetCamPos, followSmoothing);
     this.camera.lookAt(targetLookAt);
 
-    // 4. Dynamic Speed & Nitro Lens FOV Warp
+    // 4. Dynamic Speed, Nitro, Apex Boost & Slipstream Lens FOV Warp
     const speedFov = (speedKmH / 100.0) * 11.0;
     const chainFov = this.gameMode.chainCount >= 2 ? (this.gameMode.comboMultiplier - 1) * 2 : 0;
-    const targetFov = 60 + motion.fov * (speedFov + chainFov + (this.controller.isNitro ? 12 : 0) + (this.controller.isOnGutter ? 4 : 0));
+    const boostFov = (!isOnFoot && this.controller.apexBoostTimer > 0 ? 7.5 : 0)
+      + (!isOnFoot && this.controller.slipstreamTimer > 0 ? 5.5 : 0);
+    const onFootSprintFov = (isOnFoot && this.controller.keys?.shift) ? 4.0 : 0;
+    const targetFov = 60 + motion.fov * (speedFov + chainFov + boostFov + onFootSprintFov + (!isOnFoot && this.controller.isNitro ? 12 : 0) + (!isOnFoot && this.controller.isOnGutter ? 4 : 0));
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6.5, dt);
     this.camera.updateProjectionMatrix();
 
     // 5. Camera bank roll with scooter lean for centrifugal sensation
-    this.camera.rotateZ(-this.controller.rollAngle * 0.075 * motion.bank);
+    if (!isOnFoot) {
+      this.camera.rotateZ(-this.controller.rollAngle * 0.075 * motion.bank);
+    }
 
     // 6. Dynamic Speedlines Vignette Overlay (極速動態速度線光暈)
     if (this.ui.speedlinesOverlay) {
       const chainLines = this.gameMode.chainCount >= 2 ? (this.gameMode.comboMultiplier - 1) * 0.12 : 0;
-      const speedLinesAlpha = Math.min(0.92, chainLines + ((speedKmH > 58 || this.controller.isNitro)
+      const boostLines = (!isOnFoot && (this.controller.apexBoostTimer > 0 || this.controller.slipstreamTimer > 0)) ? 0.32 : 0;
+      const speedLinesAlpha = isOnFoot ? 0 : Math.min(0.92, chainLines + boostLines + ((speedKmH > 58 || this.controller.isNitro)
         ? Math.max(0, (speedKmH - 58) / 36) + (this.controller.isNitro ? 0.35 : 0)
         : 0));
       this.ui.speedlinesOverlay.style.opacity = (speedLinesAlpha * motion.lines).toFixed(2);
@@ -2056,28 +2077,36 @@ class GameApp {
     this.dirLight.target.position.copy(this.controller.position);
 
     if (active) {
+      const isOnFoot = this.taiwanSandbox?.playerMode === 'on_foot';
       // Apply wind before collision resolution so gusts cannot push through walls.
       this.countySystem?.update(dt);
-      // 1. Vehicle Physics (with solid obstacle & wall colliders, road patches & speed bumps)
-      this.controller.update(
-        dt,
-        this.cityData.bounds,
-        this.cityData.gutters,
-        this.cityData.colliders,
-        this.cityData.roadPatches,
-        this.cityData.speedBumps
-      );
+      if (!isOnFoot) {
+        // 1. Vehicle Physics (with solid obstacle & wall colliders, road patches & speed bumps)
+        this.controller.update(
+          dt,
+          this.cityData.bounds,
+          this.cityData.gutters,
+          this.cityData.colliders,
+          this.cityData.roadPatches,
+          this.cityData.speedBumps
+        );
 
-      // 2. Boba Liquid Sloshing Physics
-      if (this.gameMode.state === 'DELIVERING') this.boba.update(
-        dt,
-        this.controller.speed,
-        this.controller.rollAngle,
-        this.controller.yawRate,
-        this.controller.bumpJolt,
-        this.controller.position,
-        this.controller.getForwardVector()
-      );
+        // 2. Boba Liquid Sloshing Physics
+        if (this.gameMode.state === 'DELIVERING') this.boba.update(
+          dt,
+          this.controller.speed,
+          this.controller.rollAngle,
+          this.controller.yawRate,
+          this.controller.bumpJolt,
+          this.controller.position,
+          this.controller.getForwardVector()
+        );
+      } else {
+        // Silence parked scooter engine while walking on foot
+        this.controller.speed = 0;
+        this.controller.longAccel = 0;
+        this.sound?.updateEngine(0, false, false, false);
+      }
 
       // 3. County System & Weather Particle Simulation
 
@@ -2088,10 +2117,10 @@ class GameApp {
       }
 
       // Live Achievement Milestones
-      if (this.gameMode.state === 'DELIVERING' && this.controller.isNitro && this.controller.getSpeedKmH() >= 115) {
+      if (!isOnFoot && this.gameMode.state === 'DELIVERING' && this.controller.isNitro && this.controller.getSpeedKmH() >= 115) {
         this.achievementManager?.addProgress('NITRO_OVERDRIVE', 1);
       }
-      if (this.gameMode.state === 'DELIVERING' && this.controller.isOnGutter) {
+      if (!isOnFoot && this.gameMode.state === 'DELIVERING' && this.controller.isOnGutter) {
         this.achievementManager?.addProgress('GUTTER_GOD', dt);
       }
 
@@ -2104,16 +2133,17 @@ class GameApp {
 
       // 4. Game Mission Loop (Paused during GTA prologue walk until scooter is boarded)
       if (!this.taiwanSandbox?.prologueActive) {
-        this.gameMode.update(dt, this.controller.position, this.controller.speed);
+        const missionPos = isOnFoot ? this.taiwanSandbox.footPos : this.controller.position;
+        this.gameMode.update(dt, missionPos, isOnFoot ? 0 : this.controller.speed);
       }
 
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
-      this.taiwanSandbox?.update(dt, this.controller.keys);
+      this.taiwanSandbox?.update(dt, this.controller.keys, this.cityData.colliders);
       this.tutorial?.update(dt, { sandbox: this.taiwanSandbox, controller: this.controller, gameMode: this.gameMode });
-      this.story?.update(dt, this.controller.position);
+      this.story?.update(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
       const sb = this.taiwanSandbox;
       const playerPos = sb?.playerMode === 'on_foot' ? sb.footPos : this.controller.position;
-      this.city?.dressing?.checkCurbHits(playerPos, this.controller.getForwardVector(), this.controller.getSpeedKmH());
+      this.city?.dressing?.checkCurbHits(playerPos, this.controller.getForwardVector(), isOnFoot ? 0 : this.controller.getSpeedKmH());
       this.city?.dressing?.updateCurb(dt, playerPos);
 
       // 5. Camera Follow

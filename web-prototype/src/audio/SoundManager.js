@@ -125,22 +125,27 @@ export class SoundManager {
     this.noiseNode.start();
   }
 
-  updateEngine(speedKmH, throttle) {
+  updateEngine(speedKmH, throttle, isSliding = false, isBoosted = false) {
     if (!this.initialized || this.muted || !this.engineGain) return;
     const now = this.ctx.currentTime;
-    const normSpeed = Math.min(speedKmH / 90, 1.2);
+    const normSpeed = Math.min(speedKmH / 90, 1.35);
 
-    // 2-stroke rev pitch
-    const baseFreq = 40 + normSpeed * 120 + (throttle ? 35 : 0);
-    this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.08);
-    this.engineOsc2.frequency.setTargetAtTime(baseFreq * 2.01, now, 0.08);
+    // CVT transmission engagement curve: high RPM bite off the line (5~35 km/h), plus drift & boost surge
+    const cvtBite = (throttle && speedKmH > 1 && speedKmH < 38) ? 26 * Math.sin((speedKmH / 38) * Math.PI) : 0;
+    const slideRev = isSliding ? 32 : 0;
+    const boostRev = isBoosted ? 45 : 0;
 
-    const filterFreq = 300 + normSpeed * 1800 + (throttle ? 500 : 0);
-    this.engineFilter.frequency.setTargetAtTime(filterFreq, now, 0.08);
+    // 2-stroke / 4-stroke tuned rev pitch
+    const baseFreq = 42 + normSpeed * 128 + (throttle ? 38 : 0) + cvtBite + slideRev + boostRev;
+    this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.06);
+    this.engineOsc2.frequency.setTargetAtTime(baseFreq * (isBoosted ? 2.15 : 2.02), now, 0.06);
 
-    const gain = Math.min(0.08 + normSpeed * 0.12 + (throttle ? 0.05 : 0), 0.25);
-    this.engineGain.gain.setTargetAtTime(gain, now, 0.05);
-    this.noiseGain.gain.setTargetAtTime(0.01 + normSpeed * 0.03, now, 0.05);
+    const filterFreq = 320 + normSpeed * 1950 + (throttle ? 580 : 0) + (isBoosted ? 800 : 0);
+    this.engineFilter.frequency.setTargetAtTime(filterFreq, now, 0.06);
+
+    const gain = Math.min(0.08 + normSpeed * 0.12 + (throttle ? 0.055 : 0) + (isBoosted ? 0.04 : 0), 0.27);
+    this.engineGain.gain.setTargetAtTime(gain, now, 0.045);
+    this.noiseGain.gain.setTargetAtTime(0.01 + normSpeed * 0.035 + (isBoosted ? 0.015 : 0), now, 0.045);
   }
 
   playHorn() {
@@ -1351,6 +1356,99 @@ export class SoundManager {
       osc.start(now + delay);
       osc.stop(now + delay + 0.11);
     });
+  }
+
+  // 38. High-Speed Lane-Splitting Near-Miss Doppler Whoosh (高速鑽車縫風壓呼嘯音)
+  playNearMissWhoosh() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const bufferSize = Math.floor(this.ctx.sampleRate * 0.28);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const env = Math.sin((i / bufferSize) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(2.5, now);
+    filter.frequency.setValueAtTime(1100, now);
+    filter.frequency.exponentialRampToValueAtTime(260, now + 0.26);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.27);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.out);
+    noise.start(now);
+    noise.stop(now + 0.28);
+  }
+
+  // 39. Power-Slide Apex Exit Mini-Turbo Boost (壓車甩尾出彎彈射渦輪音)
+  playDriftBoost() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    [260, 390, 520].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = idx === 2 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.04);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.65, now + idx * 0.04 + 0.22);
+
+      gain.gain.setValueAtTime(0.16, now + idx * 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.04 + 0.24);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + idx * 0.04);
+      osc.stop(now + idx * 0.04 + 0.25);
+    });
+  }
+
+  // 40. Glancing Wall / Vehicle Scrape Sparks (側面擦撞金屬火花刮擦音)
+  playWallScrape() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1450, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.14);
+
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+    osc.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+
+  // 41. On-Foot Jump Hop (徒步跳躍音效)
+  playJump() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.14);
+
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+    osc.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.17);
   }
 }
 

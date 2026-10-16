@@ -631,16 +631,24 @@ export class TrafficSystem {
         if (car.doorAngle > 0.4 && distToDoor < 1.1) {
           // Slammed right into the open door!
           playerController.triggerCrash(15);
-        } else if (dist < 1.8) {
-          // Hit car body
+        } else if (dist < 1.45) {
+          // Direct hit on car body
           playerController.triggerCrash(10);
+        } else if (dist < 1.82 && playerSpeed > 12 && !playerController.isCrashed) {
+          // Glancing side-scrape: push laterally and spark instead of full stop
+          const pushDir = Math.sign(playerPos.x - car.pos.x) || 1;
+          playerController.position.x += pushDir * (1.84 - dist);
+          playerController.speed *= 0.85;
+          playerController.emitGutterSparks?.(playerPos);
+          this.sound?.playWallScrape?.();
         }
       }
 
-      // Check for Close-Call Door Dodge Combo
-      if (car.triggered && !car.dodgeAwarded && dist < 2.4 && playerSpeed > 25 && !playerController.isCrashed) {
+      // Check for Close-Call Door Dodge Combo + Slipstream Boost
+      if (car.triggered && !car.dodgeAwarded && dist < 2.6 && playerSpeed > 25 && !playerController.isCrashed) {
         car.dodgeAwarded = true;
-        this.triggerCombo('神之側身！車門極限閃避', 1000);
+        playerController.triggerSlipstreamBoost?.(1.3);
+        this.triggerCombo('神之側身！車門極限閃避＋尾流推進', 1000);
       }
     });
 
@@ -760,18 +768,32 @@ export class TrafficSystem {
       }
     });
 
-    // 5. Check Taxis & Blue Trucks static collision
+    // 5. Check Taxis & Blue Trucks static collision & Lane-Splitting Slipstream
     const staticVehicles = [...this.taxis, ...this.trucks];
     staticVehicles.forEach(veh => {
       const dist = veh.pos.distanceTo(playerPos);
-      if (dist < 1.8) {
+      if (dist < 1.45) {
         playerController.triggerCrash(10);
-      } else if (dist < 3.0 && playerSpeed > 35 && !playerController.isCrashed) {
-        // Near miss (擦身而過): small, frequent points that keep a stunt chain alive.
+      } else if (dist < 1.82 && playerSpeed > 12 && !playerController.isCrashed) {
+        // Glancing side-scrape: deflect laterally with sparks instead of hard crash
+        const pushDir = Math.sign(playerPos.x - veh.pos.x) || 1;
+        playerController.position.x += pushDir * (1.84 - dist);
+        playerController.speed *= 0.85;
+        playerController.emitGutterSparks?.(playerPos);
+        this.sound?.playWallScrape?.();
+      } else if (dist < 3.2 && playerSpeed > 32 && !playerController.isCrashed) {
+        // Near miss (擦身而過鑽車縫): grants slipstream boost & keeps stunt chain alive
         const now = performance.now();
-        if (!veh.nearMissAt || now - veh.nearMissAt > 3000) {
+        if (!veh.nearMissAt || now - veh.nearMissAt > 2800) {
           veh.nearMissAt = now;
-          this.triggerCombo('擦身而過！', 150);
+          playerController.triggerSlipstreamBoost?.(1.15);
+          const isThreadNeedle = this.lastNearMissTime && (now - this.lastNearMissTime < 1800);
+          this.lastNearMissTime = now;
+          if (isThreadNeedle) {
+            this.triggerCombo('【台灣鑽車縫大神】極限連閃尾流推進！', 350);
+          } else {
+            this.triggerCombo('擦身而過・尾流加速！', 180);
+          }
         }
       }
     });
