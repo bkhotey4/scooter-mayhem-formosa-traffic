@@ -790,3 +790,42 @@ test('on-foot jump, smooth rotation, and solid building collider resolution in T
   assert.ok(sb.footPos.z <= 1.0 - 0.42 + 1e-4, 'building collider stops on-foot player from penetrating wall');
 });
 
+
+test('career: XP levels unlock gated gear, purchases and wallet persist across reloads', async () => {
+  const { Career, LEVELS, XP, unlockLevel } = await import('../src/game/Career.js');
+  const store = {};
+  const storage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+  const shop = new UpgradeShop(null, new BobaPhysics(null), controller());
+  const career = new Career(storage);
+  career.applyTo(shop);
+  assert.equal(career.level.level, 1);
+  assert.equal(shop.items.vehicle.find(v => v.id === 'cygnus').owned, true);
+  assert.equal(shop.items.vehicle.find(v => v.id === 'vespa').owned, false, 'vespa is level-gated');
+  assert.equal(unlockLevel('vehicle', 'vespa'), 5);
+
+  const ups = [];
+  career.onLevelUp = l => ups.push(l.level);
+  career.addXp(LEVELS[1].xp);
+  assert.deepEqual(ups, [2]);
+  career.refreshUnlocks(shop);
+  assert.equal(shop.items.vehicle.find(v => v.id === 'haomai').owned, true);
+  assert.ok(XP.order(5) > XP.order(1));
+
+  // Buy a part, equip the unlocked scooter, save with money, reload.
+  shop.buyOrEquip('box', 'cushion', 9999);
+  shop.buyOrEquip('vehicle', 'haomai', 0);
+  career.save(shop, 1234);
+  const shop2 = new UpgradeShop(null, new BobaPhysics(null), controller());
+  const reloaded = new Career(storage);
+  reloaded.applyTo(shop2);
+  assert.equal(reloaded.money, 1234);
+  assert.equal(reloaded.level.level, 2);
+  assert.equal(shop2.items.box.find(b => b.id === 'cushion').owned, true, 'purchase persisted');
+  assert.equal(shop2.equipped.vehicle, 'haomai', 'equipped scooter persisted');
+
+  // A saved but no-longer-unlocked choice falls back to the starter.
+  const fresh = new Career({ getItem: () => JSON.stringify({ xp: 0, equipped: { vehicle: 'gas_tank' } }), setItem() {} });
+  const shop3 = new UpgradeShop(null, new BobaPhysics(null), controller());
+  fresh.applyTo(shop3);
+  assert.equal(shop3.equipped.vehicle, 'cygnus');
+});

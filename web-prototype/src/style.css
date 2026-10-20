@@ -3791,3 +3791,36 @@ body:not(.hud-minimal) .hud-left-stack { top: 172px; }
 @media (max-width: 600px) {
   .hud-left-stack { top: 120px; left: 14px; }
 }
+
+/* ===== Career: courier level, XP bar, wallet, level-gated gear ===== */
+.career-strip {
+  width: min(440px, 100%);
+  margin: 10px auto 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #ffffff10;
+  font-size: 13px;
+  color: #f6e7cb;
+}
+.career-top { display: flex; align-items: baseline; gap: 10px; }
+.career-level { font-weight: 900; font-size: 15px; color: var(--amber, #efc786); }
+.career-xp { font-size: 12px; opacity: 0.8; }
+.career-wallet { margin-left: auto; font-weight: 800; color: #8edbc3; }
+.career-bar { height: 6px; margin: 6px 0 4px; border-radius: 3px; background: #ffffff22; overflow: hidden; }
+.career-bar-fill { height: 100%; width: 0; background: var(--amber, #efc786); transition: width 0.6s ease; }
+.career-next { font-size: 12px; opacity: 0.85; }
+.shift-xp-wrap { margin-bottom: 10px; }
+.shift-xp { font-size: 14px; font-weight: 800; color: var(--amber, #efc786); }
+.starter-card.locked, .outfit-card.locked, .shop-card.locked { position: relative; opacity: 0.45; filter: grayscale(0.7); cursor: not-allowed; }
+.starter-card.locked::after, .outfit-card.locked::after {
+  content: attr(data-lock);
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #0b1618;
+  color: #ffd27a;
+  font-size: 12px;
+  font-weight: 800;
+}

@@ -28,6 +28,10 @@ async function recordFullCampaign() {
   });
 
   const page = await browser.newPage();
+
+  // Gear selection is level-gated; play these checks with a max-level career.
+
+  await page.evaluateOnNewDocument(() => localStorage.setItem('formosa.career', JSON.stringify({ xp: 99999 })));
   page.on('console', msg => console.log('[BROWSER CONSOLE]', msg.text()));
   console.log('🌐 載入遊戲頁面 http://localhost:3001/ ...');
   await page.goto('http://localhost:3001/', { waitUntil: 'domcontentloaded', timeout: 30000 });

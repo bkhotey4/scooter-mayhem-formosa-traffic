@@ -29,6 +29,10 @@ async function runPlaytest() {
 
   const page = await browser.newPage();
 
+  // Gear selection is level-gated; play these checks with a max-level career.
+
+  await page.evaluateOnNewDocument(() => localStorage.setItem('formosa.career', JSON.stringify({ xp: 99999 })));
+
   // These checks click HUD buttons, which the default minimal HUD hides.
 
   await page.evaluateOnNewDocument(() => localStorage.setItem('formosa.hudMode', 'full'));

@@ -19,6 +19,7 @@ import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
 import { TutorialGuide } from './game/TutorialGuide.js';
 import { StoryDirector } from './game/StoryDirector.js';
 import { ShiftManager } from './game/ShiftManager.js';
+import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
 import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
 
@@ -499,6 +500,11 @@ class GameApp {
 
     // 6. Upgrade Garage Shop
     this.shop = new UpgradeShop(this.sound, this.boba, this.controller);
+    this.career = new Career();
+    this.career.applyTo(this.shop);
+    this.shop.applyUpgrades();
+    this.gameMode.totalEarnings = this.career.money;
+    this.career.onLevelUp = (lv) => this.announceLevelUp(lv);
 
     // Wire Fines and Screen Flash
     this.traffic.onFineEvent = (reason, amount) => {
@@ -789,16 +795,21 @@ class GameApp {
       this.streetLife.reset();
       this.running = true;
       this.gameMode.startDelivery(this.selectedMode);
-      if (this.selectedMode !== 'practice') this.shift.start();
+      if (this.selectedMode !== 'practice') {
+        this.shift.start();
+        this.shiftXp = 0;
+        this.shiftStartLevel = this.career.level.level;
+      }
       if (this.selectedMode !== 'practice') {
         if (TaiwanSandboxSystem.hasCompletedPrologue()) {
           this.taiwanSandbox?.startOnScooter();
-          // Keep the $500 Ming hands over in the prologue.
-          if (!this.startingCashGiven) this.gameMode.totalEarnings += 500;
+          // Ming's $500 is a one-time gift now that the wallet persists.
+          if (!this.career.starterCash) this.gameMode.totalEarnings += 500;
         } else {
           this.taiwanSandbox?.initPrologue();
         }
-        this.startingCashGiven = true;
+        this.career.starterCash = true;
+        this.saveCareer();
       }
       this.updateCamera(1);
       this.updateHUD();
@@ -853,6 +864,7 @@ class GameApp {
     starterCards.forEach(card => {
       card.addEventListener('click', () => {
         const vid = card.getAttribute('data-vehicle');
+        if (!this.career.isUnlocked('vehicle', vid)) return this.showLockedHint('vehicle', vid);
         starterCards.forEach(c => c.classList.remove('active'));
         card.classList.add('active');
         this.shop.equipped.vehicle = vid;
@@ -877,6 +889,7 @@ class GameApp {
       }
       card.addEventListener('click', () => {
         const selectedOid = card.getAttribute('data-outfit');
+        if (!this.career.isUnlocked('outfit', selectedOid)) return this.showLockedHint('outfit', selectedOid);
         outfitCards.forEach(c => {
           c.classList.remove('active');
           c.setAttribute('aria-checked', 'false');
@@ -1055,6 +1068,8 @@ class GameApp {
   }
 
   returnToMainMenu() {
+    this.saveCareer();
+    this.refreshGearLocks();
     this.shift.active = false;
     this.gameMode.forcedCargoId = null;
     this.ui.shiftModal?.classList.add('hidden');
@@ -1093,7 +1108,7 @@ class GameApp {
 
   cycleVehicle() {
     if (!this.shop) return;
-    const vids = ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank'];
+    const vids = ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank'].filter(v => this.career.isUnlocked('vehicle', v));
     const currentIdx = vids.indexOf(this.shop.equipped.vehicle);
     const nextVid = vids[(currentIdx + 1) % vids.length];
     this.shop.equipped.vehicle = nextVid;
@@ -1177,6 +1192,12 @@ class GameApp {
     document.getElementById('btn-shift-again')?.addEventListener('click', () => this.startNextShift());
     document.getElementById('btn-shift-menu')?.addEventListener('click', () => this.returnToMainMenu());
     this.renderDailyChallengeLine();
+    this.renderCareerStrip();
+    this.refreshGearLocks();
+    // Keep the wallet if the tab is closed mid-shift.
+    const persist = () => this.saveCareer();
+    window.addEventListener('pagehide', persist);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
   }
 
   // Daily challenge modifiers (weather / pinned cargo) apply to shifts only.
@@ -1195,12 +1216,17 @@ class GameApp {
     this.streetLife.reset();
     this.gameMode.startDelivery('delivery');
     this.shift.start();
+    this.shiftXp = 0;
+    this.shiftStartLevel = this.career.level.level;
     this.updateHUD();
   }
 
   grantChallengeReward(reward) {
     if (!reward) return;
     this.gameMode.totalEarnings += reward;
+    this.shiftXp = (this.shiftXp || 0) + XP.challenge;
+    this.career.addXp(XP.challenge);
+    this.saveCareer();
     this.showComboPopup(`📅 今日挑戰「${this.shift.challenge.title}」完成！ 獎金 +$${reward}`, 0);
     this.sound?.playCelebrationChime?.();
     this.sound?.speak('今日挑戰完成！');
@@ -1241,8 +1267,67 @@ class GameApp {
     set('shift-challenge', r.challengeDone
       ? `📅 今日挑戰「${r.challenge.title}」✅ 已完成`
       : `📅 今日挑戰「${r.challenge.title}」${r.challengeProgress} / ${r.challenge.target} — ${r.challenge.desc}`);
+    const endXp = XP.shift(r.earnings);
+    this.career.addXp(endXp);
+    this.shiftXp = (this.shiftXp || 0) + endXp;
+    this.saveCareer();
+    const lv = this.career.level;
+    const levelUp = lv.level > (this.shiftStartLevel || lv.level);
+    set('shift-xp', `+${this.shiftXp} XP · Lv.${lv.level} ${lv.title}` + (levelUp ? `　🎉 從 Lv.${this.shiftStartLevel} 升到 Lv.${lv.level}！` : ''));
+    const xpBar = document.getElementById('shift-xp-bar');
+    if (xpBar) xpBar.style.width = `${Math.round(this.career.progress * 100)}%`;
     this.ui.shiftModal?.classList.remove('hidden');
     this.renderDailyChallengeLine();
+    this.renderCareerStrip();
+  }
+
+  // ---------- Career: persistent wallet + courier level ----------
+  saveCareer() {
+    this.career?.save(this.shop, this.gameMode.totalEarnings);
+    this.renderCareerStrip();
+  }
+
+  gearName(category, id) {
+    return this.shop.items[category]?.find(i => i.id === id)?.name || id;
+  }
+
+  announceLevelUp(lv) {
+    this.career.refreshUnlocks(this.shop);
+    const names = lv.unlocks.map(([c, id]) => this.gearName(c, id));
+    this.showComboPopup(`🎉 升級 Lv.${lv.level}「${lv.title}」${names.length ? `・解鎖 ${names.join('、')}` : ''}`, 0);
+    this.sound?.playCelebrationChime?.();
+    this.sound?.speak(`升級了！你現在是${lv.title}！`);
+    this.refreshGearLocks();
+  }
+
+  showLockedHint(category, id) {
+    this.sound?.playTone?.(220, 0.12, 'square', 0.12);
+    this.showComboPopup(`🔒 ${this.gearName(category, id)}：外送員 Lv.${unlockLevel(category, id)} 解鎖`, 0);
+  }
+
+  // Lock badges on the start screen's scooter and outfit cards.
+  refreshGearLocks() {
+    for (const [selector, attr, cat] of [['.starter-card', 'data-vehicle', 'vehicle'], ['.outfit-card', 'data-outfit', 'outfit']]) {
+      document.querySelectorAll(selector).forEach(card => {
+        const id = card.getAttribute(attr);
+        const locked = !this.career.isUnlocked(cat, id);
+        card.classList.toggle('locked', locked);
+        if (locked) card.dataset.lock = `🔒 Lv.${unlockLevel(cat, id)} 解鎖`;
+        card.classList.toggle('active', this.shop.equipped[cat] === id);
+      });
+    }
+  }
+
+  renderCareerStrip() {
+    const el = document.getElementById('career-strip');
+    if (!el || !this.career) return;
+    const c = this.career, lv = c.level, next = c.next;
+    const nextUnlock = next?.unlocks.length ? `下一個解鎖（Lv.${next.level}）：${next.unlocks.map(([cat, id]) => this.gearName(cat, id)).join('、')}` : next ? `下一級：Lv.${next.level}` : '已達最高等級';
+    el.querySelector('.career-level').textContent = `Lv.${lv.level} ${lv.title}`;
+    el.querySelector('.career-bar-fill').style.width = `${Math.round(c.progress * 100)}%`;
+    el.querySelector('.career-xp').textContent = next ? `${c.xp - lv.xp} / ${next.xp - lv.xp} XP` : `${c.xp} XP`;
+    el.querySelector('.career-wallet').textContent = `錢包 $${this.gameMode.totalEarnings.toLocaleString()}`;
+    el.querySelector('.career-next').textContent = nextUnlock;
   }
 
   renderDailyChallengeLine() {
@@ -1331,6 +1416,10 @@ class GameApp {
     if (state === 'SUMMARY') {
       const res = data.result;
       this.grantChallengeReward(this.shift.recordOrder(res.stars, this.gameMode.totalEarnings));
+      const orderXp = XP.order(res.stars) + (this.gameMode.orderType?.id !== 'normal' ? XP.specialOrder : 0);
+      this.shiftXp = (this.shiftXp || 0) + orderXp;
+      this.career.addXp(orderXp);
+      this.saveCareer();
       if (this.countySystem?.currentCounty?.id === 'TAINAN' && (res.liquidLeft >= 90 || res.eggsIntact >= 9)) {
         this.achievementManager?.addProgress('TAINAN_SUGAR', 1);
       }
@@ -1711,7 +1800,8 @@ class GameApp {
     items.forEach(item => {
       const card = document.createElement('div');
       const isEquipped = this.shop.equipped[catKey] === item.id;
-      card.className = `shop-card ${isEquipped ? 'equipped' : ''}`;
+      const locked = !this.career.isUnlocked(catKey, item.id);
+      card.className = `shop-card ${isEquipped ? 'equipped' : ''} ${locked ? 'locked' : ''}`;
 
       card.innerHTML = `
         <div>
@@ -1722,17 +1812,19 @@ class GameApp {
           <div class="shop-card-desc">${item.desc}</div>
         </div>
         <div class="shop-card-footer">
-          <span class="cost-tag">${item.owned ? '已擁有' : `$ ${item.cost}`}</span>
-          <span class="status-tag ${isEquipped ? 'equipped' : ''}">${isEquipped ? '使用中' : (item.owned ? '點擊裝備' : '點擊購買')}</span>
+          <span class="cost-tag">${locked ? `🔒 Lv.${unlockLevel(catKey, item.id)} 解鎖` : item.owned ? '已擁有' : `$ ${item.cost}`}</span>
+          <span class="status-tag ${isEquipped ? 'equipped' : ''}">${locked ? '升級後可用' : isEquipped ? '使用中' : (item.owned ? '點擊裝備' : '點擊購買')}</span>
         </div>
       `;
 
       card.addEventListener('click', () => {
+        if (locked) return this.showLockedHint(catKey, item.id);
         const res = this.shop.buyOrEquip(catKey, item.id, this.gameMode.totalEarnings);
         if (res.success) {
           if (res.costDeducted > 0) {
             this.gameMode.totalEarnings -= res.costDeducted;
           }
+          this.saveCareer();
           this.controller.updateVisualUpgrades(this.shop.equipped, this.factory);
           if (catKey === 'outfit') {
             this.taiwanSandbox?.updateRiderOutfit(item.id);
