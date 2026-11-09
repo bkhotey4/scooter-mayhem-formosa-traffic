@@ -1006,22 +1006,36 @@ export class TrafficSystem {
       p.cooldown -= dt;
       const dist = p.pos.distanceTo(playerPos);
 
-      // Trigger flash when rider passes with high roll lean and speed
+      // Trigger flash when rider passes with high roll lean, power-slide, or wheelie at speed
       if (dist < 15 && p.cooldown <= 0) {
         const isLeaning = Math.abs(playerController.rollAngle) > 0.24;
-        if (isLeaning && playerSpeed > 32) {
+        const isExtremeStunt = Boolean(
+          playerController.isPowerSliding ||
+          playerController.isWheelie ||
+          Math.abs(playerController.rollAngle) > 0.32
+        );
+        if ((isLeaning || isExtremeStunt) && playerSpeed > 32) {
           p.cooldown = 7.0;
 
-          // Flash strobe light
+          // Flash strobe light (double burst on extreme stunt)
           if (p.flashBulb) {
             p.flashBulb.visible = true;
-            setTimeout(() => { if (p.flashBulb) p.flashBulb.visible = false; }, 180);
+            setTimeout(() => { if (p.flashBulb) p.flashBulb.visible = false; }, 160);
+            if (isExtremeStunt) {
+              setTimeout(() => { if (p.flashBulb) p.flashBulb.visible = true; }, 240);
+              setTimeout(() => { if (p.flashBulb) p.flashBulb.visible = false; }, 380);
+            }
           }
 
           if (this.onScreenFlash) this.onScreenFlash();
           this.sound?.playCameraShutter();
-          this.triggerCombo('北宜帥氣壓車追焦！', 800);
-          this.sound?.speak('帥喔！極限壓車入鏡！');
+          if (isExtremeStunt) {
+            this.triggerCombo('📸 追焦大神認證極限壓車帥照！', 1200);
+            this.sound?.speak('太神啦！北宜追焦頭版封面就是你！');
+          } else {
+            this.triggerCombo('北宜帥氣壓車追焦！', 800);
+            this.sound?.speak('帥喔！極限壓車入鏡！');
+          }
         }
       }
     });

@@ -107,6 +107,12 @@ export function applyMountedRiderOutfit(riderMesh, outfitId) {
   const c = outfit.colors;
 
   riderMesh.traverse((child) => {
+    if (child.userData?.outfitOnly) {
+      child.visible = child.userData.outfitOnly === outfit.id;
+    }
+    if (child.userData?.isStandardShoe) {
+      child.visible = outfit.id !== 'taiwan_uncle';
+    }
     if (!child.isMesh) return;
     const partType = child.userData?.partType;
     if (!partType) return;
@@ -114,7 +120,11 @@ export function applyMountedRiderOutfit(riderMesh, outfitId) {
     if (partType === 'jacket') {
       child.material = new THREE.MeshStandardMaterial({ color: c.jacket, roughness: 0.75 });
     } else if (partType === 'pants') {
-      child.material = new THREE.MeshStandardMaterial({ color: c.pants, roughness: 0.85 });
+      const useSkin = outfit.id === 'taiwan_uncle' && child.userData?.isLowerLeg;
+      child.material = new THREE.MeshStandardMaterial({
+        color: useSkin ? 0xf5cda8 : c.pants,
+        roughness: useSkin ? 0.55 : 0.85
+      });
     } else if (partType === 'helmet') {
       child.material = new THREE.MeshStandardMaterial({ color: c.helmet, roughness: 0.3, metalness: 0.1 });
     } else if (partType === 'shoes') {
@@ -125,6 +135,13 @@ export function applyMountedRiderOutfit(riderMesh, outfitId) {
       child.material = new THREE.MeshBasicMaterial({ color: c.accent });
     } else if (partType === 'backpack') {
       child.material = new THREE.MeshStandardMaterial({ color: c.backpack, roughness: 0.6 });
+    } else if (partType === 'visor') {
+      child.material = new THREE.MeshStandardMaterial({
+        color: c.visor,
+        transparent: true,
+        opacity: 0.68,
+        roughness: 0.1
+      });
     }
   });
 }
@@ -138,6 +155,12 @@ export function applyWalkingRiderOutfit(footRiderMesh, outfitId) {
   const c = outfit.colors;
 
   footRiderMesh.traverse((child) => {
+    if (child.userData?.outfitOnly) {
+      child.visible = child.userData.outfitOnly === outfit.id;
+    }
+    if (child.userData?.isStandardShoe) {
+      child.visible = outfit.id !== 'taiwan_uncle';
+    }
     if (!child.isMesh) return;
     const partType = child.userData?.partType;
     if (!partType) return;
@@ -145,7 +168,11 @@ export function applyWalkingRiderOutfit(footRiderMesh, outfitId) {
     if (partType === 'jacket') {
       child.material = new THREE.MeshStandardMaterial({ color: c.jacket, roughness: 0.65 });
     } else if (partType === 'pants') {
-      child.material = new THREE.MeshStandardMaterial({ color: c.pants, roughness: 0.8 });
+      const useSkin = outfit.id === 'taiwan_uncle' && child.userData?.isLowerLeg;
+      child.material = new THREE.MeshStandardMaterial({
+        color: useSkin ? 0xf5cda8 : c.pants,
+        roughness: useSkin ? 0.55 : 0.8
+      });
     } else if (partType === 'helmet') {
       child.material = new THREE.MeshStandardMaterial({ color: c.helmet, roughness: 0.3, metalness: 0.1 });
     } else if (partType === 'shoes') {

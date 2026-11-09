@@ -1412,18 +1412,33 @@ export class TaiwanSandboxSystem {
     lCalf.position.set(0, -0.52, 0);
     lCalf.castShadow = true;
     lCalf.userData.partType = 'pants';
+    lCalf.userData.isLowerLeg = true;
     leftLeg.add(lCalf);
 
     const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.22), shoeMat);
     lShoe.position.set(0, -0.68, 0.04);
     lShoe.castShadow = true;
     lShoe.userData.partType = 'shoes';
+    lShoe.userData.isStandardShoe = true;
     leftLeg.add(lShoe);
 
     const lSole = new THREE.Mesh(new THREE.BoxGeometry(0.122, 0.02, 0.222), soleMat);
     lSole.position.set(0, -0.71, 0.04);
     lSole.userData.partType = 'sole';
     leftLeg.add(lSole);
+
+    // Left 3D Blue-White Slipper for Taiwan Uncle
+    const lSlipper = new THREE.Group();
+    lSlipper.userData.outfitOnly = 'taiwan_uncle';
+    lSlipper.visible = false;
+    const lStrapB = new THREE.Mesh(new THREE.BoxGeometry(0.126, 0.028, 0.10), new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4 }));
+    lStrapB.position.set(0, -0.675, 0.04);
+    const lStrapW = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.03, 0.03), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    lStrapW.position.set(0, -0.674, 0.04);
+    const lToes = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.035, 0.075), skinMat);
+    lToes.position.set(0, -0.688, 0.115);
+    lSlipper.add(lStrapB, lStrapW, lToes);
+    leftLeg.add(lSlipper);
 
     root.add(leftLeg);
 
@@ -1442,12 +1457,14 @@ export class TaiwanSandboxSystem {
     rCalf.position.set(0, -0.52, 0);
     rCalf.castShadow = true;
     rCalf.userData.partType = 'pants';
+    rCalf.userData.isLowerLeg = true;
     rightLeg.add(rCalf);
 
     const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.22), shoeMat);
     rShoe.position.set(0, -0.68, 0.04);
     rShoe.castShadow = true;
     rShoe.userData.partType = 'shoes';
+    rShoe.userData.isStandardShoe = true;
     rightLeg.add(rShoe);
 
     const rSole = new THREE.Mesh(new THREE.BoxGeometry(0.122, 0.02, 0.222), soleMat);
@@ -1455,7 +1472,104 @@ export class TaiwanSandboxSystem {
     rSole.userData.partType = 'sole';
     rightLeg.add(rSole);
 
+    // Right 3D Blue-White Slipper for Taiwan Uncle
+    const rSlipper = lSlipper.clone();
+    rSlipper.userData.outfitOnly = 'taiwan_uncle';
+    rightLeg.add(rSlipper);
+
     root.add(rightLeg);
+
+    // --- Bespoke 3D Outfit Accessories on Head & Torso ---
+    const courierHeadProp = new THREE.Group();
+    courierHeadProp.userData.outfitOnly = 'courier';
+    const camMount = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.038, 0.032), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+    camMount.position.set(0, 0.18, 0.02);
+    const camBox = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.05, 0.04), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5 }));
+    camBox.position.set(0, 0.21, 0.035);
+    const recDot = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff1744 }));
+    recDot.position.set(-0.02, 0.22, 0.058);
+    courierHeadProp.add(camMount, camBox, recDot);
+    headGroup.add(courierHeadProp);
+
+    const hypeHeadProp = new THREE.Group();
+    hypeHeadProp.userData.outfitOnly = 'hypebeast';
+    hypeHeadProp.visible = false;
+    const chinGuard = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.085, 0.15), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.25 }));
+    chinGuard.position.set(0, -0.06, 0.06);
+    const aeroWing = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.035, 0.11), new THREE.MeshStandardMaterial({ color: 0x00f0ff, metalness: 0.5, roughness: 0.2 }));
+    aeroWing.position.set(0, 0.08, -0.14);
+    aeroWing.rotation.x = 0.35;
+    hypeHeadProp.add(chinGuard, aeroWing);
+    [-1, 1].forEach(side => {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.082, 10), new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.25 }));
+      horn.position.set(side * 0.09, 0.17, 0.01);
+      horn.rotation.z = -side * 0.38;
+      hypeHeadProp.add(horn);
+    });
+    headGroup.add(hypeHeadProp);
+
+    const uncleTorsoProp = new THREE.Group();
+    uncleTorsoProp.userData.outfitOnly = 'taiwan_uncle';
+    uncleTorsoProp.visible = false;
+    const neckTowel = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.026, 8, 16, Math.PI * 1.3), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }));
+    neckTowel.position.set(0, 0.26, 0.02);
+    neckTowel.rotation.x = Math.PI / 2;
+    neckTowel.rotation.z = -Math.PI * 0.15;
+    uncleTorsoProp.add(neckTowel);
+    [-1, 1].forEach(side => {
+      const towelEnd = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.13, 0.02), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }));
+      towelEnd.position.set(side * 0.09, 0.18, 0.125);
+      uncleTorsoProp.add(towelEnd);
+    });
+    torsoGroup.add(uncleTorsoProp);
+
+    const engHeadProp = new THREE.Group();
+    engHeadProp.userData.outfitOnly = 'tech_engineer';
+    engHeadProp.visible = false;
+    [-1, 1].forEach(side => {
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.036, 0.016), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+      rim.position.set(side * 0.044, 0.01, 0.125);
+      engHeadProp.add(rim);
+    });
+    headGroup.add(engHeadProp);
+
+    const engTorsoProp = new THREE.Group();
+    engTorsoProp.userData.outfitOnly = 'tech_engineer';
+    engTorsoProp.visible = false;
+    const badgeCard = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.09, 0.012), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    badgeCard.position.set(0, 0.02, 0.13);
+    const badgeHeader = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.024, 0.014), new THREE.MeshBasicMaterial({ color: 0x0284c7 }));
+    badgeHeader.position.set(0, 0.048, 0.132);
+    engTorsoProp.add(badgeCard, badgeHeader);
+    torsoGroup.add(engTorsoProp);
+
+    const templeHeadProp = new THREE.Group();
+    templeHeadProp.userData.outfitOnly = 'temple_rider';
+    templeHeadProp.visible = false;
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25 });
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.085, 0.024), goldMat);
+    crest.position.set(0, 0.09, 0.145);
+    templeHeadProp.add(crest);
+    headGroup.add(templeHeadProp);
+
+    const templeTorsoProp = new THREE.Group();
+    templeTorsoProp.userData.outfitOnly = 'temple_rider';
+    templeTorsoProp.visible = false;
+    const redFlagMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+    [-1, 1].forEach(side => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.68, 8), goldMat);
+      pole.position.set(side * 0.15, 0.35, -0.32);
+      pole.rotation.z = -side * 0.25;
+      pole.rotation.x = -0.18;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), redFlagMat);
+      pom.position.set(side * 0.23, 0.67, -0.38);
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.28, 0.24), redFlagMat);
+      flag.position.set(side * 0.18, 0.48, -0.44);
+      flag.rotation.z = -side * 0.25;
+      flag.rotation.x = -0.18;
+      templeTorsoProp.add(pole, pom, flag);
+    });
+    torsoGroup.add(templeTorsoProp);
 
     // 5. Left Arm (Shoulder Pivot at y = 1.22)
     const leftArm = new THREE.Group();

@@ -2183,16 +2183,25 @@ class GameApp {
           this.cityData.speedBumps
         );
 
-        // 2. Boba Liquid Sloshing Physics
-        if (this.gameMode.state === 'DELIVERING') this.boba.update(
-          dt,
-          this.controller.speed,
-          this.controller.rollAngle,
-          this.controller.yawRate,
-          this.controller.bumpJolt,
-          this.controller.position,
-          this.controller.getForwardVector()
-        );
+        // 2. Boba Liquid Sloshing Physics & 3D Rear Cargo Physical Sync
+        if (this.gameMode.state === 'DELIVERING') {
+          this.boba.update(
+            dt,
+            this.controller.speed,
+            this.controller.rollAngle,
+            this.controller.yawRate,
+            this.controller.bumpJolt,
+            this.controller.position,
+            this.controller.getForwardVector()
+          );
+          this.controller.mesh?.syncCargoCondition?.(
+            this.boba,
+            dt,
+            this.controller.rollAngle,
+            this.controller.bumpJolt,
+            this.controller.longAccel
+          );
+        }
       } else {
         // Silence parked scooter engine while walking on foot
         this.controller.speed = 0;

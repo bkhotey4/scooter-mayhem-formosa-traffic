@@ -829,3 +829,69 @@ test('career: XP levels unlock gated gear, purchases and wallet persist across r
   fresh.applyTo(shop3);
   assert.equal(shop3.equipped.vehicle, 'cygnus');
 });
+
+test('3D model upgrades: bespoke vehicle body kits, 3D outfit accessories, and live cargo condition sync', async () => {
+  const ctxProxy = new Proxy({}, {
+    get: () => () => ({ addColorStop() {} })
+  });
+  globalThis.document.createElement = () => ({
+    width: 256,
+    height: 256,
+    getContext: () => ctxProxy
+  });
+
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { applyMountedRiderOutfit, applyWalkingRiderOutfit } = await import('../src/game/CharacterOutfits.js');
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+
+  const factory = new ModelFactory();
+  const c = new ScooterController(factory.createPlayerScooter(), null);
+
+  // 1. Bespoke 3D vehicle body kits toggle cleanly per equipped vehicle
+  for (const vid of ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank']) {
+    c.updateVisualUpgrades({ vehicle: vid, exhaust: 'stock' }, factory);
+    for (const checkId of ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank']) {
+      const kit = c.mesh.getObjectByName(`vehicleKit_${checkId}`);
+      assert.ok(kit, `vehicleKit_${checkId} exists on player scooter`);
+      assert.equal(kit.visible, checkId === vid, `only vehicleKit_${vid} is visible when ${vid} is equipped`);
+    }
+  }
+
+  // 2. Bespoke 3D character outfit accessories toggle on mounted & walking characters
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, c, null, null);
+  for (const oid of ['courier', 'hypebeast', 'taiwan_uncle', 'tech_engineer', 'temple_rider']) {
+    applyMountedRiderOutfit(c.mesh, oid);
+    applyWalkingRiderOutfit(sb.footRider, oid);
+
+    for (const checkOid of ['courier', 'hypebeast', 'taiwan_uncle', 'tech_engineer', 'temple_rider']) {
+      const mountedProp = c.mesh.getObjectByName(`outfitProp_${checkOid}`);
+      assert.ok(mountedProp, `mounted outfitProp_${checkOid} exists`);
+      assert.equal(mountedProp.visible, checkOid === oid, `mounted outfitProp_${checkOid} matches ${oid}`);
+
+      const walkingProps = [];
+      sb.footRider.traverse(ch => {
+        if (ch.userData?.outfitOnly === checkOid) walkingProps.push(ch);
+      });
+      assert.ok(walkingProps.length > 0, `walking 3D accessory for ${checkOid} exists`);
+      assert.ok(walkingProps.every(p => p.visible === (checkOid === oid)), `walking 3D accessories for ${checkOid} match ${oid}`);
+    }
+  }
+
+  // 3. Real-time 3D cargo condition sync: egg cracking & shaved ice melting
+  c.mesh.setCargoVisual('eggs', 'cygnus');
+  const eggsVisual = c.mesh.cargoVisuals.eggs;
+  assert.equal(eggsVisual.eggMeshes.length, 10);
+  assert.equal(eggsVisual.yolkMeshes.length, 10);
+
+  c.mesh.syncCargoCondition({ cargoType: 'eggs', brokenEggs: 3, integrity: 70, meltProgress: 0 }, 1 / 60, 0.3, 0.2, 4.0);
+  const brokenCount = eggsVisual.yolkMeshes.filter(y => y.visible).length;
+  const intactCount = eggsVisual.eggMeshes.filter(e => e.visible).length;
+  assert.equal(brokenCount, 3, '3 cracked eggs reveal 3 3D yolk puddles');
+  assert.equal(intactCount, 7, '7 intact eggs remain visible');
+
+  c.mesh.setCargoVisual('shaved_ice', 'cygnus');
+  const iceGroup = c.mesh.cargoVisuals.shavedIce.iceMountainGroup;
+  c.mesh.syncCargoCondition({ cargoType: 'shaved_ice', brokenEggs: 0, integrity: 40, meltProgress: 60 }, 1 / 60, 0.1, 0, 0);
+  assert.ok(iceGroup.scale.y < 0.7, 'melting shaved ice shrinks 3D ice mountain height');
+});
+

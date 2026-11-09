@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { detailScooter, detailBuilding } from './StreetArt.js';
-import { createDetailedCar, createDetailedRider, polishScooter, polishTruck } from './VehicleModels.js';
+import { bodyShell, createDetailedCar, createDetailedRider, polishScooter, polishTruck } from './VehicleModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
 export class ModelFactory {
@@ -234,7 +234,7 @@ export class ModelFactory {
     headSpot.castShadow = true;
     if (lights) scooter.add(headSpot);
 
-    // Front Wire Basket for Haomai (國民神車專屬菜籃)
+    // Front Wire Basket for Haomai (國民神車專屬菜籃 + 紅白塑膠袋與青蔥)
     const basket = new THREE.Group();
     basket.name = 'scooterBasket';
     basket.position.set(0, 0.65, 0.78);
@@ -244,7 +244,33 @@ export class ModelFactory {
       wireframe: true
     }));
     basketRim.position.set(0, 0.1, 0);
-    basket.add(basketBottom, basketRim);
+    // Taiwanese Red-White Market Plastic Bag + Fresh Scallions & Cabbage inside basket
+    const marketBag = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.5 })
+    );
+    marketBag.scale.set(1.2, 0.9, 0.9);
+    marketBag.position.set(-0.06, 0.09, 0);
+    const bagStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.16, 0.19),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 })
+    );
+    bagStripe.position.set(-0.06, 0.1, 0);
+    const cabbage = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.085, 1),
+      new THREE.MeshStandardMaterial({ color: 0x66bb6a, roughness: 0.6 })
+    );
+    cabbage.position.set(0.09, 0.09, 0.02);
+    const scallion1 = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.016, 0.28, 8),
+      new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.5 })
+    );
+    scallion1.position.set(0.08, 0.18, -0.03);
+    scallion1.rotation.z = -0.28;
+    const scallion2 = scallion1.clone();
+    scallion2.position.set(0.04, 0.17, 0.03);
+    scallion2.rotation.z = -0.15;
+    basket.add(basketBottom, basketRim, marketBag, bagStripe, cabbage, scallion1, scallion2);
     basket.visible = false;
     scooter.add(basket);
 
@@ -324,8 +350,140 @@ export class ModelFactory {
 
     const cushionGeo = new RoundedBoxGeometry(0.46, 0.12, 0.82, 3, 0.055);
     const cushion = new THREE.Mesh(cushionGeo, this.materials.blackPlastic);
+    cushion.name = 'scooterSeatCushion';
     cushion.position.set(0, 0.78, -0.25);
     scooter.add(cushion);
+
+    // --- 5 Bespoke Vehicle 3D Body Kits (五款台灣神車專屬立體外觀套件) ---
+    // 1. Cygnus 4th Gen Kit: Dual Hawk-Eye LED DRL Brows + Sport Split Grab Horns + Gold Sub-Tank Shocks
+    const kitCygnus = new THREE.Group();
+    kitCygnus.name = 'vehicleKit_cygnus';
+    [-1, 1].forEach(side => {
+      const drlBrow = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.026, 0.04),
+        this.materials.neonCyan
+      );
+      drlBrow.position.set(side * 0.15, 0.84, 0.73);
+      drlBrow.rotation.z = -side * 0.32;
+      kitCygnus.add(drlBrow);
+
+      const grabHorn = new THREE.Mesh(
+        new THREE.BoxGeometry(0.045, 0.04, 0.28),
+        this.materials.blackPlastic
+      );
+      grabHorn.position.set(side * 0.21, 0.79, -0.64);
+      grabHorn.rotation.y = side * 0.18;
+      grabHorn.rotation.x = 0.15;
+      kitCygnus.add(grabHorn);
+
+      const goldCanister = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.028, 0.028, 0.11, 10),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.2 })
+      );
+      goldCanister.position.set(side * 0.24, 0.52, -0.44);
+      goldCanister.rotation.x = 0.35;
+      kitCygnus.add(goldCanister);
+    });
+    scooter.add(kitCygnus);
+
+    // 2. Haomai 125 Kit: Classic Boxy Handlebar Cowling + Amber Lenses + Wind Handguards
+    const kitHaomai = new THREE.Group();
+    kitHaomai.name = 'vehicleKit_haomai';
+    kitHaomai.visible = false;
+    const retroVisor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.14, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.45 })
+    );
+    retroVisor.position.set(0, 1.0, 0.46);
+    kitHaomai.add(retroVisor);
+    [-1, 1].forEach(side => {
+      const amberSignal = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.075, 0.04),
+        this.materials.turnSignal
+      );
+      amberSignal.position.set(side * 0.16, 1.0, 0.54);
+      kitHaomai.add(amberSignal);
+    });
+    scooter.add(kitHaomai);
+
+    // 3. Vespa 150 Vintage Kit: Round Chrome Headlamp + Side Chrome Crash Bars + Rear Spare Wheel
+    const kitVespa = new THREE.Group();
+    kitVespa.name = 'vehicleKit_vespa';
+    kitVespa.visible = false;
+    const vespaLampHousing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.095, 0.085, 0.14, 16),
+      this.materials.chrome
+    );
+    vespaLampHousing.rotation.x = Math.PI / 2;
+    vespaLampHousing.position.set(0, 1.04, 0.48);
+    const vespaLens = new THREE.Mesh(
+      new THREE.CircleGeometry(0.085, 16),
+      this.materials.headlight
+    );
+    vespaLens.position.set(0, 1.04, 0.555);
+    kitVespa.add(vespaLampHousing, vespaLens);
+
+    // Rear-mounted Classic Vespa Spare Tire
+    const spareTire = new THREE.Mesh(
+      new THREE.TorusGeometry(0.16, 0.055, 10, 20),
+      this.materials.tireRubber
+    );
+    spareTire.position.set(0, 0.56, -0.76);
+    const spareHub = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.12, 0.06, 16),
+      this.materials.chrome
+    );
+    spareHub.rotation.x = Math.PI / 2;
+    spareHub.position.set(0, 0.56, -0.76);
+    kitVespa.add(spareTire, spareHub);
+
+    [-1, 1].forEach(side => {
+      const crashBar = new THREE.Mesh(
+        new THREE.TorusGeometry(0.22, 0.016, 8, 18, Math.PI),
+        this.materials.chrome
+      );
+      crashBar.position.set(side * 0.27, 0.52, -0.28);
+      crashBar.rotation.y = Math.PI / 2;
+      kitVespa.add(crashBar);
+    });
+    scooter.add(kitVespa);
+
+    // 4. KYMCO Many 110 Kit: Crystal Diamond Halo Bezel + Chrome Passenger Backrest + Pink Underglow
+    const kitMany = new THREE.Group();
+    kitMany.name = 'vehicleKit_many';
+    kitMany.visible = false;
+    const crystalHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.135, 0.022, 10, 24),
+      new THREE.MeshStandardMaterial({ color: 0xff80ab, emissive: 0xf50057, emissiveIntensity: 1.8 })
+    );
+    crystalHalo.position.set(0, 0.76, 0.75);
+    crystalHalo.rotation.x = -0.22;
+    const backrestArch = new THREE.Mesh(
+      new THREE.TorusGeometry(0.18, 0.018, 8, 16, Math.PI),
+      this.materials.chrome
+    );
+    backrestArch.position.set(0, 0.84, -0.66);
+    backrestArch.rotation.x = -0.25;
+    kitMany.add(crystalHalo, backrestArch);
+    scooter.add(kitMany);
+
+    // 5. Grandpa LPG Gas Scooter Kit: Heavy-Duty Commercial Front Iron Rack + Work Light + Side Guards
+    const kitGas = new THREE.Group();
+    kitGas.name = 'vehicleKit_gas_tank';
+    kitGas.visible = false;
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.7, roughness: 0.4 });
+    const frontRack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.03, 0.26), ironMat);
+    frontRack.position.set(0, 0.64, 0.78);
+    const workLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.1, 14), ironMat);
+    workLamp.rotation.x = Math.PI / 2;
+    workLamp.position.set(0, 0.82, 0.76);
+    kitGas.add(frontRack, workLamp);
+    [-1, 1].forEach(side => {
+      const sideGuard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.56), ironMat);
+      sideGuard.position.set(side * 0.29, 0.52, -0.35);
+      kitGas.add(sideGuard);
+    });
+    scooter.add(kitGas);
 
     // Exhaust Pipe (Right Side)
     const exhaustGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.65);
@@ -358,7 +516,11 @@ export class ModelFactory {
     mudguard.rotation.x = -0.15;
     scooter.add(mudguard);
 
-    // Rear Cargo Groups (Multi-Cargo Visual System)
+    // Rear Cargo Groups (Multi-Cargo Visual System with Dynamic Jiggle & Damage/Melt Sync)
+    const cargoMountPivot = new THREE.Group();
+    cargoMountPivot.name = 'cargoMountPivot';
+    scooter.add(cargoMountPivot);
+
     // 1. Boba Delivery Box (外送保溫箱 - 經典黑糖珍奶)
     const boxGroup = new THREE.Group();
     boxGroup.name = 'deliveryBox';
@@ -377,9 +539,9 @@ export class ModelFactory {
     const strap2 = new THREE.Mesh(strapGeo, this.materials.blackPlastic);
     strap2.position.set(0, 0.21, -0.12);
     boxGroup.add(strap1, strap2);
-    scooter.add(boxGroup);
+    cargoMountPivot.add(boxGroup);
 
-    // 2. Farm Fresh Egg Crate (紅殼土雞蛋 10顆木框箱)
+    // 2. Farm Fresh Egg Crate (紅殼土雞蛋 10顆木框箱 + 破損蛋黃即時視覺反應)
     const eggCrateGroup = new THREE.Group();
     eggCrateGroup.name = 'eggCrateGroup';
     eggCrateGroup.position.set(0, 0.88, -0.55);
@@ -388,20 +550,30 @@ export class ModelFactory {
     const crateMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.46), this.materials.potteryRed);
     eggCrateGroup.add(crateMesh);
 
-    // 10 egg spheres (2 rows of 5)
-    const eggGeo = new THREE.SphereGeometry(0.045, 8, 8);
+    // 10 egg spheres (2 rows of 5) + broken yolk puddles when cracked
+    const eggGeo = new THREE.SphereGeometry(0.045, 10, 10);
     eggGeo.scale(1, 1.25, 1);
-    const eggMat = new THREE.MeshStandardMaterial({ color: 0xf5b041, roughness: 0.4 });
+    const eggMat = new THREE.MeshStandardMaterial({ color: 0xf5b041, roughness: 0.35 });
+    const yolkMat = new THREE.MeshStandardMaterial({ color: 0xffb300, emissive: 0xff8f00, emissiveIntensity: 0.25, roughness: 0.2 });
+    const eggMeshes = [];
+    const yolkMeshes = [];
     for (let r = -1; r <= 1; r += 2) {
       for (let c = -2; c <= 2; c++) {
         const egg = new THREE.Mesh(eggGeo, eggMat);
         egg.position.set(r * 0.12, 0.12, c * 0.08);
         eggCrateGroup.add(egg);
+        eggMeshes.push(egg);
+
+        const yolk = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.015, 8), yolkMat);
+        yolk.position.set(r * 0.12, 0.095, c * 0.08);
+        yolk.visible = false;
+        eggCrateGroup.add(yolk);
+        yolkMeshes.push(yolk);
       }
     }
-    scooter.add(eggCrateGroup);
+    cargoMountPivot.add(eggCrateGroup);
 
-    // 3. Shaved Ice Mountain (滿料八寶全糖挫冰玻璃大碗)
+    // 3. Shaved Ice Mountain (滿料八寶全糖挫冰玻璃大碗 + 草莓/芒果/芋圓/紅豆配料)
     const shavedIceGroup = new THREE.Group();
     shavedIceGroup.name = 'shavedIceGroup';
     shavedIceGroup.position.set(0, 0.85, -0.55);
@@ -412,20 +584,55 @@ export class ModelFactory {
     const bowl = new THREE.Mesh(bowlGeo, bowlMat);
     shavedIceGroup.add(bowl);
 
-    const iceConeGeo = new THREE.ConeGeometry(0.22, 0.28, 12);
-    const iceMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+    const iceMountainGroup = new THREE.Group();
+    iceMountainGroup.name = 'iceMountainGroup';
+    const iceConeGeo = new THREE.ConeGeometry(0.22, 0.28, 14);
+    const iceMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
     const iceCone = new THREE.Mesh(iceConeGeo, iceMat);
     iceCone.position.set(0, 0.2, 0);
-    shavedIceGroup.add(iceCone);
+    iceMountainGroup.add(iceCone);
+
+    // Condensed milk swirl + mango cubes + taro balls + strawberry top
+    const milkSwirl = new THREE.Mesh(
+      new THREE.TorusGeometry(0.12, 0.018, 6, 16),
+      new THREE.MeshStandardMaterial({ color: 0xfff9c4, roughness: 0.25 })
+    );
+    milkSwirl.rotation.x = Math.PI / 2;
+    milkSwirl.position.set(0, 0.22, 0);
+    iceMountainGroup.add(milkSwirl);
+
+    const strawberryTop = new THREE.Mesh(
+      new THREE.SphereGeometry(0.042, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xe53935, roughness: 0.3 })
+    );
+    strawberryTop.position.set(0, 0.35, 0);
+    iceMountainGroup.add(strawberryTop);
+
+    const toppingDefs = [
+      { pos: [0.11, 0.16, 0.08], col: 0xffb300 },  // Mango cube
+      { pos: [-0.11, 0.16, 0.07], col: 0xffb300 }, // Mango cube
+      { pos: [0.08, 0.15, -0.1], col: 0xab47bc },  // Taro ball
+      { pos: [-0.09, 0.15, -0.09], col: 0x8d6e63 }, // Red bean
+      { pos: [0, 0.18, 0.13], col: 0xff7043 }      // Sweet potato ball
+    ];
+    toppingDefs.forEach(t => {
+      const topMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 8, 8),
+        new THREE.MeshStandardMaterial({ color: t.col, roughness: 0.4 })
+      );
+      topMesh.position.set(...t.pos);
+      iceMountainGroup.add(topMesh);
+    });
 
     // Red spoon
     const spoon = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.32), this.materials.taillight);
     spoon.position.set(0.12, 0.22, 0.08);
     spoon.rotation.z = -0.35;
-    shavedIceGroup.add(spoon);
-    scooter.add(shavedIceGroup);
+    iceMountainGroup.add(spoon);
+    shavedIceGroup.add(iceMountainGroup);
+    cargoMountPivot.add(shavedIceGroup);
 
-    // 4. Hot Fried Chicken Bag (逢甲大雞排+甜不辣 經典防油紙袋)
+    // 4. Hot Fried Chicken Bag (逢甲大雞排+甜不辣+九層塔+竹籤)
     const friedChickenGroup = new THREE.Group();
     friedChickenGroup.name = 'friedChickenGroup';
     friedChickenGroup.position.set(0, 0.88, -0.55);
@@ -436,13 +643,30 @@ export class ModelFactory {
     const bag = new THREE.Mesh(bagGeo, bagMat);
     friedChickenGroup.add(bag);
 
-    const cutletGeo = new THREE.BoxGeometry(0.28, 0.22, 0.06);
-    const cutletMat = new THREE.MeshStandardMaterial({ color: 0xff8f00, roughness: 0.5 });
+    const cutletGeo = new RoundedBoxGeometry(0.28, 0.24, 0.065, 2, 0.02);
+    const cutletMat = new THREE.MeshStandardMaterial({ color: 0xff8f00, roughness: 0.55 });
     const cutlet = new THREE.Mesh(cutletGeo, cutletMat);
-    cutlet.position.set(0, 0.14, 0);
+    cutlet.position.set(-0.03, 0.16, 0);
     cutlet.rotation.z = 0.15;
     friedChickenGroup.add(cutlet);
-    scooter.add(friedChickenGroup);
+
+    // Fried Taiwanese basil leaves + skewered tempura sticks
+    [-0.08, 0.06].forEach((bx, idx) => {
+      const basil = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.042, 0),
+        new THREE.MeshStandardMaterial({ color: 0x1b5e20, roughness: 0.7 })
+      );
+      basil.position.set(bx, 0.19, idx === 0 ? 0.05 : -0.05);
+      friedChickenGroup.add(basil);
+    });
+    const skewer = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.006, 0.006, 0.34, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffe082 })
+    );
+    skewer.position.set(0.11, 0.22, 0.03);
+    skewer.rotation.z = -0.22;
+    friedChickenGroup.add(skewer);
+    cargoMountPivot.add(friedChickenGroup);
 
     // 5. Dual 20kg LPG Gas Cylinders for "阿公瓦斯車"
     const gasTanksGroup = new THREE.Group();
@@ -471,7 +695,7 @@ export class ModelFactory {
     const gasStrap = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.03, 0.05), this.materials.taxiYellow);
     gasStrap.position.set(0, 0.22, 0.1);
     gasTanksGroup.add(gasStrap);
-    scooter.add(gasTanksGroup);
+    cargoMountPivot.add(gasTanksGroup);
 
     // Dynamic Cargo Visual Switcher Method
     scooter.setCargoVisual = (cargoType = 'boba', vehicleId = 'cygnus') => {
@@ -488,6 +712,34 @@ export class ModelFactory {
         shavedIceGroup.visible = (cargoType === 'shaved_ice');
         friedChickenGroup.visible = (cargoType === 'fried_chicken');
       }
+    };
+
+    scooter.cargoVisuals = {
+      eggs: { eggMeshes, yolkMeshes },
+      shavedIce: { iceMountainGroup }
+    };
+
+    // Real-time 3D Cargo Condition & Physics Reactivity (雞蛋破裂、挫冰融化、貨物過彎顛簸搖晃)
+    scooter.syncCargoCondition = (boba, dt = 0.016, rollAngle = 0, bumpJolt = 0, longAccel = 0) => {
+      // 1. Physical jiggle on cargoMountPivot
+      const targetRoll = -rollAngle * 0.28 + Math.sin(Date.now() * 0.018) * (bumpJolt * 0.25);
+      const targetPitch = Math.max(-0.14, Math.min(0.14, -longAccel * 0.008));
+      cargoMountPivot.rotation.z = THREE.MathUtils.lerp(cargoMountPivot.rotation.z, targetRoll, Math.min(1, dt * 12));
+      cargoMountPivot.rotation.x = THREE.MathUtils.lerp(cargoMountPivot.rotation.x, targetPitch, Math.min(1, dt * 10));
+      cargoMountPivot.position.y = THREE.MathUtils.lerp(cargoMountPivot.position.y, Math.min(0.08, bumpJolt * 0.18), Math.min(1, dt * 14));
+
+      if (!boba) return;
+      // 2. Egg crate: hide cracked eggs and reveal broken yolk puddles
+      const rawIntact = boba.eggsIntact ?? (boba.brokenEggs != null ? eggMeshes.length - boba.brokenEggs : eggMeshes.length);
+      const intact = Math.max(0, Math.min(eggMeshes.length, Math.round(rawIntact)));
+      for (let i = 0; i < eggMeshes.length; i++) {
+        eggMeshes[i].visible = i < intact;
+        yolkMeshes[i].visible = i >= intact;
+      }
+      // 3. Shaved ice mountain: scale height with remaining iceVolume
+      const rawIceVol = boba.iceVolume ?? (boba.meltProgress != null ? 100 - boba.meltProgress : 100);
+      const iceRatio = Math.max(0.15, Math.min(1, rawIceVol / 100));
+      iceMountainGroup.scale.set(0.85 + 0.15 * iceRatio, iceRatio, 0.85 + 0.15 * iceRatio);
     };
 
     // Rider Character
@@ -2637,95 +2889,133 @@ export class ModelFactory {
     return ped;
   }
 
-  // 29. High-Speed Police Pursuit Patrol Cruiser (高速巡邏追捕警車)
+  // 29. High-Speed Police Pursuit Patrol Cruiser (高速巡邏追捕警車 - 流線曲面升級版)
   createPolicePatrolCar() {
     const cruiser = new THREE.Group();
     cruiser.name = 'policePatrolCruiser';
 
-    // Sedan Main Chassis (White body)
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.2 });
-    const carBody = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.75, 4.4), bodyMat);
-    carBody.position.y = 0.65;
+    // Sculpted Aerodynamic Sedan Main Chassis (White Gloss Clearcoat)
+    const bodyMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      roughness: 0.22,
+      metalness: 0.2,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.15
+    });
+    const chassisGeo = bodyShell([
+      [-2.18, 0.88, 0.38, 0.88],
+      [-1.92, 0.98, 0.32, 0.98],
+      [-0.95, 1.02, 0.32, 1.02],
+      [0.85, 1.02, 0.32, 1.01],
+      [1.9, 0.96, 0.35, 0.92],
+      [2.2, 0.84, 0.42, 0.78]
+    ]);
+    const carBody = new THREE.Mesh(chassisGeo, bodyMat);
+    carBody.castShadow = true;
+    carBody.receiveShadow = true;
     cruiser.add(carBody);
 
-    // Black Painted Doors & Bumpers (台灣黑白相間警車)
-    const blackPaintMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.3 });
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.05, 1.4), blackPaintMat);
-    hood.position.set(0, 1.04, 1.35);
+    // Sculpted Tinted Greenhouse Cabin
+    const cabinGeo = bodyShell([
+      [-1.45, 0.78, 0.95, 1.06],
+      [-0.92, 0.80, 0.96, 1.52],
+      [0.32, 0.78, 0.96, 1.52],
+      [1.05, 0.82, 0.95, 1.02]
+    ]);
+    const cabin = new THREE.Mesh(cabinGeo, this.materials.glassTinted);
+    cruiser.add(cabin);
+
+    // Black Painted Hood, Roof Cap & Trunk (台灣黑白相間警車塗裝)
+    const blackPaintMat = new THREE.MeshPhysicalMaterial({
+      color: 0x14181d,
+      roughness: 0.25,
+      metalness: 0.35,
+      clearcoat: 0.85
+    });
+    const hood = new THREE.Mesh(new RoundedBoxGeometry(1.78, 0.08, 1.15, 2, 0.03), blackPaintMat);
+    hood.position.set(0, 0.96, 1.48);
+    hood.rotation.x = 0.06;
     cruiser.add(hood);
 
-    const trunk = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.05, 1.0), blackPaintMat);
-    trunk.position.set(0, 1.04, -1.55);
+    const trunk = new THREE.Mesh(new RoundedBoxGeometry(1.72, 0.08, 0.82, 2, 0.03), blackPaintMat);
+    trunk.position.set(0, 0.98, -1.65);
     cruiser.add(trunk);
 
-    // Front Bumper with Heavy-Duty Push Bar
+    // Front Bumper with Heavy-Duty Steel Push Bar (防撞牛欄桿)
     const bumper = new THREE.Mesh(
-      new THREE.BoxGeometry(2.15, 0.4, 0.3),
-      new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8 })
+      new RoundedBoxGeometry(1.92, 0.32, 0.24, 2, 0.06),
+      blackPaintMat
     );
-    bumper.position.set(0, 0.5, 2.25);
+    bumper.position.set(0, 0.48, 2.18);
     cruiser.add(bumper);
 
     const pushBar = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 0.35, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.9 })
+      new RoundedBoxGeometry(0.95, 0.38, 0.09, 2, 0.03),
+      this.materials.chrome
     );
-    pushBar.position.set(0, 0.68, 2.42);
+    pushBar.position.set(0, 0.64, 2.32);
     cruiser.add(pushBar);
 
-    // Cabin Glass
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(1.82, 0.62, 2.2),
-      this.materials.glassTinted
-    );
-    cabin.position.set(0, 1.32, -0.15);
-    cruiser.add(cabin);
+    // Sharp LED Headlights & Rear Taillight Bar
+    [-0.68, 0.68].forEach(lx => {
+      const hLight = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.08), this.materials.headlight);
+      hLight.position.set(lx, 0.82, 2.16);
+      cruiser.add(hLight);
+
+      const tLight = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.08), this.materials.taillight);
+      tLight.position.set(lx, 0.86, -2.16);
+      cruiser.add(tLight);
+    });
 
     // High-Intensity Aerodynamic Strobe Lightbar on roof
     const lightbar = new THREE.Group();
-    lightbar.position.set(0, 1.72, -0.15);
+    lightbar.position.set(0, 1.62, -0.22);
 
     const barFrame = new THREE.Mesh(
-      new THREE.BoxGeometry(1.35, 0.08, 0.24),
-      new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.9 })
+      new RoundedBoxGeometry(1.36, 0.08, 0.26, 2, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.9, roughness: 0.2 })
     );
     lightbar.add(barFrame);
 
     const redStrobe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.12, 0.22),
+      new RoundedBoxGeometry(0.56, 0.12, 0.22, 2, 0.03),
       new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xd50000, emissiveIntensity: 2.2 })
     );
     redStrobe.name = 'lightbarRed';
-    redStrobe.position.set(-0.35, 0.05, 0);
+    redStrobe.position.set(-0.36, 0.05, 0);
     lightbar.add(redStrobe);
 
     const blueStrobe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.12, 0.22),
+      new RoundedBoxGeometry(0.56, 0.12, 0.22, 2, 0.03),
       new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00b0ff, emissiveIntensity: 2.2 })
     );
     blueStrobe.name = 'lightbarBlue';
-    blueStrobe.position.set(0.35, 0.05, 0);
+    blueStrobe.position.set(0.36, 0.05, 0);
     lightbar.add(blueStrobe);
 
     cruiser.add(lightbar);
 
     // Taiwanese Police Decal ("交通警察")
-    const policeTex = this.createTextTexture('交通警察', '#ffffff', '#1b5e20', 36, 'POLICE 01');
+    const policeTex = this.createTextTexture('交通警察', '#ffffff', '#1b5e20', 36, 'POLICE 110');
     const decalMat = new THREE.MeshStandardMaterial({ map: policeTex, roughness: 0.3 });
-    [-1.06, 1.06].forEach((dx, idx) => {
+    [-1.03, 1.03].forEach((dx, idx) => {
       const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.38), decalMat);
-      decal.position.set(dx, 0.72, -0.2);
+      decal.position.set(dx, 0.72, -0.15);
       decal.rotation.y = idx === 0 ? -Math.PI / 2 : Math.PI / 2;
       cruiser.add(decal);
     });
 
-    // 4 Wheels
+    // 4 Detailed Wheels with Chrome Alloy Rims
     const wheelMat = this.materials.tireRubber;
-    [[-0.98, 1.3], [0.98, 1.3], [-0.98, -1.3], [0.98, -1.3]].forEach(([wx, wz]) => {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12), wheelMat);
+    [[-0.98, 1.32], [0.98, 1.32], [-0.98, -1.32], [0.98, -1.32]].forEach(([wx, wz]) => {
+      const wheelGroup = new THREE.Group();
+      wheelGroup.position.set(wx, 0.34, wz);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 16), wheelMat);
       wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(wx, 0.34, wz);
-      cruiser.add(wheel);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.25, 12), this.materials.chrome);
+      rim.rotation.z = Math.PI / 2;
+      wheelGroup.add(wheel, rim);
+      cruiser.add(wheelGroup);
     });
 
     cruiser.userData = {

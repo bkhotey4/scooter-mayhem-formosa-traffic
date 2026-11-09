@@ -1176,6 +1176,18 @@ export class ScooterController {
       const fender = this.mesh.getObjectByName('scooterFender');
       if (fender) fender.material = cowl.material;
 
+      // Toggle vehicle-specific 3D custom body kits (Cygnus / Haomai / Vespa / Many / Gas Tank)
+      const activeVehicleId = equipped.vehicle || 'cygnus';
+      ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank'].forEach((vid) => {
+        const kit = this.mesh.getObjectByName(`vehicleKit_${vid}`);
+        if (kit) kit.visible = (vid === activeVehicleId);
+      });
+      const seatCushion = this.mesh.getObjectByName('scooterSeatCushion');
+      if (seatCushion && seatCushion.material?.color) {
+        seatCushion.material = seatCushion.material.clone();
+        seatCushion.material.color.setHex(activeVehicleId === 'vespa' ? 0x78350f : 0x1c1c1e);
+      }
+
       // Update 3D rear cargo display
       if (this.mesh.setCargoVisual) {
         this.mesh.setCargoVisual(this.currentCargoType || 'boba', equipped.vehicle);

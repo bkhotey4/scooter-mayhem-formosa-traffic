@@ -159,9 +159,11 @@ export function createDetailedRider(factory) {
     thigh.userData.partType = 'pants';
     const calf = rod(g, [side * 0.23, -0.12, 0.29], [side * 0.23, -0.39, 0.24], 0.055, jeans);
     calf.userData.partType = 'pants';
+    calf.userData.isLowerLeg = true;
 
     const shoe = box(g, 0.13, 0.075, 0.25, paint(0x0f172a), side * 0.23, -0.4, 0.3, 0.035);
     shoe.userData.partType = 'shoes';
+    shoe.userData.isStandardShoe = true;
     const sole = box(g, 0.13, 0.012, 0.23, paint(0xf8fafc), side * 0.23, -0.43, 0.3);
     sole.userData.partType = 'sole';
 
@@ -170,6 +172,86 @@ export function createDetailedRider(factory) {
   }
   const waistStrap = box(g, 0.26, 0.028, 0.012, paint(0xfacc15), 0, 0.25, -0.137);
   waistStrap.userData.partType = 'accent';
+
+  // --- Bespoke 3D Outfit Accessory Kits (5 大台灣穿搭專屬 3D 立體配件) ---
+  // 1. Courier: Helmet GoPro Action Camera + Blinking Red Recording LED
+  const courierKit = new THREE.Group();
+  courierKit.name = 'outfitProp_courier';
+  courierKit.userData.outfitOnly = 'courier';
+  box(courierKit, 0.035, 0.04, 0.035, m.blackPlastic, 0, 0.79, 0.12);
+  box(courierKit, 0.075, 0.052, 0.042, paint(0x1e293b, 0.3, 0.6), 0, 0.825, 0.135, 0.008);
+  const camLens = part(courierKit, new THREE.CylinderGeometry(0.016, 0.016, 0.02, 12), m.chrome, 0.015, 0.825, 0.16);
+  camLens.rotation.x = Math.PI / 2;
+  part(courierKit, new THREE.SphereGeometry(0.007, 8, 8), m.taillight, -0.022, 0.838, 0.158);
+  g.add(courierKit);
+
+  // 2. Hypebeast (西門町山道猴): Full-Face Aero Chin Guard + Rear Wing Spoiler + Devil Horns + Hoodie Hood
+  const hypeKit = new THREE.Group();
+  hypeKit.name = 'outfitProp_hypebeast';
+  hypeKit.userData.outfitOnly = 'hypebeast';
+  hypeKit.visible = false;
+  box(hypeKit, 0.24, 0.09, 0.16, paint(0x18181b, 0.25, 0.2), 0, 0.54, 0.17, 0.025);
+  const spoiler = box(hypeKit, 0.27, 0.035, 0.12, paint(0x00f0ff, 0.2, 0.5), 0, 0.68, -0.05, 0.01);
+  spoiler.rotation.x = 0.35;
+  for (const side of [-1, 1]) {
+    const horn = part(hypeKit, new THREE.ConeGeometry(0.028, 0.085, 10), paint(0xec4899, 0.2, 0.3), side * 0.095, 0.78, 0.11);
+    horn.rotation.z = -side * 0.38;
+    horn.rotation.x = -0.15;
+  }
+  const hood = part(hypeKit, new THREE.TorusGeometry(0.135, 0.042, 8, 18), paint(0xec4899, 0.7), 0, 0.45, 0.02);
+  hood.rotation.x = Math.PI / 2 + 0.25;
+  g.add(hypeKit);
+
+  // 3. Taiwan Uncle (正宗藍白拖阿北): 3D Blue-White Slippers + Exposed Toes + Neck Sweat Towel
+  const uncleKit = new THREE.Group();
+  uncleKit.name = 'outfitProp_taiwan_uncle';
+  uncleKit.userData.outfitOnly = 'taiwan_uncle';
+  uncleKit.visible = false;
+  const towel = part(uncleKit, new THREE.TorusGeometry(0.13, 0.028, 8, 18, Math.PI * 1.35), paint(0xffffff, 0.85), 0, 0.45, 0.06);
+  towel.rotation.x = Math.PI / 2 + 0.15;
+  towel.rotation.z = -Math.PI * 0.18;
+  for (const side of [-1, 1]) {
+    box(uncleKit, 0.028, 0.13, 0.022, paint(0xffffff, 0.85), side * 0.095, 0.38, 0.12);
+    // 3D Blue & White Slipper Strap + Exposed Toes
+    box(uncleKit, 0.135, 0.028, 0.11, paint(0x2563eb, 0.4), side * 0.23, -0.395, 0.31, 0.008);
+    box(uncleKit, 0.137, 0.03, 0.032, paint(0xffffff, 0.4), side * 0.23, -0.394, 0.31);
+    box(uncleKit, 0.115, 0.036, 0.075, m.skin, side * 0.23, -0.405, 0.385, 0.015);
+  }
+  g.add(uncleKit);
+
+  // 4. Tech Engineer (竹科工程師): Black-Frame Glasses + Chest ID Badge Lanyard
+  const engKit = new THREE.Group();
+  engKit.name = 'outfitProp_tech_engineer';
+  engKit.userData.outfitOnly = 'tech_engineer';
+  engKit.visible = false;
+  for (const side of [-1, 1]) {
+    box(engKit, 0.062, 0.038, 0.018, paint(0x0f172a, 0.2), side * 0.046, 0.605, 0.232, 0.004);
+    rod(engKit, [side * 0.065, 0.43, 0.07], [0, 0.26, 0.145], 0.006, paint(0x38bdf8));
+  }
+  box(engKit, 0.028, 0.01, 0.015, paint(0x0f172a, 0.2), 0, 0.608, 0.235);
+  box(engKit, 0.068, 0.09, 0.01, paint(0xf8fafc, 0.3), 0, 0.22, 0.15);
+  box(engKit, 0.052, 0.024, 0.012, paint(0x0284c7, 0.3), 0, 0.248, 0.152);
+  g.add(engKit);
+
+  // 5. Temple Rider (宮廟陣頭戰將): Twin Back Command Flags (雙背後令旗) + Golden Mazu Helmet Crest
+  const templeKit = new THREE.Group();
+  templeKit.name = 'outfitProp_temple_rider';
+  templeKit.userData.outfitOnly = 'temple_rider';
+  templeKit.visible = false;
+  const goldMat = paint(0xfacc15, 0.25, 0.7), redFlagMat = paint(0xdc2626, 0.5);
+  box(templeKit, 0.075, 0.085, 0.025, goldMat, 0, 0.69, 0.245, 0.008);
+  for (const side of [-1, 1]) {
+    rod(templeKit, [side * 0.08, 0.28, -0.24], [side * 0.24, 0.92, -0.38], 0.01, goldMat);
+    part(templeKit, new THREE.SphereGeometry(0.024, 8, 8), redFlagMat, side * 0.24, 0.93, -0.38);
+    const flag = box(templeKit, 0.012, 0.28, 0.24, redFlagMat, side * 0.19, 0.72, -0.44);
+    flag.rotation.z = -side * 0.24;
+    flag.rotation.x = -0.2;
+    const border = box(templeKit, 0.014, 0.29, 0.03, goldMat, side * 0.19, 0.72, -0.55);
+    border.rotation.z = -side * 0.24;
+    border.rotation.x = -0.2;
+  }
+  g.add(templeKit);
+
   return g;
 }
 
