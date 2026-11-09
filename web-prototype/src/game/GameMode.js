@@ -434,13 +434,24 @@ export class GameMode {
     const type = rollOrderType(this.ordersIssued++, this.rng);
     this.orderType = type;
     this.timeRemaining = type.time;
-    this.rival = type.id === 'rival' ? { elapsed: 0, eta: null, taunted: 0 } : null;
+    this.rival = type.id === 'rival' ? { elapsed: 0, eta: null, taunted: 0, delaysUsed: 0 } : null;
     this.stops = [this.currentTarget];
     if (type.stops > 1 && this.orders.length > 1) {
       const next = this.orders[(this.currentOrderIdx + 1) % this.orders.length];
       if (next !== this.currentTarget) this.stops.push(next);
     }
     this.stopIdx = 0;
+  }
+
+  delayRival(seconds = 3.0) {
+    if (!this.rival || (this.rival.delaysUsed || 0) >= 3) return false;
+    this.rival.delaysUsed = (this.rival.delaysUsed || 0) + 1;
+    if (this.rival.eta !== null) {
+      this.rival.eta += seconds;
+    } else {
+      this.rival.elapsed = Math.max(0, this.rival.elapsed - seconds);
+    }
+    return true;
   }
 
   get rivalProgress() {

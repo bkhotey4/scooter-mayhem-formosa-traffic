@@ -989,11 +989,16 @@ export class TrafficSystem {
           this.sound?.playMetalClang();
           playerController.bumpJolt = Math.max(playerController.bumpJolt, 0.28);
 
-          // If wheelie or high speed: Jump bonus!
-          if ((playerController.isWheelie || playerSpeed > 45) && !sp.jumpAwarded) {
-            sp.jumpAwarded = true;
-            this.triggerCombo('飛越施工鋼板！', 600);
-            this.sound?.speak('水喔！神之飛越鋼板！');
+          // Launch physical ramp jump when hitting steel plate at speed or wheelie!
+          if (playerController.isWheelie || playerSpeed > 40) {
+            const upVel = playerController.isWheelie ? 6.4 : 5.2;
+            playerController.launchJump?.(upVel);
+            if (!sp.jumpAwarded) {
+              sp.jumpAwarded = true;
+              this.triggerCombo('飛越施工鋼板！', 600);
+              this.sound?.speak('水喔！神之飛越鋼板！');
+              setTimeout(() => { sp.jumpAwarded = false; }, 6000);
+            }
           }
         }
       } else {
@@ -1238,6 +1243,9 @@ export class TrafficSystem {
       if (gt.pos.z > 175) gt.pos.z = -175;
       gt.mesh.position.copy(gt.pos);
 
+      const targetRing = gt.mesh.getObjectByName('trashTargetRing');
+      if (targetRing) targetRing.rotation.z += dt * 3.2;
+
       const dist = gt.pos.distanceTo(playerPos);
 
       // Play Maiden's Prayer melody tone cues when close
@@ -1248,6 +1256,50 @@ export class TrafficSystem {
           this.sound?.playTone(659.25, 0.22, 'triangle', 0.15); // E5
           setTimeout(() => this.sound?.playTone(587.33, 0.22, 'triangle', 0.15), 250); // D5
           setTimeout(() => this.sound?.playTone(523.25, 0.32, 'triangle', 0.15), 500); // C5
+        }
+      }
+
+      // 3D Trash-Bag Parabolic Toss into Rear Hopper (追垃圾車給愛麗絲神準投袋)
+      gt.tossCooldown = Math.max(0, (gt.tossCooldown || 0) - dt);
+      if (dist < 7.5 && dist > 2.6 && gt.tossCooldown <= 0 && !gt.flyingBag && !playerController.isCrashed) {
+        gt.tossCooldown = 14.0;
+        const bagGroup = new THREE.Group();
+        const bagBody = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.26, 1),
+          new THREE.MeshStandardMaterial({ color: 0x0288d1, roughness: 0.3 })
+        );
+        const knot = new THREE.Mesh(
+          new THREE.ConeGeometry(0.12, 0.16, 6),
+          new THREE.MeshStandardMaterial({ color: 0x0288d1, roughness: 0.3 })
+        );
+        knot.position.y = 0.24;
+        bagGroup.add(bagBody, knot);
+        bagGroup.position.copy(playerPos).add(new THREE.Vector3(0, 1.1, 0));
+        this.scene.add(bagGroup);
+        gt.flyingBag = {
+          mesh: bagGroup,
+          startPos: bagGroup.position.clone(),
+          progress: 0
+        };
+      }
+
+      if (gt.flyingBag) {
+        gt.flyingBag.progress += dt / 0.42;
+        const t = Math.min(1, gt.flyingBag.progress);
+        const hopperWorld = gt.pos.clone().add(new THREE.Vector3(0, 1.35, -3.5));
+        gt.flyingBag.mesh.position.lerpVectors(gt.flyingBag.startPos, hopperWorld, t);
+        gt.flyingBag.mesh.position.y += Math.sin(t * Math.PI) * 2.1;
+        gt.flyingBag.mesh.rotation.x += dt * 10;
+        gt.flyingBag.mesh.rotation.z += dt * 8;
+        if (t >= 1) {
+          this.scene.remove(gt.flyingBag.mesh);
+          gt.flyingBag = null;
+          this.sound?.playCelebrationChime?.();
+          this.triggerCombo('🗑️ 追垃圾車神準拋投進袋！', 900);
+          this.sound?.speak('給愛麗絲神準投籃！清潔隊阿姨給你比個讚！');
+          if (this.onFineEvent) {
+            this.onFineEvent('【環保局嘉獎】追垃圾車神準投袋獎金', -150);
+          }
         }
       }
 
@@ -1268,15 +1320,33 @@ export class TrafficSystem {
     // 21. Update Rival Delivery Monkeys (雙開搶單外送猴子)
     this.rivalMonkeys.forEach(rm => {
       rm.swayTimer += dt * 2.5;
-      // Fast weaving forward
-      rm.pos.z += rm.speed * dt;
-      rm.pos.x = rm.laneX + Math.sin(rm.swayTimer) * 2.2;
+      rm.stunTimer = Math.max(0, (rm.stunTimer || 0) - dt);
+      const speedMult = rm.stunTimer > 0 ? 0.45 : 1.0;
+
+      // Fast weaving forward (slows down and wobbles when intimidated by horn!)
+      rm.pos.z += rm.speed * speedMult * dt;
+      rm.pos.x = rm.laneX + Math.sin(rm.swayTimer) * 2.2 + (rm.stunTimer > 0 ? Math.sin(rm.swayTimer * 6) * 0.65 : 0);
       rm.mesh.position.copy(rm.pos);
       rm.mesh.rotation.y = Math.sin(rm.swayTimer) * 0.18;
+      rm.mesh.rotation.z = rm.stunTimer > 0 ? Math.sin(rm.swayTimer * 8) * 0.22 : -Math.cos(rm.swayTimer) * 0.14;
+
+      const crown = rm.mesh.getObjectByName('rivalCrownBeacon');
+      if (crown) crown.rotation.y += dt * 4.2;
 
       if (rm.pos.z > 175) rm.pos.z = -175;
 
       const dist = rm.pos.distanceTo(playerPos);
+
+      // Horn Intimidation Duel (按喇叭逼退搶單猴)
+      if (dist < 8.5 && (playerController.keys?.['h'] || playerController.hornPressed) && !rm.intimidated) {
+        rm.intimidated = true;
+        rm.stunTimer = 3.0;
+        playerController.triggerSlipstreamBoost?.(1.4);
+        this.onRivalIntimidated?.(3.5);
+        this.triggerCombo('🛵 喇叭逼退搶單猴！對手減速讓道！', 650);
+        this.sound?.speak('拍謝啦車神！這單讓給你送！');
+        setTimeout(() => { rm.intimidated = false; }, 9000);
+      }
 
       // Shouting & Order Alert
       if (dist < 16) {
@@ -1302,10 +1372,12 @@ export class TrafficSystem {
         this.sound?.speak('互相傷害啦！');
       }
 
-      // Overtake rival delivery monkey
-      if (!rm.dodgeAwarded && dist < 2.8 && playerSpeed > 38 && !playerController.isCrashed) {
+      // Overtake rival delivery monkey with slipstream draft boost
+      if (!rm.dodgeAwarded && dist < 2.8 && playerSpeed > 35 && !playerController.isCrashed) {
         rm.dodgeAwarded = true;
-        this.triggerCombo('猴子敬禮！外送車神超車！', 800);
+        playerController.triggerSlipstreamBoost?.(1.2);
+        this.onRivalIntimidated?.(2.0);
+        this.triggerCombo('⚡ 刷卡超車搶單猴！尾流加速啟動！', 800);
         this.sound?.speak('猴子甘拜下風！');
         setTimeout(() => { rm.dodgeAwarded = false; }, 8000);
       }

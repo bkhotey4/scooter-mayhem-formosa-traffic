@@ -895,3 +895,49 @@ test('3D model upgrades: bespoke vehicle body kits, 3D outfit accessories, and l
   assert.ok(iceGroup.scale.y < 0.7, 'melting shaved ice shrinks 3D ice mountain height');
 });
 
+test('ramp jump air-time physics, rival courier delay duel, and upgraded street 3D models', async () => {
+  const ctxProxy = new Proxy({}, {
+    get: () => () => ({ addColorStop() {} })
+  });
+  globalThis.document.createElement = () => ({
+    width: 256,
+    height: 256,
+    getContext: () => ctxProxy
+  });
+
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+
+  // 1. Ramp jump & airborne physics in ScooterController
+  const c = controller();
+  let landingCombo = null;
+  c.onComboCallback = (title, pts) => { landingCombo = { title, pts }; };
+  c.launchJump(6.0);
+  assert.equal(c.isAirborne, true, 'launchJump sets isAirborne');
+  c.update(0.1, null, [], []);
+  assert.ok(c.airY > 0.4, 'scooter rises into the air during ramp jump');
+  for (let i = 0; i < 60; i++) c.update(1 / 60, null, [], []);
+  assert.equal(c.isAirborne, false, 'scooter lands back on ground');
+  assert.equal(c.airY, 0, 'airY resets to 0 on landing');
+  assert.ok(landingCombo && landingCombo.pts === 500, 'sustained air-time awards landing stunt combo');
+
+  // 2. Rival courier intimidation delay in GameMode
+  const gm = new GameMode(new THREE.Scene(), new BobaPhysics(null), null);
+  gm.rival = { elapsed: 10, eta: 20, taunted: 0, delaysUsed: 0 };
+  const prevProgress = gm.rivalProgress;
+  assert.equal(gm.delayRival(4.0), true, 'delayRival succeeds when under cap');
+  assert.ok(gm.rivalProgress < prevProgress, 'delaying rival pushes back rivalProgress');
+  gm.delayRival(4.0);
+  gm.delayRival(4.0);
+  assert.equal(gm.delayRival(4.0), false, 'delayRival caps at 3 delays per order');
+
+  // 3. Upgraded street 3D models (Garbage Truck target hoop & Rival Monkey custom scooter)
+  const gt = factory.createGarbageTruck();
+  assert.ok(gt.getObjectByName('trashTargetRing'), 'garbage truck has glowing 3D trashTargetRing');
+  const rm = factory.createRivalDeliveryMonkey();
+  assert.ok(rm.getObjectByName('rivalUnderglow'), 'rival monkey scooter has neon underglow');
+  assert.ok(rm.getObjectByName('rivalCrownBeacon'), 'rival monkey scooter has overhead VS beacon');
+  assert.ok(rm.getObjectByName('outfitProp_hypebeast')?.visible, 'rival monkey rider wears 3D hypebeast devil-horn helmet');
+});
+
+

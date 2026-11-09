@@ -40,6 +40,12 @@ export class ScooterController {
     this.wheelieTimer = 0;
     this.isPlateHidden = false; // License plate angled downwards to hide from cameras!
 
+    // Ramp Jump & Airborne Physics (施工鋼板斜坡飛躍與滯空物理)
+    this.airY = 0;
+    this.airVelY = 0;
+    this.isAirborne = false;
+    this.airTime = 0;
+
     // Mechanics
     this.isOnGutter = false;
     this.gutterBoostTimer = 0;
@@ -852,6 +858,32 @@ export class ScooterController {
     if (boundedY !== this.suspensionY) this.suspensionYVel = 0;
     this.suspensionY = boundedY;
 
+    // 7.5. Ramp Jump & Airborne Physics (施工鋼板斜坡飛躍與滯空落地緩衝)
+    let airPitch = 0;
+    if (this.isAirborne || this.airY > 0 || this.airVelY > 0) {
+      this.airTime += dt;
+      this.airY += this.airVelY * dt;
+      this.airVelY -= 18.0 * dt;
+      airPitch = THREE.MathUtils.clamp(this.airVelY * 0.045, -0.14, 0.28);
+      if (this.airY <= 0 && this.airVelY <= 0) {
+        const impactVel = Math.abs(this.airVelY);
+        const totalAirTime = this.airTime;
+        this.airY = 0;
+        this.airVelY = 0;
+        this.isAirborne = false;
+        this.airTime = 0;
+        this.suspensionYVel -= Math.min(1.6, impactVel * 0.16);
+        this.bumpJolt = Math.max(this.bumpJolt, Math.min(0.26, impactVel * 0.032));
+        this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.22);
+        this.emitGutterSparks(this.position);
+        this.sound?.playSuspensionThud?.();
+        this.triggerHaptic([35, 20, 45]);
+        if (totalAirTime >= 0.32 && !this.isCrashed && this.onComboCallback) {
+          this.onComboCallback('🚀 台灣路面起飛！完美滯空落地！', 500);
+        }
+      }
+    }
+
     // Engine mechanical vibration (Idle buzzing & High-RPM rumble)
     this.engineVibePhase += dt;
     const isIdle = speedKmH < 1.0;
@@ -863,15 +895,15 @@ export class ScooterController {
     // 8. Apply Transforms to Mesh
     this.mesh.position.set(
       this.position.x,
-      0.05 + this.suspensionY + engineVibeY + (this.pitchAngle * 0.25),
+      0.05 + this.suspensionY + this.airY + engineVibeY + (this.pitchAngle * 0.25),
       this.position.z
     );
 
-    // Orientation: Heading (Y) + Power-slide slip angle + Leaning roll (Z) + Wheelie/Suspension pitch (X)
+    // Orientation: Heading (Y) + Power-slide slip angle + Leaning roll (Z) + Wheelie/Suspension/Air pitch (X)
     this.mesh.rotation.set(0, 0, 0);
     this.mesh.rotation.y = this.heading + (this.driftSlipAngle || 0);
     this.mesh.rotateZ(this.rollAngle + engineVibeRoll);
-    this.mesh.rotateX(-this.pitchAngle + this.suspensionPitch);
+    this.mesh.rotateX(-this.pitchAngle + this.suspensionPitch - airPitch);
 
     // Steering Handlebar & Front Wheel Articulation (含單缸怠速龍頭抖動與甩尾反打龍頭)
     const counterSteerOffset = this.isPowerSliding ? -(this.driftSlipAngle || 0) * 0.65 : 0;
@@ -1047,6 +1079,12 @@ export class ScooterController {
     return Math.abs(Math.round(this.speed * 3.6));
   }
 
+  launchJump(upVel = 5.4) {
+    if (this.isCrashed) return;
+    this.airVelY = Math.max(this.airVelY, upVel);
+    this.isAirborne = true;
+  }
+
   getForwardVector() {
     return new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading));
   }
@@ -1065,6 +1103,10 @@ export class ScooterController {
     this.isWheelie = false;
     this.isPlateHidden = false;
     this.wheelieTimer = 0;
+    this.airY = 0;
+    this.airVelY = 0;
+    this.isAirborne = false;
+    this.airTime = 0;
     this.isNitro = false;
     this.nitroTimer = 0;
     this.isOnGutter = false;

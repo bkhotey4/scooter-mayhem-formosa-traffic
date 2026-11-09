@@ -422,8 +422,8 @@ class GameApp {
       if (title.includes('翹孤輪')) this.achievementManager?.addProgress('WHEELIE_GHOST', 1);
       if (title.includes('高雄式左轉')) this.achievementManager?.addProgress('KAOHSIUNG_KING', 1);
       if (title.includes('掃除違規路霸')) this.achievementManager?.addProgress('STREET_CLEANER', 1);
-      if (title.includes('清潔隊垃圾車')) this.achievementManager?.addProgress('GARBAGE_HERO', 1);
-      if (title.includes('猴子敬禮')) this.achievementManager?.addProgress('MONKEY_RACER', 1);
+      if (title.includes('垃圾車')) this.achievementManager?.addProgress('GARBAGE_HERO', 1);
+      if (title.includes('猴子') || title.includes('搶單猴')) this.achievementManager?.addProgress('MONKEY_RACER', 1);
       if (title.includes('夜市')) this.achievementManager?.addProgress('NIGHT_MARKET_DRIFT', 1);
       if (title.includes('兩段式待轉')) this.achievementManager?.addProgress('HOOK_TURN_MASTER', 1);
       if (title.includes('粉紅超跑')) this.achievementManager?.addProgress('MAZU_BLESSING', 1);
@@ -431,6 +431,10 @@ class GameApp {
       if (title.includes('甩尾擺脫警方')) this.achievementManager?.addProgress('POLICE_ESCAPE', 1);
       if (title.includes('流水席')) this.achievementManager?.addProgress('BANQUET_DRIFTER', 1);
       if (title.includes('平交道極限生死時速')) this.achievementManager?.addProgress('TRAIN_CROSSING_HERO', 1);
+    };
+
+    this.traffic.onRivalIntimidated = (sec) => {
+      this.gameMode?.delayRival?.(sec);
     };
 
     this.traffic.onWantedChange = (heat) => {

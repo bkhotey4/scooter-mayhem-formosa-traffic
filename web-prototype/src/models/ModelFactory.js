@@ -1637,28 +1637,53 @@ export class ModelFactory {
     const group = new THREE.Group();
     group.userData = { type: 'steelPlate' };
 
-    // Heavy Corrugated Steel Plate (厚重鋪路鋼板)
-    const plateGeo = new THREE.BoxGeometry(width, 0.08, length);
+    // Heavy Corrugated Steel Plate (厚重鋪路鋼板跳台)
+    const plateGeo = new THREE.BoxGeometry(width, 0.14, length);
     const plateMat = new THREE.MeshStandardMaterial({
       color: 0x546e7a,
-      // Worn road steel is dull; a near-mirror blows out under bloom.
-      roughness: 0.6,
-      metalness: 0.55,
-      envMapIntensity: 0.5
+      roughness: 0.52,
+      metalness: 0.65,
+      envMapIntensity: 0.6
     });
     const plate = new THREE.Mesh(plateGeo, plateMat);
-    plate.position.set(0, 0.04, 0);
+    plate.position.set(0, 0.07, 0);
     plate.receiveShadow = true;
     group.add(plate);
 
-    // Yellow & Black Hazard Edge Stripes (黑黃警示斜紋邊框)
+    // 3D Beveled Approach Ramps & Anti-Slip Diamond Tread Ribs
+    const ribMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.45, metalness: 0.75 });
+    for (let z = -length / 2 + 0.45; z <= length / 2 - 0.45; z += 0.55) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(width - 0.25, 0.025, 0.08), ribMat);
+      rib.position.set(0, 0.145, z);
+      group.add(rib);
+    }
+
+    // Glowing Stunt Jump Chevron Arrows on Ramp Surface
+    const chevronMat = new THREE.MeshStandardMaterial({
+      color: 0x00e5ff,
+      emissive: 0x00e5ff,
+      emissiveIntensity: 1.4,
+      roughness: 0.2
+    });
+    [-0.9, 0, 0.9].forEach(zOff => {
+      [-1, 1].forEach(side => {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.02, 0.12), chevronMat);
+        wing.position.set(side * 0.26, 0.15, zOff);
+        wing.rotation.y = side * 0.48;
+        group.add(wing);
+      });
+    });
+
+    // Yellow & Black Hazard Edge Wedge Ramps (黑黃警示斜坡邊框)
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xffeb3b });
-    const edgeFront = new THREE.Mesh(new THREE.BoxGeometry(width, 0.085, 0.25), stripeMat);
-    edgeFront.position.set(0, 0.045, length / 2);
+    const edgeFront = new THREE.Mesh(new THREE.BoxGeometry(width, 0.12, 0.34), stripeMat);
+    edgeFront.position.set(0, 0.05, length / 2);
+    edgeFront.rotation.x = 0.22;
     group.add(edgeFront);
 
-    const edgeBack = new THREE.Mesh(new THREE.BoxGeometry(width, 0.085, 0.25), stripeMat);
-    edgeBack.position.set(0, 0.045, -length / 2);
+    const edgeBack = new THREE.Mesh(new THREE.BoxGeometry(width, 0.12, 0.34), stripeMat);
+    edgeBack.position.set(0, 0.05, -length / 2);
+    edgeBack.rotation.x = -0.22;
     group.add(edgeBack);
 
     // Flanking Construction Cones with Blinking Hazard Strobes
@@ -2209,13 +2234,40 @@ export class ModelFactory {
     epaSignR.rotation.y = -Math.PI / 2;
     truck.add(epaSignR);
 
-    // Rear Hopper Door (後斗壓縮進料口)
+    // Rear Hopper Door (後斗壓縮進料口 + 壓縮油壓桿 + 資源回收籃 + 拋投瞄準光圈)
     const hopper = new THREE.Mesh(
       new THREE.BoxGeometry(2.2, 1.4, 0.8),
-      new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.7 })
+      new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.65, metalness: 0.35 })
     );
     hopper.position.set(0, 1.1, -3.5);
     truck.add(hopper);
+
+    // Side Hydraulic Compactor Cylinders (雙側油壓壓縮機械臂)
+    const pistonMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.85, roughness: 0.2 });
+    [-1.24, 1.24].forEach(px => {
+      const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 10), pistonMat);
+      piston.position.set(px, 1.75, -3.15);
+      piston.rotation.x = 0.42;
+      truck.add(piston);
+    });
+
+    // Hanging Green Recycling Basket at Rear (後掛式資源回收鐵籃)
+    const recycleBasket = new THREE.Mesh(
+      new THREE.BoxGeometry(1.8, 0.55, 0.45),
+      new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.55 })
+    );
+    recycleBasket.position.set(0, 0.55, -3.95);
+    truck.add(recycleBasket);
+
+    // Glowing Emerald Trash-Toss Target Hoop above Hopper (追垃圾車拋投瞄準光環)
+    const targetRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.55, 0.045, 8, 24),
+      new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 1.8 })
+    );
+    targetRing.rotation.x = Math.PI / 2.4;
+    targetRing.position.set(0, 1.85, -3.65);
+    targetRing.name = 'trashTargetRing';
+    truck.add(targetRing);
 
     // Piled Blue Trash Bags inside hopper
     const bagMat = new THREE.MeshStandardMaterial({ color: 0x1976d2, roughness: 0.3 });
@@ -2345,11 +2397,11 @@ export class ModelFactory {
     const scooter = new THREE.Group();
     scooter.name = 'rivalMonkey';
 
-    // Fluorescent Purple / Magenta Many 110 Body
+    // Fluorescent Purple / Magenta Custom Body
     const bodyMat = new THREE.MeshStandardMaterial({
       color: 0x9c27b0,
-      roughness: 0.25,
-      metalness: 0.3
+      roughness: 0.22,
+      metalness: 0.35
     });
 
     const deck = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 1.15), this.materials.blackPlastic);
@@ -2357,11 +2409,12 @@ export class ModelFactory {
     scooter.add(deck);
 
     const cowl = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.62, 0.42), bodyMat);
+    cowl.name = 'scooterCowl';
     cowl.position.set(0, 0.72, 0.5);
     cowl.rotation.x = -0.22;
     scooter.add(cowl);
 
-    // Front Headlight with angry purple eye tint
+    // Front Headlight with angry cyan-purple eye tint
     const light = new THREE.Mesh(
       new THREE.BoxGeometry(0.26, 0.14, 0.05),
       new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1.5 })
@@ -2374,27 +2427,41 @@ export class ModelFactory {
     const wheelGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.12, 14);
     wheelGeo.rotateZ(Math.PI / 2);
     const fw = new THREE.Mesh(wheelGeo, this.materials.tireRubber);
+    fw.name = 'frontWheel';
     fw.position.set(0, 0.22, 0.68);
     const rw = new THREE.Mesh(wheelGeo, this.materials.tireRubber);
+    rw.name = 'rearWheel';
     rw.position.set(0, 0.22, -0.58);
     scooter.add(fw, rw);
 
     // Seat
     const seatBody = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.8), bodyMat);
+    seatBody.name = 'scooterSeatBody';
     seatBody.position.set(0, 0.58, -0.25);
     const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.75), this.materials.blackPlastic);
+    seatCushion.name = 'scooterSeatCushion';
     seatCushion.position.set(0, 0.76, -0.25);
     scooter.add(seatBody, seatCushion);
 
-    // Direct Flow Loud Exhaust Pipe (改裝直通管，無消音塞)
+    // Direct Flow Loud Titanium Exhaust Pipe (改裝直通彩鈦管)
     const exh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.05, 0.065, 0.7, 8),
-      new THREE.MeshStandardMaterial({ color: 0x7c4dff, metalness: 0.8, roughness: 0.2 })
+      new THREE.MeshStandardMaterial({ color: 0x7c4dff, metalness: 0.85, roughness: 0.18 })
     );
+    exh.name = 'scooterExhaust';
     exh.rotation.x = Math.PI / 2;
     exh.position.set(0.26, 0.24, -0.42);
     exh.rotation.y = -0.2;
     scooter.add(exh);
+
+    // Neon Magenta Underglow Tube (底盤紫紅霓虹燈管)
+    const underglow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.03, 0.95),
+      new THREE.MeshStandardMaterial({ color: 0xf50057, emissive: 0xf50057, emissiveIntensity: 2.0 })
+    );
+    underglow.name = 'rivalUnderglow';
+    underglow.position.set(0, 0.26, 0);
+    scooter.add(underglow);
 
     // Handlebar with Array of 3 Glowing Smartphone Mounts (3 支手機架同時搶單)
     const bar = new THREE.Mesh(
@@ -2422,38 +2489,12 @@ export class ModelFactory {
       scooter.add(phoneMount);
     });
 
-    // Rider: Tank top, backward cap
-    const rider = new THREE.Group();
-    rider.name = 'monkeyRider';
-
-    const torso = new THREE.Mesh(
-      new THREE.BoxGeometry(0.38, 0.55, 0.24),
-      new THREE.MeshStandardMaterial({ color: 0x212121 }) // black tank top
-    );
-    torso.position.set(0, 1.15, -0.15);
-    torso.rotation.x = 0.25; // aggressive racing crouch forward
-    rider.add(torso);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), this.materials.skin);
-    head.position.set(0, 1.52, -0.05);
-    rider.add(head);
-
-    // Backward baseball cap
-    const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.16, 0.08, 10),
-      new THREE.MeshStandardMaterial({ color: 0xff1744 })
-    );
-    cap.position.set(0, 1.6, -0.05);
-    rider.add(cap);
-
-    const brim = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.02, 0.12),
-      new THREE.MeshStandardMaterial({ color: 0xff1744 })
-    );
-    brim.position.set(0, 1.6, -0.16); // facing backward
-    rider.add(brim);
-
+    // Detailed 3D Rider in Hypebeast Devil-Horn Full-Face Helmet
+    const rider = createDetailedRider(this);
+    rider.name = 'rider';
+    rider.position.set(0, 0.78, -0.05);
     scooter.add(rider);
+    applyMountedRiderOutfit(scooter, 'hypebeast');
 
     // Dual-App Oversized Rear Delivery Box (「雙開外送神人」大保溫箱)
     const boxTex = this.createTextTexture('雙開搶單', '#ff3d00', '#ffffff', 32, '★ 秒殺接單 ★');
@@ -2464,6 +2505,17 @@ export class ModelFactory {
     rearBox.position.set(0, 1.0, -0.58);
     scooter.add(rearBox);
 
+    // Floating Overhead VS Rival Beacon (頭頂競速對手光標)
+    const rivalBeacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.16, 0),
+      new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 1.8 })
+    );
+    rivalBeacon.name = 'rivalCrownBeacon';
+    rivalBeacon.position.set(0, 2.15, -0.05);
+    scooter.add(rivalBeacon);
+
+    detailScooter(scooter, this);
+    polishScooter(scooter, this);
     return scooter;
   }
 
