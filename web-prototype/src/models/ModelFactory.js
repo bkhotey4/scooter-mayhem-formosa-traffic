@@ -1241,7 +1241,7 @@ export class ModelFactory {
     return gutter;
   }
 
-  // 10. Two-Stage Left Turn Waiting Box (機車待轉區)
+  // 10. Two-Stage Left Turn Waiting Box (機車待轉區 + 3D 貓眼反光釘與導引光框)
   createScooterWaitingBox() {
     const box = new THREE.Group();
     const planeGeo = new THREE.PlaneGeometry(2.8, 2.8);
@@ -1266,6 +1266,38 @@ export class ModelFactory {
     const mesh = new THREE.Mesh(planeGeo, mat);
     mesh.position.set(0, 0.03, 0);
     box.add(mesh);
+
+    // 3D Reflective Cat's-Eye Road Studs at 4 Corners (路面反光貓眼石)
+    const studsGroup = new THREE.Group();
+    studsGroup.name = 'roadStuds';
+    const studMat = new THREE.MeshStandardMaterial({
+      color: 0xffea00,
+      emissive: 0xffab00,
+      emissiveIntensity: 1.5,
+      metalness: 0.6,
+      roughness: 0.2
+    });
+    [-1.32, 1.32].forEach(sx => {
+      [-1.32, 1.32].forEach(sz => {
+        const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.035, 8), studMat);
+        stud.position.set(sx, 0.04, sz);
+        studsGroup.add(stud);
+      });
+    });
+    box.add(studsGroup);
+
+    // Subtle Glowing Cyan Hologram Perimeter Frame (待轉區霓虹導引框)
+    const holoGeo = new THREE.RingGeometry(1.75, 1.88, 4);
+    holoGeo.rotateX(-Math.PI / 2);
+    holoGeo.rotateZ(Math.PI / 4);
+    const holo = new THREE.Mesh(
+      holoGeo,
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+    );
+    holo.name = 'waitingBoxHolo';
+    holo.position.y = 0.045;
+    box.add(holo);
+
     return box;
   }
 
@@ -1395,25 +1427,77 @@ export class ModelFactory {
     return snitch;
   }
 
-  // 13. Temple Fair Palanquin (宮廟陣頭神轎 - 橫行路障)
+  // 13. Temple Fair Palanquin (宮廟陣頭神轎 - 雕花金柱、紅燈籠與香爐)
   createTempleParade() {
     const parade = new THREE.Group();
     parade.userData = { type: 'templeParade', swayTimer: 0 };
 
-    // Wooden Palanquin Base (紅金神轎)
-    const baseGeo = new THREE.BoxGeometry(1.6, 1.2, 1.6);
-    const baseMat = new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.4 });
+    // Wooden Palanquin Base (紅金雕花神轎)
+    const baseGeo = new RoundedBoxGeometry(1.55, 1.05, 1.55, 3, 0.08);
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.35, metalness: 0.15 });
     const base = new THREE.Mesh(baseGeo, baseMat);
-    base.position.set(0, 1.3, 0);
+    base.position.set(0, 1.25, 0);
     parade.add(base);
 
-    // Golden Temple Roof & Finials
-    const roofGeo = new THREE.ConeGeometry(1.4, 0.8, 4);
+    // 4 Carved Golden Dragon Corner Pillars (四根盤龍金柱)
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.7, roughness: 0.22 });
+    [[-0.72, -0.72], [0.72, -0.72], [-0.72, 0.72], [0.72, 0.72]].forEach(([px, pz]) => {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.25, 10), goldMat);
+      col.position.set(px, 1.32, pz);
+      parade.add(col);
+    });
+
+    // Golden Temple Roof & Lotus Finial
+    const roofGeo = new THREE.ConeGeometry(1.45, 0.78, 4);
     roofGeo.rotateY(Math.PI / 4);
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.6, roughness: 0.3 });
-    const roof = new THREE.Mesh(roofGeo, roofMat);
-    roof.position.set(0, 2.2, 0);
+    const roof = new THREE.Mesh(roofGeo, goldMat);
+    roof.position.set(0, 2.18, 0);
     parade.add(roof);
+
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), goldMat);
+    finial.position.set(0, 2.62, 0);
+    parade.add(finial);
+
+    // 4 Hanging Festive Red Temple Lanterns (四角宮廟紅燈籠)
+    const lanternGroup = new THREE.Group();
+    lanternGroup.name = 'templeLanterns';
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: 0xff1744,
+      emissive: 0xd50000,
+      emissiveIntensity: 1.4,
+      roughness: 0.3
+    });
+    [[-0.88, -0.88], [0.88, -0.88], [-0.88, 0.88], [0.88, 0.88]].forEach(([lx, lz]) => {
+      const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), lanternMat);
+      lantern.scale.set(0.85, 1.25, 0.85);
+      lantern.position.set(lx, 1.78, lz);
+      lanternGroup.add(lantern);
+    });
+    parade.add(lanternGroup);
+
+    // 3D Bronze Incense Burner with Glowing Incense Sticks at Front (神轎前青銅香爐與清香)
+    const burner = new THREE.Group();
+    burner.name = 'incenseBurner';
+    burner.position.set(0, 1.25, 0.86);
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.13, 0.18, 12),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.75, roughness: 0.25 })
+    );
+    burner.add(pot);
+    [-0.04, 0, 0.04].forEach(ix => {
+      const stick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.008, 0.008, 0.22, 6),
+        new THREE.MeshStandardMaterial({ color: 0xd50000 })
+      );
+      stick.position.set(ix, 0.14, 0);
+      const tip = new THREE.Mesh(
+        new THREE.SphereGeometry(0.015, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xff6d00 })
+      );
+      tip.position.set(ix, 0.25, 0);
+      burner.add(stick, tip);
+    });
+    parade.add(burner);
 
     // Carrying Poles (兩根長木槓)
     [-0.6, 0.6].forEach(x => {
@@ -1438,17 +1522,42 @@ export class ModelFactory {
     return parade;
   }
 
-  // 14. Red Firecracker Roll (大地雷紅色滾筒鞭炮)
+  // 14. Red Firecracker Roll (大地雷紅色滾筒鞭炮 + 立體炮竹串與引線火花)
   createFirecrackers(length = 8) {
     const group = new THREE.Group();
     group.userData = { type: 'firecrackers', exploded: false };
 
     // Red firecracker strip along ground
-    const geo = new THREE.BoxGeometry(0.8, 0.08, length);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xd50000, roughness: 0.7 });
+    const geo = new THREE.BoxGeometry(0.8, 0.06, length);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xd50000, roughness: 0.65 });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(0, 0.04, 0);
+    mesh.position.set(0, 0.03, 0);
     group.add(mesh);
+
+    // 3D Cylindrical Firecracker Tubes Braided Along the Strip (立體紅炮竹串)
+    const tubesGroup = new THREE.Group();
+    tubesGroup.name = 'crackerTubes';
+    const tubeGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.24, 8);
+    tubeGeo.rotateZ(Math.PI / 2);
+    const tubeMat = new THREE.MeshStandardMaterial({ color: 0xff1744, roughness: 0.45 });
+    for (let z = -length / 2 + 0.5; z <= length / 2 - 0.4; z += 0.45) {
+      [-0.22, 0.22].forEach((sideX, sIdx) => {
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
+        tube.position.set(sideX, 0.075, z);
+        tube.rotation.y = (sIdx === 0 ? 0.35 : -0.35);
+        tubesGroup.add(tube);
+      });
+    }
+    group.add(tubesGroup);
+
+    // Glowing Fuse Spark at Front Tip (點燃引線火花)
+    const fuseSpark = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffea00 })
+    );
+    fuseSpark.name = 'fuseSpark';
+    fuseSpark.position.set(0, 0.12, length / 2);
+    group.add(fuseSpark);
 
     // Rolled bundle at end
     const rollGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.8, 12);

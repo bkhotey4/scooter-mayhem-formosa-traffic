@@ -711,7 +711,7 @@ export class CityGenerator {
     ];
 
     dropCoords.forEach((coord, idx) => {
-      const beacon = this.createBeacon(coord.x, coord.z, 0xff1744);
+      const beacon = this.createBeacon(coord.x, coord.z, 0xff1744, idx);
       this.scene.add(beacon);
 
       this.deliveryDestinations.push({
@@ -724,7 +724,7 @@ export class CityGenerator {
     });
   }
 
-  createBeacon(x, z, hexColor) {
+  createBeacon(x, z, hexColor, customerIdx = -1) {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
 
@@ -750,6 +750,120 @@ export class CityGenerator {
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.y = 0.05;
     group.add(ring);
+
+    // 3D Live Handoff Progress Ring (expands as player holds stop inside delivery zone)
+    const progRingGeo = new THREE.RingGeometry(0.2, 1.55, 28);
+    progRingGeo.rotateX(-Math.PI / 2);
+    const progRingMat = new THREE.MeshBasicMaterial({
+      color: 0x00e676,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide
+    });
+    const handoffProgressRing = new THREE.Mesh(progRingGeo, progRingMat);
+    handoffProgressRing.name = 'handoffProgressRing';
+    handoffProgressRing.position.y = 0.065;
+    handoffProgressRing.scale.set(0.01, 1, 0.01);
+    handoffProgressRing.visible = false;
+    group.add(handoffProgressRing);
+
+    // 3D Waiting Customer NPC at Curbside (顧客路邊招手等外送)
+    if (customerIdx >= 0) {
+      const npc = new THREE.Group();
+      npc.name = 'customerNpc';
+      npc.position.set(1.75, 0, 0);
+
+      const outfitColors = [
+        0x8d6e63, // 0: 文創咖啡館 (Earth barista apron)
+        0x5d4037, // 1: 百年茶行王老闆 (Traditional tang vest)
+        0x1e293b, // 2: 兆豐金融林襄理 (Navy suit)
+        0x0284c7, // 3: 淡水河堤街頭藝人 (Denim jacket + guitar)
+        0xd32f2f, // 4: 炭烤香腸攤張阿姨 (Red market apron)
+        0xf59e0b, // 5: 觀光美食街舞台 (Stage gold vest)
+        0x9333ea, // 6: 西門萬年潮牌店長 (Purple hypebeast hoodie)
+        0x0f766e, // 7: 豪宅陳主委 (Emerald polo)
+        0x334155, // 8: 科技新貴 (Charcoal blazer)
+        0x6d4c41  // 9: 手沖咖啡店長 (Roaster brown)
+      ];
+      const topColor = outfitColors[customerIdx % outfitColors.length];
+      const skinMat = this.factory?.materials?.skin || new THREE.MeshStandardMaterial({ color: 0xffccaa, roughness: 0.6 });
+      const topMat = new THREE.MeshStandardMaterial({ color: topColor, roughness: 0.5 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.7 });
+
+      // Legs
+      [-0.1, 0.1].forEach(lx => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.62, 0.15), pantsMat);
+        leg.position.set(lx, 0.31, 0);
+        npc.add(leg);
+      });
+
+      // Torso
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.22), topMat);
+      torso.position.y = 0.88;
+      npc.add(torso);
+
+      // Head & Hair
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 10), skinMat);
+      head.position.y = 1.28;
+      npc.add(head);
+
+      const hair = new THREE.Mesh(
+        new THREE.SphereGeometry(0.142, 10, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+        new THREE.MeshStandardMaterial({ color: customerIdx % 3 === 0 ? 0x3e2723 : 0x1a1a1a, roughness: 0.7 })
+      );
+      hair.position.y = 1.30;
+      npc.add(hair);
+
+      // Left Arm holding Glowing Smartphone (看外送 App 地圖的手機)
+      const leftArm = new THREE.Group();
+      leftArm.name = 'customerLeftArm';
+      leftArm.position.set(-0.24, 1.08, 0);
+      const lArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.42, 0.095), topMat);
+      lArmMesh.position.y = -0.18;
+      leftArm.add(lArmMesh);
+
+      const phone = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.14, 0.02),
+        new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1.5 })
+      );
+      phone.name = 'customerPhone';
+      phone.position.set(0.04, -0.38, 0.08);
+      phone.rotation.x = -0.6;
+      leftArm.add(phone);
+      leftArm.rotation.x = -0.55;
+      npc.add(leftArm);
+
+      // Right Arm for Waving at Player (向騎士揮手招車)
+      const rightArm = new THREE.Group();
+      rightArm.name = 'customerRightArm';
+      rightArm.position.set(0.24, 1.08, 0);
+      const rArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.44, 0.095), topMat);
+      rArmMesh.position.y = -0.18;
+      rightArm.add(rArmMesh);
+      npc.add(rightArm);
+
+      // Special Role Accessory: Busker Guitar
+      if (customerIdx === 3) {
+        const guitarBody = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.19, 0.07, 12),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.35 })
+        );
+        guitarBody.rotation.x = Math.PI / 2;
+        guitarBody.position.set(0, 0.88, -0.15);
+        npc.add(guitarBody);
+      }
+
+      // Overhead Floating Order Crystal
+      const crystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.18, 0),
+        new THREE.MeshStandardMaterial({ color: 0xffeb3b, emissive: 0xffab00, emissiveIntensity: 1.4, roughness: 0.2 })
+      );
+      crystal.name = 'customerOrderCrystal';
+      crystal.position.y = 1.78;
+      npc.add(crystal);
+
+      group.add(npc);
+    }
 
     return group;
   }

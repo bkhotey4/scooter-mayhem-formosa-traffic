@@ -48,26 +48,37 @@ controls.minDistance = 1.8; controls.maxDistance = 11; controls.autoRotateSpeed 
 
 const factory = new ModelFactory();
 const models = new Map();
+const SCOOTER_IDS = new Set(['cygnus', 'haomai', 'vespa', 'many', 'gas_tank']);
 const metadata = {
-  cygnus: ['勁戰 · 城市外送', '高精度曲面車殼、金屬避震、輪框、座椅滾邊與外送裝備。'],
-  vespa: ['象牙白 · 復古風格', '寬版前盾、圓潤側蓋與象牙白車漆；沿用遊戲實際換車造型。'],
+  cygnus: ['勁戰四代 · 城市外送神車', '雙鷹眼 H4 大燈罩、金色倒叉氣瓶避震、空力側翼與專業外送保溫裝備。'],
+  haomai: ['經典豪邁 125 · 耐操買菜車', '復古方型大燈、車頭黑色鐵網買菜籃（內含青蔥）與高扭力傳動。'],
+  vespa: ['象牙白偉士牌 · 歐風復古', '寬版前盾鍍鉻邊條、雙圓後視鏡、車尾備胎皮套與象牙白烤漆。'],
+  many: ['復古水鑽魅力車 · 時尚鑽縫', '玫瑰金大燈飾圈、施華洛世奇水鑽環、後座鍍鉻小靠背與輕巧車身。'],
+  gas_tank: ['瓦斯行鐵架王 · 重裝霸主', '深灰角鋼焊接重型貨架、腳踏板備用 20kg 紅鋼瓶與無敵抗撞底盤。'],
   van: ['都會廂型車 · 街邊日常', '獨立玻璃座艙、鍍鉻水箱罩、LED 燈組、多幅輪圈與可開啟車門。'],
   taxi: ['台灣小黃 · 城市穿梭', '傾斜擋風玻璃、獨立車頂、金黃色車漆與發光 TAXI 頂燈。'],
-  truck: ['藍色發財車 · 老城生活', '圓角駕駛室、側窗後視鏡、貨斗護欄與六支瓦斯桶。']
+  truck: ['藍色發財車 · 老城生活', '圓角駕駛室、側窗後視鏡、貨斗護欄與六支瓦斯桶。'],
+  police: ['高速巡邏警車 · 科技執法', '流線型黑白烤漆車體、車頭重型防撞牛欄桿與車頂紅藍爆閃警示燈排。'],
+  garbage: ['清潔隊垃圾車 · 少女的祈禱', '鮮黃車身、車尾雙側液壓壓縮機械臂、藍白回收籃與綠光神準投籃框。'],
+  rival: ['搶單對手外送猴 · 街頭死敵', '螢光綠黑雙色空力車殼、桃紅霓虹底盤燈、惡魔角安全帽與頭頂對決晶體。'],
+  grandma: ['買菜阿嬤神車 · 馬路傳奇', '抗 UV 加長遮陽擋風鏡、粉紅碎花防曬手把套與後座鳳梨菜籃。']
 };
 
 let current;
+let currentModelId = 'cygnus';
+let currentCargo = 'boba';
 let customModelLoaded = null;
 
 async function selectModel(id) {
   if (current) current.visible = false;
+  currentModelId = id;
   
   if (!models.has(id)) {
     let model = null;
     
     // Check if a real .glb exists in /models/ or memory for non-scooter vehicles or user uploads
     try {
-      if (modelLoader.customModels.has(id) || (id !== 'cygnus' && id !== 'vespa')) {
+      if (modelLoader.customModels.has(id) || ['van', 'taxi', 'truck'].includes(id)) {
         model = await modelLoader.loadVehicle(id);
       }
     } catch (_) {}
@@ -76,9 +87,13 @@ async function selectModel(id) {
       if (id === 'van') model = factory.createAlphardVan();
       else if (id === 'taxi') model = factory.createTaxi();
       else if (id === 'truck') model = factory.createBlueTruck();
+      else if (id === 'police') model = factory.createPolicePatrolCar();
+      else if (id === 'garbage') model = factory.createGarbageTruck();
+      else if (id === 'rival') model = factory.createRivalDeliveryMonkey();
+      else if (id === 'grandma') model = factory.createGrandmaScooter();
       else {
         model = factory.createPlayerScooter({ lights: false });
-        ScooterController.prototype.updateVisualUpgrades.call({ mesh: model, currentCargoType: 'boba' }, { vehicle: id, exhaust: 'stock', outfit: currentOutfit }, factory);
+        ScooterController.prototype.updateVisualUpgrades.call({ mesh: model, currentCargoType: currentCargo }, { vehicle: id, exhaust: 'stock', outfit: currentOutfit }, factory);
       }
     }
 
@@ -87,8 +102,9 @@ async function selectModel(id) {
   }
 
   current = models.get(id); current.visible = true;
-  if (id === 'cygnus' || id === 'vespa') {
+  if (SCOOTER_IDS.has(id)) {
     factory.updateRiderOutfit(current, currentOutfit);
+    current.setCargoVisual?.(currentCargo, id);
   }
   if (metadata[id]) {
     document.getElementById('model-title').textContent = metadata[id][0];
@@ -96,13 +112,56 @@ async function selectModel(id) {
   }
   document.querySelectorAll('[data-model]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.model === id)));
   
-  const small = id === 'cygnus' || id === 'vespa';
+  const small = SCOOTER_IDS.has(id) || id === 'rival' || id === 'grandma';
   controls.target.set(0, small ? 0.8 : 0.95, 0);
   camera.position.set(small ? 2.2 : 5, small ? 1.65 : 3.0, small ? 2.8 : 6);
   controls.update();
 }
 
 document.querySelectorAll('[data-model]').forEach(b => b.addEventListener('click', () => selectModel(b.dataset.model)));
+
+// Cargo Type Switcher & Live 3D Damage Simulator
+function applyCargo(cargoId) {
+  currentCargo = cargoId;
+  document.querySelectorAll('[data-cargo]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.cargo === cargoId));
+  });
+  if (current && SCOOTER_IDS.has(currentModelId)) {
+    current.setCargoVisual?.(currentCargo, currentModelId);
+    current.syncCargoCondition?.({
+      cargoType: currentCargo,
+      brokenEggs: 0,
+      integrity: 100,
+      meltProgress: 0
+    }, 1 / 60, 0, 0, 0);
+  }
+}
+
+document.querySelectorAll('[data-cargo]').forEach(b => {
+  b.addEventListener('click', () => applyCargo(b.dataset.cargo));
+});
+
+document.getElementById('btn-sim-damage')?.addEventListener('click', () => {
+  if (current && SCOOTER_IDS.has(currentModelId)) {
+    current.syncCargoCondition?.({
+      cargoType: currentCargo,
+      brokenEggs: 4,
+      integrity: 35,
+      meltProgress: 65
+    }, 1 / 60, 0.35, 0.8, 5.0);
+  }
+});
+
+document.getElementById('btn-sim-heal')?.addEventListener('click', () => {
+  if (current && SCOOTER_IDS.has(currentModelId)) {
+    current.syncCargoCondition?.({
+      cargoType: currentCargo,
+      brokenEggs: 0,
+      integrity: 100,
+      meltProgress: 0
+    }, 1 / 60, 0, 0, 0);
+  }
+});
 
 let currentOutfit = 'courier';
 try {

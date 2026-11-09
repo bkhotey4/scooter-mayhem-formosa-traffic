@@ -969,5 +969,67 @@ test('ramp jump air-time physics, rival courier delay duel, and upgraded street 
   assert.equal(boba.iceVolume, 100, 'full_cargo_restore restores melted shaved ice volume');
 });
 
+test('3D waiting customer NPC & handoff progress ring, hook-turn drift boost, and temple parade 3D models', async () => {
+  const ctxProxy = new Proxy({}, {
+    get: () => () => ({ addColorStop() {} })
+  });
+  globalThis.document.createElement = () => ({
+    width: 256,
+    height: 256,
+    getContext: () => ctxProxy
+  });
+
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { CityGenerator } = await import('../src/city/CityGenerator.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+
+  const factory = new ModelFactory();
+  const scene = new THREE.Scene();
+  const cityGen = new CityGenerator(scene, factory);
+
+  // 1. 3D Delivery Customer Beacon & Live Handoff Progress Ring
+  const beacon = cityGen.createBeacon(10, 20, 0xff1744, 3);
+  assert.ok(beacon.getObjectByName('customerNpc'), 'delivery beacon spawns 3D waiting customer NPC');
+  assert.ok(beacon.getObjectByName('customerPhone'), 'customer NPC holds glowing 3D smartphone');
+  assert.ok(beacon.getObjectByName('customerOrderCrystal'), 'customer NPC has overhead 3D order crystal');
+  const progRing = beacon.getObjectByName('handoffProgressRing');
+  assert.ok(progRing, 'delivery beacon has 3D handoff progress ring');
+
+  const gm = new GameMode(null, new BobaPhysics(null));
+  gm.initMissions([{ id: 0, name: '淡水河堤街頭藝人', pos: new THREE.Vector3(10, 0, 20), beaconMesh: beacon }]);
+  gm.startDelivery('delivery');
+  gm.update(0.3, new THREE.Vector3(10, 0, 20), 0);
+  assert.equal(progRing.visible, true, 'handoffProgressRing becomes visible while stopping in delivery zone');
+  assert.ok(progRing.scale.x > 0.3, 'handoffProgressRing expands with arrivalProgress');
+
+  // 2. Upgraded Waiting Box, Temple Parade, and Firecracker 3D Models
+  const waitBox = factory.createScooterWaitingBox();
+  assert.ok(waitBox.getObjectByName('roadStuds'), 'scooter waiting box has 3D reflective cat-eye road studs');
+  assert.ok(waitBox.getObjectByName('waitingBoxHolo'), 'scooter waiting box has cyan holographic perimeter frame');
+
+  const temple = factory.createTempleParade();
+  assert.ok(temple.getObjectByName('templeLanterns'), 'temple parade palanquin has 4 hanging red temple lanterns');
+  assert.ok(temple.getObjectByName('incenseBurner'), 'temple parade palanquin has 3D bronze incense burner');
+
+  const crackers = factory.createFirecrackers(8);
+  assert.ok(crackers.getObjectByName('crackerTubes'), 'firecracker roll has 3D cylindrical cracker tubes');
+  assert.ok(crackers.getObjectByName('fuseSpark'), 'firecracker roll has glowing fuse spark');
+
+  // 3. Hook-Turn Drift ("待轉大富翁") stunt & apex boost in TrafficSystem
+  const traffic = new TrafficSystem(scene, factory, null);
+  let comboAwarded = null;
+  traffic.onComboEvent = (title, pts) => { comboAwarded = { title, pts }; };
+  const c = controller();
+  c.position.set(5.2, 0, 4.5);
+  c.speed = 15;
+  c.isPowerSliding = true;
+  const hookBoxes = [{ x: 5.2, z: 4.5, interZ: 0, id: 'box1_0', radius: 2.2, completed: false }];
+  traffic.update(1 / 60, c, 'TAIPEI', hookBoxes);
+  assert.equal(hookBoxes[0].completed, true, 'drifting into waiting box marks hook-turn box completed');
+  assert.equal(c.isApexBoosting, true, 'hook-turn drift grants instant apex mini-turbo boost');
+  assert.equal(comboAwarded?.pts, 1100, 'hook-turn drift awards +1100 combo points');
+});
+
+
 
 

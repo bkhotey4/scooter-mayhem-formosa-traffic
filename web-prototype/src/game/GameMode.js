@@ -327,6 +327,45 @@ export class GameMode {
         }
       } else this.arrivalProgress = 0;
 
+      // Animate 3D Customer NPC & Ground Handoff Progress Ring at Beacon
+      const beacon = this.currentTarget.beaconMesh;
+      if (beacon) {
+        this.beaconAnimTimer = (this.beaconAnimTimer || 0) + dt;
+        const progRing = beacon.getObjectByName('handoffProgressRing');
+        if (progRing) {
+          progRing.visible = this.arrivalProgress > 0;
+          const s = Math.max(0.08, this.arrivalProgress);
+          progRing.scale.set(s, 1, s);
+        }
+        const npc = beacon.getObjectByName('customerNpc');
+        if (npc) {
+          const dx = playerPos.x - (this.currentTarget.pos.x + npc.position.x);
+          const dz = playerPos.z - (this.currentTarget.pos.z + npc.position.z);
+          npc.rotation.y = Math.atan2(dx, dz);
+          const crystal = npc.getObjectByName('customerOrderCrystal');
+          if (crystal) {
+            crystal.rotation.y += dt * 3.2;
+            crystal.position.y = 1.78 + Math.sin(this.beaconAnimTimer * 4.5) * 0.08;
+          }
+          const rArm = npc.getObjectByName('customerRightArm');
+          if (rArm) {
+            if (this.arrivalProgress > 0) {
+              rArm.rotation.x = -1.25;
+              rArm.rotation.z = Math.sin(this.beaconAnimTimer * 14.0) * 0.35;
+              npc.position.y = Math.abs(Math.sin(this.beaconAnimTimer * 10.0)) * 0.14;
+            } else if (dist < 28) {
+              rArm.rotation.x = -2.4;
+              rArm.rotation.z = 0.25 + Math.sin(this.beaconAnimTimer * 9.0) * 0.38;
+              npc.position.y = 0;
+            } else {
+              rArm.rotation.x = 0;
+              rArm.rotation.z = 0;
+              npc.position.y = 0;
+            }
+          }
+        }
+      }
+
       // Update Nav Arrow
       if (this.navArrow) {
         this.navArrow.position.set(playerPos.x, playerPos.y + 2.4, playerPos.z);

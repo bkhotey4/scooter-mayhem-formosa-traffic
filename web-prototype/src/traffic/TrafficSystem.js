@@ -1423,7 +1423,7 @@ export class TrafficSystem {
       }
     });
 
-    // 24. Two-Stage Hook Turn Waiting Boxes & Smart Enforcement (機慢車兩段式左轉判定)
+    // 24. Two-Stage Hook Turn Waiting Boxes & Smart Enforcement (機慢車兩段式左轉判定 + 待轉大富翁甩尾)
     if (hookTurnBoxes && hookTurnBoxes.length > 0) {
       hookTurnBoxes.forEach(box => {
         const dx = playerPos.x - box.x;
@@ -1431,15 +1431,26 @@ export class TrafficSystem {
         const inBox = (dx * dx + dz * dz) < (box.radius * box.radius);
 
         if (inBox) {
-          if (playerSpeed < 6.5) {
+          if (!box.completed && (playerController.isPowerSliding || (Math.abs(playerController.yawRate || 0) > 1.25 && playerSpeed > 12))) {
+            box.completed = true;
+            box.dwellTimer = 0;
+            playerController.apexBoostTimer = Math.max(playerController.apexBoostTimer || 0, 1.6);
+            playerController.isApexBoosting = true;
+            playerController.triggerSlipstreamBoost?.(1.6);
+            this.triggerCombo('🔄 待轉大富翁・待轉格極限甩尾！', 1100);
+            this.sound?.playCelebrationChime?.();
+            this.sound?.speak('待轉大富翁極限甩尾！完美入格彈射！');
+            setTimeout(() => { box.completed = false; box.dwellTimer = 0; }, 15000).unref?.();
+          } else if (playerSpeed < 6.5) {
             box.dwellTimer = (box.dwellTimer || 0) + dt;
             if (box.dwellTimer >= 0.35 && !box.completed) {
               box.completed = true;
+              playerController.triggerSlipstreamBoost?.(1.4);
               this.triggerCombo('【乖寶寶兩段式待轉】守法模範生！', 600);
               this.sound?.playTone(880, 0.2, 'triangle', 0.25);
-              setTimeout(() => this.sound?.playTone(1174.66, 0.35, 'triangle', 0.3), 150);
-              this.sound?.speak('兩段式待轉！守法第一名！');
-              setTimeout(() => { box.completed = false; box.dwellTimer = 0; }, 15000);
+              setTimeout(() => this.sound?.playTone(1174.66, 0.35, 'triangle', 0.3), 150).unref?.();
+              this.sound?.speak('兩段式待轉！守法第一名！起步加速！');
+              setTimeout(() => { box.completed = false; box.dwellTimer = 0; }, 15000).unref?.();
             }
           } else {
             box.dwellTimer = 0;

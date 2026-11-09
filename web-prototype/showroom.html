@@ -22,13 +22,34 @@
   <aside>
     <h2>選一台，靠近看看。</h2>
     <div id="vehicles">
-      <button data-model="cygnus" aria-pressed="true">01 / 勁戰外送機車</button>
-      <button data-model="vespa" aria-pressed="false">02 / 象牙白復古機車</button>
-      <button data-model="van" aria-pressed="false">03 / 都會廂型車</button>
-      <button data-model="taxi" aria-pressed="false">04 / 台灣小黃</button>
-      <button data-model="truck" aria-pressed="false">05 / 藍色發財車</button>
+      <button data-model="cygnus" aria-pressed="true">01 / 勁戰四代 (雙鷹眼空力套件)</button>
+      <button data-model="haomai" aria-pressed="false">02 / 經典豪邁 125 (方燈買菜鐵籃)</button>
+      <button data-model="vespa" aria-pressed="false">03 / 象牙白偉士牌 (鍍鉻圓鏡備胎)</button>
+      <button data-model="many" aria-pressed="false">04 / 復古水鑽魅力車 (玫瑰金大燈圈)</button>
+      <button data-model="gas_tank" aria-pressed="false">05 / 瓦斯行鐵架王 (重型角鋼雙氣瓶)</button>
+      <button data-model="van" aria-pressed="false">06 / 都會豪華廂型車 (Alphard)</button>
+      <button data-model="taxi" aria-pressed="false">07 / 台灣小黃計程車</button>
+      <button data-model="truck" aria-pressed="false">08 / 藍色發財車 (得利卡)</button>
+      <button data-model="police" aria-pressed="false">09 / 高速巡邏追捕警車</button>
+      <button data-model="garbage" aria-pressed="false">10 / 少女的祈禱清潔隊垃圾車</button>
+      <button data-model="rival" aria-pressed="false">11 / 雙開搶單對手外送猴</button>
+      <button data-model="grandma" aria-pressed="false">12 / 抗UV遮陽板買菜阿嬤神車</button>
     </div>
     <p class="description" id="model-detail">曲面車殼、金屬避震、輪框、座椅滾邊與外送裝備。</p>
+
+    <div class="cargo-sec" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.14);">
+      <h2 style="font-size: 14px; margin: 0 0 10px; color: #34d399;">📦 3D 後座貨物與戰損模擬</h2>
+      <div id="cargos" style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+        <button data-cargo="boba" aria-pressed="true" style="margin:0; padding:8px 10px;">🧋 黑糖珍奶</button>
+        <button data-cargo="eggs" aria-pressed="false" style="margin:0; padding:8px 10px;">🥚 土雞蛋箱</button>
+        <button data-cargo="shaved_ice" aria-pressed="false" style="margin:0; padding:8px 10px;">🍧 八寶挫冰</button>
+        <button data-cargo="fried_chicken" aria-pressed="false" style="margin:0; padding:8px 10px;">🍗 逢甲雞排</button>
+      </div>
+      <div style="display: flex; gap: 6px; margin-top: 8px;">
+        <button id="btn-sim-damage" style="margin:0; text-align:center; border-color: rgba(248,113,113,0.45); color: #fca5a5;">💥 模擬顛簸戰損</button>
+        <button id="btn-sim-heal" style="margin:0; text-align:center; border-color: rgba(52,211,153,0.45); color: #6ee7b7;">✨ 完美復原</button>
+      </div>
+    </div>
     
     <div class="outfit-sec" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.14);">
       <h2 style="font-size: 14px; margin: 0 0 10px; color: #38bdf8;">👔 騎士造型切換 (穿搭)</h2>
