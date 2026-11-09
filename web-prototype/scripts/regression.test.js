@@ -938,6 +938,36 @@ test('ramp jump air-time physics, rival courier delay duel, and upgraded street 
   assert.ok(rm.getObjectByName('rivalUnderglow'), 'rival monkey scooter has neon underglow');
   assert.ok(rm.getObjectByName('rivalCrownBeacon'), 'rival monkey scooter has overhead VS beacon');
   assert.ok(rm.getObjectByName('outfitProp_hypebeast')?.visible, 'rival monkey rider wears 3D hypebeast devil-horn helmet');
+
+  // 4. Upgraded street NPCs & stalls (Grandma Sun Visor, Formosan Black Dog Chest Blaze, Night Market Si-Ba-La Dice)
+  const grandma = factory.createGrandmaScooter();
+  assert.ok(grandma.getObjectByName('grandmaSunVisor'), 'grandma scooter has 3D anti-UV sun visor');
+  const dog = factory.createBlackDog();
+  assert.ok(dog.getObjectByName('dogChestBlaze'), 'Formosan black dog has white V-shaped chest blaze');
+  const sausageStall = factory.createNightMarketStall(0);
+  assert.ok(sausageStall.getObjectByName('sibalaDiceGroup'), 'sausage stall has 4 3D Si-Ba-La dice in porcelain bowl');
+
+  // 5. Night market mini-games store in TaiwanSandboxSystem
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+  const boba = new BobaPhysics(null);
+  boba.setCargoType('eggs');
+  boba.eggsIntact = 4;
+  boba.iceVolume = 30;
+  const gmForStore = new GameMode(null, boba);
+  gmForStore.totalEarnings = 500;
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, c, null, gmForStore);
+  const marketStore = sb.stores.find(s => s.id === 'night_market_games');
+  assert.ok(marketStore, 'night_market_games store exists in TaiwanSandboxSystem');
+
+  const balloonItem = marketStore.items.find(i => i.id === 'balloon_darts');
+  sb.buyStoreItem(balloonItem.type, balloonItem.price, balloonItem.id, marketStore);
+  assert.equal(c.tireBoostTimer, 25, 'balloon darts mini-game grants 25s tire grip boost');
+
+  const sugarcaneItem = marketStore.items.find(i => i.id === 'sugarcane_combo');
+  sb.buyStoreItem(sugarcaneItem.type, sugarcaneItem.price, sugarcaneItem.id, marketStore);
+  assert.equal(boba.eggsIntact, 10, 'full_cargo_restore repairs all cracked eggs');
+  assert.equal(boba.iceVolume, 100, 'full_cargo_restore restores melted shaved ice volume');
 });
+
 
 

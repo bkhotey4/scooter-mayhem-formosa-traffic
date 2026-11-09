@@ -316,6 +316,20 @@ export class TaiwanSandboxSystem {
           { id: 'try_engineer', name: '💻 換裝：竹科/內科工程師', price: 0, buff: '深藍格紋襯衫與識別證掛繩，下班趕單改 code！', type: 'outfit_swap', outfitId: 'tech_engineer' },
           { id: 'try_temple', name: '🚩 換裝：宮廟陣頭戰袍', price: 0, buff: '大紅龍紋刺繡戰袍與媽祖平安紅盔，神明護體！', type: 'outfit_swap', outfitId: 'temple_rider' }
         ]
+      },
+      {
+        id: 'night_market_games',
+        name: '廟口香腸十八仔＆夜市氣球攤',
+        avatar: '🎲',
+        pos: new THREE.Vector3(-8.0, 0, 75),
+        greeting: '「來喔來喔！十八啦賭香腸！擲贏香腸伯彩金三倍奉還，還有射氣球神射手挑戰！」',
+        color: 0xef4444,
+        symbol: '夜',
+        items: [
+          { id: 'sibala_sausage', name: '🎲 十八仔賭高粱酒香腸', price: 50, buff: '與香腸伯擲四顆骰子比大小！擲贏獨得 $180 彩金＋6秒氮氣噴射！', type: 'sibala_game' },
+          { id: 'balloon_darts', name: '🎈 夜市射氣球滿靶挑戰', price: 40, buff: '飛鏢十發全中直接狂飆 +1000 Combo 積分＋25秒輪胎抓地力強化！', type: 'balloon_game' },
+          { id: 'sugarcane_combo', name: '🥤 現榨甘蔗汁配碳烤大雞排', price: 60, buff: '100% 完美修復所有外送貨物（破蛋復原、挫冰回滿、雞排回溫、珍奶封膜）！', type: 'full_cargo_restore' }
+        ]
       }
     ];
 
@@ -451,6 +465,47 @@ export class TaiwanSandboxSystem {
       }
       this.showActionToast(`👕 換裝完成！已換上【${itemObj?.name || '專屬造型'}】！`);
       this.speakVoice('換裝完成！這套很秋喔！');
+    } else if (type === 'sibala_game') {
+      const playerPts = 8 + Math.floor(Math.random() * 5); // 8 ~ 12 (generous high rolls!)
+      const vendorPts = 5 + Math.floor(Math.random() * 6); // 5 ~ 10
+      if (playerPts >= vendorPts) {
+        if (this.gameMode) {
+          this.gameMode.totalEarnings += 180;
+          this.gameMode.addCombo('🎲 十八仔擲出高點通殺香腸伯！', 600);
+        }
+        this.controller.isNitro = true;
+        this.controller.nitroTimer = Math.max(this.controller.nitroTimer || 0, 6);
+        this.sound?.playCelebrationChime?.();
+        this.showActionToast(`🎲 十八啦！你擲出 ${playerPts} 點贏過香腸伯 ${vendorPts} 點！大賺 $180 彩金＋高粱香腸 6 秒氮氣！`);
+        this.speakVoice('十八啦！少年欸手氣有夠旺！香腸免費請你吃再贏一百八！');
+      } else {
+        if (this.gameMode?.boba) {
+          this.gameMode.boba.liquid = 100;
+          this.gameMode.boba.eggsIntact = 10;
+        }
+        this.showActionToast(`🎲 香腸伯擲出 ${vendorPts} 點險勝你的 ${playerPts} 點！阿伯請你吃一根烤香腸補滿體力與貨物耐久！`);
+        this.speakVoice('差一點點啦！來，這根烤香腸請你吃，下次再來挑戰！');
+      }
+    } else if (type === 'balloon_game') {
+      this.controller.tireBoostTimer = 25.0;
+      this.controller.isTireBoosted = true;
+      this.gameMode?.addCombo('🎈 夜市射氣球十發全中神射手！', 1000);
+      this.sound?.playCelebrationChime?.();
+      this.showActionToast('🎈 啪啪啪十發全中！獲得 +1000 Combo 積分與 25 秒輪胎神級抓地力！');
+      this.speakVoice('神射手喔！十顆氣球全破，大獎送給你啦！');
+    } else if (type === 'full_cargo_restore') {
+      const boba = this.gameMode?.boba;
+      if (boba) {
+        boba.liquid = 100;
+        boba.seal = boba.maxSeal || 100;
+        boba.eggsIntact = 10;
+        boba.iceVolume = 100;
+        boba.chickenTemp = 95;
+        boba.crispiness = 100;
+      }
+      this.sound?.playCelebrationChime?.();
+      this.showActionToast('🥤 甘蔗汁配大雞排補給完成！所有外送貨物 100% 完美復原！');
+      this.speakVoice('貨物幫你整理到跟剛出爐一樣完美啦！');
     }
 
     this.closeStoreModal();

@@ -856,15 +856,45 @@ export class ModelFactory {
     head.position.set(0, 0.52, 0.06);
     grandma.add(head);
 
-    // Watermelon green helmet
+    // Watermelon green helmet + Tinted Anti-UV Sun Visor Shield (阿嬤防曬遮陽大面罩)
     const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), this.materials.helmetGreen);
     helmet.position.set(0, 0.54, 0.06);
     grandma.add(helmet);
+
+    const sunVisor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.138, 0.148, 0.14, 12, 1, true, -Math.PI * 0.42, Math.PI * 0.84),
+      this.materials.glassTinted
+    );
+    sunVisor.position.set(0, 0.50, 0.09);
+    sunVisor.name = 'grandmaSunVisor';
+    grandma.add(sunVisor);
 
     // Grey hair bun peeking out behind
     const bun = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: 0xcccccc }));
     bun.position.set(0, 0.48, -0.06);
     grandma.add(bun);
+
+    // Floral Pink Handlebar Sun-Protection Mitts (阿嬤花布防曬手把套)
+    const mittMat = new THREE.MeshStandardMaterial({ color: 0xec407a, roughness: 0.7 });
+    [-0.22, 0.22].forEach(mx => {
+      const mitt = new THREE.Mesh(new RoundedBoxGeometry(0.11, 0.10, 0.18, 2, 0.03), mittMat);
+      mitt.position.set(mx, 0.88, 0.36);
+      scooter.add(mitt);
+    });
+
+    // Rear Red Plastic Market Crate with Pineapple (後座紅塑膠菜籃與旺來鳳梨)
+    const rearCrate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.18, 0.32),
+      new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.6 })
+    );
+    rearCrate.position.set(0, 0.82, -0.46);
+    const pineapple = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.5 })
+    );
+    pineapple.scale.set(1, 1.35, 1);
+    pineapple.position.set(0, 0.94, -0.46);
+    scooter.add(rearCrate, pineapple);
 
     scooter.add(grandma);
     return scooter;
@@ -962,55 +992,86 @@ export class ModelFactory {
     return truck;
   }
 
-  // 6. Taiwanese Black Dog (台灣小黑狗 - 巷口狂追機車)
+  // 6. Taiwanese Black Dog (正宗台灣土狗/小黑狗 - 胸前白毛與鐮刀尾)
   createBlackDog() {
     const dog = new THREE.Group();
     dog.userData = { type: 'dog', state: 'idle', barkTimer: 0 };
 
-    const dogMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+    const dogMat = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.75 });
+    const whiteChestMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.8 });
 
-    // Body
-    const bodyGeo = new THREE.BoxGeometry(0.25, 0.3, 0.6);
+    // Sculpted Muscular Chest & Torso
+    const bodyGeo = new RoundedBoxGeometry(0.26, 0.30, 0.62, 3, 0.08);
     const body = new THREE.Mesh(bodyGeo, dogMat);
-    body.position.set(0, 0.35, 0);
+    body.position.set(0, 0.36, 0);
     dog.add(body);
 
-    // Head with pointy ears
-    const headGeo = new THREE.BoxGeometry(0.2, 0.22, 0.25);
+    // Iconic Formosan Mountain Dog White Crescent Chest Blaze (胸前V字白毛)
+    const chestBlaze = new THREE.Mesh(
+      new RoundedBoxGeometry(0.16, 0.18, 0.06, 2, 0.02),
+      whiteChestMat
+    );
+    chestBlaze.position.set(0, 0.34, 0.30);
+    chestBlaze.name = 'dogChestBlaze';
+    dog.add(chestBlaze);
+
+    // Head with pointy triangular ears
+    const headGeo = new RoundedBoxGeometry(0.21, 0.22, 0.25, 3, 0.06);
     const head = new THREE.Mesh(headGeo, dogMat);
-    head.position.set(0, 0.52, 0.32);
+    head.position.set(0, 0.53, 0.32);
     dog.add(head);
 
-    // Snout
-    const snoutGeo = new THREE.BoxGeometry(0.12, 0.1, 0.15);
+    // Snout & Panting Pink Tongue
+    const snoutGeo = new RoundedBoxGeometry(0.12, 0.1, 0.16, 2, 0.03);
     const snout = new THREE.Mesh(snoutGeo, dogMat);
     snout.position.set(0, 0.48, 0.48);
     dog.add(snout);
 
-    // Red Collar (項圈)
-    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.22), new THREE.MeshStandardMaterial({ color: 0xe53935 }));
-    collar.position.set(0, 0.44, 0.25);
-    dog.add(collar);
+    const tongue = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.02, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0xf06292, roughness: 0.4 })
+    );
+    tongue.position.set(0, 0.43, 0.54);
+    tongue.rotation.x = 0.35;
+    dog.add(tongue);
 
-    // Ears
+    // Glowing Amber Eyes
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffb300 });
+    [-0.065, 0.065].forEach(ex => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), eyeMat);
+      eye.position.set(ex, 0.56, 0.44);
+      dog.add(eye);
+    });
+
+    // Red Collar with Golden Bell (紅項圈與金鈴鐺)
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.045, 0.23), new THREE.MeshStandardMaterial({ color: 0xe53935 }));
+    collar.position.set(0, 0.44, 0.25);
+    const bell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.032, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.7, roughness: 0.2 })
+    );
+    bell.position.set(0, 0.40, 0.37);
+    dog.add(collar, bell);
+
+    // Pointed Ears (立耳)
     [-0.08, 0.08].forEach(x => {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.1, 4), dogMat);
-      ear.position.set(x, 0.66, 0.28);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 5), dogMat);
+      ear.position.set(x, 0.67, 0.28);
       dog.add(ear);
     });
 
-    // Tail (Wagging)
-    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.25), dogMat);
-    tail.position.set(0, 0.45, -0.38);
-    tail.rotation.x = -0.7;
+    // Sickle Tail (台灣土狗招牌鐮刀尾)
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.032, 0.28, 8), dogMat);
+    tail.position.set(0, 0.48, -0.38);
+    tail.rotation.x = -0.65;
     tail.name = 'tail';
     dog.add(tail);
 
     // Legs
     [-0.1, 0.1].forEach(x => {
       [-0.2, 0.2].forEach(z => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.25), dogMat);
-        leg.position.set(x, 0.12, z);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.26, 8), dogMat);
+        leg.position.set(x, 0.13, z);
         dog.add(leg);
       });
     });
@@ -2571,15 +2632,46 @@ export class ModelFactory {
       coal.position.set(-0.25, 1.12, 0);
       stall.add(coal);
 
-      // Big Porcelain Dice Bowl (十八仔大碗公)
+      // 6 Sizzling 3D Taiwanese Sausages on Grill Rack (烤網上的高粱酒香腸)
+      const sausageMat = new THREE.MeshStandardMaterial({ color: 0xa93226, roughness: 0.32, metalness: 0.1 });
+      for (let s = 0; s < 6; s++) {
+        const sausage = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.026, 0.14, 6, 8),
+          sausageMat
+        );
+        sausage.rotation.x = Math.PI / 2;
+        sausage.rotation.z = (s % 2 === 0 ? 0.06 : -0.06);
+        sausage.position.set(-0.55 + s * 0.12, 1.16, 0);
+        stall.add(sausage);
+      }
+
+      // Big Porcelain Dice Bowl + 4 3D Si-Ba-La Dice (十八仔大碗公與四顆立體骰子)
       const bowl = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.1, 0.12, 12),
+        new THREE.CylinderGeometry(0.18, 0.1, 0.12, 14),
         new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 })
       );
       bowl.position.set(0.5, 1.05, 0);
       stall.add(bowl);
 
-      // Traditional Big Red Night Market Umbrella (傳統大紅雨傘)
+      const diceGroup = new THREE.Group();
+      diceGroup.name = 'sibalaDiceGroup';
+      const dieMat = new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.25 });
+      const pipMat = new THREE.MeshStandardMaterial({ color: 0xd50000, emissive: 0xb71c1c, emissiveIntensity: 0.5 });
+      [
+        [-0.04, 1.08, -0.03],
+        [0.04, 1.08, -0.02],
+        [-0.02, 1.08, 0.04],
+        [0.04, 1.08, 0.04]
+      ].forEach(([dx, dy, dz]) => {
+        const die = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.036, 0.036), dieMat);
+        die.position.set(0.5 + dx, dy, dz);
+        const pip = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 8), pipMat);
+        pip.position.set(0.5 + dx, dy + 0.019, dz);
+        diceGroup.add(die, pip);
+      });
+      stall.add(diceGroup);
+
+      // Traditional Big Red Night Market Umbrella (傳統大紅雨傘 + 暖黃鎢絲燈泡)
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.0, 8), this.materials.chrome);
       pole.position.set(0.65, 1.5, -0.35);
       stall.add(pole);
@@ -2590,6 +2682,13 @@ export class ModelFactory {
       );
       umbrella.position.set(0.65, 2.5, -0.35);
       stall.add(umbrella);
+
+      const marketBulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 10, 10),
+        new THREE.MeshStandardMaterial({ color: 0xfff59d, emissive: 0xffca28, emissiveIntensity: 2.2 })
+      );
+      marketBulb.position.set(0.15, 2.15, 0.1);
+      stall.add(marketBulb);
     } else {
       // B. Golden Sweet Potato Balls Stall (正宗酥脆黑糖地瓜球攤)
       const bannerTex = this.createTextTexture('現炸地瓜球', '#ff8f00', '#ffffff', 34, '大包50 小包30');
@@ -2607,6 +2706,15 @@ export class ModelFactory {
       );
       wok.position.set(0, 1.08, 0);
       stall.add(wok);
+
+      // Stainless Steel Pressing Ladle (壓地瓜球專用大漏勺)
+      const ladleHead = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.02, 12),
+        this.materials.chrome
+      );
+      ladleHead.position.set(0.18, 1.22, 0.05);
+      ladleHead.rotation.z = -0.35;
+      stall.add(ladleHead);
 
       // Piled Golden & Purple Sweet Potato Balls (金黃與紫色地瓜球)
       const ballMatGold = new THREE.MeshStandardMaterial({ color: 0xffb300, roughness: 0.3 });
