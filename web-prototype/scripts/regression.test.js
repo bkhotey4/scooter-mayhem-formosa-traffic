@@ -1127,6 +1127,110 @@ test('Phase 5 playability & 3D models: polaroid stunt photo bounty, cardboard tr
   assert.equal(bonusCashAwarded, 180, 'collecting roast chicken package awards $180 cash bonus');
 });
 
+test('Phase 6 playability & 3D models: handlebar phone GPS navigator, stinky tofu stall with steam, taxi banter, and police spike strip jump', async () => {
+  const ctxProxy = new Proxy({}, {
+    get: () => () => ({ addColorStop() {} })
+  });
+  globalThis.document.createElement = () => ({
+    width: 256,
+    height: 256,
+    getContext: () => ctxProxy
+  });
+
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+
+  const factory = new ModelFactory();
+  const scene = new THREE.Scene();
+
+  // 1. Handlebar Smartphone Mount & Turn-by-Turn GPS Navigator
+  const scooter = factory.createPlayerScooter();
+  const stem = scooter.getObjectByName('steeringStem');
+  assert.ok(stem, 'scooter has steeringStem assembly');
+  const phoneMount = stem.getObjectByName('phoneMount');
+  assert.ok(phoneMount, 'steeringStem has handlebar phoneMount group');
+  assert.ok(phoneMount.getObjectByName('phoneNavScreen'), 'phone mount has glowing phoneNavScreen mesh');
+
+  const c = controller();
+  c.mesh = scooter;
+  c.steeringStem = stem;
+  c.position.set(0, 0, 0);
+  c.heading = 0;
+
+  // Target straight ahead: arrow should be ↑
+  c.updateGpsNavigation({ x: 0, y: 0, z: 80 }, '百年茶行');
+  assert.equal(phoneMount.userData.currentArrow, '↑', 'GPS detects straight forward direction');
+  assert.equal(phoneMount.userData.currentDist, 80, 'GPS calculates 80m distance');
+
+  // Target close: arrow should be 📍
+  c.updateGpsNavigation({ x: 0, y: 0, z: 6 }, '茶行抵達');
+  assert.equal(phoneMount.userData.currentArrow, '📍', 'GPS detects arrival zone');
+
+  // 2. Night Market Stalls: Stinky Tofu Stall (Type 2) & Rising Steam FX
+  const tofuStall = factory.createNightMarketStall(2);
+  assert.ok(tofuStall.getObjectByName('stallSteamGroup'), 'night market stall has stallSteamGroup');
+  assert.ok(tofuStall.userData.steamPuffs.length >= 4, 'stall tracks rising steam puffs');
+
+  const traffic = new TrafficSystem(scene, factory, null);
+  let comboTitle = '';
+  traffic.onComboEvent = (title) => { comboTitle = title; };
+
+  traffic.marketStalls.push({
+    mesh: tofuStall,
+    pos: new THREE.Vector3(2, 0, 10),
+    type: 2,
+    dodgeAwarded: false
+  });
+  c.position.set(2, 0, 10);
+  c.speed = 12; // ~43 km/h
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboTitle.includes('深坑酥炸臭豆腐攤'), 'weaving through stinky tofu stall triggers specific night market aroma combo');
+
+  // 3. Interactive Taxi: Horn Battle & Passenger Dialogue
+  let comboLog = [];
+  traffic.onComboEvent = (title) => { comboLog.push(title); comboTitle = title; };
+  const taxiMesh = factory.createTaxi();
+  traffic.taxis.push({
+    mesh: taxiMesh,
+    pos: new THREE.Vector3(0, 0, 80),
+    honkGreeted: false,
+    passengerSpoke: false
+  });
+
+  c.position.set(0, 0, 78); // within 6.5m of taxi (at z=80)
+  c.keys.h = true; // player honks
+  c.speed = 5;
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('小黃運將怒按喇叭開譙')), 'honking near taxi triggers taxi driver horn battle');
+
+  // Passenger dialogue when riding alongside
+  comboLog = [];
+  c.keys.h = false;
+  c.speed = 8; // speed > 15 km/h
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('後座乘客趕高鐵')), 'riding alongside taxi triggers passenger banter');
+
+  // 4. Police Spike Strip 3D Model & Wheelie Jump Evasion
+  const spikeStrip = factory.createSpikeStrip();
+  assert.ok(spikeStrip.getObjectByName('spikeLed'), 'spike strip has police strobe LED');
+
+  traffic.spikeStrips.push({
+    mesh: spikeStrip,
+    pos: new THREE.Vector3(0, 0, 100),
+    led: spikeStrip.getObjectByName('spikeLed'),
+    strobeTimer: 0,
+    triggered: false,
+    evaded: false
+  });
+
+  // Jump evasion with wheelie
+  comboTitle = '';
+  c.position.set(0, 0, 100);
+  c.isWheelie = true;
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboTitle.includes('神之飛越破胎釘刺帶'), 'wheelie jumping over spike strip awards evasion combo');
+});
+
 
 
 

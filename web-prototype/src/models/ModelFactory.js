@@ -299,6 +299,56 @@ export class ModelFactory {
     dash.rotation.x = 0.5;
     steeringStem.add(dash);
 
+    // 6. Handlebar Smartphone Mount & Turn-by-Turn GPS Navigator (機車龍頭外送導航手機架)
+    const phoneMount = new THREE.Group();
+    phoneMount.name = 'phoneMount';
+    phoneMount.position.set(0.16, 0.12, 0.08); // Right side of handlebar
+    phoneMount.rotation.set(-0.35, -0.15, 0); // Angled towards rider's eyes
+
+    // Crab clamp bracket (黑色金屬爪式手機支架)
+    const clampBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.016, 0.06, 8),
+      this.materials.blackPlastic
+    );
+    clampBase.position.set(0, -0.04, 0);
+    phoneMount.add(clampBase);
+
+    // Phone casing (黑色防摔殼 + 四角防震矽膠包角)
+    const caseGeo = new RoundedBoxGeometry(0.09, 0.16, 0.016, 2, 0.004);
+    const caseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+    const phoneCase = new THREE.Mesh(caseGeo, caseMat);
+    phoneMount.add(phoneCase);
+
+    // Glowing GPS Navigation Screen (動態外送地圖與轉彎箭頭發光螢幕)
+    const navScreenGeo = new THREE.PlaneGeometry(0.082, 0.148);
+    let navCanvas, navTex;
+    try {
+      if (typeof document !== 'undefined') {
+        navCanvas = document.createElement('canvas');
+        navCanvas.width = 128;
+        navCanvas.height = 224;
+        navTex = new THREE.CanvasTexture(navCanvas);
+        navTex.minFilter = THREE.LinearFilter;
+      }
+    } catch (_) {}
+
+    const navScreenMat = new THREE.MeshBasicMaterial({
+      map: navTex || null,
+      color: 0x00e5ff
+    });
+    const navScreen = new THREE.Mesh(navScreenGeo, navScreenMat);
+    navScreen.name = 'phoneNavScreen';
+    navScreen.position.set(0, 0, 0.009);
+    phoneMount.add(navScreen);
+
+    phoneMount.userData = {
+      canvas: navCanvas,
+      texture: navTex,
+      lastArrow: '↑',
+      lastDist: 0
+    };
+    steeringStem.add(phoneMount);
+
     // Rearview Mirrors (Left / Right)
     [-0.32, 0.32].forEach(xOffset => {
       const mirrorStem = new THREE.Mesh(
@@ -3007,7 +3057,7 @@ export class ModelFactory {
       );
       marketBulb.position.set(0.15, 2.15, 0.1);
       stall.add(marketBulb);
-    } else {
+    } else if (type === 1) {
       // B. Golden Sweet Potato Balls Stall (正宗酥脆黑糖地瓜球攤)
       const bannerTex = this.createTextTexture('現炸地瓜球', '#ff8f00', '#ffffff', 34, '大包50 小包30');
       const signBoard = new THREE.Mesh(
@@ -3049,9 +3099,123 @@ export class ModelFactory {
         );
         stall.add(ball);
       }
+    } else {
+      // C. Crispy Stinky Tofu & Deep-Fried Chicken Stall (正宗深坑酥炸臭豆腐 ＆ 鹽酥雞攤)
+      const bannerTex = this.createTextTexture('深坑臭豆腐', '#c2185b', '#ffffff', 32, '現炸鹽酥雞 九層塔');
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 0.45, 0.04),
+        new THREE.MeshStandardMaterial({ map: bannerTex })
+      );
+      signBoard.position.set(0, 1.25, 0.5);
+      stall.add(signBoard);
+
+      // Deep Fryer Oil Vat with Golden Oil
+      const fryerGeo = new THREE.BoxGeometry(0.85, 0.22, 0.52);
+      const fryer = new THREE.Mesh(fryerGeo, new THREE.MeshStandardMaterial({ color: 0x455a64, metalness: 0.7 }));
+      fryer.position.set(-0.25, 1.05, 0);
+      const oilMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.78, 0.04, 0.44),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.8, roughness: 0.2 })
+      );
+      oilMesh.position.set(-0.25, 1.14, 0);
+      stall.add(fryer, oilMesh);
+
+      // 8 Cubical Golden Fried Stinky Tofu Blocks (金黃酥炸臭豆腐塊)
+      const tofuMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4 });
+      for (let tf = 0; tf < 8; tf++) {
+        const tofu = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.08), tofuMat);
+        tofu.position.set(-0.52 + (tf % 4) * 0.18, 1.18, (tf < 4 ? -0.09 : 0.09));
+        stall.add(tofu);
+      }
+
+      // Pickled Taiwanese Kimchi Bowl (台式清脆泡菜大盆)
+      const kimchiBowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.2, 0.12, 0.14, 14),
+        new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.3 })
+      );
+      kimchiBowl.position.set(0.48, 1.05, 0);
+      const cabbageMat = new THREE.MeshStandardMaterial({ color: 0xa3e635, roughness: 0.6 });
+      const kimchi = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), cabbageMat);
+      kimchi.scale.set(1.1, 0.5, 1.1);
+      kimchi.position.set(0.48, 1.14, 0);
+      stall.add(kimchiBowl, kimchi);
     }
 
+    // Rising Food Aroma & Steam Puffs (夜市美食蒸氣熱氣飄香系統)
+    const steamGroup = new THREE.Group();
+    steamGroup.name = 'stallSteamGroup';
+    steamGroup.position.set(0, 1.25, 0);
+
+    const steamMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.35,
+      depthWrite: false
+    });
+
+    const steamPuffs = [];
+    for (let p = 0; p < 5; p++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12 + (p * 0.02), 8, 8),
+        steamMat.clone()
+      );
+      puff.position.set((Math.random() - 0.5) * 0.35, p * 0.22, (Math.random() - 0.5) * 0.3);
+      puff.userData = {
+        baseY: 0,
+        speed: 0.35 + Math.random() * 0.25
+      };
+      steamGroup.add(puff);
+      steamPuffs.push(puff);
+    }
+    stall.add(steamGroup);
+    stall.userData.steamPuffs = steamPuffs;
+
     return stall;
+  }
+
+  // 26.5. Police Portable Tire Spike Strip (警方破胎釘刺帶)
+  createSpikeStrip() {
+    const group = new THREE.Group();
+    group.name = 'spikeStrip';
+    group.userData = { type: 'spikeStrip', triggered: false };
+
+    // Rubber base mat along asphalt
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 });
+    const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.03, 0.32), baseMat);
+    baseMesh.position.y = 0.015;
+    group.add(baseMesh);
+
+    // Yellow & Black Police Caution Banner Ribbon
+    const bannerTex = this.createTextTexture('POLICE 停', '#ffeb3b', '#000000', 30, '★ 臨檢攔截 ★');
+    const ribbonMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.5 });
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.01, 0.12), ribbonMat);
+    ribbon.position.set(0, 0.035, -0.22);
+    group.add(ribbon);
+
+    // 20 Sharp Hollow Steel Caltrop Spikes (鋒利空心刺破鋼釘)
+    const spikeGeo = new THREE.ConeGeometry(0.022, 0.12, 6);
+    const spikeMat = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, metalness: 0.85, roughness: 0.2 });
+    for (let i = 0; i < 20; i++) {
+      const spike = new THREE.Mesh(spikeGeo, spikeMat);
+      const sx = -2.1 + i * 0.22;
+      const sz = (i % 2 === 0 ? 0.05 : -0.05);
+      spike.position.set(sx, 0.08, sz);
+      group.add(spike);
+    }
+
+    // Police Strobe LED Pod on curb end
+    const podMat = new THREE.MeshStandardMaterial({ color: 0x0d47a1, roughness: 0.3 });
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.24), podMat);
+    pod.position.set(2.35, 0.06, 0);
+    const blueLed = new THREE.Mesh(
+      new THREE.SphereGeometry(0.04, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+    );
+    blueLed.name = 'spikeLed';
+    blueLed.position.set(2.35, 0.14, 0);
+    group.add(pod, blueLed);
+
+    return group;
   }
 
   // 27. Pink Supercar Mazu Procession Palanquin (大甲/白沙屯媽祖「粉紅超跑」神轎隊伍)

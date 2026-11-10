@@ -1315,5 +1315,100 @@ export class ScooterController {
       this.mesh.setCargoVisual(this.currentCargoType, this.equippedVehicle || 'cygnus');
     }
   }
+
+  // Handlebar GPS Delivery Navigator (機車龍頭外送導航即時轉向儀)
+  updateGpsNavigation(targetPos, targetName = '外送顧客') {
+    const phoneMount = this.steeringStem?.getObjectByName('phoneMount') || this.mesh?.getObjectByName('phoneMount');
+    if (!phoneMount) return;
+    const ud = phoneMount.userData;
+    if (!ud) return;
+
+    let distMeters = 0;
+    let arrow = '↑';
+    let dirText = '保持直行';
+
+    if (targetPos) {
+      const dx = targetPos.x - this.position.x;
+      const dz = targetPos.z - this.position.z;
+      distMeters = Math.round(Math.hypot(dx, dz));
+
+      const targetAngle = Math.atan2(dx, dz);
+      let diff = targetAngle - this.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      if (distMeters < 12) {
+        arrow = '📍';
+        dirText = '即將抵達！';
+      } else if (diff > 0.6) {
+        arrow = '↱';
+        dirText = '前方右轉';
+      } else if (diff < -0.6) {
+        arrow = '↰';
+        dirText = '路口待轉';
+      } else {
+        arrow = '↑';
+        dirText = '保持直行';
+      }
+    } else {
+      arrow = '🛵';
+      dirText = '等待接單中';
+      distMeters = 0;
+    }
+
+    ud.currentArrow = arrow;
+    ud.currentDist = distMeters;
+    ud.currentText = dirText;
+
+    if (ud.lastArrow === arrow && ud.lastDist === distMeters) {
+      return;
+    }
+    ud.lastArrow = arrow;
+    ud.lastDist = distMeters;
+
+    if (!ud.canvas) return;
+    const ctx = ud.canvas.getContext?.('2d');
+    if (!ctx) return;
+
+    // Redraw GPS Delivery Navigator UI on 128x224 Canvas
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 128, 224);
+
+    // Top Green Status Header
+    ctx.fillStyle = '#059669';
+    ctx.fillRect(0, 0, 128, 38);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('★ 蜂鳥外送 GPS', 64, 24);
+
+    // Big Turn-by-Turn Indicator Card
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(8, 46, 112, 100);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(8, 46, 112, 100);
+
+    // Big Bold Glowing Directional Arrow
+    ctx.fillStyle = '#00f0ff';
+    ctx.font = 'bold 44px sans-serif';
+    ctx.fillText(arrow, 64, 102);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(dirText, 64, 134);
+
+    // Distance & Customer Bottom Bar
+    ctx.fillStyle = '#ffb703';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText(distMeters > 0 ? `${distMeters} m` : '---', 64, 175);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px sans-serif';
+    const shortName = (targetName || '送餐地點').substring(0, 7);
+    ctx.fillText(`📍 ${shortName}`, 64, 204);
+
+    if (ud.texture) ud.texture.needsUpdate = true;
+  }
 }
 

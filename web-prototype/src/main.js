@@ -472,6 +472,7 @@ class GameApp {
     this.gameMode = new GameMode(this.sound, this.boba);
     this.gameMode.initMissions(this.cityData.destinations);
     this.scene.add(this.gameMode.navArrow);
+    this.initRouteChevrons();
 
     this.gameMode.onCargoChange = (cargo) => {
       this.controller.setCargoType(cargo.id);
@@ -2247,6 +2248,12 @@ class GameApp {
             this.controller.longAccel
           );
         }
+
+        // Update 3D Handlebar Smartphone GPS Turn-by-Turn Navigation Screen
+        this.controller.updateGpsNavigation?.(
+          this.gameMode.currentTarget?.pos,
+          this.gameMode.currentTarget?.name
+        );
       } else {
         // Silence parked scooter engine while walking on foot
         this.controller.speed = 0;
@@ -2282,6 +2289,7 @@ class GameApp {
         const missionPos = isOnFoot ? this.taiwanSandbox.footPos : this.controller.position;
         this.gameMode.update(dt, missionPos, isOnFoot ? 0 : this.controller.speed);
       }
+      this.updateRouteChevrons(dt);
 
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
       this.taiwanSandbox?.update(dt, this.controller.keys, this.cityData.colliders);
@@ -2469,6 +2477,75 @@ class GameApp {
         <small style="color:#94a3b8">(${p.vehicle || 'cygnus'})</small>
       </div>
     `).join('');
+  }
+
+  initRouteChevrons() {
+    this.routeChevronsGroup = new THREE.Group();
+    this.routeChevronsGroup.name = 'routeChevrons';
+    this.routeChevronsGroup.visible = false;
+    this.routeChevrons = [];
+
+    const chevronMat = new THREE.MeshBasicMaterial({
+      color: 0x00f0ff,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    for (let i = 0; i < 6; i++) {
+      const chev = new THREE.Group();
+      const barGeo = new THREE.PlaneGeometry(0.32, 1.1);
+      barGeo.rotateX(-Math.PI / 2);
+
+      const leftBar = new THREE.Mesh(barGeo, chevronMat);
+      leftBar.rotation.y = -Math.PI / 4;
+      leftBar.position.set(-0.42, 0, 0);
+
+      const rightBar = new THREE.Mesh(barGeo, chevronMat);
+      rightBar.rotation.y = Math.PI / 4;
+      rightBar.position.set(0.42, 0, 0);
+
+      chev.add(leftBar, rightBar);
+      chev.position.y = 0.04;
+      this.routeChevronsGroup.add(chev);
+      this.routeChevrons.push(chev);
+    }
+    this.scene.add(this.routeChevronsGroup);
+  }
+
+  updateRouteChevrons(dt) {
+    if (!this.routeChevronsGroup) return;
+    const isDelivering = this.gameMode.state === 'DELIVERING' && Boolean(this.gameMode.currentTarget?.pos);
+    this.routeChevronsGroup.visible = isDelivering;
+    if (!isDelivering) return;
+
+    const playerPos = this.controller.position;
+    const targetPos = this.gameMode.currentTarget.pos;
+    const dir = new THREE.Vector3().subVectors(targetPos, playerPos);
+    const totalDist = dir.length();
+    if (totalDist < 0.1) return;
+    dir.normalize();
+
+    this.chevronAnim = ((this.chevronAnim || 0) + dt * 14.0) % 24.0;
+    const headingAngle = Math.atan2(dir.x, dir.z);
+
+    this.routeChevrons.forEach((chev, idx) => {
+      const distOffset = 3.5 + idx * 4.2 + (this.chevronAnim * 0.35);
+      if (distOffset < totalDist) {
+        chev.visible = true;
+        chev.position.x = playerPos.x + dir.x * distOffset;
+        chev.position.z = playerPos.z + dir.z * distOffset;
+        chev.position.y = 0.04;
+        chev.rotation.y = headingAngle;
+        const fade = Math.sin((idx / 6) * Math.PI);
+        chev.children.forEach(c => {
+          if (c.material) c.material.opacity = Math.max(0.15, fade * 0.85);
+        });
+      } else {
+        chev.visible = false;
+      }
+    });
   }
 
   onResize() {

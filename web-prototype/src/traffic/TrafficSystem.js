@@ -27,6 +27,7 @@ export class TrafficSystem {
     this.betelNutKiosks = [];
     this.roastChickenPickups = [];
     this.policeCheckpoints = [];
+    this.spikeStrips = [];
     this.commuterScooters = [];
     this.streetHogs = [];
     this.garbageTrucks = [];
@@ -362,6 +363,21 @@ export class TrafficSystem {
         });
       }
 
+      // 18.5. Police Spike Strip (警方破胎釘刺帶)
+      if (seg.hasSpikeStrip) {
+        const strip = this.factory.createSpikeStrip();
+        strip.position.set(seg.spikeStripX || 0, 0, seg.spikeStripZ);
+        this.scene.add(strip);
+        this.spikeStrips.push({
+          mesh: strip,
+          pos: new THREE.Vector3(seg.spikeStripX || 0, 0, seg.spikeStripZ),
+          led: strip.getObjectByName('spikeLed'),
+          strobeTimer: 0,
+          triggered: false,
+          evaded: false
+        });
+      }
+
       // 19. Street Tyrant Space Hogs (路霸佔位器：破辦公椅 / 水泥油漆桶 / 盆栽)
       if (seg.hasStreetHog) {
         const hog = this.factory.createStreetHogObstacle(seg.hogType);
@@ -408,16 +424,17 @@ export class TrafficSystem {
         });
       }
 
-      // 22. Night Market Pushcart Stalls (夜市特色流動攤販)
+      // 22. Night Market Pushcart Stalls (夜市特色流動攤販：香腸/地瓜球/臭豆腐)
       if (seg.hasMarketStall) {
-        const stall = this.factory.createNightMarketStall(seg.stallType);
+        const stallType = seg.stallType !== undefined ? seg.stallType : Math.floor(Math.random() * 3);
+        const stall = this.factory.createNightMarketStall(stallType);
         stall.position.set(seg.stallX, 0, seg.stallZ);
         stall.rotation.y = seg.stallX > 0 ? -Math.PI / 2 : Math.PI / 2;
         this.scene.add(stall);
         this.marketStalls.push({
           mesh: stall,
           pos: new THREE.Vector3(seg.stallX, 0, seg.stallZ),
-          type: seg.stallType,
+          type: stallType,
           dodgeAwarded: false
         });
       }
@@ -777,6 +794,26 @@ export class TrafficSystem {
     const staticVehicles = [...this.taxis, ...this.trucks];
     staticVehicles.forEach(veh => {
       const dist = veh.pos.distanceTo(playerPos);
+      const isTaxi = this.taxis.some(t => t.mesh === veh.mesh);
+
+      // Interactive Taxi Horn Battle & Passenger Banter (小黃運將開譙與乘客對話)
+      if (isTaxi) {
+        const isHonking = Boolean(playerController.keys['h'] || playerController.hornPressed);
+        if (dist < 6.5 && isHonking && !veh.honkGreeted) {
+          veh.honkGreeted = true;
+          this.sound?.speak('叭啥啦！少年欸趕投胎喔？！');
+          this.triggerCombo('【小黃運將怒按喇叭開譙】按啥叭！', 400);
+          const tH = setTimeout(() => { veh.honkGreeted = false; }, 8000);
+          tH?.unref?.();
+        } else if (dist < 3.8 && Math.abs(playerSpeed) > 15 && !veh.passengerSpoke) {
+          veh.passengerSpoke = true;
+          this.sound?.speak('後座乘客：司機大哥開快點，高鐵要跑了啦！');
+          this.triggerCombo('【後座乘客趕高鐵】運將油門踩到底！', 350);
+          const tP = setTimeout(() => { veh.passengerSpoke = false; }, 12000);
+          tP?.unref?.();
+        }
+      }
+
       if (dist < 1.45) {
         playerController.triggerCrash(10);
       } else if (dist < 1.82 && playerSpeed > 12 && !playerController.isCrashed) {
@@ -794,7 +831,10 @@ export class TrafficSystem {
           playerController.triggerSlipstreamBoost?.(1.15);
           const isThreadNeedle = this.lastNearMissTime && (now - this.lastNearMissTime < 1800);
           this.lastNearMissTime = now;
-          if (isThreadNeedle) {
+          if (isTaxi && dist < 2.3) {
+            this.triggerCombo('【剪刀腳極限切入小黃前方】運將氣急敗壞！', 500);
+            this.sound?.speak('運將：『閃啦！沒看到我在切車道喔！』');
+          } else if (isThreadNeedle) {
             this.triggerCombo('【台灣鑽車縫大神】極限連閃尾流推進！', 350);
           } else {
             this.triggerCombo('擦身而過・尾流加速！', 180);
@@ -1494,18 +1534,64 @@ export class TrafficSystem {
         this.onRivalIntimidated?.(2.0);
         this.triggerCombo('⚡ 刷卡超車搶單猴！尾流加速啟動！', 800);
         this.sound?.speak('猴子甘拜下風！');
-        setTimeout(() => { rm.dodgeAwarded = false; }, 8000);
+        const tRival = setTimeout(() => { rm.dodgeAwarded = false; }, 8000);
+        tRival?.unref?.();
       }
     });
 
-    // 22. Update Night Market Food Stalls (夜市流動攤販穿梭)
+    // 22. Update Night Market Food Stalls (夜市特色攤販蒸氣與飄香)
     this.marketStalls.forEach(st => {
+      // Animate rising steam puffs
+      if (st.mesh.userData?.steamPuffs) {
+        st.mesh.userData.steamPuffs.forEach(puff => {
+          puff.position.y += dt * (puff.userData.speed || 0.4);
+          const h = puff.position.y;
+          if (h > 1.2) {
+            puff.position.y = 0;
+            puff.position.x = (Math.random() - 0.5) * 0.35;
+            puff.position.z = (Math.random() - 0.5) * 0.3;
+          }
+          puff.material.opacity = Math.max(0, 0.4 * (1 - h / 1.2));
+          puff.scale.setScalar(1 + h * 0.8);
+        });
+      }
+
       const dist = st.pos.distanceTo(playerPos);
-      if (!st.dodgeAwarded && dist < 2.5 && playerSpeed > 24 && !playerController.isCrashed) {
+      if (!st.dodgeAwarded && dist < 2.8 && playerSpeed > 24 && !playerController.isCrashed) {
         st.dodgeAwarded = true;
-        const stallName = st.type === 0 ? '炭烤香腸攤' : '黑糖地瓜球攤';
-        this.triggerCombo(`穿梭夜市${stallName}！不用排隊！`, 350);
-        setTimeout(() => { st.dodgeAwarded = false; }, 6000);
+        const stallNames = ['炭烤香腸攤', '黑糖地瓜球攤', '深坑酥炸臭豆腐攤'];
+        const stallName = stallNames[(st.type || 0) % 3];
+        this.triggerCombo(`穿梭夜市${stallName}！香氣撲鼻！`, 350);
+        const tStall = setTimeout(() => { st.dodgeAwarded = false; }, 6000);
+        tStall?.unref?.();
+      }
+    });
+
+    // 22.5. Update Police Spike Strips (警方破胎釘刺帶)
+    this.spikeStrips.forEach(sp => {
+      sp.strobeTimer = (sp.strobeTimer || 0) + dt;
+      if (sp.led) {
+        sp.led.visible = Math.floor(sp.strobeTimer * 8) % 2 === 0;
+      }
+
+      const dist = sp.pos.distanceTo(playerPos);
+      if (dist < 2.2) {
+        // Airborne / Wheelie Jump Evasion
+        if ((playerController.isWheelie || playerController.isAirborne) && !sp.evaded) {
+          sp.evaded = true;
+          this.triggerCombo('【神之飛越破胎釘刺帶！】警網攔截失敗！', 1600);
+          this.sound?.speak('神之起跳！完全沒刺到輪胎！');
+        } else if (!playerController.isWheelie && !playerController.isAirborne && !sp.triggered && Math.abs(playerPos.x - sp.pos.x) < 2.4) {
+          sp.triggered = true;
+          playerController.speed *= 0.35;
+          playerController.emitGutterSparks?.(playerPos);
+          this.sound?.playWallScrape?.();
+          this.sound?.speak('糟糕！壓到警方破胎釘刺帶啦！');
+          if (this.onFineEvent) this.onFineEvent('【刺穿輪胎】強行衝越攔截點', 350);
+        }
+      } else if (dist > 15) {
+        sp.triggered = false;
+        sp.evaded = false;
       }
     });
 
