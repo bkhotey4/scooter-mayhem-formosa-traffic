@@ -619,6 +619,89 @@ export class ModelFactory {
     });
     scooter.add(kitGas);
 
+    // 6. Legendary SYM Wolf 125 Motorcycle Kit (野狼傳奇 125 經典檔車套件)
+    const kitWolf = new THREE.Group();
+    kitWolf.name = 'vehicleKit_wolf125';
+    kitWolf.visible = false;
+    const wolfSteel = new THREE.MeshStandardMaterial({ color: 0x212121, metalness: 0.85, roughness: 0.2 });
+    const chromeMat = this.materials.chrome;
+    // Teardrop Tank
+    const tankGeo = new THREE.CylinderGeometry(0.18, 0.12, 0.58, 16);
+    tankGeo.rotateX(Math.PI / 2);
+    const tank = new THREE.Mesh(tankGeo, new THREE.MeshStandardMaterial({ color: 0xb71c1c, metalness: 0.7, roughness: 0.2 }));
+    tank.position.set(0, 0.78, 0.08);
+    // Tank chrome side badges
+    [-0.17, 0.17].forEach(tx => {
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.08, 0.22), chromeMat);
+      badge.position.set(tx, 0.78, 0.08);
+      kitWolf.add(badge);
+    });
+    // Retro Round Headlight
+    const roundLight = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.09, 16), chromeMat);
+    roundLight.rotation.x = Math.PI / 2;
+    roundLight.position.set(0, 0.96, 0.76);
+    // Exposed Engine Cylinder Block with cooling fins
+    const engineBlock = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.32), wolfSteel);
+    engineBlock.position.set(0, 0.38, 0.05);
+    for (let f = 0; f < 5; f++) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.012, 0.36), chromeMat);
+      fin.position.set(0, 0.28 + f * 0.05, 0.05);
+      kitWolf.add(fin);
+    }
+    // Twin rear shocks with chrome springs
+    [-1, 1].forEach(side => {
+      const shock = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.38, 8), chromeMat);
+      shock.position.set(side * 0.25, 0.45, -0.45);
+      shock.rotation.x = 0.35;
+      kitWolf.add(shock);
+    });
+    // Upswept Megaphone Torpedo Exhaust Pipe
+    const pipeGeo = new THREE.CylinderGeometry(0.04, 0.075, 0.78, 12);
+    pipeGeo.rotateX(Math.PI / 2);
+    const pipe = new THREE.Mesh(pipeGeo, chromeMat);
+    pipe.position.set(0.28, 0.28, -0.42);
+    pipe.rotation.y = -0.18;
+    pipe.rotation.x = 0.14;
+    kitWolf.add(tank, roundLight, engineBlock, pipe);
+    scooter.add(kitWolf);
+
+    // 7. Classic 50cc 2-Stroke Scooter Kit (經典綠牌買菜小五十 / 菜籃小綿羊套件)
+    const kitBreeze = new THREE.Group();
+    kitBreeze.name = 'vehicleKit_breeze50';
+    kitBreeze.visible = false;
+    const basketWhite = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.5 });
+    // Front Wire Mesh Shopping Basket
+    const basketBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.28), basketWhite);
+    basketBox.position.set(0, 0.72, 0.78);
+    // Fresh scallions (一把青蔥)
+    const scallionMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.6 });
+    for (let sc = 0; sc < 3; sc++) {
+      const scallion = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.38, 6), scallionMat);
+      scallion.position.set(-0.1 + sc * 0.1, 0.82, 0.78);
+      scallion.rotation.z = (sc - 1) * 0.18;
+      scallion.rotation.x = 0.25;
+      kitBreeze.add(scallion);
+    }
+    // Rolled daily newspaper (報紙捲)
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.9 });
+    const newsPaper = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.28, 8), paperMat);
+    newsPaper.rotation.z = Math.PI / 2;
+    newsPaper.position.set(0.05, 0.76, 0.82);
+    // Retro legshield apron trim
+    const apronTrim = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.55, 0.04), basketWhite);
+    apronTrim.position.set(0, 0.55, 0.52);
+    // Vintage round chrome rearview mirrors
+    [-0.24, 0.24].forEach(mx => {
+      const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 6), chromeMat);
+      mirrorStem.position.set(mx, 1.15, 0.45);
+      const mirrorHead = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12), chromeMat);
+      mirrorHead.position.set(mx, 1.25, 0.45);
+      mirrorHead.rotation.x = -0.2;
+      kitBreeze.add(mirrorStem, mirrorHead);
+    });
+    kitBreeze.add(basketBox, newsPaper, apronTrim);
+    scooter.add(kitBreeze);
+
     // Exhaust Pipe (Right Side)
     const exhaustGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.65);
     exhaustGeo.rotateX(Math.PI / 2);

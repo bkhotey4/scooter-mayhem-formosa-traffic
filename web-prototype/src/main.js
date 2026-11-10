@@ -1123,7 +1123,7 @@ class GameApp {
 
   cycleVehicle() {
     if (!this.shop) return;
-    const vids = ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank'].filter(v => this.career.isUnlocked('vehicle', v));
+    const vids = ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank', 'breeze50', 'wolf125'].filter(v => this.career.isUnlocked('vehicle', v));
     const currentIdx = vids.indexOf(this.shop.equipped.vehicle);
     const nextVid = vids[(currentIdx + 1) % vids.length];
     this.shop.equipped.vehicle = nextVid;
@@ -1961,14 +1961,34 @@ class GameApp {
 
     ctx.restore();
 
-    // 1. Draw Destination Beacon (Pulsing Green dot)
+    // 1. Draw Destination Beacon (Pulsing Green dot or Edge Chevron Pointer)
     if (this.gameMode.currentTarget) {
       const bPos = worldToRadar(this.gameMode.currentTarget.pos.x, this.gameMode.currentTarget.pos.z);
-      const pulse = (Math.sin(Date.now() * 0.008) + 1) * 2;
-      ctx.fillStyle = '#00e676';
-      ctx.beginPath();
-      ctx.arc(bPos.x, bPos.y, 4 + pulse, 0, Math.PI * 2);
-      ctx.fill();
+      const dist = Math.hypot(bPos.x - cx, bPos.y - cy);
+      if (dist <= 52) {
+        const pulse = (Math.sin(Date.now() * 0.008) + 1) * 2;
+        ctx.fillStyle = '#00e676';
+        ctx.beginPath();
+        ctx.arc(bPos.x, bPos.y, 4 + pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(bPos.x, bPos.y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const ang = Math.atan2(bPos.y - cy, bPos.x - cx);
+        const rx = cx + Math.cos(ang) * 51;
+        const ry = cy + Math.sin(ang) * 51;
+        ctx.save();
+        ctx.translate(rx, ry);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#00e676';
+        ctx.beginPath();
+        ctx.moveTo(5, 0); ctx.lineTo(-4, -4); ctx.lineTo(-2, 0); ctx.lineTo(-4, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     // 2. Draw Alphard hazard vans (Red squares)
@@ -2182,6 +2202,31 @@ class GameApp {
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
+
+    // 4.12 Four District Cultural Interactive Landmarks on Radar
+    const districtHotspots = [
+      { x: 6.5, z: -420, color: '#4dd0e1', sym: '泉' },  // Yangmingshan Hot Spring
+      { x: 58.5, z: 348.5, color: '#00e676', sym: '電' }, // 101 Battery Swap
+      { x: -216.5, z: -5.5, color: '#ffb74d', sym: '跳' },// Wharf Jump Ramp
+      { x: 210, z: 123.5, color: '#ffd54f', sym: '廟' }   // Ciyou Temple Blessing
+    ];
+    districtHotspots.forEach(hp => {
+      const hr = worldToRadar(hp.x, hp.z);
+      if (Math.hypot(hr.x - cx, hr.y - cy) < 54) {
+        ctx.fillStyle = hp.color;
+        ctx.beginPath();
+        ctx.arc(hr.x, hr.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#111827';
+        ctx.font = 'bold 6.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(hp.sym, hr.x, hr.y);
+      }
+    });
 
     // 5. Draw Player at Center (Cyan forward arrow)
     ctx.fillStyle = '#00e5ff';

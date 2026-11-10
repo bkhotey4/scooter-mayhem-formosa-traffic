@@ -10,8 +10,8 @@ export const LEVELS = [
   { level: 5, xp: 3000, title: '外送平台紅人', unlocks: [['vehicle', 'vespa']] },
   { level: 6, xp: 4500, title: '北宜過彎王', unlocks: [['outfit', 'temple_rider']] },
   { level: 7, xp: 6300, title: '九天玄女車神', unlocks: [['vehicle', 'gas_tank']] },
-  { level: 8, xp: 8400, title: '台北傳說外送員', unlocks: [] },
-  { level: 9, xp: 10800, title: '全台外送天王', unlocks: [] },
+  { level: 8, xp: 8400, title: '台北傳說外送員', unlocks: [['vehicle', 'breeze50']] },
+  { level: 9, xp: 10800, title: '全台外送天王', unlocks: [['vehicle', 'wolf125']] },
   { level: 10, xp: 13500, title: '福爾摩沙車神', unlocks: [] }
 ];
 

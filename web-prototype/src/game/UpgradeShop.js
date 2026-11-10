@@ -12,7 +12,9 @@ export class UpgradeShop {
         { id: 'haomai', name: '豪邁 125 (國民神車)', cost: 0, desc: '前裝經典金屬菜籃，極耐撞！碰撞損耗減半', icon: '🧺', owned: true },
         { id: 'vespa', name: '偉士牌復古白鐵 (150cc)', cost: 0, desc: '文青復古象牙白金屬身，直線極速可達 92 km/h！', icon: '✨', owned: true },
         { id: 'many', name: '光陽 Many 110 (小鋼炮)', cost: 0, desc: '極度輕巧！起步彈射加速 +40%，鑽車縫王者', icon: '⚡', owned: true },
-        { id: 'gas_tank', name: '阿公瓦斯車 (20kg雙桶)', cost: 0, desc: '後座雙桶大瓦斯 ｜ 重量級霸主 ｜ 氣閥噴射推進', icon: '🔥', owned: true }
+        { id: 'gas_tank', name: '阿公瓦斯車 (20kg雙桶)', cost: 0, desc: '後座雙桶大瓦斯 ｜ 重量級霸主 ｜ 氣閥噴射推進', icon: '🔥', owned: true },
+        { id: 'breeze50', name: '金旺/小五十 (菜籃綿羊)', cost: 0, desc: '正宗青蔥買菜籃 ｜ 輕量化極限鑽車 ｜ 文青窄巷霸主', icon: '🛵', owned: true },
+        { id: 'wolf125', name: '野狼傳奇 125 (復古檔車)', cost: 0, desc: '水滴電鍍油箱 ｜ 經典打檔引擎 ｜ 極速可破 95 km/h！', icon: '🐺', owned: true }
       ],
       box: [
         { id: 'foam', name: '原廠保溫箱', cost: 0, desc: '標準外送箱，顛簸無緩衝', icon: '📦', owned: true },
@@ -148,6 +150,14 @@ export class UpgradeShop {
       baseAccel = 15;
       baseMaxSpeed = 21; // ~76 km/h
       this.scooter.crashResistance = 0.35; // Heavy steel frame and gas tanks absorb shock!
+    } else if (this.equipped.vehicle === 'breeze50') {
+      baseAccel = 24; // snappy off-the-line launch
+      baseMaxSpeed = 18; // ~65 km/h
+      this.scooter.crashResistance = 0.9;
+    } else if (this.equipped.vehicle === 'wolf125') {
+      baseAccel = 22;
+      baseMaxSpeed = 26.5; // ~95 km/h high-speed roar!
+      this.scooter.crashResistance = 0.7;
     } else {
       // Cygnus (Standard)
       this.scooter.crashResistance = 1.0;

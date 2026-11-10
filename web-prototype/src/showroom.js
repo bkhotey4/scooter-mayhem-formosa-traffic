@@ -48,13 +48,15 @@ controls.minDistance = 1.8; controls.maxDistance = 11; controls.autoRotateSpeed 
 
 const factory = new ModelFactory();
 const models = new Map();
-const SCOOTER_IDS = new Set(['cygnus', 'haomai', 'vespa', 'many', 'gas_tank']);
+const SCOOTER_IDS = new Set(['cygnus', 'haomai', 'vespa', 'many', 'gas_tank', 'breeze50', 'wolf125']);
 const metadata = {
   cygnus: ['勁戰四代 · 城市外送神車', '雙鷹眼 H4 大燈罩、金色倒叉氣瓶避震、空力側翼與專業外送保溫裝備。'],
   haomai: ['經典豪邁 125 · 耐操買菜車', '復古方型大燈、車頭黑色鐵網買菜籃（內含青蔥）與高扭力傳動。'],
   vespa: ['象牙白偉士牌 · 歐風復古', '寬版前盾鍍鉻邊條、雙圓後視鏡、車尾備胎皮套與象牙白烤漆。'],
   many: ['復古水鑽魅力車 · 時尚鑽縫', '玫瑰金大燈飾圈、施華洛世奇水鑽環、後座鍍鉻小靠背與輕巧車身。'],
   gas_tank: ['瓦斯行鐵架王 · 重裝霸主', '深灰角鋼焊接重型貨架、腳踏板備用 20kg 紅鋼瓶與無敵抗撞底盤。'],
+  breeze50: ['經典小五十 · 買菜小綿羊', '白色線條前置買菜籃、新鮮青蔥與報紙捲、經典白鐵護弓與極限鑽縫靈活性。'],
+  wolf125: ['野狼傳奇 125 · 經典檔車', '水滴型經典烤漆油箱、復古圓形鍍鉻子彈大燈、雙槍後避震與斜翹白鐵魚雷排氣管。'],
   van: ['都會廂型車 · 街邊日常', '獨立玻璃座艙、鍍鉻水箱罩、LED 燈組、多幅輪圈與可開啟車門。'],
   taxi: ['台灣小黃 · 城市穿梭', '傾斜擋風玻璃、獨立車頂、金黃色車漆與發光 TAXI 頂燈。'],
   truck: ['藍色發財車 · 老城生活', '圓角駕駛室、側窗後視鏡、貨斗護欄與六支瓦斯桶。'],

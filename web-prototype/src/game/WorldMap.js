@@ -42,7 +42,10 @@ export class WorldMap {
     const found = this.progress.visit(this.app.controller.position);
     if (!found) return;
     const count = this.progress.visited.size;
-    this.toast.textContent = count === this.app.cityData.landmarks.length ? '全區散策家！六枚紀念章收集完成' : `發現 ${found.name} · 紀念章 ${count}/6`;
+    const total = this.app.cityData?.landmarks?.length || 12;
+    this.toast.textContent = count === total
+      ? `🎉 全區散策大師！${total} 枚紀念章全數收集完成！`
+      : `發現 ${found.name} · 紀念章 ${count}/${total}`;
     this.toast.classList.add('visible');
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.classList.remove('visible'), 4500);
@@ -50,37 +53,136 @@ export class WorldMap {
   render() {
     const { cityData, controller, gameMode } = this.app;
     const visited = this.progress.visited;
-    this.dialog.querySelector('#exploration-count').textContent = visited.size === cityData.landmarks.length ? '全區散策家 · 全部完成' : `已收集 ${visited.size} / ${cityData.landmarks.length} 枚紀念章`;
+    const totalLandmarks = cityData.landmarks.length;
+    this.dialog.querySelector('#exploration-count').textContent = visited.size === totalLandmarks
+      ? `全區散策大師 · ${totalLandmarks} 處地標全部完成！`
+      : `已收集 ${visited.size} / ${totalLandmarks} 枚紀念章`;
     this.dialog.querySelector('#exploration-list').replaceChildren(...cityData.landmarks.map(p => {
-      const li = document.createElement('li'); li.textContent = `${visited.has(p.id) ? '●' : '○'} ${p.name}`; return li;
+      const li = document.createElement('li');
+      li.textContent = `${visited.has(p.id) ? '●' : '○'} ${p.name}`;
+      return li;
     }));
+
     const ctx = this.canvas.getContext('2d');
-    const scale = 1.18;
-    const point = (x, z) => [320 + x * scale, 380 + z * scale];
-    ctx.fillStyle = '#182f31'; ctx.fillRect(0, 0, 640, 760);
-    ctx.fillStyle = '#2b5c69'; ctx.fillRect(320 - 146 * scale - 12 * scale, 380 - 270 * scale, 24 * scale, 540 * scale);
-    ctx.strokeStyle = '#658078'; ctx.lineCap = 'round';
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Dynamic scale to fit expanded bounds (520m x 880m)
+    const bounds = cityData.bounds || { minX: -260, maxX: 260, minZ: -440, maxZ: 440 };
+    const cityW = bounds.maxX - bounds.minX;
+    const cityL = bounds.maxZ - bounds.minZ;
+    const scale = Math.min((w - 70) / cityW, (h - 70) / cityL);
+    const originX = w / 2 - ((bounds.minX + bounds.maxX) / 2) * scale;
+    const originY = h / 2 - ((bounds.minZ + bounds.maxZ) / 2) * scale;
+    const point = (x, z) => [originX + x * scale, originY + z * scale];
+
+    // Background base
+    ctx.fillStyle = '#142728';
+    ctx.fillRect(0, 0, w, h);
+
+    // Western Tamsui River (淡水河水岸藍色公路)
+    const [riverX1, riverY1] = point(-255, bounds.minZ);
+    const [riverX2, riverY2] = point(-225, bounds.maxZ);
+    ctx.fillStyle = '#1b4b59';
+    ctx.fillRect(riverX1, riverY1, riverX2 - riverX1, riverY2 - riverY1);
+    ctx.save();
+    ctx.fillStyle = 'rgba(128, 222, 234, 0.35)';
+    ctx.font = '13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('淡 水 河 藍 色 公 路', (riverX1 + riverX2) / 2, h / 2);
+    ctx.restore();
+
+    // Road network
+    ctx.strokeStyle = '#52726b';
+    ctx.lineCap = 'round';
     for (const r of cityData.roads) {
-      ctx.lineWidth = r.width * scale;
-      ctx.beginPath(); ctx.moveTo(...point(r.x1, r.z1)); ctx.lineTo(...point(r.x2, r.z2)); ctx.stroke();
+      ctx.lineWidth = Math.max(3, r.width * scale * 0.85);
+      ctx.beginPath();
+      ctx.moveTo(...point(r.x1, r.z1));
+      ctx.lineTo(...point(r.x2, r.z2));
+      ctx.stroke();
     }
-    ctx.font = '20px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#ede2c2';
-    ctx.fillText('北 ↑', 28, 35);
+
+    // 4 District Badges & Region Labels
+    ctx.font = 'bold 12px sans-serif';
+    const districtLabels = [
+      { text: '【陽明山冷水坑景觀山道】', x: 0, z: -430, color: '#a5d6a7' },
+      { text: '【信義都會 101 商圈】', x: 40, z: 430, color: '#80deea' },
+      { text: '【大稻埕碼頭貨櫃市集】', x: -205, z: -70, color: '#ffe082' },
+      { text: '【松山慈祐宮饒河夜市】', x: 200, z: 70, color: '#ffab91' },
+      { text: '【中正大道 / 台北車站】', x: 0, z: 12, color: '#fff59d' }
+    ];
+    districtLabels.forEach(dl => {
+      const [lx, ly] = point(dl.x, dl.z);
+      ctx.fillStyle = dl.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(dl.text, lx, ly);
+    });
+
+    // North Compass
     ctx.font = '16px sans-serif';
-    for (const p of cityData.landmarks) {
-      const [x, y] = point(p.x, p.z);
-      ctx.fillStyle = visited.has(p.id) ? '#f3c86b' : '#e3e5d6';
-      ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill();
-      ctx.textAlign = p.x < 0 ? 'right' : 'left';
-      ctx.fillText(p.name, x + (p.x < 0 ? -12 : 12), y - 10);
-    }
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ede2c2';
+    ctx.fillText('北 ↑', 20, 28);
+
+    // Active Delivery Route (Glowing dashed GPS line)
     if (gameMode.state === 'DELIVERING' && gameMode.currentTarget) {
       const p = gameMode.currentTarget.pos;
-      ctx.fillStyle = '#ff89a1'; ctx.beginPath(); ctx.arc(...point(p.x, p.z), 8, 0, Math.PI * 2); ctx.fill();
+      const [tx, ty] = point(p.x, p.z);
+      const [px, py] = point(controller.position.x, controller.position.z);
+
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = '#ff4081';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.restore();
+
+      // Destination target beacon
+      ctx.fillStyle = '#ff4081';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 3.5, 0, Math.PI * 2);
+      ctx.fill();
     }
-    const [x, y] = point(controller.position.x, controller.position.z);
-    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI - controller.heading);
-    ctx.fillStyle = '#65e9ee'; ctx.strokeStyle = '#10292c'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(8, 9); ctx.lineTo(0, 5); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+
+    // 12 Exploration Landmarks
+    ctx.font = '11px sans-serif';
+    for (const p of cityData.landmarks) {
+      const [x, y] = point(p.x, p.z);
+      const isVisited = visited.has(p.id);
+      ctx.fillStyle = isVisited ? '#ffd54f' : '#cfd8dc';
+      ctx.beginPath();
+      ctx.arc(x, y, isVisited ? 6 : 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = isVisited ? '#ffe082' : '#b0bec5';
+      ctx.textAlign = p.x < 0 ? 'right' : 'left';
+      ctx.fillText(p.name, x + (p.x < 0 ? -9 : 9), y + 3);
+    }
+
+    // Player arrow
+    const [px, py] = point(controller.position.x, controller.position.z);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(Math.PI - controller.heading);
+    ctx.fillStyle = '#00e5ff';
+    ctx.strokeStyle = '#05191c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(7, 8);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-7, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 }

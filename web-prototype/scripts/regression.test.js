@@ -1709,3 +1709,151 @@ test('Phase 10: Bespoke 3D district landmark architectures and cultural playabil
   assert.equal(c.isCrashed, false, 'Mazu shield absorbs collision and keeps rider upright');
   assert.ok(comboLog.some(t => t.includes('平安符顯靈')), 'amulet miracle combo triggers when crash is absorbed');
 });
+
+test('Phase 11: Classic Taiwanese Wolf 125 & Breeze 50 vehicles, responsive full-district WorldMap, and radar navigation', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { UpgradeShop } = await import('../src/game/UpgradeShop.js');
+  const { Career } = await import('../src/game/Career.js');
+  const { WorldMap } = await import('../src/game/WorldMap.js');
+  const { LANDMARKS, WORLD_BOUNDS, ROADS } = await import('../src/city/ExplorationWorld.js');
+
+  const factory = new ModelFactory();
+  const scooterMesh = factory.createPlayerScooter();
+
+  // 1. 3D Model Kits for Wolf 125 and Breeze 50
+  const wolfKit = scooterMesh.getObjectByName('vehicleKit_wolf125');
+  assert.ok(wolfKit, 'scooter has 3D Wolf 125 motorcycle kit');
+  assert.equal(wolfKit.visible, false, 'kit defaults to hidden until equipped');
+
+  const breezeKit = scooterMesh.getObjectByName('vehicleKit_breeze50');
+  assert.ok(breezeKit, 'scooter has 3D Breeze 50 scooter kit with scallion basket');
+  assert.equal(breezeKit.visible, false, 'breeze kit defaults to hidden until equipped');
+
+  // 2. UpgradeShop catalog & vehicle dynamics
+  const c = controller();
+  c.mesh = scooterMesh;
+  const mockBoba = {
+    sealHp: 100,
+    sealMaxHp: 100,
+    boxEquipment: 'foam',
+    applyHandlingModifiers() {},
+    getTitle: () => '',
+    getStat1Label: () => '',
+    getStat2Label: () => '',
+    getStat1Value: () => '',
+    getStat2Value: () => '',
+    getStat1Pct: () => 100,
+    getStat2Pct: () => 100,
+    statusMessage: ''
+  };
+  const shop = new UpgradeShop(null, mockBoba, c);
+
+  const vehicleIds = shop.items.vehicle.map(v => v.id);
+  assert.ok(vehicleIds.includes('wolf125'), 'catalog offers Wolf 125 classic gear motorcycle');
+  assert.ok(vehicleIds.includes('breeze50'), 'catalog offers Breeze 50 green-plate grocery scooter');
+
+  // Equip Wolf 125
+  shop.equipped.vehicle = 'wolf125';
+  shop.applyUpgrades();
+  assert.equal(c.maxSpeed, 26.5, 'Wolf 125 has high highway top speed');
+  assert.equal(c.acceleration, 22, 'Wolf 125 has spirited acceleration');
+  assert.equal(c.crashResistance, 0.7, 'Wolf 125 has tuned crash resistance');
+
+  // Equip Breeze 50
+  shop.equipped.vehicle = 'breeze50';
+  shop.applyUpgrades();
+  assert.equal(c.maxSpeed, 18, 'Breeze 50 is speed-limited to 65 km/h');
+  assert.equal(c.acceleration, 24, 'Breeze 50 has snappy off-the-line launch acceleration');
+  assert.equal(c.crashResistance, 0.9, 'Breeze 50 handles alleys with high agility');
+
+  // Visual toggle
+  c.updateVisualUpgrades(shop.equipped, factory);
+  assert.equal(breezeKit.visible, true, 'breeze kit mesh is visible when equipped');
+  assert.equal(wolfKit.visible, false, 'wolf kit mesh is hidden when breeze equipped');
+
+  shop.equipped.vehicle = 'wolf125';
+  c.updateVisualUpgrades(shop.equipped, factory);
+  assert.equal(wolfKit.visible, true, 'wolf kit mesh is visible when equipped');
+  assert.equal(breezeKit.visible, false, 'breeze kit mesh is hidden when wolf equipped');
+
+  // 3. Career unlock progression
+  const career = new Career({ getItem: () => null, setItem: () => {} });
+  career.xp = 8500; // Level 8
+  assert.equal(career.isUnlocked('vehicle', 'breeze50'), true, 'Level 8 unlocks Breeze 50');
+  assert.equal(career.isUnlocked('vehicle', 'wolf125'), false, 'Level 8 has not yet unlocked Wolf 125');
+
+  career.xp = 11000; // Level 9
+  assert.equal(career.isUnlocked('vehicle', 'wolf125'), true, 'Level 9 unlocks Wolf 125');
+
+  // 4. WorldMap responsive scaling & full 12-landmark stamp tracking
+  const makeFakeEl = (tag = 'div') => ({
+    tagName: tag.toUpperCase(),
+    id: '',
+    textContent: '',
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {},
+    getAttribute: () => '',
+    addEventListener() {},
+    removeEventListener() {},
+    insertAdjacentElement() {},
+    querySelector: (sel) => {
+      if (sel === 'canvas') return {
+        width: 640,
+        height: 760,
+        getContext: () => ({
+          clearRect() {},
+          fillRect() {},
+          beginPath() {},
+          moveTo() {},
+          lineTo() {},
+          stroke() {},
+          arc() {},
+          fill() {},
+          fillText() {},
+          save() {},
+          restore() {},
+          translate() {},
+          rotate() {},
+          setLineDash() {},
+          closePath() {}
+        })
+      };
+      return makeFakeEl('div');
+    },
+    querySelectorAll: () => [],
+    replaceChildren() {},
+    append() {},
+    focus() {},
+    showModal() {},
+    close() {}
+  });
+
+  globalThis.document = {
+    createElement: makeFakeEl,
+    getElementById: () => makeFakeEl('button'),
+    body: { append() {} }
+  };
+
+  const fakeApp = {
+    running: true,
+    controller: c,
+    sound: { updateEngine() {} },
+    gameMode: { state: 'DELIVERING', currentTarget: { pos: { x: 65, z: 345 } } },
+    cityData: {
+      bounds: WORLD_BOUNDS,
+      roads: ROADS,
+      landmarks: LANDMARKS
+    }
+  };
+
+  const worldMap = new WorldMap(fakeApp);
+  worldMap.render();
+
+  // Test stamp progression
+  for (const lm of LANDMARKS) {
+    c.position.set(lm.x, 0, lm.z);
+    worldMap.update(true);
+  }
+  assert.equal(worldMap.progress.visited.size, 12, 'all 12 exploration landmarks can be stamped');
+  assert.ok(worldMap.toast.textContent.includes('12') || worldMap.toast.textContent.includes('十二'), 'toast celebrates 12 stamps complete');
+});

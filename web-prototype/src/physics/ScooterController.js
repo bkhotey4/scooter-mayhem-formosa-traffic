@@ -1300,6 +1300,16 @@ export class ScooterController {
         cowl.material = matGas;
         seatBody.material = matGas;
         if (basket) basket.visible = false;
+      } else if (equipped.vehicle === 'wolf125') {
+        const matWolf = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.25, metalness: 0.5 });
+        cowl.material = matWolf;
+        seatBody.material = matWolf;
+        if (basket) basket.visible = false;
+      } else if (equipped.vehicle === 'breeze50') {
+        const matBreeze = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.45 });
+        cowl.material = matBreeze;
+        seatBody.material = matBreeze;
+        if (basket) basket.visible = true;
       } else {
         // Cygnus (Cyan/Teal standard)
         cowl.material = factory.materials.scooterBodyTeal;
@@ -1312,7 +1322,9 @@ export class ScooterController {
         haomai: [0.86, 1.08, 0.85, 0.94],
         vespa: [1.18, 1.05, 0.8, 1.12],
         many: [0.88, 0.9, 0.88, 0.9],
-        gas_tank: [1.1, 1.02, 1.05, 1.15]
+        gas_tank: [1.1, 1.02, 1.05, 1.15],
+        wolf125: [0.82, 1.15, 1.25, 1.1],
+        breeze50: [0.8, 0.85, 0.8, 0.85]
       };
       const shape = shapes[equipped.vehicle] || shapes.cygnus;
       cowl.scale.set(shape[0], shape[1], shape[2]);
@@ -1320,9 +1332,9 @@ export class ScooterController {
       const fender = this.mesh.getObjectByName('scooterFender');
       if (fender) fender.material = cowl.material;
 
-      // Toggle vehicle-specific 3D custom body kits (Cygnus / Haomai / Vespa / Many / Gas Tank)
+      // Toggle vehicle-specific 3D custom body kits (Cygnus / Haomai / Vespa / Many / Gas Tank / Wolf 125 / Breeze 50)
       const activeVehicleId = equipped.vehicle || 'cygnus';
-      ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank'].forEach((vid) => {
+      ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank', 'wolf125', 'breeze50'].forEach((vid) => {
         const kit = this.mesh.getObjectByName(`vehicleKit_${vid}`);
         if (kit) kit.visible = (vid === activeVehicleId);
       });
