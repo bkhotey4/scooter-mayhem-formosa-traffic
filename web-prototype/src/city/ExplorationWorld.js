@@ -122,6 +122,46 @@ export function expandWorld(scene, factory, colliders) {
     }
   }
 
+  // 12 Exploration Landmark Pillars & Bespoke 3D District Architectures
+  if (factory.createYangmingHotSpringPavilion) {
+    const yangmingModel = factory.createYangmingHotSpringPavilion();
+    yangmingModel.position.set(0, 0, -420);
+    scene.add(yangmingModel);
+    colliders.push({ minX: -4.3, maxX: 4.3, minZ: -424.3, maxZ: -415.7, type: 'wall' });
+    colliders.push({ minX: 4.0, maxX: 9.0, minZ: -422.5, maxZ: -417.5, type: 'box' });
+  }
+
+  if (factory.createTaipei101Skybridge) {
+    const taipei101Model = factory.createTaipei101Skybridge();
+    taipei101Model.position.set(65, 0, 345);
+    scene.add(taipei101Model);
+    // Tower podium & skybridge support pillars colliders
+    colliders.push({ minX: 74.0, maxX: 84.0, minZ: 340.5, maxZ: 349.5, type: 'wall' });
+    colliders.push({ minX: 55.2, maxX: 56.4, minZ: 344.4, maxZ: 345.6, type: 'box' });
+    colliders.push({ minX: 73.6, maxX: 74.8, minZ: 344.4, maxZ: 345.6, type: 'box' });
+    colliders.push({ minX: 57.5, maxX: 59.5, minZ: 348.0, maxZ: 349.0, type: 'box' });
+  }
+
+  if (factory.createDadaochengWharfMarket) {
+    const dadaochengModel = factory.createDadaochengWharfMarket();
+    dadaochengModel.position.set(-210, 0, 0);
+    scene.add(dadaochengModel);
+    // Shipping container clusters & pier colliders
+    colliders.push({ minX: -212.0, maxX: -207.5, minZ: -3.5, maxZ: 8.5, type: 'wall' });
+    colliders.push({ minX: -217.5, maxX: -213.5, minZ: -0.5, maxZ: 5.5, type: 'wall' });
+    colliders.push({ minX: -231.5, maxX: -225.5, minZ: -4.5, maxZ: 9.5, type: 'wall' });
+  }
+
+  if (factory.createCiyouTemplePalace) {
+    const ciyouModel = factory.createCiyouTemplePalace();
+    ciyouModel.position.set(210, 0, 115);
+    scene.add(ciyouModel);
+    // Temple grand hall & entrance arch columns
+    colliders.push({ minX: 201.5, maxX: 218.5, minZ: 108.5, maxZ: 121.5, type: 'wall' });
+    colliders.push({ minX: 203.0, maxX: 204.0, minZ: 106.0, maxZ: 107.0, type: 'box' });
+    colliders.push({ minX: 216.0, maxX: 217.0, minZ: 106.0, maxZ: 107.0, type: 'box' });
+  }
+
   // 12 Exploration Landmark Pillars
   for (const p of LANDMARKS) {
     const marker = new THREE.Group();

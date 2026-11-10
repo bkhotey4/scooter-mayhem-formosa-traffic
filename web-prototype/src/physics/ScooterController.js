@@ -1156,6 +1156,17 @@ export class ScooterController {
 
   triggerCrash(knockbackForce = 12) {
     if (this.isCrashed || this.collisionCooldown > 0) return;
+    if (this.hasMazuShield) {
+      this.hasMazuShield = false;
+      this.collisionCooldown = 1.2;
+      this.bumpJolt = 0.2;
+      this.sound?.playTempleGong?.();
+      this.sound?.speak?.('松山媽祖庇佑！平安符消災解厄！');
+      if (this.onComboCallback) {
+        this.onComboCallback('【平安符顯靈】媽祖金光護體化解車禍！', 800);
+      }
+      return;
+    }
     this.isCrashed = true;
     this.collisionCooldown = 1.6;
     this.crashTimer = 0;

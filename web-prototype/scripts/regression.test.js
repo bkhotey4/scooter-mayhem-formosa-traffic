@@ -1602,3 +1602,110 @@ test('Phase 9 map expansion: 520m x 880m city bounds, 4 new districts, 12 landma
   assert.ok(c.position.x <= 260 && c.position.x >= -260, 'controller respects expanded X bounds');
   assert.ok(c.position.z <= 440 && c.position.z >= -440, 'controller respects expanded Z bounds');
 });
+
+test('Phase 10: Bespoke 3D district landmark architectures and cultural playability interactivity', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+
+  const factory = new ModelFactory();
+
+  // 1. Yangmingshan Lengshuikeng Viewing Pavilion & Geothermal Hot Spring
+  const ym = factory.createYangmingHotSpringPavilion();
+  assert.equal(ym.name, 'yangmingHotSpringPavilion');
+  assert.ok(ym.getObjectByName('mountainTelescope'), 'has mountain viewing telescope');
+  const hotSpring = ym.getObjectByName('geothermalHotSpring');
+  assert.ok(hotSpring, 'has geothermal hot spring pool');
+  assert.ok(hotSpring.userData.steamPuffs.length >= 3, 'hot spring has animated steam puffs');
+  assert.ok(ym.getObjectByName('sakuraTree'), 'has mountain cherry blossom tree');
+
+  // 2. Taipei 101 Skyscraper Silhouette & Xinyi Skybridge
+  const t101 = factory.createTaipei101Skybridge();
+  assert.equal(t101.name, 'taipei101Skybridge');
+  assert.ok(t101.getObjectByName('taipei101Tower'), 'has 101 pagoda tower modules');
+  assert.ok(t101.getObjectByName('strobeLight'), 'has communication spire strobe light');
+  assert.ok(t101.getObjectByName('xinyiSkywalk'), 'has elevated glass skybridge');
+  const swap = t101.getObjectByName('batterySwapStation');
+  assert.ok(swap, 'has Gogoro battery swap station');
+  assert.equal(swap.userData.batterySlots.length, 24, 'has 24 hexagonal battery slots');
+
+  // 3. Dadaocheng Wharf Container Market & Ferry Boat Pier
+  const wharf = factory.createDadaochengWharfMarket();
+  assert.equal(wharf.name, 'dadaochengWharfMarket');
+  assert.ok(wharf.userData.festoonLights.length >= 6, 'has festive fairy string lights');
+  assert.ok(wharf.getObjectByName('dadaochengFerry'), 'has docked Blue Highway ferry boat');
+  assert.ok(wharf.getObjectByName('ferryRadar'), 'ferry has rotating marine radar');
+  assert.ok(wharf.getObjectByName('wharfJumpRamp'), 'has extreme stunt jump ramp');
+
+  // 4. Songshan Ciyou Temple Grand Palace Architecture
+  const ciyou = factory.createCiyouTemplePalace();
+  assert.equal(ciyou.name, 'ciyouTemplePalace');
+  const cauldron = ciyou.getObjectByName('celestialIncenseCauldron');
+  assert.ok(cauldron, 'has celestial bronze incense cauldron');
+  assert.ok(cauldron.userData.smokePuffs.length >= 3, 'cauldron has animated smoke puffs');
+  assert.ok(ciyou.getObjectByName('raohePailou'), 'has Raohe Night Market welcoming pailou arch');
+
+  // 5. ExpandWorld Scene Integration
+  const scene = new THREE.Scene();
+  const colliders = [];
+  expandWorld(scene, factory, colliders);
+  assert.ok(scene.getObjectByName('yangmingHotSpringPavilion'), 'expanded world includes Yangmingshan pavilion');
+  assert.ok(scene.getObjectByName('taipei101Skybridge'), 'expanded world includes 101 skybridge');
+  assert.ok(scene.getObjectByName('dadaochengWharfMarket'), 'expanded world includes Dadaocheng market');
+  assert.ok(scene.getObjectByName('ciyouTemplePalace'), 'expanded world includes Ciyou temple palace');
+  assert.ok(colliders.length > 20, 'expanded world populates architectural colliders');
+
+  // 6. District Playability Interactivity with TrafficSystem & ScooterController
+  let comboLog = [];
+  const fakeSound = {
+    playWaterSplash() {},
+    playUpgradeChime() {},
+    playJump() {},
+    playTempleGong() {},
+    speak() {}
+  };
+  const traffic = new TrafficSystem(scene, factory, fakeSound);
+  traffic.triggerCombo = (title, pts) => { comboLog.push(title); };
+  traffic.onBobaHeal = () => {};
+
+  const c = controller();
+  c.onComboCallback = (title) => { comboLog.push(title); };
+
+  // 6.1. Yangmingshan Hot Spring SPA
+  comboLog = [];
+  c.position.set(6.5, 0, -420);
+  c.speed = 2; // slow relaxing stop
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('陽明山地熱溫泉SPA')), 'visiting hot spring triggers healing SPA combo');
+  assert.ok(c.isTireBoosted, 'hot spring SPA grants tire boost');
+
+  // 6.2. Taipei 101 Smart Battery Swap
+  comboLog = [];
+  c.position.set(58.5, 0, 348.5);
+  c.speed = 2; // slow stop at battery kiosk
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('信義101智慧換電')), 'swapping battery triggers Gogoro swap combo');
+  assert.ok(c.isNitro, 'battery swap activates instant full nitro');
+
+  // 6.3. Dadaocheng Wharf Stunt Jump Ramp
+  comboLog = [];
+  c.position.set(-216.5, 0, -5.5);
+  c.speed = 10; // ~36 km/h
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('大稻埕碼頭飛車躍江')), 'launching off wharf ramp triggers leap of faith combo');
+  assert.ok(c.airVelY >= 8.0, 'ramp imparts massive vertical jump air velocity');
+
+  // 6.4. Songshan Ciyou Temple Mazu Blessing & Crash Shield
+  comboLog = [];
+  c.position.set(210, 0, 123.5);
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('松山慈祐宮媽祖庇佑')), 'approaching incense cauldron grants Mazu blessing');
+  assert.equal(c.hasMazuShield, true, 'player receives Mazu sacred protection shield');
+
+  // 6.5. Crash with Mazu Shield absorbs collision
+  comboLog = [];
+  c.triggerCrash(12);
+  assert.equal(c.hasMazuShield, false, 'shield consumed upon crash');
+  assert.equal(c.isCrashed, false, 'Mazu shield absorbs collision and keeps rider upright');
+  assert.ok(comboLog.some(t => t.includes('平安符顯靈')), 'amulet miracle combo triggers when crash is absorbed');
+});

@@ -5265,6 +5265,546 @@ export class ModelFactory {
 
     return group;
   }
+
+  // 39. Yangmingshan Lengshuikeng Viewing Pavilion & Geothermal Sulfur Steam Vent (陽明山冷水坑雙層木石觀景涼亭與硫磺地熱溫泉水池)
+  createYangmingHotSpringPavilion() {
+    const group = new THREE.Group();
+    group.name = 'yangmingHotSpringPavilion';
+
+    // Stone Terrace Platform (高山花崗岩觀景基台)
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, roughness: 0.85 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.7 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x334d40, roughness: 0.5 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xffb300, metalness: 0.8, roughness: 0.25 });
+
+    const platform = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.45, 8.5), stoneMat);
+    platform.position.y = 0.225;
+    group.add(platform);
+
+    // 4 Corner Pillars + 2 Middle Pillars (深棕色原木立柱)
+    const pillarPositions = [
+      [-3.4, -3.4], [3.4, -3.4], [-3.4, 3.4], [3.4, 3.4],
+      [0, -3.4], [0, 3.4]
+    ];
+    pillarPositions.forEach(([px, pz]) => {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 3.6, 12), woodMat);
+      col.position.set(px, 2.025, pz);
+      group.add(col);
+    });
+
+    // Traditional Pavilion Tiered Hipped Roof with Flying Eaves (歇山四角飛簷仿古屋頂)
+    const roof1 = new THREE.Mesh(new THREE.ConeGeometry(5.8, 1.8, 4), roofMat);
+    roof1.rotateY(Math.PI / 4);
+    roof1.position.set(0, 4.3, 0);
+    group.add(roof1);
+
+    const roof2 = new THREE.Mesh(new THREE.ConeGeometry(3.6, 1.2, 4), roofMat);
+    roof2.rotateY(Math.PI / 4);
+    roof2.position.set(0, 5.2, 0);
+    group.add(roof2);
+
+    // Brass Mountain Viewing Telescope on Swivel Tripod (高山雙筒全景望遠鏡)
+    const telescopeGroup = new THREE.Group();
+    telescopeGroup.name = 'mountainTelescope';
+    telescopeGroup.position.set(0, 0.45, 3.6);
+    const tripod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.16, 1.1, 8), brassMat);
+    tripod.position.y = 0.55;
+    const scopes = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.16, 0.65), brassMat);
+    scopes.position.set(0, 1.15, 0);
+    scopes.rotation.x = -0.15;
+    telescopeGroup.add(tripod, scopes);
+    group.add(telescopeGroup);
+
+    // Trail Map Wooden Signboard (冷水坑步道全區導覽牌)
+    const mapTex = this.createTextTexture('陽明山國家公園', '#2e7d32', '#ffffff', 32, '冷水坑・七星山 標高 740m');
+    const mapSign = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 1.3, 0.1),
+      new THREE.MeshStandardMaterial({ map: mapTex })
+    );
+    mapSign.position.set(-3.2, 1.6, 0);
+    mapSign.rotation.y = Math.PI / 2;
+    group.add(mapSign);
+
+    // Geothermal Hot Spring Pool & Sulfur Fumarole Vent (天然硫磺溫泉湯池與噴氣孔)
+    const hotSpringGroup = new THREE.Group();
+    hotSpringGroup.name = 'geothermalHotSpring';
+    hotSpringGroup.position.set(6.5, 0, 0);
+
+    // Outer stone rim
+    const poolRim = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.9, 0.5, 20), stoneMat);
+    poolRim.position.y = 0.25;
+    // Turquoise mineral hot spring water
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x26c6da,
+      roughness: 0.05,
+      metalness: 0.35,
+      transparent: true,
+      opacity: 0.85
+    });
+    const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.55, 0.42, 20), waterMat);
+    poolWater.position.y = 0.26;
+    hotSpringGroup.add(poolRim, poolWater);
+
+    // Yellow Sulfur mineral rock clusters (金黃硫磺沉積岩石)
+    const sulfurMat = new THREE.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.95 });
+    for (let s = 0; s < 5; s++) {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4 + (s % 3) * 0.15, 0), sulfurMat);
+      const angle = (s / 5) * Math.PI * 2;
+      rock.position.set(Math.cos(angle) * 2.3, 0.35, Math.sin(angle) * 2.3);
+      hotSpringGroup.add(rock);
+    }
+
+    // Animated Translucent White Thermal Steam Puffs (地熱裊裊白煙)
+    const steamPuffs = [];
+    const steamMat = new THREE.MeshBasicMaterial({
+      color: 0xf5f5f5,
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false
+    });
+    for (let p = 0; p < 4; p++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.55 + p * 0.2, 10, 8), steamMat);
+      puff.position.set((p % 2 === 0 ? 0.3 : -0.3), 0.8 + p * 0.7, (p % 3 === 0 ? 0.25 : -0.25));
+      puff.userData = { speed: 0.8 + p * 0.2, maxHeight: 3.8, baseHeight: 0.6 };
+      hotSpringGroup.add(puff);
+      steamPuffs.push(puff);
+    }
+    hotSpringGroup.userData.steamPuffs = steamPuffs;
+    group.add(hotSpringGroup);
+
+    // Taiwanese Mountain Cherry Blossom Tree (緋寒櫻)
+    const sakura = new THREE.Group();
+    sakura.name = 'sakuraTree';
+    sakura.position.set(-6.5, 0, -2.5);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 3.2, 8), woodMat);
+    trunk.position.y = 1.6;
+    sakura.add(trunk);
+
+    const pinkMat1 = new THREE.MeshStandardMaterial({ color: 0xff80ab, roughness: 0.8 });
+    const pinkMat2 = new THREE.MeshStandardMaterial({ color: 0xf48fb1, roughness: 0.8 });
+    for (let k = 0; k < 6; k++) {
+      const blossom = new THREE.Mesh(new THREE.SphereGeometry(1.0 + (k % 2) * 0.3, 8, 8), k % 2 === 0 ? pinkMat1 : pinkMat2);
+      const theta = (k / 6) * Math.PI * 2;
+      blossom.position.set(Math.cos(theta) * 0.9, 2.8 + (k % 3) * 0.5, Math.sin(theta) * 0.9);
+      sakura.add(blossom);
+    }
+    group.add(sakura);
+
+    return group;
+  }
+
+  // 40. Taipei 101 Skyscraper Pagoda Silhouette & Elevated Xinyi Skybridge (信義都會101摩天大樓基座與威秀空中天橋)
+  createTaipei101Skybridge() {
+    const group = new THREE.Group();
+    group.name = 'taipei101Skybridge';
+
+    // 101 Tower Facade Materials
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x00b0ff,
+      roughness: 0.1,
+      metalness: 0.85,
+      transparent: true,
+      opacity: 0.9
+    });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, metalness: 0.7, roughness: 0.3 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x37474f, metalness: 0.6, roughness: 0.4 });
+
+    // 101 Tower Base & Pagoda Modules (8-Tier Bamboo Rhythm)
+    const towerGroup = new THREE.Group();
+    towerGroup.name = 'taipei101Tower';
+    towerGroup.position.set(14.0, 0, 0);
+
+    // Podium Base
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(9.0, 4.0, 9.0), steelMat);
+    podium.position.y = 2.0;
+    towerGroup.add(podium);
+
+    // 6 Inverted Trapezoid Pagoda Segments (節節高升竹節盒型)
+    for (let t = 0; t < 6; t++) {
+      const topR = 4.2 - t * 0.22;
+      const botR = 3.6 - t * 0.22;
+      const tier = new THREE.Mesh(new THREE.CylinderGeometry(topR, botR, 2.6, 4), glassMat);
+      tier.rotateY(Math.PI / 4);
+      tier.position.y = 4.0 + 1.3 + t * 2.5;
+      towerGroup.add(tier);
+
+      // Gold Ruyi ornamental motif on tier corner
+      const ruyi = new THREE.Mesh(new THREE.TorusGeometry(topR * 0.95, 0.12, 6, 8), goldMat);
+      ruyi.rotateX(Math.PI / 2);
+      ruyi.position.y = 4.0 + 2.5 + t * 2.5;
+      towerGroup.add(ruyi);
+    }
+
+    // Top Communication Spire & Warning Beacon
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.45, 6.0, 8), steelMat);
+    spire.position.y = 22.0;
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.3, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 2.5 })
+    );
+    beacon.name = 'strobeLight';
+    beacon.position.y = 25.0;
+    towerGroup.add(spire, beacon);
+    group.add(towerGroup);
+
+    // Elevated Xinyi Glass Skybridge spanning over the boulevard (信義威秀空橋)
+    const bridgeGroup = new THREE.Group();
+    bridgeGroup.name = 'xinyiSkywalk';
+
+    // Supporting Concrete & Steel Pillars (X = ±9.2m)
+    [-9.2, 9.2].forEach(px => {
+      const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 7.5, 12), steelMat);
+      pCol.position.set(px, 3.75, 0);
+      bridgeGroup.add(pCol);
+    });
+
+    // Bridge Walkway Deck (Elevation Y = 7.5m, clearing scooter height easily)
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.6 });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.5, 4.2), deckMat);
+    deck.position.y = 7.5;
+    bridgeGroup.add(deck);
+
+    // Tinted Glass Railings & Space Truss Canopy
+    const bridgeGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x80deea,
+      transparent: true,
+      opacity: 0.6,
+      roughness: 0.05
+    });
+    [-2.0, 2.0].forEach(pz => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(19.0, 1.4, 0.08), bridgeGlassMat);
+      rail.position.set(0, 8.4, pz);
+      bridgeGroup.add(rail);
+    });
+
+    const roofTruss = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.25, 4.4), steelMat);
+    roofTruss.position.set(0, 9.3, 0);
+    bridgeGroup.add(roofTruss);
+
+    // Illuminated Neon Signboards on bridge facade
+    const bridgeTex = this.createTextTexture('XINYI SKYWALK', '#1a237e', '#00e5ff', 32, '信義商圈・都會空中走廊');
+    const signF = new THREE.Mesh(new THREE.BoxGeometry(7.5, 1.2, 0.1), new THREE.MeshStandardMaterial({ map: bridgeTex }));
+    signF.position.set(0, 8.4, 2.15);
+    const signB = new THREE.Mesh(new THREE.BoxGeometry(7.5, 1.2, 0.1), new THREE.MeshStandardMaterial({ map: bridgeTex }));
+    signB.position.set(0, 8.4, -2.15);
+    signB.rotation.y = Math.PI;
+    bridgeGroup.add(signF, signB);
+    group.add(bridgeGroup);
+
+    // Gogoro-style Smart Battery Swapping Station (智慧電池交換站)
+    const swapStation = new THREE.Group();
+    swapStation.name = 'batterySwapStation';
+    swapStation.position.set(-6.5, 0, 3.5);
+
+    const kioskMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.3 });
+    const kiosk = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.2, 0.7), kioskMat);
+    kiosk.position.y = 1.1;
+    swapStation.add(kiosk);
+
+    // 24 Glowing Hexagonal Green Battery Slots (4 rows of 6)
+    const greenMat = new THREE.MeshStandardMaterial({
+      color: 0x00e676,
+      emissive: 0x00e676,
+      emissiveIntensity: 1.8,
+      roughness: 0.2
+    });
+    const slots = [];
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 6; c++) {
+        const slot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 6), greenMat);
+        slot.rotation.x = Math.PI / 2;
+        slot.position.set(-0.62 + c * 0.25, 0.45 + r * 0.28, 0.36);
+        swapStation.add(slot);
+        slots.push(slot);
+      }
+    }
+    swapStation.userData.batterySlots = slots;
+
+    // Station Header Sign
+    const swapTex = this.createTextTexture('GOGORO NETWORK', '#00c853', '#ffffff', 32, '智慧換電・6秒滿電出發');
+    const swapSign = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 0.05), new THREE.MeshStandardMaterial({ map: swapTex }));
+    swapSign.position.set(0, 1.95, 0.36);
+    swapStation.add(swapSign);
+    group.add(swapStation);
+
+    return group;
+  }
+
+  // 41. Dadaocheng Wharf Cargo Container Market & Ferry Boat Pier (大稻埕碼頭貨櫃市集與水岸棧橋渡輪)
+  createDadaochengWharfMarket() {
+    const group = new THREE.Group();
+    group.name = 'dadaochengWharfMarket';
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.5 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6d4c41, roughness: 0.8 });
+    const waterMat = new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.1, metalness: 0.7 });
+
+    // 4 Stacked Colorful Shipping Cargo Containers (海運彩繪貨櫃: 藍、黃、橙、綠)
+    const containerColors = [0x0277bd, 0xfbc02d, 0xd84315, 0x00897b];
+    const containerConfigs = [
+      { x: 0, y: 1.3, z: 0, rot: 0, color: containerColors[0] },
+      { x: 0, y: 1.3, z: 4.8, rot: 0, color: containerColors[1] },
+      { x: 0.4, y: 3.9, z: 2.4, rot: 0, color: containerColors[2] },
+      { x: -5.2, y: 1.3, z: 2.4, rot: Math.PI / 2, color: containerColors[3] }
+    ];
+
+    containerConfigs.forEach(cfg => {
+      const cMat = new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.4, metalness: 0.2 });
+      const cBox = new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.6, 6.2), cMat);
+      cBox.position.set(cfg.x, cfg.y, cfg.z);
+      cBox.rotation.y = cfg.rot;
+
+      // Corrugated slats on sides
+      for (let s = -2.5; s <= 2.5; s += 0.5) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.3, 0.18), steelMat);
+        slat.position.set(1.51, 0, s);
+        cBox.add(slat);
+      }
+      group.add(cBox);
+    });
+
+    // Rooftop Bistro Patio on top of container 3
+    const patioDeck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.15, 6.4), woodMat);
+    patioDeck.position.set(0.4, 5.25, 2.4);
+    group.add(patioDeck);
+
+    // Parasol & Bistro Table
+    const parasolMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
+    const umbrella = new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.6, 8), parasolMat);
+    umbrella.position.set(0.4, 7.2, 2.4);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.0, 8), steelMat);
+    pole.position.set(0.4, 6.2, 2.4);
+    group.add(umbrella, pole);
+
+    // Festoon Fairy String Lights (暖黃夜間氣氛串燈)
+    const festoonLights = [];
+    const lightMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, emissive: 0xffb300, emissiveIntensity: 1.8 });
+    for (let f = 0; f < 8; f++) {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), lightMat);
+      bulb.position.set(-2.0 + f * 0.6, 5.8 + Math.sin(f * 0.6) * 0.25, 5.6);
+      group.add(bulb);
+      festoonLights.push(bulb);
+    }
+    group.userData.festoonLights = festoonLights;
+
+    // Market Signboard: "PIER 5 大稻埕碼頭 貨櫃市集"
+    const pierTex = this.createTextTexture('PIER 5 大稻埕碼頭', '#01579b', '#ffd600', 32, '貨櫃啤酒・夕照水岸市集');
+    const pierSign = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.1), new THREE.MeshStandardMaterial({ map: pierTex }));
+    pierSign.position.set(1.6, 4.2, 5.6);
+    group.add(pierSign);
+
+    // Wooden Waterfront Pier Boardwalk extending toward the river (碼頭浮動棧道木平台)
+    const pierBoardwalk = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.35, 18.0), woodMat);
+    pierBoardwalk.position.set(-9.5, 0.18, 2.4);
+    group.add(pierBoardwalk);
+
+    // Mooring Bollards on the pier edge
+    const bollardMat = new THREE.MeshStandardMaterial({ color: 0x212121, metalness: 0.8 });
+    [-5.0, 0, 5.0].forEach(bz => {
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.55, 10), bollardMat);
+      bollard.position.set(-12.8, 0.45, 2.4 + bz);
+      group.add(bollard);
+    });
+
+    // Docked Dadaocheng Blue Highway Ferry Boat (藍色公路客輪/渡輪)
+    const ferryGroup = new THREE.Group();
+    ferryGroup.name = 'dadaochengFerry';
+    ferryGroup.position.set(-18.5, 0, 2.4);
+
+    // Hull (Streamlined Navy Blue & White)
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x0d47a1, roughness: 0.4 });
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.6, 14.0), hullMat);
+    hull.position.y = 0.8;
+    ferryGroup.add(hull);
+
+    // Cabin Deck (White with Panoramic Tinted Windows)
+    const cabinMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.3 });
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.4, 10.5), cabinMat);
+    cabin.position.y = 2.2;
+    ferryGroup.add(cabin);
+
+    // Rotating Marine Radar Antenna (旋轉航海雷達天線)
+    const radarGroup = new THREE.Group();
+    radarGroup.name = 'ferryRadar';
+    radarGroup.position.set(0, 3.2, 2.5);
+    const radarDome = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.12, 12), steelMat);
+    const radarArm = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.08, 0.12), steelMat);
+    radarArm.position.y = 0.12;
+    radarGroup.add(radarDome, radarArm);
+    ferryGroup.add(radarGroup);
+
+    // Twin Exhaust Smokestacks
+    [-0.8, 0.8].forEach(sx => {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.0, 8), steelMat);
+      pipe.position.set(sx, 3.3, -2.5);
+      ferryGroup.add(pipe);
+    });
+
+    group.add(ferryGroup);
+
+    // Extreme Waterfront Stunt Jump Ramp (碼頭極限飛車跳台)
+    const rampGroup = new THREE.Group();
+    rampGroup.name = 'wharfJumpRamp';
+    rampGroup.position.set(-6.5, 0, -5.5);
+
+    const rampMat = new THREE.MeshStandardMaterial({ color: 0xd84315, roughness: 0.6 });
+    const rampMesh = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.8, 4.6), rampMat);
+    rampMesh.rotation.x = -0.16; // 9 degree incline
+    rampMesh.position.set(0, 0.4, 0);
+    rampGroup.add(rampMesh);
+
+    // Yellow Caution Chevrons on Ramp Face
+    const rampSignTex = this.createTextTexture('▲ 碼頭飛車 ▲', '#ffd600', '#d50000', 32, '極限飛躍跳台');
+    const rampSign = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.5, 0.05), new THREE.MeshStandardMaterial({ map: rampSignTex }));
+    rampSign.position.set(0, 0.4, 2.3);
+    rampGroup.add(rampSign);
+
+    group.add(rampGroup);
+
+    return group;
+  }
+
+  // 42. Songshan Ciyou Temple Grand Palace Architecture & Celestial Incense Cauldron (松山慈祐宮媽祖大廟三川殿與天公青銅香爐)
+  createCiyouTemplePalace() {
+    const group = new THREE.Group();
+    group.name = 'ciyouTemplePalace';
+
+    // Imperial Palace Color Palette
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.35 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffb300, roughness: 0.25, metalness: 0.4 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.8 });
+    const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.4, metalness: 0.65 });
+
+    // Elevated Granite Terrace Platform (三川殿高台基座)
+    const platform = new THREE.Mesh(new THREE.BoxGeometry(16.5, 0.65, 12.0), stoneMat);
+    platform.position.y = 0.325;
+    group.add(platform);
+
+    // Front Marble Steps (登廟玉階)
+    const steps = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.35, 2.5), stoneMat);
+    steps.position.set(0, 0.175, 6.8);
+    group.add(steps);
+
+    // 6 Front Columns: 4 Red Lacquer Columns + 2 Central Carved Dragon Columns (青石蟠龍柱)
+    const colX = [-6.2, -3.8, -1.4, 1.4, 3.8, 6.2];
+    colX.forEach(cx => {
+      const isDragon = Math.abs(cx) < 2.0;
+      const col = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.3, 0.34, 5.2, 12),
+        isDragon ? stoneMat : redMat
+      );
+      col.position.set(cx, 3.1, 5.0);
+
+      if (isDragon) {
+        // Spiral carved dragon relief band (盤龍浮雕圈)
+        for (let d = 0; d < 4; d++) {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.06, 6, 12), goldMat);
+          ring.rotation.x = Math.PI / 2 + 0.25;
+          ring.position.y = -1.5 + d * 0.9;
+          col.add(ring);
+        }
+      }
+      group.add(col);
+    });
+
+    // Double-Eave Hip-and-Gable Roof with Flying Eaves (歇山重檐黃金琉璃瓦燕尾飛簷)
+    // Lower Eave (下檐)
+    const lowerRoof = new THREE.Mesh(new THREE.BoxGeometry(17.8, 0.55, 13.2), goldMat);
+    lowerRoof.position.set(0, 5.8, 0);
+    group.add(lowerRoof);
+
+    // Upper Eave with Sweeping Flying Swallow-Tail Finials (上檐燕尾金脊)
+    const upperRoof = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.65, 10.5), goldMat);
+    upperRoof.position.set(0, 7.2, 0);
+    group.add(upperRoof);
+
+    // Ridge Crest: Double Dragons Flanking the Flaming Pearl (雙龍搶珠屋脊)
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.35, 0.4), redMat);
+    ridge.position.set(0, 7.8, 0);
+    const pearl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.35, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff5252, emissiveIntensity: 1.8 })
+    );
+    pearl.position.set(0, 8.2, 0);
+    group.add(ridge, pearl);
+
+    // Gilded Temple Plaque ("松山慈祐宮 湄洲天上聖母")
+    const templeTex = this.createTextTexture('松山慈祐宮', '#b71c1c', '#ffd600', 32, '湄洲天上聖母・護國佑民');
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.35, 0.12), new THREE.MeshStandardMaterial({ map: templeTex }));
+    plaque.position.set(0, 4.8, 5.2);
+    group.add(plaque);
+
+    // Grand Bronze Celestial Incense Cauldron (天公三足雙耳青銅大香爐)
+    const cauldronGroup = new THREE.Group();
+    cauldronGroup.name = 'celestialIncenseCauldron';
+    cauldronGroup.position.set(0, 0.65, 8.5);
+
+    // Tripod bronze cauldron
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.72, 0.85, 16), bronzeMat);
+    bowl.position.y = 0.65;
+    // Incense Ember Bed (紅熱香灰)
+    const emberMat = new THREE.MeshStandardMaterial({ color: 0xff3d00, emissive: 0xff6e40, emissiveIntensity: 1.2 });
+    const embers = new THREE.Mesh(new THREE.CircleGeometry(0.85, 16), emberMat);
+    embers.rotateX(-Math.PI / 2);
+    embers.position.y = 1.05;
+    cauldronGroup.add(bowl, embers);
+
+    // 2 Curved Dragon Ear Handles (雙龍耳)
+    [-1.05, 1.05].forEach(hx => {
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.08, 6, 12), bronzeMat);
+      handle.position.set(hx, 0.75, 0);
+      cauldronGroup.add(handle);
+    });
+
+    // 3 Tripod Legs
+    [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3].forEach(angle => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.55, 8), bronzeMat);
+      leg.position.set(Math.cos(angle) * 0.55, 0.25, Math.sin(angle) * 0.55);
+      cauldronGroup.add(leg);
+    });
+
+    // Animated Rising Incense Smoke Puffs (裊裊白煙香火)
+    const smokePuffs = [];
+    const smokeMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.35, depthWrite: false });
+    for (let sm = 0; sm < 3; sm++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.25 + sm * 0.12, 8, 8), smokeMat);
+      puff.position.set((sm % 2 === 0 ? 0.1 : -0.1), 1.25 + sm * 0.45, 0);
+      puff.userData = { speed: 0.6 + sm * 0.2, maxHeight: 2.8, baseHeight: 1.1 };
+      cauldronGroup.add(puff);
+      smokePuffs.push(puff);
+    }
+    cauldronGroup.userData.smokePuffs = smokePuffs;
+    group.add(cauldronGroup);
+
+    // Raohe Street Night Market Grand Welcoming Pailou Arch (饒河街夜市牌樓)
+    const pailouGroup = new THREE.Group();
+    pailouGroup.name = 'raohePailou';
+    pailouGroup.position.set(0, 0, -8.5);
+
+    // 2 Tall Ceremonial Gate Columns
+    [-6.5, 6.5].forEach(px => {
+      const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 6.8, 12), redMat);
+      pCol.position.set(px, 3.4, 0);
+      pailouGroup.add(pCol);
+    });
+
+    // Crossbeam & Golden Tiled Arch Roof
+    const pBeam = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.75, 1.2), redMat);
+    pBeam.position.set(0, 6.5, 0);
+    const pRoof = new THREE.Mesh(new THREE.BoxGeometry(16.5, 0.45, 2.2), goldMat);
+    pRoof.position.set(0, 7.1, 0);
+    pailouGroup.add(pBeam, pRoof);
+
+    // Dazzling Neon Calligraphy Sign ("饒河街觀光夜市 RAOHE NIGHT MARKET")
+    const raoheTex = this.createTextTexture('饒河街觀光夜市', '#d50000', '#ffd600', 34, 'RAOHE NIGHT MARKET 祈安賜福');
+    const raoheSign = new THREE.Mesh(new THREE.BoxGeometry(7.5, 1.35, 0.12), new THREE.MeshStandardMaterial({ map: raoheTex }));
+    raoheSign.position.set(0, 5.8, 0.65);
+    pailouGroup.add(raoheSign);
+
+    group.add(pailouGroup);
+
+    return group;
+  }
 }
 
 

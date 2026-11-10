@@ -1968,6 +1968,115 @@ export class TrafficSystem {
       }
     });
 
+    // 22.15. Update Bespoke Taiwanese District Landmarks & Cultural Playability Interactivity (4大特色城區互動與地標彩蛋)
+    // 1. Yangmingshan Geothermal Sulfur Hot Spring (陽明山冷水坑地熱溫泉水療SPA)
+    const ymPavilion = this.scene.getObjectByName('yangmingHotSpringPavilion');
+    if (ymPavilion) {
+      const hotSpringGroup = ymPavilion.getObjectByName('geothermalHotSpring');
+      if (hotSpringGroup && hotSpringGroup.userData.steamPuffs) {
+        hotSpringGroup.userData.steamPuffs.forEach(puff => {
+          puff.position.y += (puff.userData.speed || 0.8) * dt;
+          if (puff.position.y > (puff.userData.maxHeight || 3.8)) {
+            puff.position.y = puff.userData.baseHeight || 0.6;
+          }
+          puff.scale.setScalar(0.7 + (puff.position.y / 3.8) * 0.8);
+          if (puff.material) puff.material.opacity = Math.max(0, 0.45 * (1 - puff.position.y / 3.8));
+        });
+      }
+
+      const distYM = Math.hypot(playerPos.x - 6.5, playerPos.z - (-420));
+      if (distYM < 6.5 && playerSpeed < 14.0 && !this.ymSpringHealed && !playerController.isCrashed) {
+        this.ymSpringHealed = true;
+        this.sound?.playWaterSplash?.();
+        this.sound?.speak?.('陽明山冷水坑天然地熱溫泉：全車深層水療保養！');
+        this.onBobaHeal?.(100);
+        playerController.restoreCargoCondition?.();
+        playerController.tireBoostTimer = 22.0;
+        playerController.isTireBoosted = true;
+        this.triggerCombo('【陽明山地熱溫泉SPA】全車保養煥然一新！', 800);
+        const ty = setTimeout(() => { this.ymSpringHealed = false; }, 12000);
+        ty?.unref?.();
+      } else if (distYM > 20) {
+        this.ymSpringHealed = false;
+      }
+    }
+
+    // 2. Taipei 101 Skyscraper Strobe Light & Gogoro Battery Swapping Station (信義都會101航空警示燈與智慧換電站)
+    const t101 = this.scene.getObjectByName('taipei101Skybridge');
+    if (t101) {
+      const strobe = t101.getObjectByName('strobeLight');
+      if (strobe && strobe.material) {
+        strobe.material.emissiveIntensity = ((Date.now() % 1000) < 300) ? 3.0 : 0.3;
+      }
+
+      const dist101 = Math.hypot(playerPos.x - 58.5, playerPos.z - 348.5);
+      if (dist101 < 4.2 && playerSpeed < 12.0 && !this.batterySwapped && !playerController.isCrashed) {
+        this.batterySwapped = true;
+        this.sound?.playUpgradeChime?.();
+        this.sound?.speak?.('Gogoro 智慧換電站：『換電成功！6秒滿電出發！』');
+        playerController.nitroTimer = 8.0;
+        playerController.isNitro = true;
+        playerController.tireBoostTimer = 25.0;
+        playerController.isTireBoosted = true;
+        this.triggerCombo('【信義101智慧換電】6秒滿電出發！NITRO MAX！', 1000);
+        const tb = setTimeout(() => { this.batterySwapped = false; }, 12000);
+        tb?.unref?.();
+      } else if (dist101 > 18) {
+        this.batterySwapped = false;
+      }
+    }
+
+    // 3. Dadaocheng Wharf Extreme Ramp Jump & Blue Highway Ferry (大稻埕碼頭水岸飛車躍江與藍色公路渡輪)
+    const wharf = this.scene.getObjectByName('dadaochengWharfMarket');
+    if (wharf) {
+      const radar = wharf.getObjectByName('ferryRadar');
+      if (radar) {
+        radar.rotation.y += dt * 3.8;
+      }
+
+      const distWharf = Math.hypot(playerPos.x - (-216.5), playerPos.z - (-5.5));
+      if (distWharf < 3.8 && playerSpeed > 24 && !this.wharfJumpTriggered && !playerController.isCrashed) {
+        this.wharfJumpTriggered = true;
+        playerController.launchJump?.(8.5);
+        this.sound?.playJump?.();
+        this.triggerCombo('【大稻埕碼頭飛車躍江！】藍色公路極限特技！', 1200);
+        this.sound?.speak?.('大稻埕碼頭群眾歡呼：『太神啦！飛躍淡水河！』');
+        const tw = setTimeout(() => { this.wharfJumpTriggered = false; }, 8000);
+        tw?.unref?.();
+      } else if (distWharf > 20) {
+        this.wharfJumpTriggered = false;
+      }
+    }
+
+    // 4. Songshan Ciyou Temple Celestial Incense Cauldron & Mazu Divine Blessing (松山慈祐宮天公青銅香爐與媽祖護身符)
+    const ciyou = this.scene.getObjectByName('ciyouTemplePalace');
+    if (ciyou) {
+      const cauldron = ciyou.getObjectByName('celestialIncenseCauldron');
+      if (cauldron && cauldron.userData.smokePuffs) {
+        cauldron.userData.smokePuffs.forEach(sm => {
+          sm.position.y += (sm.userData.speed || 0.6) * dt;
+          if (sm.position.y > (sm.userData.maxHeight || 2.8)) {
+            sm.position.y = sm.userData.baseHeight || 1.1;
+          }
+          sm.scale.setScalar(0.6 + (sm.position.y / 2.8) * 0.9);
+          if (sm.material) sm.material.opacity = Math.max(0, 0.4 * (1 - sm.position.y / 2.8));
+        });
+      }
+
+      const distCiyou = Math.hypot(playerPos.x - 210, playerPos.z - 123.5);
+      if (distCiyou < 4.8 && !playerController.hasMazuShield && !this.ciyouBlessAwarded && !playerController.isCrashed) {
+        this.ciyouBlessAwarded = true;
+        playerController.hasMazuShield = true;
+        this.sound?.playTempleGong?.();
+        this.sound?.speak?.('松山慈祐宮天上聖母：『賜汝過爐平安符，逢凶化吉！』');
+        this.triggerCombo('【松山慈祐宮媽祖庇佑】行車平安！獲得過爐平安符！', 1000);
+        const tc = setTimeout(() => { this.ciyouBlessAwarded = false; }, 18000);
+        tc?.unref?.();
+      } else if (distCiyou > 25) {
+        this.ciyouBlessAwarded = false;
+      }
+    }
+
     // 23. Update Pink Supercar Mazu Procession (大甲/白沙屯媽祖「粉紅超跑」神轎隊伍)
     this.pinkSupercars.forEach(mazu => {
       mazu.swayTimer += dt * 5.0;
