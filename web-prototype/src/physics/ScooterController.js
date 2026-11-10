@@ -1055,7 +1055,7 @@ export class ScooterController {
     if (brakeLamp) brakeLamp.material.emissiveIntensity = braking ? 3.2 : 0.65;
     if (brakeGlow) brakeGlow.intensity = braking ? 2.6 : 0.7;
     const isBoosted = this.isNitro || this.apexBoostTimer > 0 || this.slipstreamTimer > 0;
-    this.sound?.updateEngine(this.getSpeedKmH(), throttle > 0, this.isPowerSliding, isBoosted);
+    this.sound?.updateEngine(this.getSpeedKmH(), throttle > 0, this.isPowerSliding, isBoosted, this.equippedVehicle || 'cygnus');
 
     // 10. Update particle systems
     this.updateParticles(dt);

@@ -1987,6 +1987,7 @@ export class TrafficSystem {
       const distYM = Math.hypot(playerPos.x - 6.5, playerPos.z - (-420));
       if (distYM < 6.5 && playerSpeed < 14.0 && !this.ymSpringHealed && !playerController.isCrashed) {
         this.ymSpringHealed = true;
+        this.sound?.playHotSpringBubble?.();
         this.sound?.playWaterSplash?.();
         this.sound?.speak?.('陽明山冷水坑天然地熱溫泉：全車深層水療保養！');
         this.onBobaHeal?.(100);
@@ -2038,6 +2039,7 @@ export class TrafficSystem {
       if (distWharf < 3.8 && playerSpeed > 24 && !this.wharfJumpTriggered && !playerController.isCrashed) {
         this.wharfJumpTriggered = true;
         playerController.launchJump?.(8.5);
+        this.sound?.playFerryHorn?.();
         this.sound?.playJump?.();
         this.triggerCombo('【大稻埕碼頭飛車躍江！】藍色公路極限特技！', 1200);
         this.sound?.speak?.('大稻埕碼頭群眾歡呼：『太神啦！飛躍淡水河！』');

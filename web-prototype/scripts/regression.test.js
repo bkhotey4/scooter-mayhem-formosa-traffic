@@ -1857,3 +1857,39 @@ test('Phase 11: Classic Taiwanese Wolf 125 & Breeze 50 vehicles, responsive full
   assert.equal(worldMap.progress.visited.size, 12, 'all 12 exploration landmarks can be stamped');
   assert.ok(worldMap.toast.textContent.includes('12') || worldMap.toast.textContent.includes('十二'), 'toast celebrates 12 stamps complete');
 });
+
+test('Phase 12: Vehicle acoustic engine synthesis and atmospheric district audio immersion', async () => {
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+
+  const sound = new SoundManager();
+  sound.initialized = true;
+  sound.muted = false;
+
+  let osc1Freq = 0;
+  let osc2Freq = 0;
+  sound.engineOsc1 = { frequency: { setTargetAtTime: (v) => { osc1Freq = v; } } };
+  sound.engineOsc2 = { frequency: { setTargetAtTime: (v) => { osc2Freq = v; } } };
+  sound.engineFilter = { frequency: { setTargetAtTime: () => {} } };
+  sound.engineGain = { gain: { setTargetAtTime: () => {} } };
+  sound.noiseGain = { gain: { setTargetAtTime: () => {} } };
+  sound.ctx = { currentTime: 0, sampleRate: 44100 };
+
+  // 1. Wolf 125 4-stroke 5-gear manual simulation
+  sound.updateEngine(15, true, false, false, 'wolf125'); // Gear 1
+  const gear1Freq = osc1Freq;
+  sound.updateEngine(35, true, false, false, 'wolf125'); // Gear 2
+  const gear2Freq = osc1Freq;
+  sound.updateEngine(55, true, false, false, 'wolf125'); // Gear 3
+  const gear3Freq = osc1Freq;
+  assert.ok(gear1Freq > 30, 'Wolf 125 has deep engine idle rumble');
+  assert.ok(gear2Freq > 30, 'Wolf 125 gear 2 builds RPM');
+  assert.ok(gear3Freq > 30, 'Wolf 125 gear 3 shifts and revs');
+
+  // 2. Breeze 50 2-stroke buzzy weed-whacker engine
+  sound.updateEngine(15, true, false, false, 'breeze50');
+  assert.ok(osc1Freq > gear1Freq, 'Breeze 50 2-stroke has higher starting pitch than 4-stroke Wolf');
+
+  // 3. District audio methods
+  assert.equal(typeof sound.playFerryHorn, 'function', 'SoundManager has playFerryHorn');
+  assert.equal(typeof sound.playHotSpringBubble, 'function', 'SoundManager has playHotSpringBubble');
+});

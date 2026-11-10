@@ -125,18 +125,43 @@ export class SoundManager {
     this.noiseNode.start();
   }
 
-  updateEngine(speedKmH, throttle, isSliding = false, isBoosted = false) {
+  updateEngine(speedKmH, throttle, isSliding = false, isBoosted = false, vehicleType = 'cygnus') {
     if (!this.initialized || this.muted || !this.engineGain) return;
     const now = this.ctx.currentTime;
     const normSpeed = Math.min(speedKmH / 90, 1.35);
 
-    // CVT transmission engagement curve: high RPM bite off the line (5~35 km/h), plus drift & boost surge
-    const cvtBite = (throttle && speedKmH > 1 && speedKmH < 38) ? 26 * Math.sin((speedKmH / 38) * Math.PI) : 0;
     const slideRev = isSliding ? 32 : 0;
     const boostRev = isBoosted ? 45 : 0;
+    let baseFreq = 42;
 
-    // 2-stroke / 4-stroke tuned rev pitch
-    const baseFreq = 42 + normSpeed * 128 + (throttle ? 38 : 0) + cvtBite + slideRev + boostRev;
+    if (vehicleType === 'wolf125') {
+      // 4-Stroke 5-Speed Manual Clutch Motorcycle Simulation (野狼 125 五檔循環檔聲浪)
+      // Gear thresholds: 0-20, 20-40, 40-62, 62-82, 82+
+      const gearRanges = [[0, 20], [20, 40], [40, 62], [62, 82], [82, 110]];
+      let gear = 0;
+      for (let g = 0; g < gearRanges.length; g++) {
+        if (speedKmH <= gearRanges[g][1] || g === gearRanges.length - 1) {
+          gear = g;
+          break;
+        }
+      }
+      const [gMin, gMax] = gearRanges[gear];
+      const gearRatio = Math.max(0, Math.min(1, (speedKmH - gMin) / (gMax - gMin)));
+      const rpmPitch = 36 + gearRatio * 48 + (throttle ? 28 : 0);
+      baseFreq = rpmPitch + slideRev * 0.8 + boostRev;
+    } else if (vehicleType === 'breeze50') {
+      // 2-Stroke Moped High-Pitched Buzz (經典買菜小五十 / 二行程高轉嗡鳴)
+      const cvtBite = (throttle && speedKmH > 1 && speedKmH < 32) ? 35 * Math.sin((speedKmH / 32) * Math.PI) : 0;
+      baseFreq = 65 + normSpeed * 155 + (throttle ? 48 : 0) + cvtBite + slideRev + boostRev;
+    } else if (vehicleType === 'gas_tank') {
+      // Heavy Industrial 4-Stroke Commercial Low-End Chug (阿公瓦斯車重裝低鳴)
+      baseFreq = 34 + normSpeed * 105 + (throttle ? 32 : 0) + slideRev * 0.7 + boostRev;
+    } else {
+      // Standard CVT Scooters (Cygnus / Haomai / Many / Vespa)
+      const cvtBite = (throttle && speedKmH > 1 && speedKmH < 38) ? 26 * Math.sin((speedKmH / 38) * Math.PI) : 0;
+      baseFreq = 42 + normSpeed * 128 + (throttle ? 38 : 0) + cvtBite + slideRev + boostRev;
+    }
+
     this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.06);
     this.engineOsc2.frequency.setTargetAtTime(baseFreq * (isBoosted ? 2.15 : 2.02), now, 0.06);
 
@@ -146,6 +171,45 @@ export class SoundManager {
     const gain = Math.min(0.08 + normSpeed * 0.12 + (throttle ? 0.055 : 0) + (isBoosted ? 0.04 : 0), 0.27);
     this.engineGain.gain.setTargetAtTime(gain, now, 0.045);
     this.noiseGain.gain.setTargetAtTime(0.01 + normSpeed * 0.035 + (isBoosted ? 0.015 : 0), now, 0.045);
+  }
+
+  playFerryHorn() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Deep dual-tone maritime foghorn (110 Hz + 165 Hz)
+    [110, 165].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.linearRampToValueAtTime(freq * 0.98, now + 1.2);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.25 - idx * 0.08, now + 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now);
+      osc.stop(now + 1.35);
+    });
+  }
+
+  playHotSpringBubble() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 4; i++) {
+      const t = now + i * 0.08;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(320 + Math.random() * 220, t);
+      osc.frequency.exponentialRampToValueAtTime(800 + Math.random() * 300, t + 0.06);
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    }
   }
 
   playHorn() {
