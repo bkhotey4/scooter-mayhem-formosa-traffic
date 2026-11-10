@@ -327,7 +327,7 @@ test('exploration stamps persist, ignore invalid IDs, and cannot repeat', () => 
   assert.equal(progress.visit(LANDMARKS[0]), null);
   assert.equal(new ExplorationProgress(storage).visited.size, 1);
   for (const point of LANDMARKS) progress.visit(point);
-  assert.equal(progress.visited.size, 6);
+  assert.equal(progress.visited.size, LANDMARKS.length);
 });
 test('blocked storage and malformed saves preserve playable exploration', () => {
   const storage = { getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); } };
@@ -1547,3 +1547,58 @@ test('Phase 8 playability & 3D models: Gas cylinder scooter duel, arcade claw ma
 
 
 
+
+
+test('Phase 9 map expansion: 520m x 880m city bounds, 4 new districts, 12 landmarks, and expanded road network', async () => {
+  const { WORLD_BOUNDS, ROADS, LANDMARKS } = await import('../src/city/ExplorationWorld.js');
+  const { CityGenerator } = await import('../src/city/CityGenerator.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+
+  // 1. World Bounds verification (over 2.6x area expansion)
+  assert.equal(WORLD_BOUNDS.minX, -260);
+  assert.equal(WORLD_BOUNDS.maxX, 260);
+  assert.equal(WORLD_BOUNDS.minZ, -440);
+  assert.equal(WORLD_BOUNDS.maxZ, 440);
+
+  const cityWidth = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
+  const cityLength = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
+  assert.equal(cityWidth, 520, 'city width expanded to 520m');
+  assert.equal(cityLength, 880, 'city length expanded to 880m');
+  assert.ok(cityWidth * cityLength >= 450000, 'total city area exceeds 450,000 m²');
+
+  // 2. Landmarks expansion: 12 total landmarks across 4 new districts
+  assert.equal(LANDMARKS.length, 12, 'map features 12 iconic exploration landmarks');
+  const landmarkIds = LANDMARKS.map(l => l.id);
+  assert.ok(landmarkIds.includes('yangming'), 'features Yangmingshan summit pass');
+  assert.ok(landmarkIds.includes('hotspring'), 'features Beitou hot spring district');
+  assert.ok(landmarkIds.includes('taipei101'), 'features Xinyi 101 skyline');
+  assert.ok(landmarkIds.includes('scctc'), 'features World Trade Center plaza');
+  assert.ok(landmarkIds.includes('dadaocheng'), 'features Dadaocheng wharf container market');
+  assert.ok(landmarkIds.includes('ciyou'), 'features Songshan Ciyou temple');
+
+  // 3. Roads expansion
+  assert.ok(ROADS.some(r => r.x1 === -210 && r.x2 === -210), 'has western outer waterfront expressway');
+  assert.ok(ROADS.some(r => r.x1 === 210 && r.x2 === 210), 'has eastern outer metropolis avenue');
+  assert.ok(ROADS.some(r => r.z1 === -420 && r.z2 === -420), 'has north Yangmingshan pass boulevard');
+  assert.ok(ROADS.some(r => r.z1 === 345 && r.z2 === 345), 'has south Xinyi fashion boulevard');
+
+  // 4. City Generator verification
+  const scene = new THREE.Scene();
+  const factory = new ModelFactory();
+  const generator = new CityGenerator(scene, factory);
+  const cityData = generator.generateCity();
+
+  assert.equal(cityData.bounds.minX, -260);
+  assert.equal(cityData.bounds.maxX, 260);
+  assert.equal(cityData.destinations.length, 16, 'city provides 16 varied delivery destinations');
+  assert.ok(cityData.destinations.some(d => d.name.includes('大稻埕碼頭')), 'includes Dadaocheng destination');
+  assert.ok(cityData.destinations.some(d => d.name.includes('陽明山')), 'includes Yangmingshan destination');
+  assert.ok(cityData.destinations.some(d => d.name.includes('信義都會')), 'includes Xinyi 101 destination');
+
+  // 5. Controller boundary clamping across expanded map
+  const c = controller();
+  c.position.set(250, 0, 430);
+  c.update(1 / 60, cityData.bounds, [], []);
+  assert.ok(c.position.x <= 260 && c.position.x >= -260, 'controller respects expanded X bounds');
+  assert.ok(c.position.z <= 440 && c.position.z >= -440, 'controller respects expanded Z bounds');
+});

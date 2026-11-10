@@ -57,8 +57,8 @@ export class CityGenerator {
   }
 
   createGroundAndRoads() {
-    // 1. Asphalt Ground
-    const groundGeo = new THREE.PlaneGeometry(330, 570);
+    // 1. Asphalt Ground (expanded to 540m x 900m)
+    const groundGeo = new THREE.PlaneGeometry(540, 900);
     groundGeo.rotateX(-Math.PI / 2);
     const ground = new THREE.Mesh(groundGeo, this.factory.materials.asphalt);
     ground.receiveShadow = true;
@@ -68,14 +68,18 @@ export class CityGenerator {
     const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const redMat = new THREE.MeshBasicMaterial({ color: 0xd50000 });
 
-    // 2. Main Avenue Block Segments (Avoiding 5 cross-street intersections: -230, -115, 0, 115, 230)
+    // 2. Main Avenue Block Segments (Avoiding 9 cross-street intersections: -420, -345, -230, -115, 0, 115, 230, 345, 420)
     const mainBlockSegs = [
+      { len: 65, centerZ: -382.5 },
+      { len: 95, centerZ: -287.5 },
       { len: 26, centerZ: -250 },
       { len: 94, centerZ: -172.5 },
       { len: 94, centerZ: -57.5 },
       { len: 94, centerZ: 57.5 },
       { len: 94, centerZ: 172.5 },
-      { len: 26, centerZ: 250 }
+      { len: 26, centerZ: 250 },
+      { len: 95, centerZ: 287.5 },
+      { len: 65, centerZ: 382.5 }
     ];
 
     mainBlockSegs.forEach(seg => {
@@ -117,8 +121,8 @@ export class CityGenerator {
     });
 
     // 3. Road Metal Gutter Covers (水溝蓋) along Main Avenue & Side Alleys
-    for (let z = -220; z <= 220; z += 18) {
-      if ([-230, -115, 0, 115, 230].some(cz => Math.abs(z - cz) < 14)) continue;
+    for (let z = -380; z <= 380; z += 18) {
+      if ([-420, -345, -230, -115, 0, 115, 230, 345, 420].some(cz => Math.abs(z - cz) < 14)) continue;
       // Main Avenue Gutters
       [-6.1, 6.1].forEach(x => {
         const gutter = this.factory.createGutterCover(12);
@@ -140,18 +144,20 @@ export class CityGenerator {
       this.gutterPositions.push({ x: 34.8, z, length: 12 });
     }
 
-    // 4. Five Cross Streets (東西向橫向大道 / 北門圓環大道、南京西路、中正大道、和平西路、南環大道)
-    const intersectionsZ = [-230, -115, 0, 115, 230];
+    // 4. Nine Cross Streets (東西向橫向大道 - 北麓大道、北門圓環、南京西路、中正大道、和平西路、南環大道、信義商圈、南山大道)
+    const intersectionsZ = [-420, -345, -230, -115, 0, 115, 230, 345, 420];
     intersectionsZ.forEach(z => {
       // Cross Street Double Yellow Lines along Z = z, running between vertical avenues
       [-0.15, 0.15].forEach(dz => {
         [
+          { startX: -205, endX: -130 },
           { startX: -120, endX: -68 },
           { startX: -62, endX: -35 },
           { startX: -29, endX: -6.5 },
           { startX: 6.5, endX: 29 },
           { startX: 35, endX: 62 },
-          { startX: 68, endX: 120 }
+          { startX: 68, endX: 120 },
+          { startX: 130, endX: 205 }
         ].forEach(span => {
           const spanLen = span.endX - span.startX;
           const spanCenter = (span.startX + span.endX) / 2;
@@ -166,12 +172,14 @@ export class CityGenerator {
       // Cross Street White Border Lines
       [-4.6, 4.6].forEach(dz => {
         [
+          { startX: -205, endX: -130 },
           { startX: -120, endX: -68 },
           { startX: -62, endX: -35 },
           { startX: -29, endX: -6.5 },
           { startX: 6.5, endX: 29 },
           { startX: 35, endX: 62 },
-          { startX: 68, endX: 120 }
+          { startX: 68, endX: 120 },
+          { startX: 130, endX: 205 }
         ].forEach(span => {
           const spanLen = span.endX - span.startX;
           const spanCenter = (span.startX + span.endX) / 2;
@@ -447,12 +455,16 @@ export class CityGenerator {
 
     let signIdx = 0;
 
-    // 4 Urban Blocks along Z (between cross streets: -230, -115, 0, 115, 230)
+    // 8 Urban Blocks along Z (between cross streets: -420, -345, -230, -115, 0, 115, 230, 345, 420)
     const blockRanges = [
+      { minZ: -410, maxZ: -355, stepZ: 22 },
+      { minZ: -335, maxZ: -242, stepZ: 22 },
       { minZ: -218, maxZ: -128, stepZ: 18 },
       { minZ: -102, maxZ: -12, stepZ: 18 },
       { minZ: 12, maxZ: 102, stepZ: 18 },
-      { minZ: 128, maxZ: 218, stepZ: 18 }
+      { minZ: 128, maxZ: 218, stepZ: 18 },
+      { minZ: 242, maxZ: 335, stepZ: 22 },
+      { minZ: 355, maxZ: 410, stepZ: 22 }
     ];
 
     blockRanges.forEach(b => {
@@ -493,8 +505,11 @@ export class CityGenerator {
   }
 
   createSidewalkClutter() {
-    // Generate chaotic obstacles & traffic spawn segments
-    const zList = [-140, -115, -65, -40, -20, 25, 50, 70, 115, 140];
+    // Generate chaotic obstacles & traffic spawn segments across expanded city
+    const zList = [
+      -380, -320, -260, -200, -140, -115, -65, -40, -20,
+      25, 50, 70, 115, 140, 200, 260, 320, 380
+    ];
 
     zList.forEach((z, i) => {
       // Transformer box (台電變電箱)
@@ -707,7 +722,14 @@ export class CityGenerator {
       { x: -65.0, z: 180, name: '西門萬年商業大樓 潮牌店長' },
       { x: 65.0, z: 215, name: '南環水岸花園 豪宅陳主委' },
       { x: 0.0, z: 80, name: '中正大道 科技新貴 (開雙黃燈阿法車主)' },
-      { x: -32.0, z: -35, name: '文青老巷 手沖咖啡店長' }
+      { x: -32.0, z: -35, name: '文青老巷 手沖咖啡店長' },
+      // Expanded Districts Drop-off Points
+      { x: -210.0, z: 0, name: '大稻埕碼頭 貨櫃市集韓式炸雞酒吧' },
+      { x: -125.0, z: -345, name: '陽明山麓半山腰 景觀溫泉土雞城' },
+      { x: 65.0, z: 345, name: '信義都會商圈 101精品旗艦店貴婦' },
+      { x: 210.0, z: 115, name: '松山慈祐宮 香客服務處陳主事' },
+      { x: 0.0, z: -420, name: '陽明山冷水坑 觀景台熱血登山客' },
+      { x: -65.0, z: 420, name: '世貿展覽大廳 科技展專業Showgirl' }
     ];
 
     dropCoords.forEach((coord, idx) => {
