@@ -28,6 +28,10 @@ export class TrafficSystem {
     this.roastChickenPickups = [];
     this.policeCheckpoints = [];
     this.spikeStrips = [];
+    this.transformerBoxes = [];
+    this.recyclingBins = [];
+    this.corrugatedSheets = [];
+    this.busStops = [];
     this.commuterScooters = [];
     this.streetHogs = [];
     this.garbageTrucks = [];
@@ -453,6 +457,61 @@ export class TrafficSystem {
           gongTimer: 0,
           halo: mazu.getObjectByName('mazuHalo'),
           dodgeAwarded: false
+        });
+      }
+
+      // 24. Taipower Landscape Transformer Box & Stunt Ramp (台電彩繪山水變電箱與特技跳台)
+      if (seg.hasTransformerBox) {
+        const tb = this.factory.createTaipowerTransformerBox();
+        tb.position.set(seg.transformerX || -3.6, 0, seg.transformerZ);
+        tb.rotation.y = seg.transformerRot || 0;
+        this.scene.add(tb);
+        this.transformerBoxes.push({
+          mesh: tb,
+          pos: new THREE.Vector3(seg.transformerX || -3.6, 0, seg.transformerZ),
+          arcMesh: tb.getObjectByName('electricArc'),
+          jumpAwarded: false,
+          shockAwarded: false
+        });
+      }
+
+      // 25. Wheeled Municipal Recycling Bins (環保局雙輪資源回收子母桶)
+      if (seg.hasRecyclingBin) {
+        const bin = this.factory.createRecyclingBin(seg.recyclingColor || 0xffd600);
+        bin.position.set(seg.recyclingX || 3.4, 0, seg.recyclingZ);
+        this.scene.add(bin);
+        this.recyclingBins.push({
+          mesh: bin,
+          pos: new THREE.Vector3(seg.recyclingX || 3.4, 0, seg.recyclingZ),
+          lid: bin.getObjectByName('binLid'),
+          hit: false,
+          dodgeAwarded: false
+        });
+      }
+
+      // 26. Corrugated Galvanized Iron Roof Sheet Stunt Ramp (防颱鐵皮浪板特技跳台)
+      if (seg.hasCorrugatedSheet) {
+        const sheet = this.factory.createCorrugatedSheetHazard();
+        sheet.position.set(seg.corrugatedX || 0, 0, seg.corrugatedZ);
+        this.scene.add(sheet);
+        this.corrugatedSheets.push({
+          mesh: sheet,
+          pos: new THREE.Vector3(seg.corrugatedX || 0, 0, seg.corrugatedZ),
+          jumpAwarded: false,
+          dodgeAwarded: false
+        });
+      }
+
+      // 27. Taipei Smart Bus Stop Shelter (都會智慧型公車候車亭)
+      if (seg.hasBusStop) {
+        const busStop = this.factory.createBusStopShelter();
+        busStop.position.set(seg.busStopX || 4.2, 0, seg.busStopZ);
+        busStop.rotation.y = Math.PI;
+        this.scene.add(busStop);
+        this.busStops.push({
+          mesh: busStop,
+          pos: new THREE.Vector3(seg.busStopX || 4.2, 0, seg.busStopZ),
+          passed: false
         });
       }
     });
@@ -1559,11 +1618,22 @@ export class TrafficSystem {
       const dist = st.pos.distanceTo(playerPos);
       if (!st.dodgeAwarded && dist < 2.8 && playerSpeed > 24 && !playerController.isCrashed) {
         st.dodgeAwarded = true;
-        const stallNames = ['炭烤香腸攤', '黑糖地瓜球攤', '深坑酥炸臭豆腐攤'];
-        const stallName = stallNames[(st.type || 0) % 3];
+        const stallNames = ['炭烤香腸攤', '黑糖地瓜球攤', '深坑酥炸臭豆腐攤', '度小月切仔麵老攤'];
+        const stallName = stallNames[(st.type || 0) % 4];
         this.triggerCombo(`穿梭夜市${stallName}！香氣撲鼻！`, 350);
         const tStall = setTimeout(() => { st.dodgeAwarded = false; }, 6000);
         tStall?.unref?.();
+      }
+
+      // Traditional Danzai/Qiezai noodle hot soup serving & boba cargo restore
+      if (st.type === 3 && dist < 2.6 && playerSpeed < 8 && !st.soupServed && !playerController.isCrashed) {
+        st.soupServed = true;
+        this.sound?.speak?.('頭家阿伯：『少年欸辛苦啦，燙碗切仔麵呼你補元氣！』');
+        this.triggerCombo('【熱呼呼切仔麵暖胃】珍奶防漏度全滿！', 500);
+        this.onBobaHeal?.(100);
+        playerController.restoreCargoCondition?.();
+        const tSoup = setTimeout(() => { st.soupServed = false; }, 15000);
+        tSoup?.unref?.();
       }
     });
 
@@ -1592,6 +1662,102 @@ export class TrafficSystem {
       } else if (dist > 15) {
         sp.triggered = false;
         sp.evaded = false;
+      }
+    });
+
+    // 22.6. Update Taipower Landscape Transformer Boxes & Stunt Jump Ramps
+    this.transformerBoxes.forEach(tb => {
+      const dist = tb.pos.distanceTo(playerPos);
+      if (dist < 3.2) {
+        // High-speed ramp launch or wheelie jump
+        if ((playerSpeed > 28 || playerController.isWheelie) && !tb.jumpAwarded) {
+          tb.jumpAwarded = true;
+          playerController.launchJump?.(5.8);
+          this.sound?.playMetalClang?.();
+          this.sound?.speak?.('神之起飛！變電箱當跳台在飛！');
+          this.triggerCombo('【台電彩繪變電箱神技飛越！】山水畫捷徑！', 1300);
+          const tj = setTimeout(() => { tb.jumpAwarded = false; }, 6000);
+          tj?.unref?.();
+        } else if (dist < 1.45 && !playerController.isAirborne && !playerController.isWheelie) {
+          // Low speed brush or clip: electric arc deflection
+          if (tb.arcMesh) {
+            tb.arcMesh.material.opacity = 0.9;
+            setTimeout(() => { if (tb.arcMesh) tb.arcMesh.material.opacity = 0.0; }, 200)?.unref?.();
+          }
+          const pushDir = Math.sign(playerPos.x - tb.pos.x) || 1;
+          playerController.position.x += pushDir * 0.4;
+          playerController.speed *= 0.85;
+          this.sound?.playTone?.(880, 0.1, 'sawtooth', 0.2);
+          if (!tb.shockAwarded) {
+            tb.shockAwarded = true;
+            this.triggerCombo('【微觸電麻感！】好險輪胎有絕緣！', 200);
+            const ts = setTimeout(() => { tb.shockAwarded = false; }, 4000);
+            ts?.unref?.();
+          }
+        }
+      } else if (dist > 25) {
+        tb.jumpAwarded = false;
+        tb.shockAwarded = false;
+      }
+    });
+
+    // 22.7. Update Wheeled Municipal Recycling Bins (環保局雙輪資源回收子母桶)
+    this.recyclingBins.forEach(bin => {
+      const dist = bin.pos.distanceTo(playerPos);
+      if (dist < 2.5 && dist > 1.25 && playerSpeed > 22 && Math.abs(playerController.rollAngle) > 0.16 && !bin.dodgeAwarded) {
+        bin.dodgeAwarded = true;
+        this.triggerCombo('【巷弄子母回收桶極限穿梭】靈巧游刃有餘！', 450);
+        const td = setTimeout(() => { bin.dodgeAwarded = false; }, 5000);
+        td?.unref?.();
+      } else if (dist < 1.25 && !bin.hit) {
+        bin.hit = true;
+        bin.mesh.rotation.x = 0.38;
+        if (bin.lid) bin.lid.rotation.x = -0.8;
+        this.sound?.playTone?.(520, 0.08, 'sawtooth', 0.25);
+        this.triggerCombo('【撞翻資源回收桶！】寶特瓶鋁罐散落一地！', 300);
+      } else if (dist > 25) {
+        bin.hit = false;
+        bin.dodgeAwarded = false;
+        bin.mesh.rotation.x = 0;
+        if (bin.lid) bin.lid.rotation.x = 0;
+      }
+    });
+
+    // 22.8. Update Corrugated Galvanized Iron Roof Sheets (防颱鐵皮浪板特技跳台)
+    this.corrugatedSheets.forEach(sheet => {
+      const dist = sheet.pos.distanceTo(playerPos);
+      if (dist < 2.6) {
+        if ((playerSpeed > 32 || playerController.isWheelie) && !sheet.jumpAwarded) {
+          sheet.jumpAwarded = true;
+          playerController.launchJump?.(7.2);
+          this.sound?.playMetalClang?.();
+          this.sound?.speak?.('水啦！鐵皮屋頂當跳台直接起飛！');
+          this.triggerCombo('【神之起飛！防颱鐵皮浪板特技大跳台】', 1500);
+          const tj = setTimeout(() => { sheet.jumpAwarded = false; }, 6000);
+          tj?.unref?.();
+        } else if (dist < 2.0 && playerSpeed > 26 && !sheet.dodgeAwarded && !sheet.jumpAwarded) {
+          sheet.dodgeAwarded = true;
+          this.triggerCombo('【強風吹落鐵皮極限閃避！】好險沒削頂！', 500);
+          const td = setTimeout(() => { sheet.dodgeAwarded = false; }, 5000);
+          td?.unref?.();
+        }
+      } else if (dist > 25) {
+        sheet.jumpAwarded = false;
+        sheet.dodgeAwarded = false;
+      }
+    });
+
+    // 22.9. Update Smart Bus Stop Shelters (都會智慧型公車候車亭)
+    this.busStops.forEach(bs => {
+      const dist = bs.pos.distanceTo(playerPos);
+      if (dist < 3.2 && playerSpeed > 32 && !bs.passed) {
+        bs.passed = true;
+        this.sound?.speak?.('公車司機：『少年欸！公車專用道騎這麼快！』');
+        this.triggerCombo('【公車專用道神之匯流】運將阿北看傻眼！', 500);
+        const tp = setTimeout(() => { bs.passed = false; }, 8000);
+        tp?.unref?.();
+      } else if (dist > 30) {
+        bs.passed = false;
       }
     });
 

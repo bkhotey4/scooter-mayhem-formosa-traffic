@@ -1231,6 +1231,165 @@ test('Phase 6 playability & 3D models: handlebar phone GPS navigator, stinky tof
   assert.ok(comboTitle.includes('神之飛越破胎釘刺帶'), 'wheelie jumping over spike strip awards evasion combo');
 });
 
+test('Phase 7 playability & 3D models: Taipower transformer ramp, Danzai noodle stall heal, recycling bins, and corrugated sheet jump', async () => {
+  const ctxProxy = new Proxy({}, {
+    get: () => () => ({ addColorStop() {}, createLinearGradient: () => ({ addColorStop() {} }) })
+  });
+  globalThis.document.createElement = () => ({
+    width: 256,
+    height: 256,
+    getContext: () => ctxProxy
+  });
+
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+
+  const factory = new ModelFactory();
+  const scene = new THREE.Scene();
+
+  // 1. Taipower Landscape Transformer Box & Stunt Ramp
+  const transformerBox = factory.createTaipowerTransformerBox();
+  assert.ok(transformerBox.getObjectByName('transformerRamp'), 'transformer box has attached stunt ramp');
+  assert.ok(transformerBox.getObjectByName('landscapeMural'), 'transformer box has scenic landscape mural');
+  assert.ok(transformerBox.getObjectByName('electricArc'), 'transformer box has electric arc mesh');
+
+  const traffic = new TrafficSystem(scene, factory, null);
+  let comboLog = [];
+  traffic.onComboEvent = (title) => { comboLog.push(title); };
+
+  const tbPos = new THREE.Vector3(0, 0, 300);
+  traffic.transformerBoxes.push({
+    mesh: transformerBox,
+    pos: tbPos,
+    arcMesh: transformerBox.getObjectByName('electricArc'),
+    jumpAwarded: false,
+    shockAwarded: false
+  });
+
+  const c = controller();
+  let jumpLaunched = 0;
+  c.launchJump = (vel) => { jumpLaunched = vel; };
+  c.restoreCargoCondition = () => { c.cargoRestored = true; };
+
+  // Jump off transformer ramp at speed
+  c.position.set(0, 0, 298.5);
+  c.speed = 10; // ~36 km/h
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(jumpLaunched > 5.0, 'transformer ramp launches vertical stunt jump');
+  assert.ok(comboLog.some(t => t.includes('台電彩繪變電箱神技飛越')), 'ramp launch awards scenic mural shortcut combo');
+
+  // Low speed deflection & electric arc
+  comboLog = [];
+  jumpLaunched = 0;
+  const tb2 = factory.createTaipowerTransformerBox();
+  const tb2Pos = new THREE.Vector3(0, 0, 340);
+  traffic.transformerBoxes.push({
+    mesh: tb2,
+    pos: tb2Pos,
+    arcMesh: tb2.getObjectByName('electricArc'),
+    jumpAwarded: false,
+    shockAwarded: false
+  });
+  c.position.set(0, 0, 339.5);
+  c.speed = 3; // low speed ~11 km/h
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('微觸電麻感')), 'low speed contact triggers electric arc deflection');
+
+  // 2. Traditional Danzai Noodle Stall (Type 3) & Hot Soup Heal
+  comboLog = [];
+  const noodleStall = factory.createNightMarketStall(3);
+  assert.ok(noodleStall.getObjectByName('danzaiLantern'), 'noodle stall has red cloth lantern');
+  assert.ok(noodleStall.getObjectByName('stallSteamGroup'), 'noodle stall has aroma steam group');
+
+  traffic.marketStalls.push({
+    mesh: noodleStall,
+    pos: new THREE.Vector3(0, 0, 380),
+    type: 3,
+    dodgeAwarded: false,
+    soupServed: false
+  });
+
+  // Slow stop near stall serves steaming noodles
+  c.position.set(0, 0, 381.5);
+  c.speed = 1; // slow stop
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('熱呼呼切仔麵暖胃')), 'slow stop near Danzai noodle cart serves hot broth');
+  assert.ok(c.cargoRestored, 'hot broth restores boba cargo integrity');
+
+  // 3. Wheeled Municipal Recycling Bins
+  comboLog = [];
+  const bin = factory.createRecyclingBin();
+  assert.ok(bin.getObjectByName('binLid'), 'recycling bin has hinged lid');
+
+  traffic.recyclingBins.push({
+    mesh: bin,
+    pos: new THREE.Vector3(0, 0, 420),
+    lid: bin.getObjectByName('binLid'),
+    hit: false,
+    dodgeAwarded: false
+  });
+
+  // Weave with roll angle
+  c.position.set(0, 0, 418.5);
+  c.speed = 8;
+  c.rollAngle = 0.22;
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('巷弄子母回收桶極限穿梭')), 'weaving between recycling bins awards agility combo');
+
+  // Direct hit knocks over bin and spills cans
+  comboLog = [];
+  const bin2 = factory.createRecyclingBin();
+  traffic.recyclingBins.push({
+    mesh: bin2,
+    pos: new THREE.Vector3(0, 0, 450),
+    lid: bin2.getObjectByName('binLid'),
+    hit: false,
+    dodgeAwarded: false
+  });
+  c.position.set(0, 0, 450.5);
+  c.speed = 6;
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('撞翻資源回收桶')), 'hitting recycling bin tilts body and spills bottles');
+  assert.ok(bin2.rotation.x > 0.3, 'hit tilts recycling bin mesh');
+
+  // 4. Corrugated Galvanized Iron Roof Sheet Stunt Ramp
+  comboLog = [];
+  const sheet = factory.createCorrugatedSheetHazard();
+  assert.ok(sheet.getObjectByName('corrugatedSheet'), 'hazard has corrugated wavy roof sheet');
+
+  traffic.corrugatedSheets.push({
+    mesh: sheet,
+    pos: new THREE.Vector3(0, 0, 480),
+    jumpAwarded: false,
+    dodgeAwarded: false
+  });
+
+  c.position.set(0, 0, 478.5);
+  c.speed = 12; // ~43 km/h
+  jumpLaunched = 0;
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(jumpLaunched > 6.5, 'corrugated sheet launches extreme stunt jump');
+  assert.ok(comboLog.some(t => t.includes('防颱鐵皮浪板特技大跳台')), 'sheet ramp triggers extreme air-time combo');
+
+  // 5. Smart Bus Stop Shelter
+  comboLog = [];
+  const busStop = factory.createBusStopShelter();
+  assert.ok(busStop.getObjectByName('busDynamicLed'), 'shelter has dynamic transit LED board');
+  assert.ok(busStop.getObjectByName('shelterPassenger'), 'shelter has waiting commuter NPC');
+
+  traffic.busStops.push({
+    mesh: busStop,
+    pos: new THREE.Vector3(0, 0, 520),
+    passed: false
+  });
+
+  c.position.set(0, 0, 518.5);
+  c.speed = 11;
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('公車專用道神之匯流')), 'high-speed bus lane pass triggers transit flow combo');
+});
+
+
 
 
 

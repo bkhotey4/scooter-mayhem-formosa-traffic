@@ -164,6 +164,90 @@ export class ModelFactory {
     return tex;
   }
 
+  // Yellow and black diagonal hazard warning stripes texture
+  createHazardStripeCanvasTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ffd600';
+    ctx.fillRect(0, 0, 128, 128);
+
+    ctx.fillStyle = '#212121';
+    const stripeW = 24;
+    for (let x = -128; x < 256; x += stripeW * 2) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + stripeW, 0);
+      ctx.lineTo(x + stripeW + 128, 128);
+      ctx.lineTo(x + 128, 128);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(6, 1);
+    return tex;
+  }
+
+  // Classic Taiwanese Landscape Mural Texture for Taipower Transformer Boxes (台灣經典山水彩繪變電箱)
+  createLandscapeMuralCanvasTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    // Sky gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, 160);
+    sky.addColorStop(0, '#81d4fa');
+    sky.addColorStop(1, '#e0f7fa');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Distant Jade Mountains (玉山連峰)
+    ctx.fillStyle = '#455a64';
+    ctx.beginPath();
+    ctx.moveTo(0, 140);
+    ctx.lineTo(40, 70);
+    ctx.lineTo(90, 110);
+    ctx.lineTo(140, 50);
+    ctx.lineTo(190, 100);
+    ctx.lineTo(240, 65);
+    ctx.lineTo(256, 110);
+    ctx.lineTo(256, 256);
+    ctx.lineTo(0, 256);
+    ctx.closePath();
+    ctx.fill();
+
+    // Foreground lush green hills (翠綠茶園山丘)
+    ctx.fillStyle = '#2e7d32';
+    ctx.beginPath();
+    ctx.moveTo(0, 160);
+    ctx.quadraticCurveTo(80, 120, 160, 170);
+    ctx.quadraticCurveTo(210, 140, 256, 180);
+    ctx.lineTo(256, 256);
+    ctx.lineTo(0, 256);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sun Moon Lake water basin (日月潭碧綠湖水)
+    ctx.fillStyle = '#0288d1';
+    ctx.fillRect(0, 210, 256, 46);
+
+    // Calligraphy logo banner: "好山好水 台灣電力"
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillStyle = '#004d40';
+    ctx.fillText('好山好水 台灣電力', 42, 34);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   // Helper to create text canvas texture for signs and stickers
   createTextTexture(text, bgColor = '#000000', textColor = '#ffffff', fontSize = 32, subtitle = '') {
     const canvas = document.createElement('canvas');
@@ -3099,7 +3183,7 @@ export class ModelFactory {
         );
         stall.add(ball);
       }
-    } else {
+    } else if (type === 2) {
       // C. Crispy Stinky Tofu & Deep-Fried Chicken Stall (正宗深坑酥炸臭豆腐 ＆ 鹽酥雞攤)
       const bannerTex = this.createTextTexture('深坑臭豆腐', '#c2185b', '#ffffff', 32, '現炸鹽酥雞 九層塔');
       const signBoard = new THREE.Mesh(
@@ -3139,6 +3223,71 @@ export class ModelFactory {
       kimchi.scale.set(1.1, 0.5, 1.1);
       kimchi.position.set(0.48, 1.14, 0);
       stall.add(kimchiBowl, kimchi);
+    } else {
+      // D. Traditional Tainan Danzai Noodle / Qiezai Noodle Wooden Cart (老牌切仔麵/台南度小月擔仔麵攤車)
+      const bannerTex = this.createTextTexture('老牌擔仔麵', '#d50000', '#ffeb3b', 34, '度小月高湯 切仔麵');
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 0.45, 0.04),
+        new THREE.MeshStandardMaterial({ map: bannerTex })
+      );
+      signBoard.position.set(0, 1.25, 0.5);
+      stall.add(signBoard);
+
+      // Hanging Red Lantern (紅布提燈)
+      const lanternGroup = new THREE.Group();
+      lanternGroup.name = 'danzaiLantern';
+      const lanternBody = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xd50000, emissive: 0xb71c1c, emissiveIntensity: 1.2 })
+      );
+      lanternBody.scale.set(1.0, 1.3, 1.0);
+      const lanternLight = new THREE.PointLight(0xff7043, 1.5, 4.0);
+      lanternGroup.add(lanternBody, lanternLight);
+      lanternGroup.position.set(-0.65, 1.85, 0.25);
+      stall.add(lanternGroup);
+
+      // 4-Compartment Broth Boiler (四格高湯煮麵槽)
+      const boilerGeo = new THREE.BoxGeometry(0.72, 0.25, 0.48);
+      const boilerMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, metalness: 0.8, roughness: 0.2 });
+      const boiler = new THREE.Mesh(boilerGeo, boilerMat);
+      boiler.position.set(-0.25, 1.05, 0);
+
+      // Simmering Broth
+      const soupMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.66, 0.04, 0.42),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xb45309, emissiveIntensity: 0.7, roughness: 0.1 })
+      );
+      soupMesh.position.set(-0.25, 1.15, 0);
+      stall.add(boiler, soupMesh);
+
+      // 2 Bamboo Noodle Strainers (竹柄燙麵撈網)
+      [-0.38, -0.15].forEach(sx => {
+        const strainer = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.065, 0.05, 0.12, 10),
+          new THREE.MeshStandardMaterial({ color: 0xd4ac0d, metalness: 0.6, roughness: 0.4 })
+        );
+        strainer.position.set(sx, 1.18, 0.05);
+        const handle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.015, 0.015, 0.26, 6),
+          new THREE.MeshStandardMaterial({ color: 0x8d6e63 })
+        );
+        handle.rotation.z = -0.4;
+        handle.position.set(sx + 0.08, 1.28, 0.05);
+        stall.add(strainer, handle);
+      });
+
+      // Stewed Minced Pork Crock (古早味肉燥陶鍋)
+      const crock = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.14, 0.16, 12),
+        new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.8 })
+      );
+      crock.position.set(0.42, 1.05, 0);
+      const stew = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.16, 0.02, 12),
+        new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 0.3 })
+      );
+      stew.position.set(0.42, 1.13, 0);
+      stall.add(crock, stew);
     }
 
     // Rising Food Aroma & Steam Puffs (夜市美食蒸氣熱氣飄香系統)
@@ -4521,6 +4670,275 @@ export class ModelFactory {
       blueLed,
       timer: 0
     };
+
+    return group;
+  }
+
+  // 30. Taipower Landscape Transformer Box & Stunt Ramp (台電彩繪山水變電箱與特技跳台)
+  createTaipowerTransformerBox() {
+    const group = new THREE.Group();
+    group.name = 'taipowerTransformerBox';
+    group.userData = { type: 'transformerBox', jumped: false };
+
+    // 1. Concrete Foundation Plinth (混凝土基座，帶黃黑相間警示條)
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x9e9e9e, roughness: 0.9 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.35, 1.3), baseMat);
+    base.position.set(0, 0.175, 0);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    group.add(base);
+
+    // Yellow & Black hazard warning curb trim
+    const curbTex = this.createHazardStripeCanvasTexture();
+    const curbTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(1.82, 0.12, 1.32),
+      new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.5 })
+    );
+    curbTrim.position.set(0, 0.06, 0);
+    group.add(curbTrim);
+
+    // 2. Attached Steel Incline Ramp (鍍鋅防滑鋼板斜坡 - 供騎士極限特技起跳)
+    const rampGroup = new THREE.Group();
+    rampGroup.name = 'transformerRamp';
+    const rampMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.08, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0x546e7a, metalness: 0.8, roughness: 0.3 })
+    );
+    rampMesh.rotation.x = Math.atan2(0.35, 1.2); // ~16 deg incline
+    rampMesh.position.set(0, 0.18, 0.95);
+    rampGroup.add(rampMesh);
+    group.add(rampGroup);
+
+    // 3. Dark Green Steel Twin Transformer Cabinets (雙門重裝綠色鋼製變電箱主體)
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0x1b4332, roughness: 0.55, metalness: 0.35 });
+    const cabinet = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.35, 0.95), cabMat);
+    cabinet.position.set(0, 1.02, -0.05);
+    cabinet.castShadow = true;
+    group.add(cabinet);
+
+    // Cabinet Top Bevel Lid
+    const lid = new THREE.Mesh(
+      new THREE.BoxGeometry(1.56, 0.08, 1.02),
+      new THREE.MeshStandardMaterial({ color: 0x0f2a1d, roughness: 0.5 })
+    );
+    lid.position.set(0, 1.72, -0.05);
+    group.add(lid);
+
+    // Lifting Eyelets (吊掛起重環)
+    [-0.55, 0.55].forEach(ex => {
+      const eye = new THREE.Mesh(
+        new THREE.TorusGeometry(0.045, 0.012, 8, 12),
+        new THREE.MeshStandardMaterial({ color: 0x37474f, metalness: 0.9, roughness: 0.2 })
+      );
+      eye.position.set(ex, 1.8, -0.05);
+      group.add(eye);
+    });
+
+    // 4. Scenic Taiwanese Mountain Landscape Mural (經典台灣山水彩繪面)
+    const muralTex = this.createLandscapeMuralCanvasTexture();
+    const muralPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 1.15),
+      new THREE.MeshStandardMaterial({ map: muralTex, roughness: 0.4 })
+    );
+    muralPlate.position.set(0, 1.02, 0.43);
+    muralPlate.name = 'landscapeMural';
+    group.add(muralPlate);
+
+    // 5. High-Voltage Danger Decal (⚡ 高壓電危險 69,000V)
+    const dangerTex = this.createTextTexture('⚡ 高壓危險', '#fbc02d', '#b71c1c', 28, '嚴禁靠近 69KV');
+    const dangerPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.24, 0.02),
+      new THREE.MeshStandardMaterial({ map: dangerTex, roughness: 0.3 })
+    );
+    dangerPlate.position.set(0, 1.45, 0.44);
+    group.add(dangerPlate);
+
+    // 6. Electric Arc Emissive Mesh (觸電電弧閃光)
+    const arcGeo = new THREE.SphereGeometry(0.35, 8, 8);
+    const arcMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.0 });
+    const arcMesh = new THREE.Mesh(arcGeo, arcMat);
+    arcMesh.position.set(0, 1.0, 0.4);
+    arcMesh.name = 'electricArc';
+    group.add(arcMesh);
+
+    return group;
+  }
+
+  // 31. Wheeled Municipal Recycling Bin (環保局雙輪資源回收子母桶)
+  createRecyclingBin(color = 0xffd600) {
+    const group = new THREE.Group();
+    group.name = 'recyclingBin';
+    group.userData = { type: 'recyclingBin', hit: false, dodgeAwarded: false };
+
+    // Molded Polyethylene Bin Body with reinforcement ribs
+    const bodyGeo = new THREE.BoxGeometry(0.75, 1.05, 0.65);
+    const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.1 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.position.set(0, 0.65, 0);
+    body.castShadow = true;
+    group.add(body);
+
+    // Ribbed reinforcement rings
+    const rib = new THREE.Mesh(
+      new THREE.BoxGeometry(0.79, 0.06, 0.69),
+      new THREE.MeshStandardMaterial({ color: typeof color === 'number' ? color : 0xffd600, roughness: 0.5 })
+    );
+    rib.position.set(0, 0.65, 0);
+    group.add(rib);
+
+    // Hinged Lid (可掀式桶蓋)
+    const lidGroup = new THREE.Group();
+    lidGroup.name = 'binLid';
+    lidGroup.position.set(0, 1.18, -0.32);
+    const lidMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.82, 0.08, 0.72),
+      new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.5 })
+    );
+    lidMesh.position.set(0, 0.04, 0.32);
+    const lidHandle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.3, 6),
+      this.materials.blackPlastic
+    );
+    lidHandle.rotation.z = Math.PI / 2;
+    lidHandle.position.set(0, 0.1, 0.55);
+    lidGroup.add(lidMesh, lidHandle);
+    group.add(lidGroup);
+
+    // Decal: EPA 4-in-1 Recycling Logo (資源回收標誌)
+    const epaTex = this.createTextTexture('♻️ 資源回收', '#2e7d32', '#ffffff', 28, '四合一回收');
+    const decal = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.4, 0.35),
+      new THREE.MeshStandardMaterial({ map: epaTex, roughness: 0.3 })
+    );
+    decal.position.set(0, 0.72, 0.33);
+    group.add(decal);
+
+    // Two Rubber Wheels on Steel Axle
+    const axle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, 0.88, 8),
+      this.materials.chrome
+    );
+    axle.rotation.z = Math.PI / 2;
+    axle.position.set(0, 0.16, -0.26);
+    group.add(axle);
+
+    [-0.44, 0.44].forEach(wx => {
+      const wheel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.16, 0.07, 12),
+        this.materials.tireRubber
+      );
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.16, -0.26);
+      group.add(wheel);
+    });
+
+    return group;
+  }
+
+  // 32. Corrugated Galvanized Iron Roof Sheet Stunt Ramp (防颱浪板/鐵皮特技跳台)
+  createCorrugatedSheetHazard() {
+    const group = new THREE.Group();
+    group.name = 'corrugatedSheetHazard';
+    group.userData = { type: 'corrugatedSheet', jumpAwarded: false };
+
+    // Support Sandbags / Brick Wedge
+    const sandbagMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.9 });
+    const sandbag = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.28, 0.6), sandbagMat);
+    sandbag.position.set(0, 0.14, -0.6);
+    group.add(sandbag);
+
+    // Corrugated Wave Sheet Surface (波浪鍍鋅鐵皮)
+    const sheetGeo = new THREE.PlaneGeometry(1.8, 2.2, 18, 4);
+    const posAttr = sheetGeo.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i);
+      const zWave = Math.sin(x * 16) * 0.035;
+      posAttr.setZ(i, zWave);
+    }
+    sheetGeo.computeVertexNormals();
+
+    const sheetMat = new THREE.MeshStandardMaterial({
+      color: 0x78909c,
+      metalness: 0.75,
+      roughness: 0.35,
+      side: THREE.DoubleSide
+    });
+    const sheet = new THREE.Mesh(sheetGeo, sheetMat);
+    sheet.name = 'corrugatedSheet';
+    sheet.rotation.x = -Math.PI / 2 + 0.38; // ~22 deg ramp angle
+    sheet.position.set(0, 0.42, 0);
+    sheet.castShadow = true;
+    group.add(sheet);
+
+    // Hazard Red Ribbon / Caution Flag on Corner
+    const ribbon = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.35, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0xd50000, roughness: 0.6 })
+    );
+    ribbon.position.set(0.9, 0.8, -0.9);
+    ribbon.rotation.z = 0.25;
+    group.add(ribbon);
+
+    return group;
+  }
+
+  // 33. Taipei Smart Bus Stop Shelter (都會智慧型公車候車亭)
+  createBusStopShelter() {
+    const group = new THREE.Group();
+    group.name = 'busStopShelter';
+    group.userData = { type: 'busStop', approached: false };
+
+    // Steel Support Pillars
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.8, roughness: 0.3 });
+    [-1.8, 1.8].forEach(px => {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 10), pillarMat);
+      pillar.position.set(px, 1.3, -0.6);
+      group.add(pillar);
+    });
+
+    // Cantilever Roof Canopy (弧形防雨玻璃頂篷)
+    const canopyGeo = new THREE.BoxGeometry(4.2, 0.08, 1.6);
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: 0x006064,
+      transparent: true,
+      opacity: 0.7,
+      roughness: 0.1
+    });
+    const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+    canopy.position.set(0, 2.65, 0);
+    group.add(canopy);
+
+    // Waiting Bench (不鏽鋼候車長椅)
+    const bench = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 0.06, 0.45),
+      new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.7, roughness: 0.2 })
+    );
+    bench.position.set(0, 0.45, -0.5);
+    group.add(bench);
+
+    // Dynamic LED Bus Route Arrival Display Screen (動態公車路線到站顯示看板)
+    const ledTex = this.createTextTexture('307 往板橋 即將進站', '#000000', '#ffd600', 28, '299 往輔大 3分');
+    const ledScreen = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.38, 0.08),
+      new THREE.MeshStandardMaterial({ map: ledTex, emissive: 0xffd600, emissiveIntensity: 0.6 })
+    );
+    ledScreen.name = 'busDynamicLed';
+    ledScreen.position.set(0, 2.2, -0.55);
+    group.add(ledScreen);
+
+    // Waiting Commuter NPC with Umbrella (等公車站客)
+    const passenger = new THREE.Group();
+    passenger.name = 'shelterPassenger';
+    passenger.position.set(0.8, 0, -0.45);
+
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0x1565c0 }));
+    body.position.y = 0.95;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), this.materials.skin);
+    head.position.y = 1.55;
+    const umbrella = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.22, 10), new THREE.MeshStandardMaterial({ color: 0xf57c00 }));
+    umbrella.position.set(0.15, 1.78, 0.08);
+    passenger.add(body, head, umbrella);
+    group.add(passenger);
 
     return group;
   }
