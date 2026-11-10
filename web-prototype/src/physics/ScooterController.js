@@ -100,6 +100,11 @@ export class ScooterController {
     this.isStormWeather = false;
     this.onWetDriftSuccess = null;
 
+    // Hydroplaning Puddle Drift (積水水漂漂移物理)
+    this.isHydroplaning = false;
+    this.hydroplaneTimer = 0;
+    this.onHydroplaneSuccess = null;
+
     // Weight Inertia & Suspension System (懸吊避震與重量感)
     this.suspensionPitch = 0;
     this.suspensionPitchVel = 0;
@@ -304,6 +309,36 @@ export class ScooterController {
         }
       }
     }
+  }
+
+  emitWaterPlume(pos) {
+    const fwd = this.getForwardVector();
+    for (let i = 0; i < 8; i++) {
+      for (const wp of this.waterParticles) {
+        if (!wp.visible) {
+          wp.visible = true;
+          wp.position.copy(pos);
+          wp.position.x += (Math.random() - 0.5) * 0.45;
+          wp.position.y = 0.08 + Math.random() * 0.12;
+          wp.position.z += (Math.random() - 0.5) * 0.45;
+          wp.userData.life = 0;
+          wp.scale.setScalar(1.5 + Math.random() * 0.8);
+          wp.userData.vel.set(
+            -fwd.x * (8 + Math.random() * 6) + (Math.random() - 0.5) * 4,
+            1.8 + Math.random() * 2.5,
+            -fwd.z * (8 + Math.random() * 6) + (Math.random() - 0.5) * 4
+          );
+          break;
+        }
+      }
+    }
+  }
+
+  triggerHydroplane(duration = 1.4) {
+    this.isHydroplaning = true;
+    this.hydroplaneTimer = duration;
+    this.emitWaterPlume(this.position);
+    this.sound?.playWaterSplash?.();
   }
 
   emitNitroFlames(pos) {
@@ -554,11 +589,12 @@ export class ScooterController {
     const speedAbs = Math.abs(this.speed);
     const turnSensitivity = THREE.MathUtils.lerp(1.75, comfort ? 0.62 : 1.05, Math.min(speedAbs / 18, 1));
     const speedFactor = Math.min(speedAbs / 2.5, 1);
+    const hydroSlip = this.isHydroplaning ? 1.55 : 1.0;
     const wetLineSlip = (this.isOnWetLine && speedAbs > 5.5 && (Math.abs(steer) > 0.25 || brake)) ? (comfort ? 1.08 : 1.65) : 1.0;
     const slideTurnMult = this.isPowerSliding ? 1.48 : (drift ? 1.25 : 1);
-    this.yawRate = -steer * turnSensitivity * speedFactor * slideTurnMult * wetLineSlip;
+    this.yawRate = -steer * turnSensitivity * speedFactor * slideTurnMult * wetLineSlip * hydroSlip;
 
-    const targetSlipAngle = this.isPowerSliding ? (-steer * 0.34) : 0;
+    const targetSlipAngle = this.isPowerSliding ? (-steer * 0.34) : (this.isHydroplaning ? (-steer * 0.42) : 0);
     this.driftSlipAngle = THREE.MathUtils.damp(this.driftSlipAngle || 0, targetSlipAngle, this.isPowerSliding ? 10 : 12, dt);
 
     if (Math.abs(this.speed) > 0.1) {
@@ -581,6 +617,19 @@ export class ScooterController {
       }
     } else {
       this.wetDriftTimer = Math.max(0, this.wetDriftTimer - dt * 2);
+    }
+
+    // Hydroplaning Dynamics & Plumes
+    if (this.isHydroplaning) {
+      this.hydroplaneTimer -= dt;
+      this.emitWaterSpray(this.position);
+      if (Math.random() < 0.25) this.emitWaterPlume(this.position);
+      if (this.hydroplaneTimer <= 0) {
+        this.isHydroplaning = false;
+        if (!this.isCrashed && this.onHydroplaneSuccess) {
+          this.onHydroplaneSuccess();
+        }
+      }
     }
 
     // 3.5. Kaohsiung Left Turn (高雄式左轉) Maneuver Detection

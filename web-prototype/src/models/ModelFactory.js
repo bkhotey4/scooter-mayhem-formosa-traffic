@@ -4942,6 +4942,329 @@ export class ModelFactory {
 
     return group;
   }
+
+  // 34. Taiwanese Gas Cylinder Motorcycle & Gas Master Uncle (瓦斯行阿伯載鋼瓶野狼機車)
+  createGasCylinderScooter() {
+    const group = new THREE.Group();
+    group.name = 'gasCylinderScooter';
+    group.userData = {
+      type: 'gasScooter',
+      speed: 6.8, // ~24 km/h
+      draftAwarded: false,
+      honkGreeted: false,
+      leaking: false
+    };
+
+    // Motorcycle Backbone Frame & Chrome Engine
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1a237e, metalness: 0.7, roughness: 0.25 });
+    const engine = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.42), this.materials.chrome);
+    engine.position.set(0, 0.42, 0.1);
+    group.add(engine);
+
+    // Teardrop Sapphire Fuel Tank (經典野狼油箱)
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.58, 12), frameMat);
+    tank.rotation.x = Math.PI / 2;
+    tank.position.set(0, 0.78, 0.25);
+    group.add(tank);
+
+    // Long Flat Seat
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.65), this.materials.blackPlastic);
+    seat.position.set(0, 0.76, -0.28);
+    group.add(seat);
+
+    // Spoke Wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.1, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const fw = new THREE.Mesh(wheelGeo, this.materials.tireRubber);
+    fw.position.set(0, 0.24, 0.72);
+    const rw = new THREE.Mesh(wheelGeo, this.materials.tireRubber);
+    rw.position.set(0, 0.24, -0.68);
+    group.add(fw, rw);
+
+    // Chrome Exhaust Pipe
+    const exh = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.95, 8), this.materials.chrome);
+    exh.rotation.x = Math.PI / 2;
+    exh.position.set(0.22, 0.25, -0.25);
+    group.add(exh);
+
+    // Heavy-Duty Welded Iron Gas Rack (加長重型鐵焊貨架)
+    const rackMat = new THREE.MeshStandardMaterial({ color: 0x37474f, metalness: 0.8, roughness: 0.4 });
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.06, 0.82), rackMat);
+    rack.position.set(0, 0.75, -0.85);
+    rack.name = 'gasRack';
+    group.add(rack);
+
+    // 4 Stamped Steel LPG Propane Cylinders (20KG 瓦斯鋼瓶)
+    const cylMat = new THREE.MeshStandardMaterial({ color: 0x546e7a, metalness: 0.5, roughness: 0.45 });
+    const valveMat = new THREE.MeshStandardMaterial({ color: 0xd4ac0d, metalness: 0.8, roughness: 0.2 });
+
+    // Side pannier vertical cylinders (左右兩側直立鋼瓶)
+    [-0.32, 0.32].forEach((cx, idx) => {
+      const cyl = new THREE.Group();
+      cyl.name = `sideCylinder_${idx}`;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.62, 12), cylMat);
+      body.position.y = 0.31;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), cylMat);
+      cap.position.y = 0.62;
+      const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.06, 8), valveMat);
+      valve.position.y = 0.72;
+      cyl.add(body, cap, valve);
+      cyl.position.set(cx, 0.58, -0.75);
+      group.add(cyl);
+    });
+
+    // Top rack horizontal cylinders (上方橫躺雙鋼瓶)
+    [-0.14, 0.14].forEach((cx, idx) => {
+      const cyl = new THREE.Group();
+      cyl.name = `topCylinder_${idx}`;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.65, 12), cylMat);
+      body.rotation.x = Math.PI / 2;
+      const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.06, 8), valveMat);
+      valve.position.z = 0.38;
+      valve.rotation.x = Math.PI / 2;
+      cyl.add(body, valve);
+      cyl.position.set(cx, 0.95, -0.85);
+      group.add(cyl);
+    });
+
+    // White LPG Gas Vapor Hissing Emitter (瓦斯外洩白色煙霧)
+    const vaporGeo = new THREE.SphereGeometry(0.25, 8, 8);
+    const vaporMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.0 });
+    const vapor = new THREE.Mesh(vaporGeo, vaporMat);
+    vapor.name = 'gasVaporEmitter';
+    vapor.position.set(0, 1.05, -0.6);
+    group.add(vapor);
+
+    // Gas Master Uncle NPC (載瓦斯資深阿伯)
+    const uncle = new THREE.Group();
+    uncle.name = 'gasUncle';
+    uncle.position.set(0, 0.78, -0.15);
+
+    const uBody = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.45, 0.26), new THREE.MeshStandardMaterial({ color: 0x1565c0 }));
+    uBody.position.y = 0.32;
+    // White sweat towel around neck (做工白毛巾)
+    const towel = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    towel.rotation.x = Math.PI / 2;
+    towel.position.y = 0.54;
+    // Head with white half-helmet
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), this.materials.skin);
+    head.position.y = 0.66;
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    helmet.position.y = 0.68;
+    uncle.add(uBody, towel, head, helmet);
+    group.add(uncle);
+
+    return group;
+  }
+
+  // 35. Taiwanese 24H Arcade Claw Machine Kiosk (24小時無人選物販賣機 / 夾娃娃機)
+  createClawMachineKiosk() {
+    const group = new THREE.Group();
+    group.name = 'clawMachineKiosk';
+    group.userData = { type: 'clawMachine', played: false };
+
+    // Outer Cabinet (Vibrant Cyan Polyethylene & Steel)
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0x00e5ff, roughness: 0.3, metalness: 0.2 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 1.1), cabMat);
+    base.position.set(0, 0.35, 0);
+    group.add(base);
+
+    // Marquee Canopy Top (發光招牌頂棚)
+    const topTex = this.createTextTexture('★ 保證夾中 ★', '#ffd600', '#d50000', 32, '100% 夾娃娃');
+    const topMarquee = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 0.35, 1.1),
+      new THREE.MeshStandardMaterial({ map: topTex, emissive: 0xffd600, emissiveIntensity: 0.6 })
+    );
+    topMarquee.name = 'clawMarquee';
+    topMarquee.position.set(0, 2.15, 0);
+    group.add(topMarquee);
+
+    // Transparent Glass Showcase (透明壓克力展示箱)
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xe0f7fa,
+      transparent: true,
+      opacity: 0.45,
+      roughness: 0.05
+    });
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.16, 1.1, 1.06), glassMat);
+    glass.position.set(0, 1.42, 0);
+    group.add(glass);
+
+    // Interior Plushie Prize Pile (絨毛娃娃與黃金鏟子獎品堆)
+    const plushMat1 = new THREE.MeshStandardMaterial({ color: 0xff4081, roughness: 0.6 });
+    const plushMat2 = new THREE.MeshStandardMaterial({ color: 0xffd600, roughness: 0.6 });
+    for (let p = 0; p < 8; p++) {
+      const plush = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), p % 2 === 0 ? plushMat1 : plushMat2);
+      plush.position.set((Math.random() - 0.5) * 0.75, 0.8 + Math.random() * 0.12, (Math.random() - 0.5) * 0.65);
+      group.add(plush);
+    }
+
+    // Mechanical Gantry & Suspended 3-Prong Claw (金屬天車與機械三爪)
+    const clawGroup = new THREE.Group();
+    clawGroup.name = 'clawGrabber';
+    clawGroup.position.set(0, 1.75, 0);
+    const gantry = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.2), this.materials.chrome);
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.35, 6), this.materials.blackPlastic);
+    cable.position.y = -0.175;
+    const clawHead = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), this.materials.chrome);
+    clawHead.position.y = -0.35;
+    clawGroup.add(gantry, cable, clawHead);
+    group.add(clawGroup);
+
+    // Front Control Console (搖桿與10元投幣孔)
+    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.18, 0.25), new THREE.MeshStandardMaterial({ color: 0x263238 }));
+    consoleBox.position.set(0, 0.78, 0.6);
+    // Red joystick ball
+    const stick = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), new THREE.MeshStandardMaterial({ color: 0xff1744 }));
+    stick.position.set(-0.25, 0.92, 0.6);
+    // Yellow push button
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 10), new THREE.MeshStandardMaterial({ color: 0xffea00 }));
+    btn.position.set(0.25, 0.88, 0.6);
+    group.add(consoleBox, stick, btn);
+
+    return group;
+  }
+
+  // 36. Curbside Rainwater Puddle & Splash Ripples (暴雨路面積水水窪與水花漣漪)
+  createRainPuddle(radiusX = 1.8, radiusZ = 2.4) {
+    const group = new THREE.Group();
+    group.name = 'rainPuddle';
+    group.userData = { type: 'puddle', ripplePhase: 0 };
+
+    // Glossy Reflective Water Surface
+    const waterGeo = new THREE.CircleGeometry(1.0, 24);
+    waterGeo.rotateX(-Math.PI / 2);
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x102027,
+      roughness: 0.08,
+      metalness: 0.85,
+      transparent: true,
+      opacity: 0.82
+    });
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.scale.set(radiusX, 1.0, radiusZ);
+    waterMesh.position.y = 0.015;
+    waterMesh.name = 'puddleSurface';
+    group.add(waterMesh);
+
+    // Expanding Wave Ripples (擴散水花漣漪環)
+    const ripples = [];
+    for (let r = 0; r < 3; r++) {
+      const ringGeo = new THREE.RingGeometry(0.2, 0.28, 20);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x81d4fa,
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.set((r - 1) * 0.45, 0.02, (r % 2 === 0 ? 0.3 : -0.3));
+      ring.userData = { scale: 0.5 + r * 0.5, maxScale: 2.2, speed: 1.2 + r * 0.3 };
+      group.add(ring);
+      ripples.push(ring);
+    }
+    group.userData.ripples = ripples;
+
+    return group;
+  }
+
+  // 37. Double Yellow Line Reflective Pavement Markers (雙黃線貓眼石反光標記群)
+  createCatsEyesStrip(count = 8, spacing = 2.5) {
+    const group = new THREE.Group();
+    group.name = 'catsEyesStrip';
+    group.userData = { type: 'catsEyes', count, spacing };
+
+    const studGeo = new THREE.BoxGeometry(0.12, 0.025, 0.12);
+    const studMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, metalness: 0.9, roughness: 0.2 });
+    const lensMat = new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xffab00, emissiveIntensity: 1.8 });
+
+    for (let i = 0; i < count; i++) {
+      const studGroup = new THREE.Group();
+      const base = new THREE.Mesh(studGeo, studMat);
+      base.position.y = 0.015;
+
+      const lensF = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.012, 0.02), lensMat);
+      lensF.position.set(0, 0.02, 0.05);
+      const lensB = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.012, 0.02), lensMat);
+      lensB.position.set(0, 0.02, -0.05);
+
+      studGroup.add(base, lensF, lensB);
+      studGroup.position.set(0, 0, (i - (count - 1) / 2) * spacing);
+      group.add(studGroup);
+    }
+
+    return group;
+  }
+
+  // 38. Retro Taiwanese Shaved Ice Stall (古早味黑糖剉冰老攤車)
+  createShavedIceStall() {
+    const group = new THREE.Group();
+    group.name = 'shavedIceStall';
+    group.userData = { type: 'shavedIce', iceServed: false };
+
+    // Wooden Pushcart Base
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.8 });
+    const cart = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.82, 1.1), woodMat);
+    cart.position.set(0, 0.45, 0);
+    group.add(cart);
+
+    // Spoke Wagon Wheels
+    [-0.72, 0.72].forEach(wx => {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.06, 12), this.materials.tireRubber);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.25, 0);
+      group.add(wheel);
+    });
+
+    // Hanging Wooden Sign: "古早味黑糖剉冰"
+    const signTex = this.createTextTexture('黑糖剉冰', '#d50000', '#ffd600', 32, '手工芋圓 仙草');
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.4, 0.04), new THREE.MeshStandardMaterial({ map: signTex }));
+    sign.position.set(0, 1.15, 0.56);
+    group.add(sign);
+
+    // Cast-Iron Hand-Crank Ice Shaver with Handwheel (復古手搖鑄鐵剉冰機)
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x00796b, metalness: 0.85, roughness: 0.25 });
+    const shaverFrame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.52, 0.28), ironMat);
+    shaverFrame.position.set(-0.35, 1.12, 0);
+    group.add(shaverFrame);
+
+    // Side Handwheel (旋轉手輪)
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.02, 8, 16), ironMat);
+    wheel.name = 'shavedIceWheel';
+    wheel.rotation.y = Math.PI / 2;
+    wheel.position.set(-0.52, 1.25, 0);
+    group.add(wheel);
+
+    // Clear Cylindrical Ice Block (透明大冰塊)
+    const iceMat = new THREE.MeshStandardMaterial({
+      color: 0xe0f7fa,
+      transparent: true,
+      opacity: 0.6,
+      roughness: 0.1
+    });
+    const iceBlock = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 12), iceMat);
+    iceBlock.position.set(-0.35, 1.05, 0);
+    group.add(iceBlock);
+
+    // Toppings Glass Case (玻璃配料櫃: 紅豆、芋圓、珍珠、仙草)
+    const glassCase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 0.28, 0.45),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, roughness: 0.1 })
+    );
+    glassCase.position.set(0.35, 1.0, 0);
+    group.add(glassCase);
+
+    const bobaMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.2 });
+    const taroMat = new THREE.MeshStandardMaterial({ color: 0xffb74d, roughness: 0.4 });
+    const bowl1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.08, 10), bobaMat);
+    bowl1.position.set(0.22, 0.96, 0);
+    const bowl2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.08, 10), taroMat);
+    bowl2.position.set(0.46, 0.96, 0);
+    group.add(bowl1, bowl2);
+
+    return group;
+  }
 }
 
 

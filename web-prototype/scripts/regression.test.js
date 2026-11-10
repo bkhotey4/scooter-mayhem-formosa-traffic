@@ -1389,6 +1389,160 @@ test('Phase 7 playability & 3D models: Taipower transformer ramp, Danzai noodle 
   assert.ok(comboLog.some(t => t.includes('公車專用道神之匯流')), 'high-speed bus lane pass triggers transit flow combo');
 });
 
+test('Phase 8 playability & 3D models: Gas cylinder scooter duel, arcade claw machine, puddle hydroplaning, cat eyes, and shaved ice stall', async () => {
+  const ctxProxy = new Proxy({}, {
+    get: () => () => ({ addColorStop() {}, createLinearGradient: () => ({ addColorStop() {} }) })
+  });
+  globalThis.document.createElement = () => ({
+    width: 256,
+    height: 256,
+    getContext: () => ctxProxy
+  });
+
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+
+  const factory = new ModelFactory();
+  const scene = new THREE.Scene();
+
+  // 1. Gas Cylinder Motorcycle & Gas Master Uncle
+  const gasScooter = factory.createGasCylinderScooter();
+  assert.ok(gasScooter.getObjectByName('gasRack'), 'motorcycle has welded gasRack');
+  assert.ok(gasScooter.getObjectByName('sideCylinder_0'), 'motorcycle has side LPG cylinders');
+  assert.ok(gasScooter.getObjectByName('topCylinder_0'), 'motorcycle has top rack LPG cylinders');
+  assert.ok(gasScooter.getObjectByName('gasUncle'), 'motorcycle has Gas Master Uncle NPC');
+  assert.ok(gasScooter.getObjectByName('gasVaporEmitter'), 'motorcycle has vapor emitter');
+
+  const traffic = new TrafficSystem(scene, factory, null);
+  let comboLog = [];
+  traffic.onComboEvent = (title) => { comboLog.push(title); };
+
+  traffic.gasScooters.push({
+    mesh: gasScooter,
+    pos: new THREE.Vector3(0, 0, 80),
+    speed: 0,
+    vapor: gasScooter.getObjectByName('gasVaporEmitter'),
+    draftAwarded: false,
+    honkGreeted: false,
+    leaking: false
+  });
+
+  const c = controller();
+  let slipstreamTriggered = false;
+  c.triggerSlipstreamBoost = () => { slipstreamTriggered = true; };
+  c.restoreCargoCondition = () => { c.cargoRestored = true; };
+
+  // Drafting closely behind gas cylinders
+  c.position.set(0, 0, 76.5); // 3.5m behind (within [1.4, 4.5])
+  c.speed = 8; // speed > 20 km/h
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(slipstreamTriggered, 'drafting gas cylinders triggers slipstream boost');
+  assert.ok(comboLog.some(t => t.includes('瓦斯阿伯後方緊迫盯人')), 'drafting gas master awards high tension combo');
+
+  // Honking horn at gas master
+  comboLog = [];
+  c.keys.h = true;
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('瓦斯阿伯霸氣回嗆')), 'honking at gas master triggers humorous dialogue combo');
+  c.keys.h = false;
+
+  // Direct hit & gas vapor leak
+  comboLog = [];
+  let crashTriggered = false;
+  c.triggerCrash = () => { crashTriggered = true; };
+  c.position.set(0, 0, 80.5); // direct collision
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(crashTriggered, 'hitting gas scooter triggers crash');
+  assert.ok(comboLog.some(t => t.includes('瓦斯鋼瓶猛烈撞擊洩氣')), 'collision triggers hissing vapor leak combo');
+
+  // 2. Arcade Claw Machine Kiosk
+  comboLog = [];
+  let bonusGiven = 0;
+  traffic.onBonusCash = (amt) => { bonusGiven = amt; };
+
+  const clawMachine = factory.createClawMachineKiosk();
+  assert.ok(clawMachine.getObjectByName('clawMarquee'), 'claw machine has marquee canopy');
+  assert.ok(clawMachine.getObjectByName('clawGrabber'), 'claw machine has 3-prong grabber');
+
+  traffic.clawMachines.push({
+    mesh: clawMachine,
+    pos: new THREE.Vector3(0, 0, 95),
+    grabber: clawMachine.getObjectByName('clawGrabber'),
+    played: false
+  });
+
+  c.position.set(0, 0, 94);
+  c.speed = 1.2; // slow stop
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('夾娃娃機一夾入魂')), 'stopping at claw machine awards lucky mascot charm');
+  assert.equal(bonusGiven, 60, 'claw machine pays $60 bonus cash');
+
+  // 3. Rain Puddle & Hydroplaning Drift
+  comboLog = [];
+  let hydroplaneLaunched = false;
+  c.triggerHydroplane = (dur) => { hydroplaneLaunched = true; c.isHydroplaning = true; };
+  c.emitWaterPlume = () => { c.plumeEmitted = true; };
+
+  const puddle = factory.createRainPuddle();
+  assert.ok(puddle.getObjectByName('puddleSurface'), 'puddle has reflective surface');
+  assert.equal(puddle.userData.ripples.length, 3, 'puddle has 3 expanding ripples');
+
+  traffic.rainPuddles.push({
+    mesh: puddle,
+    pos: new THREE.Vector3(0, 0, 110),
+    ripples: puddle.userData.ripples,
+    splashed: false
+  });
+
+  c.position.set(0, 0, 109);
+  c.speed = 10; // ~36 km/h
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(hydroplaneLaunched, 'entering rain puddle at speed triggers hydroplaning');
+  assert.ok(c.plumeEmitted, 'hydroplaning emits water plume spray');
+  assert.ok(comboLog.some(t => t.includes('神之水漂壓彎')), 'puddle drift awards hydroplane combo');
+
+  // 4. Double Yellow Line Cat's Eyes
+  comboLog = [];
+  const catsEyes = factory.createCatsEyesStrip(8, 2.5);
+  assert.equal(catsEyes.children.length, 8, 'cats eyes strip has 8 studs');
+
+  traffic.catsEyes.push({
+    mesh: catsEyes,
+    pos: new THREE.Vector3(0, 0, 125),
+    rideTimer: 0,
+    awarded: false
+  });
+
+  c.position.set(0.1, 0, 125); // right along center line
+  c.speed = 8;
+  for (let f = 0; f < 50; f++) {
+    traffic.update(1 / 60, c, 'TAIPEI', []);
+  }
+  assert.ok(c.bumpJolt > 0.1, 'riding on cat eyes causes tactile bump jolt');
+  assert.ok(comboLog.some(t => t.includes('走鋼索的男人！極限騎乘貓眼石中線')), 'riding cat eyes line awards tightrope combo');
+
+  // 5. Retro Shaved Ice Stall
+  comboLog = [];
+  const iceStall = factory.createShavedIceStall();
+  assert.ok(iceStall.getObjectByName('shavedIceWheel'), 'shaved ice stall has cast-iron handwheel');
+
+  traffic.shavedIceStalls.push({
+    mesh: iceStall,
+    pos: new THREE.Vector3(0, 0, 145),
+    wheel: iceStall.getObjectByName('shavedIceWheel'),
+    dodgeAwarded: false,
+    iceServed: false
+  });
+
+  // Slow stop near shaved ice stall
+  c.position.set(0, 0, 146);
+  c.speed = 1; // slow stop
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(comboLog.some(t => t.includes('透心涼黑糖綜合剉冰')), 'stopping near shaved ice stall serves cold bowl');
+  assert.ok(c.isTireBoosted, 'eating shaved ice grants tire boost / stamina energy');
+});
+
+
 
 
 

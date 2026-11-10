@@ -32,6 +32,11 @@ export class TrafficSystem {
     this.recyclingBins = [];
     this.corrugatedSheets = [];
     this.busStops = [];
+    this.gasScooters = [];
+    this.clawMachines = [];
+    this.rainPuddles = [];
+    this.catsEyes = [];
+    this.shavedIceStalls = [];
     this.commuterScooters = [];
     this.streetHogs = [];
     this.garbageTrucks = [];
@@ -512,6 +517,77 @@ export class TrafficSystem {
           mesh: busStop,
           pos: new THREE.Vector3(seg.busStopX || 4.2, 0, seg.busStopZ),
           passed: false
+        });
+      }
+
+      // 28. Gas Cylinder Motorcycle & Gas Master Uncle (瓦斯行阿伯載鋼瓶機車)
+      if (seg.hasGasScooter) {
+        const gas = this.factory.createGasCylinderScooter();
+        gas.position.set(seg.gasX || 1.6, 0, seg.gasZ);
+        this.scene.add(gas);
+        this.gasScooters.push({
+          mesh: gas,
+          pos: new THREE.Vector3(seg.gasX || 1.6, 0, seg.gasZ),
+          speed: 6.8,
+          vapor: gas.getObjectByName('gasVaporEmitter'),
+          draftAwarded: false,
+          honkGreeted: false,
+          leaking: false
+        });
+      }
+
+      // 29. Arcade Claw Machine Kiosk (24小時無人夾娃娃機)
+      if (seg.hasClawMachine) {
+        const cm = this.factory.createClawMachineKiosk();
+        cm.position.set(seg.clawX || -4.5, 0, seg.clawZ);
+        cm.rotation.y = seg.clawX > 0 ? -Math.PI / 2 : Math.PI / 2;
+        this.scene.add(cm);
+        this.clawMachines.push({
+          mesh: cm,
+          pos: new THREE.Vector3(seg.clawX || -4.5, 0, seg.clawZ),
+          grabber: cm.getObjectByName('clawGrabber'),
+          played: false
+        });
+      }
+
+      // 30. Curbside Rain Puddle (暴雨路面積水水窪)
+      if (seg.hasRainPuddle) {
+        const puddle = this.factory.createRainPuddle(seg.puddleRx || 1.8, seg.puddleRz || 2.4);
+        puddle.position.set(seg.puddleX || 2.8, 0, seg.puddleZ);
+        this.scene.add(puddle);
+        this.rainPuddles.push({
+          mesh: puddle,
+          pos: new THREE.Vector3(seg.puddleX || 2.8, 0, seg.puddleZ),
+          ripples: puddle.userData.ripples || [],
+          splashed: false
+        });
+      }
+
+      // 31. Double Yellow Line Cat's Eyes (雙黃線貓眼石反光標記群)
+      if (seg.hasCatsEyes) {
+        const ce = this.factory.createCatsEyesStrip(seg.catsEyesCount || 8, seg.catsEyesSpacing || 2.5);
+        ce.position.set(0, 0, seg.catsEyesZ);
+        this.scene.add(ce);
+        this.catsEyes.push({
+          mesh: ce,
+          pos: new THREE.Vector3(0, 0, seg.catsEyesZ),
+          rideTimer: 0,
+          awarded: false
+        });
+      }
+
+      // 32. Retro Shaved Ice Stall (古早味黑糖剉冰老攤車)
+      if (seg.hasShavedIce) {
+        const ice = this.factory.createShavedIceStall();
+        ice.position.set(seg.iceX || -3.8, 0, seg.iceZ);
+        ice.rotation.y = Math.PI / 2;
+        this.scene.add(ice);
+        this.shavedIceStalls.push({
+          mesh: ice,
+          pos: new THREE.Vector3(seg.iceX || -3.8, 0, seg.iceZ),
+          wheel: ice.getObjectByName('shavedIceWheel'),
+          dodgeAwarded: false,
+          iceServed: false
         });
       }
     });
@@ -1758,6 +1834,137 @@ export class TrafficSystem {
         tp?.unref?.();
       } else if (dist > 30) {
         bs.passed = false;
+      }
+    });
+
+    // 22.10. Update Gas Cylinder Motorcycles & Gas Master Uncle (瓦斯行阿伯載鋼瓶機車)
+    this.gasScooters.forEach(gs => {
+      gs.pos.z += gs.speed * dt;
+      if (gs.pos.z > 175) gs.pos.z = -175;
+      gs.mesh.position.copy(gs.pos);
+
+      const dist = gs.pos.distanceTo(playerPos);
+      const isHonking = Boolean(playerController.keys['h'] || playerController.hornPressed);
+
+      // High tension slipstream draft behind gas cylinders
+      if (dist < 4.5 && dist > 1.4 && playerSpeed > 20 && !gs.draftAwarded && !playerController.isCrashed) {
+        gs.draftAwarded = true;
+        playerController.triggerSlipstreamBoost?.(1.2);
+        this.triggerCombo('【瓦斯阿伯後方緊迫盯人】玩命關頭台灣版！', 700);
+        const td = setTimeout(() => { gs.draftAwarded = false; }, 6000);
+        td?.unref?.();
+      }
+
+      // Honking horn at gas master
+      if (dist < 6.5 && isHonking && !gs.honkGreeted) {
+        gs.honkGreeted = true;
+        this.sound?.speak?.('瓦斯阿伯：『肖年欸！後面載瓦斯桶不要逼太緊啦！』');
+        this.triggerCombo('【瓦斯阿伯霸氣回嗆】載瓦斯免驚！', 400);
+        const th = setTimeout(() => { gs.honkGreeted = false; }, 9000);
+        th?.unref?.();
+      }
+
+      // Direct collision & gas valve leak
+      if (dist < 1.35) {
+        if (!gs.leaking) {
+          gs.leaking = true;
+          if (gs.vapor) {
+            gs.vapor.material.opacity = 0.9;
+            setTimeout(() => { if (gs.vapor) gs.vapor.material.opacity = 0.0; }, 2500)?.unref?.();
+          }
+          this.sound?.playTone?.(900, 0.15, 'sawtooth', 0.3);
+          this.triggerCombo('【瓦斯鋼瓶猛烈撞擊洩氣！】嘶嘶作響！危險！', 300);
+        }
+        playerController.triggerCrash(12);
+      } else if (dist > 25) {
+        gs.leaking = false;
+      }
+    });
+
+    // 22.11. Update 24H Arcade Claw Machine Kiosks (24小時無人選物夾娃娃機)
+    this.clawMachines.forEach(cm => {
+      const dist = cm.pos.distanceTo(playerPos);
+      if (dist < 2.5 && playerSpeed < 6.0 && !cm.played && !playerController.isCrashed) {
+        cm.played = true;
+        if (cm.grabber) {
+          cm.grabber.position.y -= 0.15;
+          setTimeout(() => { if (cm.grabber) cm.grabber.position.y += 0.15; }, 1800)?.unref?.();
+        }
+        this.sound?.playTone?.(1046, 0.12, 'sine', 0.25);
+        this.sound?.speak?.('恭喜夾中！金鏟子加持，小費大豐收！');
+        this.triggerCombo('【夾娃娃機一夾入魂！】獲得金鏟子吉祥吊飾！', 600);
+        this.onBonusCash?.(60);
+      } else if (dist > 20) {
+        cm.played = false;
+      }
+    });
+
+    // 22.12. Update Curbside Rain Puddles & Splash Waves (暴雨積水水窪與水花漂移)
+    this.rainPuddles.forEach(p => {
+      // Animate concentric water wave ripples
+      if (p.ripples) {
+        p.ripples.forEach(r => {
+          r.userData.scale = (r.userData.scale || 0.5) + (r.userData.speed || 1.2) * dt;
+          if (r.userData.scale > (r.userData.maxScale || 2.2)) r.userData.scale = 0.4;
+          r.scale.set(r.userData.scale, 1, r.userData.scale);
+          r.material.opacity = Math.max(0, 0.55 * (1 - r.userData.scale / (r.userData.maxScale || 2.2)));
+        });
+      }
+
+      const dist = p.pos.distanceTo(playerPos);
+      if (dist < 2.4 && playerSpeed > 24 && !p.splashed && !playerController.isCrashed) {
+        p.splashed = true;
+        playerController.triggerHydroplane?.(1.4);
+        playerController.emitWaterPlume?.(playerPos);
+        this.sound?.playWaterSplash?.();
+        this.triggerCombo('【神之水漂壓彎！】暴雨積水無所畏懼！', 900);
+        const tp = setTimeout(() => { p.splashed = false; }, 6000);
+        tp?.unref?.();
+      }
+    });
+
+    // 22.13. Update Double Yellow Line Cat's Eyes (雙黃線貓眼石反光標記群)
+    this.catsEyes.forEach(ce => {
+      const dist = Math.abs(playerPos.z - ce.pos.z);
+      const latOffset = Math.abs(playerPos.x - ce.pos.x);
+      if (dist < 12.0 && latOffset < 0.38 && playerSpeed > 22 && !playerController.isCrashed) {
+        playerController.bumpJolt = Math.max(playerController.bumpJolt || 0, 0.12);
+        ce.rideTimer = (ce.rideTimer || 0) + dt;
+        if (ce.rideTimer > 0.65 && !ce.awarded) {
+          ce.awarded = true;
+          this.triggerCombo('【走鋼索的男人！極限騎乘貓眼石中線】', 800);
+        }
+      } else {
+        ce.rideTimer = Math.max(0, (ce.rideTimer || 0) - dt * 2);
+        if (dist > 25) ce.awarded = false;
+      }
+    });
+
+    // 22.14. Update Retro Shaved Ice Stalls (古早味黑糖剉冰老攤車)
+    this.shavedIceStalls.forEach(st => {
+      if (st.wheel) {
+        st.wheel.rotation.x += dt * 4.5;
+      }
+
+      const dist = st.pos.distanceTo(playerPos);
+      if (!st.dodgeAwarded && dist < 2.8 && playerSpeed > 24 && !playerController.isCrashed) {
+        st.dodgeAwarded = true;
+        this.triggerCombo('【古早味黑糖剉冰老攤】黑糖香氣消暑！', 350);
+        const td = setTimeout(() => { st.dodgeAwarded = false; }, 6000);
+        td?.unref?.();
+      }
+
+      // Slow stop near stall: enjoy cold shaved ice and restore cargo & boost
+      if (dist < 2.6 && playerSpeed < 7.0 && !st.iceServed && !playerController.isCrashed) {
+        st.iceServed = true;
+        this.sound?.speak?.('頭家娘：『來！一碗滿滿黑糖剉冰消消暑！』');
+        this.triggerCombo('【透心涼黑糖綜合剉冰】精力充沛！速度提升！', 500);
+        this.onBobaHeal?.(100);
+        playerController.restoreCargoCondition?.();
+        playerController.tireBoostTimer = 18.0;
+        playerController.isTireBoosted = true;
+        const ti = setTimeout(() => { st.iceServed = false; }, 15000);
+        ti?.unref?.();
       }
     });
 
