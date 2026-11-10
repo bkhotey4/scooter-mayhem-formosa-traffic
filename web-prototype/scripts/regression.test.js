@@ -1030,6 +1030,103 @@ test('3D waiting customer NPC & handoff progress ring, hook-turn drift boost, an
   assert.equal(comboAwarded?.pts, 1100, 'hook-turn drift awards +1100 combo points');
 });
 
+test('Phase 5 playability & 3D models: polaroid stunt photo bounty, cardboard tricycle box scatter, sound truck roast chicken drop, and neon underglow', async () => {
+  const ctxProxy = new Proxy({}, {
+    get: () => () => ({ addColorStop() {} })
+  });
+  globalThis.document.createElement = () => ({
+    width: 256,
+    height: 256,
+    getContext: () => ctxProxy
+  });
+
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { UpgradeShop } = await import('../src/game/UpgradeShop.js');
+
+  const factory = new ModelFactory();
+  const scene = new THREE.Scene();
+
+  // 1. VIP Neon Underglow on Scooter Model & UpgradeShop
+  const scooter = factory.createPlayerScooter();
+  const underglowMesh = scooter.getObjectByName('scooterUnderglow');
+  assert.ok(underglowMesh, 'scooter has 3D scooterUnderglow group');
+  assert.ok(underglowMesh.getObjectByName('underglowPlane'), 'scooter underglow has ground projection plane');
+  assert.ok(underglowMesh.getObjectByName('underglowStrip'), 'scooter underglow has chassis LED strip rail');
+
+  const c = controller();
+  c.mesh = scooter;
+  const shop = new UpgradeShop(null, new BobaPhysics(null), c);
+  assert.ok(shop.items.underglow, 'UpgradeShop includes underglow category');
+  assert.equal(shop.items.underglow.length, 4, 'underglow has 4 options (none, cyan, magenta, rainbow)');
+  shop.buyOrEquip('underglow', 'rainbow', 1200);
+  assert.equal(shop.equipped.underglow, 'rainbow', 'rainbow underglow is equipped');
+  assert.equal(c.equippedUnderglow, 'rainbow', 'scooter controller equippedUnderglow is updated');
+
+  // 2. Upgraded Citizen Snitch 3D Model with Taipower Box, Rec LED, and Notepad
+  const snitch = factory.createCitizenSnitch();
+  assert.ok(snitch.getObjectByName('taipowerBox'), 'citizen snitch hides behind 3D Taipower transformer box');
+  assert.ok(snitch.getObjectByName('snitchRecLed'), 'citizen snitch camera has blinking red REC LED');
+  assert.ok(snitch.getObjectByName('snitchNotepad'), 'citizen snitch holds yellow violation citation notepad');
+
+  // 3. Upgraded Betel Nut Kiosk 3D Model with Drink Fridge & Betel Nut Boxes
+  const kiosk = factory.createBetelNutKiosk();
+  assert.ok(kiosk.getObjectByName('drinkFridge'), 'betel nut kiosk has 3D glass drink cooler fridge');
+  assert.ok(kiosk.getObjectByName('betelNutBoxes'), 'betel nut kiosk has red and green betel nut boxes');
+
+  // 4. Cardboard Tricycle Dynamic Box Scatter Mechanics
+  const tricycle = factory.createCardboardTricycle();
+  assert.ok(tricycle.userData.boxes.length === 5, 'tricycle tracks 5 cardboard box meshes');
+  assert.ok(typeof tricycle.userData.scatterBoxes === 'function', 'tricycle has scatterBoxes dynamic method');
+  tricycle.userData.scatterBoxes();
+  assert.equal(tricycle.userData.isScattered, true, 'tricycle isScattered flag set to true');
+  assert.equal(tricycle.userData.ropes[0].visible, false, 'twine ropes become hidden upon scatter');
+
+  // 5. Trackside Photographer Polaroid Stunt Photo Snapshot Event & Bounty
+  const traffic = new TrafficSystem(scene, factory, null);
+  let stuntPhotoData = null;
+  traffic.onStuntPhoto = (data) => { stuntPhotoData = data; };
+  traffic.photographers.push({
+    pos: new THREE.Vector3(5, 0, 0),
+    cooldown: 0,
+    flashBulb: new THREE.Mesh()
+  });
+
+  c.position.set(5, 0, 0);
+  c.speed = 14; // ~50 km/h
+  c.rollAngle = 0.55; // high lean angle
+  c.isPowerSliding = true;
+
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(stuntPhotoData, 'photographer triggers onStuntPhoto callback');
+  assert.equal(stuntPhotoData.rating, 'SSS', 'extreme high-lean drift triggers SSS rating');
+  assert.ok(stuntPhotoData.bounty >= 300, 'SSS rating awards $300+ cash bounty');
+  assert.ok(stuntPhotoData.stuntType.length > 0, 'stunt photo records stunt type title');
+
+  // 6. Sound Truck Roast Chicken Package Drop & Pickup Collection
+  traffic.soundTrucks.push({
+    pos: new THREE.Vector3(0, 0, 50),
+    soundWaveRing: null,
+    broadcastCooldown: 0,
+    honkGreeted: false,
+    chickenDropped: false
+  });
+  c.position.set(0, 0, 48); // within 12m of sound truck
+  c.keys.h = true; // honking
+  let bonusCashAwarded = 0;
+  traffic.onBonusCash = (amt) => { bonusCashAwarded = amt; };
+
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.ok(traffic.roastChickenPickups.length > 0, 'sound truck drops a 3D roast chicken package pickup');
+  
+  // Player collects the dropped roast chicken
+  const drop = traffic.roastChickenPickups[0];
+  c.position.copy(drop.pos);
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(drop.active, false, 'roast chicken package is picked up');
+  assert.equal(bonusCashAwarded, 180, 'collecting roast chicken package awards $180 cash bonus');
+});
+
 
 
 

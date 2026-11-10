@@ -105,6 +105,7 @@ async function selectModel(id) {
   if (SCOOTER_IDS.has(id)) {
     factory.updateRiderOutfit(current, currentOutfit);
     current.setCargoVisual?.(currentCargo, id);
+    applyUnderglow(currentUnderglow);
   }
   if (metadata[id]) {
     document.getElementById('model-title').textContent = metadata[id][0];
@@ -190,12 +191,51 @@ function applyOutfit(outfitId) {
   }
 }
 
-window.__showroom = { scene, factory, models, getCurrent: () => current, applyOutfit };
+let currentUnderglow = 'none';
+let showroomRainbowHue = 0;
+
+function applyUnderglow(glowId) {
+  currentUnderglow = glowId;
+  document.querySelectorAll('[data-underglow]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.underglow === currentUnderglow));
+  });
+  if (current) {
+    const underglow = current.getObjectByName('scooterUnderglow');
+    if (underglow) {
+      if (currentUnderglow === 'none') {
+        underglow.visible = false;
+      } else {
+        underglow.visible = true;
+        const plane = underglow.getObjectByName('underglowPlane');
+        const strip = underglow.getObjectByName('underglowStrip');
+        let hex = 0x00e5ff;
+        if (currentUnderglow === 'magenta') hex = 0xd500f9;
+        else if (currentUnderglow === 'cyan') hex = 0x00e5ff;
+        else if (currentUnderglow === 'rainbow') hex = 0xff007f;
+        if (plane) {
+          plane.material.color.setHex(hex);
+          plane.material.opacity = 0.85;
+        }
+        if (strip) {
+          strip.material.color.setHex(hex);
+          strip.material.emissive.setHex(hex);
+          strip.material.emissiveIntensity = 2.0;
+        }
+      }
+    }
+  }
+}
+
+window.__showroom = { scene, factory, models, getCurrent: () => current, applyOutfit, applyUnderglow };
 
 document.querySelectorAll('[data-outfit]').forEach(b => {
   b.addEventListener('click', () => applyOutfit(b.dataset.outfit));
 });
 updateOutfitUI();
+
+document.querySelectorAll('[data-underglow]').forEach(b => {
+  b.addEventListener('click', () => applyUnderglow(b.dataset.underglow));
+});
 
 document.getElementById('toggle-rotation').addEventListener('click', e => {
   controls.autoRotate = !controls.autoRotate;
@@ -333,5 +373,20 @@ selectModel('cygnus');
 
 renderer.setAnimationLoop(() => {
   controls.update();
+  if (currentUnderglow === 'rainbow' && current) {
+    showroomRainbowHue = (showroomRainbowHue + 0.012) % 1.0;
+    const underglow = current.getObjectByName('scooterUnderglow');
+    if (underglow && underglow.visible) {
+      const plane = underglow.getObjectByName('underglowPlane');
+      const strip = underglow.getObjectByName('underglowStrip');
+      if (plane && strip) {
+        plane.material.color.setHSL(showroomRainbowHue, 1.0, 0.5);
+        plane.material.opacity = 0.9;
+        strip.material.color.setHSL(showroomRainbowHue, 1.0, 0.5);
+        strip.material.emissive.setHSL(showroomRainbowHue, 1.0, 0.5);
+        strip.material.emissiveIntensity = 2.5;
+      }
+    }
+  }
   renderer.render(scene, camera);
 });

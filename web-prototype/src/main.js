@@ -521,6 +521,16 @@ class GameApp {
       this.triggerScreenFlash();
     };
 
+    this.traffic.onStuntPhoto = (photoData) => {
+      this.gameMode.totalEarnings += photoData.bounty;
+      this.showPolaroidPhotoCard(photoData);
+    };
+
+    this.traffic.onBonusCash = (amount) => {
+      this.gameMode.totalEarnings += amount;
+      this.showFineToast(`💰 獲得土窯雞外送員暖心獎勵 +$${amount}！`);
+    };
+
     this.controller.onComboCallback = (title, pts) => {
       if (!this.canScoreStunts()) return;
       this.gameMode.addCombo(title, pts);
@@ -1776,9 +1786,39 @@ class GameApp {
 
   triggerScreenFlash() {
     this.ui.screenFlash.classList.add('flashing');
-    setTimeout(() => {
+    const t = setTimeout(() => {
       this.ui.screenFlash.classList.remove('flashing');
     }, 120);
+    t?.unref?.();
+  }
+
+  showPolaroidPhotoCard(data) {
+    const card = document.getElementById('polaroid-card');
+    if (!card) return;
+    const badge = card.querySelector('.polaroid-badge');
+    const title = card.querySelector('.polaroid-title');
+    const stats = card.querySelector('.polaroid-stats');
+    const bounty = card.querySelector('.polaroid-bounty');
+
+    if (badge) {
+      badge.textContent = `${data.rating} 級特技`;
+      badge.className = `polaroid-badge rating-${data.rating.toLowerCase()}`;
+    }
+    if (title) title.textContent = data.stuntType;
+    if (stats) stats.textContent = `壓車傾角: ${data.leanDeg}° ｜ 時速: ${data.speedKmH} km/h`;
+    if (bounty) bounty.textContent = `💰 追焦特技獎金 +$${data.bounty}`;
+
+    card.classList.remove('hidden');
+    card.classList.remove('polaroid-animate');
+    void card.offsetWidth;
+    card.classList.add('polaroid-animate');
+
+    if (this.polaroidTimer) clearTimeout(this.polaroidTimer);
+    this.polaroidTimer = setTimeout(() => {
+      card.classList.add('hidden');
+      card.classList.remove('polaroid-animate');
+    }, 3400);
+    this.polaroidTimer?.unref?.();
   }
 
   openShop() {
@@ -1792,6 +1832,7 @@ class GameApp {
     this.renderShopCategory('horn', 'cards-horn');
     this.renderShopCategory('mudguard', 'cards-mudguard');
     this.renderShopCategory('outfit', 'cards-outfit');
+    this.renderShopCategory('underglow', 'cards-underglow');
     this.ui.shopModal.classList.remove('hidden');
   }
 

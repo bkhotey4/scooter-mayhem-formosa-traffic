@@ -25,6 +25,7 @@ export class TrafficSystem {
     this.steelPlates = [];
     this.photographers = [];
     this.betelNutKiosks = [];
+    this.roastChickenPickups = [];
     this.policeCheckpoints = [];
     this.commuterScooters = [];
     this.streetHogs = [];
@@ -79,6 +80,8 @@ export class TrafficSystem {
     this.onScreenFlash = null; // callback for camera flash
     this.onBobaHeal = null; // callback to restore boba seal HP
     this.onWantedChange = null; // callback (heatLevel 0-3)
+    this.onStuntPhoto = null; // callback ({ rating, leanDeg, speedKmH, stuntType, bounty })
+    this.onBonusCash = null; // callback (amount)
   }
 
   // Populate street with parked cars & dynamic hazards
@@ -192,6 +195,8 @@ export class TrafficSystem {
           mesh: snitch,
           pos: new THREE.Vector3(seg.snitchX, 0, seg.snitchZ),
           flashBulb: snitch.getObjectByName('flashBulb'),
+          recLed: snitch.getObjectByName('snitchRecLed'),
+          blinkTimer: 0,
           triggered: false
         });
       }
@@ -828,6 +833,11 @@ export class TrafficSystem {
 
     // 7. Update Citizen Snitches (檢舉魔人)
     this.snitches.forEach(s => {
+      s.blinkTimer = (s.blinkTimer || 0) + dt;
+      if (s.recLed) {
+        s.recLed.visible = Math.floor(s.blinkTimer * 4) % 2 === 0;
+      }
+
       const dist = s.pos.distanceTo(playerPos);
       if (dist < 12) {
         // Snitch takes photo if player is riding on sidewalk!
@@ -836,7 +846,8 @@ export class TrafficSystem {
           s.triggered = true;
           if (s.flashBulb) {
             s.flashBulb.visible = true;
-            setTimeout(() => { if (s.flashBulb) s.flashBulb.visible = false; }, 180);
+            const t = setTimeout(() => { if (s.flashBulb) s.flashBulb.visible = false; }, 180);
+            t?.unref?.();
           }
           if (this.onScreenFlash) this.onScreenFlash();
           this.sound?.playCameraShutter();
@@ -909,11 +920,11 @@ export class TrafficSystem {
       }
     });
 
-    // 11. Update Scrap Cardboard Tricycle (資源回收紙箱三輪車)
+    // 11. Update Scrap Cardboard Tricycle (資源回收阿伯紙箱三輪車 - 動態散落與繞錐)
     this.tricycles.forEach(t => {
       t.swayTimer += dt;
       // Precarious swaying stack
-      if (t.stackPivot) {
+      if (t.stackPivot && !t.mesh.userData.isScattered) {
         t.stackPivot.rotation.z = Math.sin(t.swayTimer * 2.8) * 0.12;
       }
 
@@ -922,17 +933,32 @@ export class TrafficSystem {
       t.pos.copy(t.mesh.position);
 
       const dist = t.pos.distanceTo(playerPos);
+      const isHonking = Boolean(playerController.keys['h'] || playerController.hornPressed);
+
+      // Close honking (<4.2m) triggers box spill
+      if (dist < 4.2 && isHonking && !t.mesh.userData.isScattered) {
+        t.mesh.userData.scatterBoxes?.();
+        this.sound?.speak('哎呀！阿伯的紙箱掉滿地啦！');
+      }
 
       // Hit cardboard cart
       if (dist < 1.4) {
+        if (!t.mesh.userData.isScattered) {
+          t.mesh.userData.scatterBoxes?.();
+        }
         playerController.triggerCrash(10);
         this.sound?.speak('撞到紙箱啦！');
       }
 
-      // Close call dodge combo
-      if (!t.dodgeAwarded && dist < 2.2 && playerSpeed > 25 && !playerController.isCrashed) {
+      // Close call dodge combo or Slalom Dodge combo
+      if (!t.dodgeAwarded && dist < 3.2 && playerSpeed > 24 && !playerController.isCrashed) {
         t.dodgeAwarded = true;
-        this.triggerCombo('極限閃避阿伯回收車！', 700);
+        if (t.mesh.userData.isScattered) {
+          this.triggerCombo('【紙箱骨牌極限繞錐】', 750);
+          this.sound?.speak('神之走位！完美繞過散落紙箱！');
+        } else {
+          this.triggerCombo('極限閃避阿伯回收車！', 700);
+        }
       }
     });
 
@@ -948,7 +974,7 @@ export class TrafficSystem {
         st.soundWaveRing.material.opacity = Math.max(0, 1.0 - (st.waveScale / 4.5));
       }
 
-      // Proximity broadcast
+      // Proximity broadcast & warm chicken drop
       if (dist < 24) {
         st.broadcastCooldown -= dt;
         if (st.broadcastCooldown <= 0) {
@@ -962,11 +988,66 @@ export class TrafficSystem {
           this.sound?.speak(chosen);
         }
 
-        // If player honks at the truck, truck greets back!
-        if ((playerController.keys['h'] || playerController.hornPressed) && !st.honkGreeted) {
+        // If player honks or drafts near truck, truck greets & drops a steaming roast chicken package!
+        const isHonking = Boolean(playerController.keys['h'] || playerController.hornPressed);
+        if ((isHonking || dist < 12) && !st.chickenDropped) {
+          st.chickenDropped = true;
           st.honkGreeted = true;
           this.triggerCombo('熱情土窯雞打招呼！', 400);
-          this.sound?.speak('少年欸！辛苦了，外送騎慢一點！');
+          this.sound?.speak('少年欸！辛苦了，剛出爐土窯雞送你補一下！');
+
+          // Spawn 3D Steaming Roast Chicken Package Drop
+          const chickenGroup = new THREE.Group();
+          chickenGroup.name = 'roastChickenPickup';
+          const dropX = st.pos.x + (Math.random() - 0.5) * 1.2;
+          const dropZ = st.pos.z - 3.2;
+          chickenGroup.position.set(dropX, 0.45, dropZ);
+
+          const boxMat = new THREE.MeshStandardMaterial({
+            color: 0xffa000,
+            roughness: 0.35,
+            metalness: 0.5,
+            emissive: 0xff6f00,
+            emissiveIntensity: 0.6
+          });
+          const boxMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.38), boxMat);
+          chickenGroup.add(boxMesh);
+
+          const haloGeo = new THREE.RingGeometry(0.32, 0.5, 16);
+          haloGeo.rotateX(-Math.PI / 2);
+          const haloMat = new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.8, side: THREE.DoubleSide });
+          const halo = new THREE.Mesh(haloGeo, haloMat);
+          halo.position.y = -0.16;
+          chickenGroup.add(halo);
+
+          this.scene.add(chickenGroup);
+          this.roastChickenPickups.push({
+            mesh: chickenGroup,
+            pos: new THREE.Vector3(dropX, 0.45, dropZ),
+            active: true
+          });
+        }
+      }
+    });
+
+    // 12.5 Update Roast Chicken Pickups (土窯雞補給包拾取)
+    this.roastChickenPickups.forEach(rc => {
+      if (!rc.active) return;
+      rc.mesh.rotation.y += dt * 3.0;
+      rc.mesh.position.y = 0.45 + Math.sin(Date.now() * 0.006) * 0.08;
+
+      const cDist = rc.pos.distanceTo(playerPos);
+      if (cDist < 1.8) {
+        rc.active = false;
+        if (rc.mesh.parent) rc.mesh.parent.remove(rc.mesh);
+        this.sound?.speak('讚啦！熱騰騰土窯雞補充體力！');
+        this.triggerCombo('【土窯雞暖心補給】美味回魂！', 800);
+        if (this.onBonusCash) this.onBonusCash(180);
+        if (playerController.restoreCargoCondition) {
+          playerController.restoreCargoCondition();
+        }
+        if (this.onBobaHeal) {
+          this.onBobaHeal(50);
         }
       }
     });
@@ -997,7 +1078,8 @@ export class TrafficSystem {
               sp.jumpAwarded = true;
               this.triggerCombo('飛越施工鋼板！', 600);
               this.sound?.speak('水喔！神之飛越鋼板！');
-              setTimeout(() => { sp.jumpAwarded = false; }, 6000);
+              const tj = setTimeout(() => { sp.jumpAwarded = false; }, 6000);
+              tj?.unref?.();
             }
           }
         }
@@ -1006,7 +1088,7 @@ export class TrafficSystem {
       }
     });
 
-    // 14. Update Trackside Photographers (北宜追焦大砲手)
+    // 14. Update Trackside Photographers (北宜追焦大砲手 - 特技快門捕捉與分紅)
     this.photographers.forEach(p => {
       p.cooldown -= dt;
       const dist = p.pos.distanceTo(playerPos);
@@ -1025,20 +1107,53 @@ export class TrafficSystem {
           // Flash strobe light (double burst on extreme stunt)
           if (p.flashBulb) {
             p.flashBulb.visible = true;
-            setTimeout(() => { if (p.flashBulb) p.flashBulb.visible = false; }, 160);
+            const t1 = setTimeout(() => { if (p.flashBulb) p.flashBulb.visible = false; }, 160);
+            t1?.unref?.();
             if (isExtremeStunt) {
-              setTimeout(() => { if (p.flashBulb) p.flashBulb.visible = true; }, 240);
-              setTimeout(() => { if (p.flashBulb) p.flashBulb.visible = false; }, 380);
+              const t2 = setTimeout(() => { if (p.flashBulb) p.flashBulb.visible = true; }, 240);
+              t2?.unref?.();
+              const t3 = setTimeout(() => { if (p.flashBulb) p.flashBulb.visible = false; }, 380);
+              t3?.unref?.();
             }
           }
 
           if (this.onScreenFlash) this.onScreenFlash();
           this.sound?.playCameraShutter();
+
+          const leanDeg = Math.round(Math.abs(playerController.rollAngle) * (180 / Math.PI));
+          const speedKmH = Math.round(playerSpeed * 3.6);
+          let stuntType = '北宜帥氣出彎';
+          if (playerController.isWheelie) stuntType = '【孤輪升空・翹孤輪特技】';
+          else if (playerController.isPowerSliding) stuntType = '【極限動力滑胎・山道甩尾】';
+          else if (playerController.isAirborne) stuntType = '【神之飛躍・騰空特技】';
+          else if (leanDeg >= 30) stuntType = '【極限壓車・貼地磨中柱】';
+          else if (leanDeg >= 20) stuntType = '【完美外線・內傾壓彎】';
+
+          let rating = 'A';
+          let bounty = 120;
+          if (isExtremeStunt && (leanDeg >= 28 || playerController.isWheelie || playerController.isPowerSliding) && speedKmH >= 45) {
+            rating = 'SSS';
+            bounty = 350;
+          } else if (isExtremeStunt || speedKmH >= 40) {
+            rating = 'S';
+            bounty = 200;
+          }
+
+          if (this.onStuntPhoto) {
+            this.onStuntPhoto({
+              rating,
+              leanDeg,
+              speedKmH,
+              stuntType,
+              bounty
+            });
+          }
+
           if (isExtremeStunt) {
-            this.triggerCombo('📸 追焦大神認證極限壓車帥照！', 1200);
+            this.triggerCombo(`📸 追焦大神認證【${rating}級】帥照！`, 1200);
             this.sound?.speak('太神啦！北宜追焦頭版封面就是你！');
           } else {
-            this.triggerCombo('北宜帥氣壓車追焦！', 800);
+            this.triggerCombo(`北宜帥氣壓車追焦【${rating}級】！`, 800);
             this.sound?.speak('帥喔！極限壓車入鏡！');
           }
         }

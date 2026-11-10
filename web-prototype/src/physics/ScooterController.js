@@ -155,6 +155,31 @@ export class ScooterController {
     this.mudguardMesh = this.mesh.getObjectByName('scooterMudguard');
   }
 
+  setUnderglow(glowId) {
+    this.equippedUnderglow = glowId || 'none';
+    const underglow = this.mesh?.getObjectByName?.('scooterUnderglow');
+    if (!underglow) return;
+    if (this.equippedUnderglow === 'none') {
+      underglow.visible = false;
+    } else {
+      underglow.visible = true;
+      const plane = underglow.getObjectByName('underglowPlane');
+      const strip = underglow.getObjectByName('underglowStrip');
+      let hex = 0x00e5ff;
+      if (this.equippedUnderglow === 'magenta') hex = 0xd500f9;
+      else if (this.equippedUnderglow === 'cyan') hex = 0x00e5ff;
+      if (plane) {
+        plane.material.color.setHex(hex);
+        plane.material.opacity = 0.85;
+      }
+      if (strip) {
+        strip.material.color.setHex(hex);
+        strip.material.emissive.setHex(hex);
+        strip.material.emissiveIntensity = 2.0;
+      }
+    }
+  }
+
   setupInputs() {
     window.addEventListener('blur', () => { this.keys = {}; this.hornPressed = false; });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.keys = {}; });
@@ -957,6 +982,23 @@ export class ScooterController {
       this.sound?.playBrakeSqueal();
     }
 
+    // Dynamic Rainbow Neon Underglow Cycle (七彩孔雀跑馬燈動態流光)
+    if (this.equippedUnderglow === 'rainbow') {
+      this.underglowHue = ((this.underglowHue || 0) + dt * 0.75) % 1.0;
+      const underglow = this.mesh?.getObjectByName?.('scooterUnderglow');
+      if (underglow && underglow.visible) {
+        const plane = underglow.getObjectByName('underglowPlane');
+        const strip = underglow.getObjectByName('underglowStrip');
+        if (plane && strip) {
+          plane.material.color.setHSL(this.underglowHue, 1.0, 0.5);
+          plane.material.opacity = 0.9;
+          strip.material.color.setHSL(this.underglowHue, 1.0, 0.5);
+          strip.material.emissive.setHSL(this.underglowHue, 1.0, 0.5);
+          strip.material.emissiveIntensity = 2.5;
+        }
+      }
+    }
+
     // 9. Update sound engine
     const brakeLamp = this.brakeLamp;
     const brakeGlow = this.brakeGlow;
@@ -1259,6 +1301,11 @@ export class ScooterController {
     if (equipped.outfit && factory?.updateRiderOutfit) {
       factory.updateRiderOutfit(this.mesh, equipped.outfit);
       this.equippedOutfit = equipped.outfit;
+    }
+
+    // 5. VIP Neon Underglow Styling (底盤霓虹氣氛燈)
+    if (equipped.underglow) {
+      this.setUnderglow(equipped.underglow);
     }
   }
 

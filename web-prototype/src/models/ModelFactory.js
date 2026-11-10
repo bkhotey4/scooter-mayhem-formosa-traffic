@@ -516,6 +516,38 @@ export class ModelFactory {
     mudguard.rotation.x = -0.15;
     scooter.add(mudguard);
 
+    // VIP Neon Underglow System (底盤霓虹氣氛燈)
+    const underglowGroup = new THREE.Group();
+    underglowGroup.name = 'scooterUnderglow';
+    underglowGroup.position.set(0, 0.08, 0);
+    underglowGroup.visible = false;
+
+    // Ground projection glow plane
+    const underglowPlaneGeo = new THREE.PlaneGeometry(0.9, 1.6);
+    underglowPlaneGeo.rotateX(-Math.PI / 2);
+    const underglowPlaneMat = new THREE.MeshBasicMaterial({
+      color: 0x00ffff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const underglowPlane = new THREE.Mesh(underglowPlaneGeo, underglowPlaneMat);
+    underglowPlane.name = 'underglowPlane';
+    underglowGroup.add(underglowPlane);
+
+    // Chassis LED rail light
+    const ledRailMat = new THREE.MeshStandardMaterial({
+      color: 0x00ffff,
+      emissive: 0x00ffff,
+      emissiveIntensity: 0
+    });
+    const ledRail = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.03, 1.1), ledRailMat);
+    ledRail.name = 'underglowStrip';
+    ledRail.position.set(0, 0.22, 0);
+    underglowGroup.add(ledRail);
+    scooter.add(underglowGroup);
+
     // Rear Cargo Groups (Multi-Cargo Visual System with Dynamic Jiggle & Damage/Melt Sync)
     const cargoMountPivot = new THREE.Group();
     cargoMountPivot.name = 'cargoMountPivot';
@@ -1362,68 +1394,139 @@ export class ModelFactory {
     return group;
   }
 
-  // 12. Citizen Snitch NPC (檢舉魔人 - 躲在變電箱旁拍照)
+  // 12. Citizen Snitch NPC (檢舉魔人 - 隱蔽變電箱後方、專業長焦大砲鏡頭、開單紀錄本)
   createCitizenSnitch() {
     const snitch = new THREE.Group();
     snitch.userData = { type: 'snitch', flashTimer: 0 };
 
-    // Body in High-Vis Orange/Yellow Vest (反光背心)
-    const torsoGeo = new THREE.BoxGeometry(0.36, 0.55, 0.25);
+    // 1. Miniature Taipower Green Transformer Box (經典台電綠色變電箱掩蔽物)
+    const boxGroup = new THREE.Group();
+    boxGroup.name = 'taipowerBox';
+    boxGroup.position.set(-0.48, 0, 0.1);
+
+    // Concrete Foundation
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x9e9e9e, roughness: 0.9 });
+    const concreteBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.58), concreteMat);
+    concreteBase.position.set(0, 0.08, 0);
+    boxGroup.add(concreteBase);
+
+    // Dark Green Metal Transformer Body
+    const transformerMat = new THREE.MeshStandardMaterial({ color: 0x1b4332, roughness: 0.6, metalness: 0.3 });
+    const transformerBody = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.88, 0.48), transformerMat);
+    transformerBody.position.set(0, 0.6, 0);
+    boxGroup.add(transformerBody);
+
+    // Yellow Hazard Warning Decal ("有電危險")
+    const hazardTex = this.createTextTexture('⚡ 有電危險', '#fbc02d', '#b71c1c', 28, '小心感電');
+    const hazardPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.18, 0.02),
+      new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.4 })
+    );
+    hazardPlate.position.set(0, 0.72, 0.25);
+    boxGroup.add(hazardPlate);
+    snitch.add(boxGroup);
+
+    // 2. Crouching Spy Body (半蹲潛伏姿態)
+    const personGroup = new THREE.Group();
+    personGroup.name = 'snitchPerson';
+    personGroup.position.set(0.12, 0, 0);
+
+    // Torso in High-Vis Orange/Yellow Vest (反光背心 - 往前傾斜)
+    const torsoGeo = new THREE.BoxGeometry(0.36, 0.52, 0.25);
     const torsoMat = new THREE.MeshStandardMaterial({ color: 0xff6d00, roughness: 0.5 });
     const torso = new THREE.Mesh(torsoGeo, torsoMat);
-    torso.position.set(0, 0.95, 0);
-    snitch.add(torso);
+    torso.position.set(0, 0.82, 0);
+    torso.rotation.x = 0.18; // Crouched lean
+    personGroup.add(torso);
 
     // Reflective stripes on vest
     const stripe = new THREE.Mesh(
       new THREE.BoxGeometry(0.37, 0.08, 0.26),
-      new THREE.MeshStandardMaterial({ color: 0xeeff41, emissive: 0xaeea00, emissiveIntensity: 0.4 })
+      new THREE.MeshStandardMaterial({ color: 0xeeff41, emissive: 0xaeea00, emissiveIntensity: 0.5 })
     );
-    stripe.position.set(0, 0.95, 0);
-    snitch.add(stripe);
+    stripe.position.set(0, 0.82, 0);
+    stripe.rotation.x = 0.18;
+    personGroup.add(stripe);
 
     // Head with Bucket Hat (遮陽漁夫帽)
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), this.materials.skin);
-    head.position.set(0, 1.35, 0);
-    snitch.add(head);
+    head.position.set(0, 1.2, 0.08);
+    personGroup.add(head);
 
     const hat = new THREE.Mesh(
       new THREE.CylinderGeometry(0.24, 0.18, 0.1, 12),
       new THREE.MeshStandardMaterial({ color: 0x4e342e })
     );
-    hat.position.set(0, 1.45, 0);
-    snitch.add(hat);
+    hat.position.set(0, 1.29, 0.08);
+    personGroup.add(hat);
 
-    // DSLR Camera with zoom lens pointed at road
-    const camGeo = new THREE.BoxGeometry(0.2, 0.15, 0.12);
+    // 3. Telephoto Zoom Lens DSLR Camera (長焦打鳥大砲鏡頭)
+    const camGeo = new THREE.BoxGeometry(0.2, 0.14, 0.12);
     const cam = new THREE.Mesh(camGeo, this.materials.blackPlastic);
-    cam.position.set(0, 1.15, 0.3);
-    snitch.add(cam);
+    cam.position.set(0, 1.05, 0.32);
+    personGroup.add(cam);
 
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.18, 12), this.materials.chrome);
+    // White Telephoto Lens Barrel with Zoom Rings
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.26, 12), new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.3 }));
     lens.rotation.x = Math.PI / 2;
-    lens.position.set(0, 1.15, 0.42);
-    snitch.add(lens);
+    lens.position.set(0, 1.05, 0.48);
+    personGroup.add(lens);
+
+    // Red lens ring & hood
+    const lensHood = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.08, 12), this.materials.blackPlastic);
+    lensHood.rotation.x = Math.PI / 2;
+    lensHood.position.set(0, 1.05, 0.63);
+    personGroup.add(lensHood);
+
+    // Red Blinking REC Tally LED
+    const recLed = new THREE.Mesh(
+      new THREE.SphereGeometry(0.025, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff1744 })
+    );
+    recLed.name = 'snitchRecLed';
+    recLed.position.set(0.06, 1.13, 0.35);
+    personGroup.add(recLed);
 
     // Camera flash bulb
     const flashBulb = new THREE.Mesh(
       new THREE.SphereGeometry(0.05, 8, 8),
       new THREE.MeshBasicMaterial({ color: 0xffffff, visible: false })
     );
-    flashBulb.position.set(0, 1.25, 0.35);
+    flashBulb.position.set(-0.05, 1.14, 0.36);
     flashBulb.name = 'flashBulb';
-    snitch.add(flashBulb);
+    personGroup.add(flashBulb);
 
-    // Legs
+    // 4. Yellow Violation Citation Notepad (黃色違規檢舉開單筆記本)
+    const notepadGroup = new THREE.Group();
+    notepadGroup.name = 'snitchNotepad';
+    notepadGroup.position.set(-0.22, 0.76, 0.15);
+    notepadGroup.rotation.set(0.2, 0.4, -0.3);
+
+    const padBase = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.02), new THREE.MeshStandardMaterial({ color: 0x5d4037 }));
+    const padPaper = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.022), new THREE.MeshStandardMaterial({ color: 0xffeb3b }));
+    notepadGroup.add(padBase, padPaper);
+    personGroup.add(notepadGroup);
+
+    // Crouched Legs (微蹲雙腿)
     [-0.1, 0.1].forEach(x => {
-      const leg = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.65, 0.15),
+      const upperLeg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.34, 0.14),
         new THREE.MeshStandardMaterial({ color: 0x37474f })
       );
-      leg.position.set(x, 0.35, 0);
-      snitch.add(leg);
+      upperLeg.position.set(x, 0.46, -0.04);
+      upperLeg.rotation.x = 0.35;
+
+      const lowerLeg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.34, 0.13),
+        new THREE.MeshStandardMaterial({ color: 0x263238 })
+      );
+      lowerLeg.position.set(x, 0.18, 0.05);
+      lowerLeg.rotation.x = -0.25;
+
+      personGroup.add(upperLeg, lowerLeg);
     });
 
+    snitch.add(personGroup);
     return snitch;
   }
 
@@ -1630,10 +1733,22 @@ export class ModelFactory {
     return group;
   }
 
-  // 16. Scrap Cardboard Tricycle (資源回收阿伯紙箱三輪車 - 搖晃路障)
+  // 16. Scrap Cardboard Tricycle (資源回收阿伯紙箱三輪車 - 動態散落紙箱骨牌挑戰)
   createCardboardTricycle() {
     const group = new THREE.Group();
-    group.userData = { type: 'cardboardTricycle' };
+    group.userData = {
+      type: 'cardboardTricycle',
+      isScattered: false,
+      boxes: [],
+      ropes: [],
+      scatterOffsets: [
+        { x: -1.6, y: 0.25, z: -1.8, ry: 0.45 },
+        { x: 1.8, y: 0.28, z: -0.9, ry: -0.6 },
+        { x: -1.2, y: 0.26, z: 1.2, ry: 0.8 },
+        { x: 1.5, y: 0.25, z: 2.1, ry: -0.3 },
+        { x: 0.2, y: 0.24, z: -3.2, ry: 1.1 }
+      ]
+    };
 
     // Metal Frame & Pedals
     const frameGeo = new THREE.BoxGeometry(0.12, 0.12, 2.2);
@@ -1641,6 +1756,16 @@ export class ModelFactory {
     const frame = new THREE.Mesh(frameGeo, frameMat);
     frame.position.set(0, 0.45, 0);
     group.add(frame);
+
+    // Chain Guard & Chrome Pedals (鏈條保護蓋與腳踏板)
+    const chainGuard = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.45), this.materials.blackPlastic);
+    chainGuard.position.set(0.12, 0.35, 0.2);
+    group.add(chainGuard);
+    [-0.18, 0.18].forEach(x => {
+      const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.08), this.materials.chrome);
+      pedal.position.set(x, 0.28, 0.2);
+      group.add(pedal);
+    });
 
     // Front Wheel
     const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.1, 16);
@@ -1711,13 +1836,19 @@ export class ModelFactory {
       { w: 0.95, h: 0.45, d: 1.05, y: 2.3, c: 0xc49e68 }
     ];
 
+    const initialBoxes = [];
     boxLayers.forEach((l, idx) => {
       const bGeo = new THREE.BoxGeometry(l.w, l.h, l.d);
       const bMat = new THREE.MeshStandardMaterial({ color: l.c, roughness: 0.9 });
       const bMesh = new THREE.Mesh(bGeo, bMat);
-      bMesh.position.set((idx % 2 === 0 ? 0.04 : -0.04), l.y, (idx % 3 === 0 ? 0.05 : -0.05));
-      bMesh.rotation.y = (idx * 0.08) - 0.15;
+      const ix = (idx % 2 === 0 ? 0.04 : -0.04);
+      const iz = (idx % 3 === 0 ? 0.05 : -0.05);
+      const ry = (idx * 0.08) - 0.15;
+      bMesh.position.set(ix, l.y, iz);
+      bMesh.rotation.y = ry;
+      initialBoxes.push({ mesh: bMesh, origPos: { x: ix, y: l.y, z: iz }, origRy: ry });
       stackPivot.add(bMesh);
+      group.userData.boxes.push(bMesh);
     });
 
     // Yellow Twine Strings (束帶繩子)
@@ -1727,7 +1858,31 @@ export class ModelFactory {
       const rope = new THREE.Mesh(ropeGeo, ropeMat);
       rope.position.set(x, 1.25, 0);
       stackPivot.add(rope);
+      group.userData.ropes.push(rope);
     });
+
+    // Dynamic Scatter & Reset Methods (紙箱骨牌散落機制)
+    group.userData.scatterBoxes = function() {
+      if (this.isScattered) return;
+      this.isScattered = true;
+      this.ropes.forEach(r => { r.visible = false; });
+      this.boxes.forEach((bMesh, idx) => {
+        const off = this.scatterOffsets[idx % this.scatterOffsets.length];
+        bMesh.position.set(off.x, off.y - 0.6, off.z + 0.6); // Relative to stackPivot
+        bMesh.rotation.y = off.ry;
+        bMesh.rotation.z = (idx % 2 === 0 ? 0.2 : -0.2);
+      });
+    };
+
+    group.userData.resetBoxes = function() {
+      this.isScattered = false;
+      this.ropes.forEach(r => { r.visible = true; });
+      initialBoxes.forEach(item => {
+        item.mesh.position.set(item.origPos.x, item.origPos.y, item.origPos.z);
+        item.mesh.rotation.y = item.origRy;
+        item.mesh.rotation.z = 0;
+      });
+    };
 
     return group;
   }
@@ -2002,6 +2157,60 @@ export class ModelFactory {
     const counter = new THREE.Mesh(counterGeo, counterMat);
     counter.position.set(0, 0.45, 0.3);
     group.add(counter);
+
+    // Red & Green Betel Nut Packets on Counter (雙子星幼齒菁仔 ＆ 包葉盒)
+    const betelBoxGroup = new THREE.Group();
+    betelBoxGroup.name = 'betelNutBoxes';
+    betelBoxGroup.position.set(-0.45, 0.92, 0.3);
+    const redBoxMat = new THREE.MeshStandardMaterial({ color: 0xd50000, roughness: 0.4 });
+    const greenBoxMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.4 });
+    [-0.12, 0, 0.12].forEach((bx, idx) => {
+      const bMesh = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.12), (idx % 2 === 0 ? redBoxMat : greenBoxMat));
+      bMesh.position.set(bx, 0.025, 0);
+      betelBoxGroup.add(bMesh);
+      // Second layer
+      const topMesh = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.12), (idx % 2 === 1 ? redBoxMat : greenBoxMat));
+      topMesh.position.set(bx, 0.075, 0);
+      betelBoxGroup.add(topMesh);
+    });
+    group.add(betelBoxGroup);
+
+    // Glass Drink Cooler Fridge (直立式冷藏飲料展示櫃 - 保力達B/維他露/純喫茶)
+    const fridgeGroup = new THREE.Group();
+    fridgeGroup.name = 'drinkFridge';
+    fridgeGroup.position.set(0.9, 0.72, 0.25);
+
+    const fridgeCasing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 1.4, 0.5),
+      new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.3 })
+    );
+    fridgeGroup.add(fridgeCasing);
+
+    // Glowing interior display with shelves
+    const shelfMat = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, metalness: 0.6 });
+    [-0.2, 0.1, 0.4].forEach(sy => {
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.02, 0.42), shelfMat);
+      shelf.position.set(0, sy, 0.02);
+      fridgeGroup.add(shelf);
+
+      // Mini cans on shelves (保力達褐色瓶、維他露亮黃、水藍礦泉水)
+      const canColors = [0x5d4037, 0xffeb3b, 0x00e5ff];
+      [-0.15, 0, 0.15].forEach((cx, cIdx) => {
+        const canMat = new THREE.MeshStandardMaterial({ color: canColors[cIdx], roughness: 0.3, metalness: 0.4 });
+        const can = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8), canMat);
+        can.position.set(cx, sy + 0.06, 0.08);
+        fridgeGroup.add(can);
+      });
+    });
+
+    // Glass door
+    const glassDoor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.52, 1.35, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0x80deea, transparent: true, opacity: 0.45, roughness: 0.1 })
+    );
+    glassDoor.position.set(0, 0, 0.26);
+    fridgeGroup.add(glassDoor);
+    group.add(fridgeGroup);
 
     // Kiosk Vendor NPC (檳榔西施)
     const vendorBody = new THREE.Mesh(

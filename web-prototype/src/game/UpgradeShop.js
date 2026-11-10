@@ -44,6 +44,12 @@ export class UpgradeShop {
         { id: 'taiwan_uncle', name: '正宗藍白拖阿北', cost: 0, desc: '台味透氣白汗衫 ｜ 經典金黃西瓜皮 ｜ 巷弄無敵藍白拖', icon: '🩴', owned: true },
         { id: 'tech_engineer', name: '竹科/內科工程師', cost: 0, desc: '深藍格紋襯衫 ｜ 識別證掛繩 ｜ 雙肩防潑水筆電包', icon: '💻', owned: true },
         { id: 'temple_rider', name: '宮廟陣頭戰將', cost: 0, desc: '紅金刺繡戰袍 ｜ 黑色武術功夫褲 ｜ 媽祖金符平安帽', icon: '🚩', owned: true }
+      ],
+      underglow: [
+        { id: 'none', name: '原廠無底燈', cost: 0, desc: '低調原廠風格', icon: '🌑', owned: true },
+        { id: 'cyan', name: '夜市水藍幽光 (8000K)', cost: 350, desc: '極速冰藍氛圍，夜晚街頭科技感爆表', icon: '💎', owned: false },
+        { id: 'magenta', name: '西門炫彩魅紫 (VIP)', cost: 550, desc: '電音俱樂部紫光，夜間回頭率 200%', icon: '🟣', owned: false },
+        { id: 'rainbow', name: '七彩孔雀跑馬燈 (頂級)', cost: 990, desc: 'RGB 幻彩流光循環，全場最耀眼的移動光雕！', icon: '🌈', owned: false }
       ]
     };
 
@@ -62,7 +68,8 @@ export class UpgradeShop {
       exhaust: 'stock',
       horn: 'stock',
       mudguard: 'dream',
-      outfit: savedOutfit
+      outfit: savedOutfit,
+      underglow: 'none'
     };
   }
 
@@ -159,7 +166,9 @@ export class UpgradeShop {
     this.scooter.equippedExhaust = this.equipped.exhaust;
     this.scooter.equippedMudguard = this.equipped.mudguard;
     this.scooter.equippedOutfit = this.equipped.outfit;
+    this.scooter.equippedUnderglow = this.equipped.underglow || 'none';
     this.scooter.setMudguard?.(this.equipped.mudguard);
+    this.scooter.setUnderglow?.(this.equipped.underglow);
   }
 
   getVehicleName() {
