@@ -431,6 +431,9 @@ class GameApp {
       if (title.includes('甩尾擺脫警方')) this.achievementManager?.addProgress('POLICE_ESCAPE', 1);
       if (title.includes('流水席')) this.achievementManager?.addProgress('BANQUET_DRIFTER', 1);
       if (title.includes('平交道極限生死時速')) this.achievementManager?.addProgress('TRAIN_CROSSING_HERO', 1);
+      if (title.includes('拖吊車') || title.includes('破風')) this.achievementManager?.addProgress('TOW_DRAFTER', 1);
+      if (title.includes('繞錐') || title.includes('工務段')) this.achievementManager?.addProgress('CONE_SLALOM_PRO', 1);
+      if (title.includes('雙子星') || title.includes('結冰水')) this.achievementManager?.addProgress('FROZEN_WATER_HERO', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {

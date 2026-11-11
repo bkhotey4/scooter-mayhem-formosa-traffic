@@ -199,6 +199,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  TOW_DRAFTER: {
+    id: 'TOW_DRAFTER',
+    title: '【緊貼拖吊車破風手】',
+    desc: '緊貼交通大隊拖吊車尾流極限破風！',
+    icon: '🚨',
+    points: 1600,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  CONE_SLALOM_PRO: {
+    id: 'CONE_SLALOM_PRO',
+    title: '【工務段繞錐大師】',
+    desc: '在道路施工區完美繞過連續交通錐陣！',
+    icon: '🚧',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  FROZEN_WATER_HERO: {
+    id: 'FROZEN_WATER_HERO',
+    title: '【雙子星結冰水超頻】',
+    desc: '在雙子星檳榔旗艦店得來速補充結冰水觸發全速爆衝！',
+    icon: '❄️',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

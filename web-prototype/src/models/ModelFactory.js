@@ -5888,6 +5888,305 @@ export class ModelFactory {
 
     return group;
   }
+
+  // 43. Taipei Traffic Police Tow Truck & Towed Scooter (交通大隊黃黑違規拖吊車與拖行機車)
+  createTowTruckVehicle() {
+    const truck = new THREE.Group();
+    truck.name = 'towTruck';
+    truck.userData = { type: 'towTruck' };
+
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffd600, roughness: 0.35 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x37474f, metalness: 0.7, roughness: 0.3 });
+    const chromeMat = this.materials.chrome;
+
+    // Heavy-duty Truck Cab
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.0, 2.4), yellowMat);
+    cab.position.set(0, 1.4, 2.0);
+    cab.castShadow = true;
+    truck.add(cab);
+
+    // Windshield & Side Windows
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.9, 0.05), this.materials.alphardGlass);
+    glass.position.set(0, 1.65, 3.22);
+    truck.add(glass);
+
+    // Dual Roof Emergency Strobe Light Bar (Amber & Blue)
+    const strobeBar = new THREE.Group();
+    strobeBar.name = 'towStrobeBar';
+    strobeBar.position.set(0, 2.5, 2.0);
+
+    const barBase = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.28), steelMat);
+    const strobeL = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.12, 0.2, 12),
+      new THREE.MeshStandardMaterial({ color: 0xffab00, emissive: 0xff8f00, emissiveIntensity: 2.2 })
+    );
+    strobeL.name = 'towStrobeL';
+    strobeL.position.set(-0.6, 0.12, 0);
+
+    const strobeR = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.12, 0.2, 12),
+      new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00b0ff, emissiveIntensity: 2.2 })
+    );
+    strobeR.name = 'towStrobeR';
+    strobeR.position.set(0.6, 0.12, 0);
+
+    strobeBar.add(barBase, strobeL, strobeR);
+    truck.add(strobeBar);
+
+    // Door Signage: "台北市交通大隊 違規拖吊"
+    const doorTex = this.createTextTexture('交通大隊', '#ffd600', '#d50000', 32, '違規車輛拖吊');
+    [-1.16, 1.16].forEach(dx => {
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshStandardMaterial({ map: doorTex }));
+      sign.position.set(dx, 1.35, 1.9);
+      sign.rotation.y = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      truck.add(sign);
+    });
+
+    // Rear Steel Flatbed & A-Frame Crane Gantry
+    const flatbed = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.35, 4.0), steelMat);
+    flatbed.position.set(0, 0.58, -1.2);
+    truck.add(flatbed);
+
+    // Crane A-Frame
+    [-0.9, 0.9].forEach(gx => {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8), steelMat);
+      mast.position.set(gx, 1.6, -0.6);
+      mast.rotation.x = -0.35;
+      truck.add(mast);
+    });
+    const boom = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.16), steelMat);
+    boom.position.set(0, 2.45, -1.05);
+    truck.add(boom);
+
+    // Rear Wheel Lift Cradle & Chalk Markings ("違規停放 罰款$1800")
+    const cradle = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.15, 0.8), steelMat);
+    cradle.position.set(0, 0.35, -3.4);
+    truck.add(cradle);
+
+    // Towed Scooter (倒楣違停機車)
+    const towedScooter = new THREE.Group();
+    towedScooter.name = 'towedScooter';
+    towedScooter.position.set(0, 0.45, -3.5);
+    towedScooter.rotation.x = -0.42; // Tilted upward with front wheel strapped into cradle
+
+    const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 1.4), new THREE.MeshStandardMaterial({ color: 0x880e4f, roughness: 0.5 }));
+    sBody.position.y = 0.35;
+    const sWheelF = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.09, 12), this.materials.tireRubber);
+    sWheelF.rotation.z = Math.PI / 2;
+    sWheelF.position.set(0, 0.18, 0.65);
+    const sWheelR = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.09, 12), this.materials.tireRubber);
+    sWheelR.rotation.z = Math.PI / 2;
+    sWheelR.position.set(0, 0.18, -0.65);
+    towedScooter.add(sBody, sWheelF, sWheelR);
+    truck.add(towedScooter);
+
+    // 6 Truck Wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.28, 16);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wZList = [2.2, -0.5, -2.1];
+    wZList.forEach(wz => {
+      [-1.15, 1.15].forEach(wx => {
+        const wh = new THREE.Mesh(wheelGeo, this.materials.tireRubber);
+        wh.position.set(wx, 0.42, wz);
+        truck.add(wh);
+      });
+    });
+
+    return truck;
+  }
+
+  // 44. Roadside Construction Zone with Mechanical Flagger Mannequin & Cones (道路施工電動揮旗假人與連續三角錐繞錐陣)
+  createConstructionZone() {
+    const group = new THREE.Group();
+    group.name = 'constructionZone';
+    group.userData = { type: 'construction', cones: [] };
+
+    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xff6d00, roughness: 0.4 });
+    const silverMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.2, metalness: 0.6 });
+    const blackMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.8 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.4 });
+
+    // 1. Mechanical Flagger Mannequin (電動揮旗假人機)
+    const dummy = new THREE.Group();
+    dummy.name = 'flaggerDummy';
+    dummy.position.set(0, 0, 0);
+
+    // Tripod Base
+    const tripod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.28, 0.75, 6), blackMat);
+    tripod.position.y = 0.375;
+    dummy.add(tripod);
+
+    // Torso with Orange High-Vis Vest & Reflective Cross Straps
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.24), orangeMat);
+    torso.position.y = 1.05;
+    const vestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.26), silverMat);
+    vestStripe.position.y = 1.05;
+    dummy.add(torso, vestStripe);
+
+    // Head with Construction Hardhat
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), this.materials.skin);
+    head.position.y = 1.45;
+    const hardhat = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), yellowMat);
+    hardhat.position.y = 1.47;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.02, 16), yellowMat);
+    rim.position.y = 1.46;
+    dummy.add(head, hardhat, rim);
+
+    // Articulated Right Arm waving Red Caution Flag (旋轉揮旗手臂)
+    const flagArm = new THREE.Group();
+    flagArm.name = 'flaggerArm';
+    flagArm.position.set(0.24, 1.25, 0);
+
+    const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.42, 8), orangeMat);
+    armMesh.position.y = -0.2;
+    const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.85, 6), silverMat);
+    flagPole.position.set(0, -0.4, 0.25);
+    flagPole.rotation.x = Math.PI / 2;
+    const flagCloth = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.35, 0.45), new THREE.MeshStandardMaterial({ color: 0xd50000, roughness: 0.6 }));
+    flagCloth.position.set(0, -0.4, 0.48);
+
+    flagArm.add(armMesh, flagPole, flagCloth);
+    dummy.add(flagArm);
+    group.add(dummy);
+
+    // 2. LED Flashing Arrow Trailer Board (LED 箭頭導引警示板)
+    const arrowTrailer = new THREE.Group();
+    arrowTrailer.name = 'arrowTrailer';
+    arrowTrailer.position.set(0, 0, 3.5);
+
+    const boardMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.2, 0.12), boardMat);
+    board.position.y = 1.6;
+    arrowTrailer.add(board);
+
+    // Chevron Arrow formed by glowing amber LED modules
+    const arrowLeds = [];
+    const ledMat = new THREE.MeshStandardMaterial({ color: 0xffab00, emissive: 0xff8f00, emissiveIntensity: 2.5 });
+    const arrowOffsets = [
+      [-0.4, -0.3], [-0.2, -0.15], [0, 0], [0.2, 0.15], [0.4, 0.3],
+      [-0.4, 0.3], [-0.2, 0.15], [0.2, -0.15], [0.4, -0.3]
+    ];
+    arrowOffsets.forEach(([ax, ay]) => {
+      const led = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 8), ledMat);
+      led.rotation.x = Math.PI / 2;
+      led.position.set(ax, 1.6 + ay, 0.07);
+      arrowTrailer.add(led);
+      arrowLeds.push(led);
+    });
+    arrowTrailer.userData.arrowLeds = arrowLeds;
+    group.add(arrowTrailer);
+
+    // 3. Row of 6 Slalom Traffic Cones (連續交通三角錐陣)
+    const cones = [];
+    for (let c = 0; c < 6; c++) {
+      const coneGroup = new THREE.Group();
+      coneGroup.name = `slalomCone_${c}`;
+      // Staggered spacing along Z: 5m to 25m
+      const cz = 5.0 + c * 3.8;
+      const cx = (c % 2 === 0 ? 0.35 : -0.35);
+      coneGroup.position.set(cx, 0, cz);
+
+      // Base
+      const cBase = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.035, 0.38), blackMat);
+      cBase.position.y = 0.018;
+
+      // Orange Cone with reflective white stripe
+      const cBody = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.68, 12), orangeMat);
+      cBody.position.y = 0.36;
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.16, 12), silverMat);
+      stripe.position.y = 0.38;
+
+      coneGroup.add(cBase, cBody, stripe);
+      coneGroup.userData = { knocked: false, rotX: 0, rotZ: 0 };
+      group.add(coneGroup);
+      cones.push(coneGroup);
+    }
+    group.userData = {
+      flaggerArm: flagArm,
+      arrowLeds: arrowLeds,
+      cones: cones
+    };
+
+    return group;
+  }
+
+  // 45. Betel Nut Beauty Glass Kiosk & Frozen Water Cooler (雙子星檳榔旗艦透明落地霓虹玻璃屋)
+  createBetelNutGlassKiosk() {
+    const group = new THREE.Group();
+    group.name = 'betelNutKiosk';
+
+    // Platform Base
+    const platform = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 0.25, 3.4),
+      new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.2 })
+    );
+    platform.position.y = 0.125;
+    group.add(platform);
+
+    // Transparent Cyan Glass Showcase Walls
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x80deea,
+      transparent: true,
+      opacity: 0.42,
+      roughness: 0.05
+    });
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.4, 3.2), glassMat);
+    glass.position.y = 1.45;
+    group.add(glass);
+
+    // Vibrant Hot-Pink & Electric-Cyan Neon Edge Tubes (招牌七彩霓虹燈條)
+    const pinkNeon = new THREE.MeshStandardMaterial({ color: 0xff1493, emissive: 0xff007f, emissiveIntensity: 2.2 });
+    const cyanNeon = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00b0ff, emissiveIntensity: 2.2 });
+
+    [-2.1, 2.1].forEach(nx => {
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.4, 8), pinkNeon);
+      tube.position.set(nx, 1.45, 1.6);
+      group.add(tube);
+    });
+    [-1.6, 1.6].forEach(nz => {
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 4.2, 8), cyanNeon);
+      tube.rotation.z = Math.PI / 2;
+      tube.position.set(0, 2.65, nz);
+      group.add(tube);
+    });
+
+    // Roof Marquee Sign ("雙子星檳榔旗艦店 結冰水")
+    const signTex = this.createTextTexture('雙子星檳榔', '#ff1493', '#00e5ff', 32, '特級包葉・結冰水・蠻牛保力達');
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.75, 0.08), new THREE.MeshStandardMaterial({ map: signTex }));
+    sign.position.set(0, 2.9, 1.65);
+    group.add(sign);
+
+    // Rotating Roof Neon Fan Wheel (屋頂旋轉霓虹風車風扇)
+    const fanGroup = new THREE.Group();
+    fanGroup.name = 'betelNutNeonFan';
+    fanGroup.position.set(0, 3.5, 1.65);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 12), cyanNeon);
+    hub.rotation.x = Math.PI / 2;
+    fanGroup.add(hub);
+    for (let f = 0; f < 4; f++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.65, 0.02), f % 2 === 0 ? pinkNeon : cyanNeon);
+      blade.rotation.z = (f * Math.PI) / 2;
+      blade.position.set(Math.cos(blade.rotation.z) * 0.35, Math.sin(blade.rotation.z) * 0.35, 0);
+      fanGroup.add(blade);
+    }
+    group.add(fanGroup);
+
+    // Interior Counter with Betel Nut Boxes & Frozen Water Cooler
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.85, 0.65), new THREE.MeshStandardMaterial({ color: 0x37474f }));
+    counter.position.set(0, 0.55, 0.8);
+    group.add(counter);
+
+    // Frozen Water Cooler (結冰水透明冷藏櫃)
+    const cooler = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 1.1, 0.55),
+      new THREE.MeshStandardMaterial({ color: 0x0288d1, emissive: 0x01579b, emissiveIntensity: 0.8 })
+    );
+    cooler.name = 'frozenWaterCooler';
+    cooler.position.set(1.1, 0.8, -0.6);
+    group.add(cooler);
+
+    return group;
+  }
 }
 
 

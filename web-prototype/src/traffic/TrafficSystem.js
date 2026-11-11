@@ -25,6 +25,9 @@ export class TrafficSystem {
     this.steelPlates = [];
     this.photographers = [];
     this.betelNutKiosks = [];
+    this.glassBetelNutKiosks = [];
+    this.towTrucks = [];
+    this.constructionZones = [];
     this.roastChickenPickups = [];
     this.policeCheckpoints = [];
     this.spikeStrips = [];
@@ -734,6 +737,77 @@ export class TrafficSystem {
     this.expressTrain.position.set(-90, 0, -45);
     this.expressTrain.visible = false;
     this.scene.add(this.expressTrain);
+
+    // 33. Tow Truck Patrol (交通大隊黃黑違規拖吊車)
+    const towConfigs = [
+      { x: 2.2, z: 120, minZ: -280, maxZ: 280, speed: 10.5, dir: -1 },
+      { x: 210, z: 50, minZ: -380, maxZ: 380, speed: 12.0, dir: -1 }
+    ];
+    towConfigs.forEach((cfg, idx) => {
+      const truck = this.factory.createTowTruckVehicle();
+      truck.position.set(cfg.x, 0, cfg.z);
+      truck.rotation.y = cfg.dir < 0 ? Math.PI : 0;
+      this.scene.add(truck);
+      this.towTrucks.push({
+        id: `tow_${idx}`,
+        mesh: truck,
+        pos: truck.position,
+        laneX: cfg.x,
+        speed: cfg.speed,
+        dirZ: cfg.dir,
+        minZ: cfg.minZ,
+        maxZ: cfg.maxZ,
+        strobeTimer: 0,
+        strobeL: truck.getObjectByName('towStrobeL'),
+        strobeR: truck.getObjectByName('towStrobeR'),
+        slipstreamTimer: 0,
+        slipstreamAwarded: false,
+        cooldownTimer: 0
+      });
+    });
+
+    // 34. Road Construction Flagger Dummy & Slalom Cones (工務段機械旗手人偶與交通錐陣)
+    const czConfigs = [
+      { x: 3.6, z: 160, rotY: 0 },
+      { x: -210, z: -320, rotY: Math.PI }
+    ];
+    czConfigs.forEach((czc, idx) => {
+      const cz = this.factory.createConstructionZone();
+      cz.position.set(czc.x, 0, czc.z);
+      cz.rotation.y = czc.rotY;
+      this.scene.add(cz);
+      this.constructionZones.push({
+        id: `cz_${idx}`,
+        mesh: cz,
+        pos: cz.position,
+        flaggerArm: cz.userData.flaggerArm,
+        arrowLeds: cz.userData.arrowLeds || [],
+        cones: cz.userData.cones || [],
+        arrowTimer: 0,
+        slalomPassed: new Set(),
+        slalomAwarded: false
+      });
+    });
+
+    // 35. Betel Nut Glass Kiosk & Frozen Water Cooler (雙子星檳榔旗艦透明落地霓虹玻璃屋)
+    const glassConfigs = [
+      { x: -7.5, z: -160, rotY: Math.PI / 2 },
+      { x: -210, z: 180, rotY: 0 }
+    ];
+    glassConfigs.forEach((gc, idx) => {
+      const kiosk = this.factory.createBetelNutGlassKiosk();
+      kiosk.position.set(gc.x, 0, gc.z);
+      kiosk.rotation.y = gc.rotY;
+      this.scene.add(kiosk);
+      this.glassBetelNutKiosks.push({
+        id: `glass_kiosk_${idx}`,
+        mesh: kiosk,
+        pos: kiosk.position,
+        neonFan: kiosk.getObjectByName('betelNutNeonFan'),
+        cooler: kiosk.getObjectByName('frozenWaterCooler'),
+        cooldownTimer: 0
+      });
+    });
   }
 
   createDropletMesh(x, y, z) {
@@ -2535,6 +2609,137 @@ export class TrafficSystem {
         }
       }
     }
+
+    // 33. Tow Truck Patrol & Slipstream Drafting (交通大隊黃黑違規拖吊車)
+    this.towTrucks.forEach(truck => {
+      // Advance along lane
+      truck.pos.z += truck.dirZ * truck.speed * dt;
+      if (truck.dirZ < 0 && truck.pos.z < truck.minZ) {
+        truck.dirZ = 1;
+        truck.mesh.rotation.y = 0;
+      } else if (truck.dirZ > 0 && truck.pos.z > truck.maxZ) {
+        truck.dirZ = -1;
+        truck.mesh.rotation.y = Math.PI;
+      }
+
+      // Alternating amber and blue strobe flash
+      truck.strobeTimer += dt * 8;
+      const isAmber = Math.floor(truck.strobeTimer) % 2 === 0;
+      if (truck.strobeL) truck.strobeL.visible = isAmber;
+      if (truck.strobeR) truck.strobeR.visible = !isAmber;
+
+      // Drafting / Slipstream behind tow truck
+      const dx = Math.abs(playerPos.x - truck.pos.x);
+      // Behind truck vector relative to heading
+      const behindDist = truck.dirZ < 0 ? (playerPos.z - truck.pos.z) : (truck.pos.z - playerPos.z);
+      const isDraftZone = dx < 2.2 && behindDist > 1.0 && behindDist < 7.2;
+
+      if (truck.cooldownTimer > 0) {
+        truck.cooldownTimer -= dt;
+      }
+
+      if (isDraftZone && playerSpeed > 28 && !playerController.isCrashed) {
+        truck.slipstreamTimer += dt;
+        playerController.triggerSlipstreamBoost?.(1.2);
+
+        if (truck.slipstreamTimer > 0.8 && !truck.slipstreamAwarded && truck.cooldownTimer <= 0) {
+          truck.slipstreamAwarded = true;
+          truck.cooldownTimer = 8.0;
+          this.triggerCombo('【緊貼拖吊車極限破風】罰單追不上我！', 900);
+          this.sound?.speak('跟緊拖吊車！全速破風！罰單追不上啦！');
+        }
+      } else {
+        truck.slipstreamTimer = Math.max(0, truck.slipstreamTimer - dt * 2);
+        if (truck.cooldownTimer <= 0) {
+          truck.slipstreamAwarded = false;
+        }
+      }
+
+      // Collision with tow truck chassis or towed scooter
+      const truckDist = playerPos.distanceTo(truck.pos);
+      if (truckDist < 2.2 && !playerController.isCrashed) {
+        playerController.triggerCrash?.(14);
+        this.sound?.playCrashThud?.();
+      }
+    });
+
+    // 34. Road Construction Zone (工務段機械旗手人偶與交通錐陣)
+    this.constructionZones.forEach(cz => {
+      // Swing flagger dummy arm back and forth
+      if (cz.flaggerArm) {
+        cz.flaggerArm.rotation.z = Math.sin(Date.now() * 0.007) * 0.5;
+      }
+
+      // Wave/flash arrow LED trailer lights
+      if (cz.arrowLeds && cz.arrowLeds.length > 0) {
+        cz.arrowTimer += dt * 6;
+        const step = Math.floor(cz.arrowTimer) % 3;
+        cz.arrowLeds.forEach((led, i) => {
+          led.visible = (i % 3 === step) || (step === 2);
+        });
+      }
+
+      // Slalom cones check
+      cz.cones.forEach(cone => {
+        // Calculate world position
+        const coneWorld = cone.position.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), cz.mesh.rotation.y).add(cz.pos);
+        const d = playerPos.distanceTo(coneWorld);
+
+        // Knockdown collision
+        if (d < 0.65 && !cone.userData.knocked) {
+          cone.userData.knocked = true;
+          cone.rotation.x = (Math.random() > 0.5 ? 1 : -1) * 1.35;
+          cone.rotation.z = (Math.random() - 0.5) * 1.2;
+          cone.position.y = 0.08;
+          this.sound?.playCrashThud?.();
+        } else if (d >= 0.65 && d < 2.0 && playerSpeed > 18 && !cone.userData.knocked) {
+          cz.slalomPassed.add(cone.name);
+        }
+      });
+
+      // If player passed at least 4 cones cleanly without hitting them:
+      if (cz.slalomPassed.size >= 4 && !cz.slalomAwarded) {
+        cz.slalomAwarded = true;
+        this.triggerCombo('【工務段神級繞錐！】道路施工極限閃避！', 850);
+        this.sound?.speak('漂亮繞錐！工務段都佩服你！');
+      }
+
+      // Cone auto-reset when player is far away
+      const czDist = playerPos.distanceTo(cz.pos);
+      if (czDist > 45 && cz.slalomAwarded) {
+        cz.slalomAwarded = false;
+        cz.slalomPassed.clear();
+        cz.cones.forEach(c => {
+          c.userData.knocked = false;
+          c.rotation.set(0, 0, 0);
+          c.position.y = 0;
+        });
+      }
+    });
+
+    // 35. Betel Nut Glass Kiosk & Frozen Water Cooler (雙子星透明落地霓虹旗艦店與結冰水補給)
+    this.glassBetelNutKiosks.forEach(k => {
+      // Spin the roof neon fan wheel
+      if (k.neonFan) {
+        k.neonFan.rotation.z += dt * 4.5;
+      }
+
+      if (k.cooldownTimer > 0) {
+        k.cooldownTimer -= dt;
+      }
+
+      const dist = playerPos.distanceTo(k.pos);
+      // Drive-thru proximity trigger
+      if (dist < 4.8 && k.cooldownTimer <= 0 && !playerController.isCrashed) {
+        k.cooldownTimer = 16.0;
+        playerController.triggerNitro?.(6.0);
+        if (this.onBobaHeal) {
+          this.onBobaHeal(25);
+        }
+        this.triggerCombo('【雙子星結冰水神級補給】透心涼！引擎瞬間冷卻超頻！', 750);
+        this.sound?.speak('少年欸！雙子星結冰水拿去，催到底啦！');
+      }
+    });
 
     // Wanted Heat Passive Decay (每 20 秒自然降低一星)
     if (this.wantedHeat > 0 && !this.pursuitActive) {

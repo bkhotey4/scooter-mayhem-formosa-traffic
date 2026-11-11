@@ -1786,8 +1786,14 @@ test('Phase 11: Classic Taiwanese Wolf 125 & Breeze 50 vehicles, responsive full
   assert.equal(career.isUnlocked('vehicle', 'wolf125'), true, 'Level 9 unlocks Wolf 125');
 
   // 4. WorldMap responsive scaling & full 12-landmark stamp tracking
+  const ctxProxy = new Proxy({}, {
+    get: () => () => ({ addColorStop() {}, createLinearGradient: () => ({ addColorStop() {} }) })
+  });
   const makeFakeEl = (tag = 'div') => ({
     tagName: tag.toUpperCase(),
+    width: tag === 'canvas' ? 640 : 256,
+    height: tag === 'canvas' ? 760 : 256,
+    getContext: () => ctxProxy,
     id: '',
     textContent: '',
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
@@ -1797,27 +1803,7 @@ test('Phase 11: Classic Taiwanese Wolf 125 & Breeze 50 vehicles, responsive full
     removeEventListener() {},
     insertAdjacentElement() {},
     querySelector: (sel) => {
-      if (sel === 'canvas') return {
-        width: 640,
-        height: 760,
-        getContext: () => ({
-          clearRect() {},
-          fillRect() {},
-          beginPath() {},
-          moveTo() {},
-          lineTo() {},
-          stroke() {},
-          arc() {},
-          fill() {},
-          fillText() {},
-          save() {},
-          restore() {},
-          translate() {},
-          rotate() {},
-          setLineDash() {},
-          closePath() {}
-        })
-      };
+      if (sel === 'canvas') return makeFakeEl('canvas');
       return makeFakeEl('div');
     },
     querySelectorAll: () => [],
@@ -1892,4 +1878,111 @@ test('Phase 12: Vehicle acoustic engine synthesis and atmospheric district audio
   // 3. District audio methods
   assert.equal(typeof sound.playFerryHorn, 'function', 'SoundManager has playFerryHorn');
   assert.equal(typeof sound.playHotSpringBubble, 'function', 'SoundManager has playHotSpringBubble');
+});
+
+test('Phase 13: Police tow truck patrol, construction flagger dummy slalom, and betel nut kiosk frozen water boost', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { AchievementManager, ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+
+  const factory = new ModelFactory();
+  const scene = new THREE.Scene();
+
+  // 1. Model Factory Verification
+  const towTruck = factory.createTowTruckVehicle();
+  assert.ok(towTruck.getObjectByName('towStrobeL'), 'Tow truck has left emergency amber strobe');
+  assert.ok(towTruck.getObjectByName('towStrobeR'), 'Tow truck has right emergency blue strobe');
+  assert.ok(towTruck.getObjectByName('towedScooter'), 'Tow truck has rear-tilted towed scooter');
+
+  const constructionZone = factory.createConstructionZone();
+  assert.ok(constructionZone.userData.flaggerArm, 'Construction zone has articulated mechanical dummy arm');
+  assert.ok(Array.isArray(constructionZone.userData.arrowLeds) && constructionZone.userData.arrowLeds.length > 0, 'Construction zone has flashing LED arrow trailer');
+  assert.ok(Array.isArray(constructionZone.userData.cones) && constructionZone.userData.cones.length === 6, 'Construction zone has 6 slalom cones');
+
+  const glassKiosk = factory.createBetelNutGlassKiosk();
+  assert.ok(glassKiosk.getObjectByName('betelNutNeonFan'), 'Betel nut kiosk has rotating roof neon fan');
+  assert.ok(glassKiosk.getObjectByName('frozenWaterCooler'), 'Betel nut kiosk has frozen water cooler');
+
+  // 2. TrafficSystem Integration & Spawns
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.ok(traffic.towTrucks.length >= 2, 'Tow truck patrols spawned on downtown and outer avenues');
+  assert.ok(traffic.constructionZones.length >= 2, 'Construction zones spawned in downtown and district road');
+  assert.ok(traffic.glassBetelNutKiosks.length >= 2, 'Betel nut flagship glass kiosks spawned');
+
+  let comboLog = [];
+  traffic.onComboEvent = (title, pts) => { comboLog.push(title); };
+  let bobaHealAmount = 0;
+  traffic.onBobaHeal = (amt) => { bobaHealAmount += amt; };
+
+  // Setup mock controller
+  let nitroTriggered = false;
+  let slipstreamTriggered = false;
+  const mockController = {
+    position: new THREE.Vector3(0, 0, 0),
+    speed: 12.0, // ~43 km/h
+    isCrashed: false,
+    getSpeedKmH: () => 43.0,
+    triggerSlipstreamBoost: () => { slipstreamTriggered = true; },
+    triggerNitro: () => { nitroTriggered = true; },
+    triggerCrash: () => {}
+  };
+
+  // 3. Tow Truck Drafting Mechanics
+  const truck = traffic.towTrucks[0];
+  assert.ok(truck.speed > 0, 'Tow truck has patrol speed');
+  truck.pos.set(2.2, 0, 100);
+  truck.speed = 0; // Hold steady for drafting measurement
+  truck.dirZ = -1; // Moving towards negative Z
+  // Player is directly behind the truck in drafting lane
+  mockController.position.set(2.2, 0, 103.5); // behindDist = 3.5m (within [1.0, 7.2])
+  traffic.update(0.016, mockController);
+  assert.ok(slipstreamTriggered, 'Drafting behind tow truck activates slipstream boost');
+  traffic.update(1.0, mockController);
+  assert.ok(comboLog.some(t => t.includes('緊貼拖吊車極限破風')), 'Continuous drafting awards tow truck slipstream combo');
+
+  // 4. Construction Slalom Cones Mechanics
+  comboLog = [];
+  const cz = traffic.constructionZones[0];
+  cz.pos.set(0, 0, 200);
+  cz.mesh.rotation.y = 0;
+  
+  // Cone 0 knockdown
+  const cone0 = cz.cones[0];
+  const cone0World = cone0.position.clone().add(cz.pos);
+  mockController.position.copy(cone0World);
+  traffic.update(0.016, mockController);
+  assert.strictEqual(cone0.userData.knocked, true, 'Direct hit knocks down cone');
+
+  // Cones 1 to 4 clean slalom pass
+  for (let i = 1; i <= 4; i++) {
+    const cWorld = cz.cones[i].position.clone().add(cz.pos);
+    mockController.position.set(cWorld.x + 1.1, 0, cWorld.z); // distance ~ 1.1m (between 0.65 and 2.0)
+    traffic.update(0.016, mockController);
+  }
+  assert.ok(cz.slalomPassed.size >= 4, 'Passing 4 cones cleanly records slalom milestones');
+  assert.ok(comboLog.some(t => t.includes('工務段神級繞錐')), 'Clean slalom through cones awards construction zone combo');
+
+  // 5. Betel Nut Glass Kiosk Drive-thru Frozen Water Boost
+  comboLog = [];
+  const kiosk = traffic.glassBetelNutKiosks[0];
+  kiosk.pos.set(-7.5, 0, -160);
+  mockController.position.set(-7.5, 0, -162.0); // 2.0m distance
+  traffic.update(0.1, mockController);
+  assert.ok(nitroTriggered, 'Drive-thru kiosk proximity triggers instant nitro boost');
+  assert.strictEqual(bobaHealAmount, 25, 'Frozen water restores 25% boba seal durability');
+  assert.ok(comboLog.some(t => t.includes('雙子星結冰水神級補給')), 'Drive-thru awards betel nut frozen water combo');
+
+  // 6. Achievement Unlocks
+  assert.ok(ACHIEVEMENTS.TOW_DRAFTER, 'TOW_DRAFTER achievement exists');
+  assert.ok(ACHIEVEMENTS.CONE_SLALOM_PRO, 'CONE_SLALOM_PRO achievement exists');
+  assert.ok(ACHIEVEMENTS.FROZEN_WATER_HERO, 'FROZEN_WATER_HERO achievement exists');
+
+  const am = new AchievementManager(null);
+  let unlocked = [];
+  am.onUnlock = (a) => { unlocked.push(a.id); };
+  am.addProgress('TOW_DRAFTER', 1);
+  am.addProgress('CONE_SLALOM_PRO', 1);
+  am.addProgress('FROZEN_WATER_HERO', 1);
+  assert.deepStrictEqual(unlocked, ['TOW_DRAFTER', 'CONE_SLALOM_PRO', 'FROZEN_WATER_HERO'], 'All 3 Phase 13 achievements can be unlocked');
 });
