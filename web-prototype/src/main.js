@@ -440,6 +440,9 @@ class GameApp {
       if (title.includes('垃圾車') || title.includes('少女的祈禱')) this.achievementManager?.addProgress('GARBAGE_TRUCK_CHASER', 1);
       if (title.includes('水門') || title.includes('越堤')) this.achievementManager?.addProgress('FLOODGATE_FLYER', 1);
       if (title.includes('百鴿齊飛') || title.includes('鴿群')) this.achievementManager?.addProgress('PIGEON_WHISPERER', 1);
+      if (title.includes('中油') || title.includes('加滿跳停')) this.achievementManager?.addProgress('CPC_REFUEL_HERO', 1);
+      if (title.includes('騎樓迴廊') || title.includes('騎樓密道')) this.achievementManager?.addProgress('ARCADE_SLALOM_PRO', 1);
+      if (title.includes('台北橋機車瀑布大突圍') || title.includes('百車爭道')) this.achievementManager?.addProgress('WATERFALL_SURGE_HERO', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -459,6 +462,10 @@ class GameApp {
 
     this.traffic.onWaterDropHit = () => {
       this.triggerVisorSplash();
+    };
+
+    this.traffic.onVisorClean = () => {
+      if (this.ui.visorOverlay) this.ui.visorOverlay.classList.remove('active');
     };
 
     this.traffic.onBobaHeal = () => {
@@ -554,6 +561,9 @@ class GameApp {
       if (title.includes('垃圾車') || title.includes('少女的祈禱')) this.achievementManager?.addProgress('GARBAGE_TRUCK_CHASER', 1);
       if (title.includes('水門') || title.includes('越堤')) this.achievementManager?.addProgress('FLOODGATE_FLYER', 1);
       if (title.includes('百鴿齊飛') || title.includes('鴿群')) this.achievementManager?.addProgress('PIGEON_WHISPERER', 1);
+      if (title.includes('中油') || title.includes('加滿跳停')) this.achievementManager?.addProgress('CPC_REFUEL_HERO', 1);
+      if (title.includes('騎樓迴廊') || title.includes('騎樓密道')) this.achievementManager?.addProgress('ARCADE_SLALOM_PRO', 1);
+      if (title.includes('台北橋機車瀑布大突圍') || title.includes('百車爭道')) this.achievementManager?.addProgress('WATERFALL_SURGE_HERO', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

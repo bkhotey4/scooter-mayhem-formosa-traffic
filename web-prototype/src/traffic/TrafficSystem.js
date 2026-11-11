@@ -31,6 +31,10 @@ export class TrafficSystem {
     this.streetCats = [];
     this.floodgates = [];
     this.pigeonFlocks = [];
+    this.gasStations = [];
+    this.arcadeCorridors = [];
+    this.waterfallWeaveCount = 0;
+    this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
     this.policeCheckpoints = [];
     this.spikeStrips = [];
@@ -91,6 +95,7 @@ export class TrafficSystem {
     // Collision & Event Callbacks
     this.onComboEvent = null; // callback (title, points)
     this.onWaterDropHit = null; // callback for visor splatter
+    this.onVisorClean = null; // callback to clear visor splatter
     this.onPuddleSplash = null; // callback for puddle splash
     this.onFineEvent = null; // callback (reason, amount)
     this.onScreenFlash = null; // callback for camera flash
@@ -905,6 +910,45 @@ export class TrafficSystem {
         cooldown: 0
       });
     });
+
+    // 40. Taiwan CPC Gas Station (台灣中油火炬直營加油站)
+    const gasConfigs = [
+      { x: 65, z: -160, rotY: Math.PI }
+    ];
+    gasConfigs.forEach((cfg, idx) => {
+      const station = this.factory.createGasStation();
+      station.position.set(cfg.x, 0, cfg.z);
+      station.rotation.y = cfg.rotY;
+      this.scene.add(station);
+      this.gasStations.push({
+        id: `cpc_${idx}`,
+        mesh: station,
+        pos: station.position,
+        cooldown: 0
+      });
+    });
+
+    // 41. Taiwanese Ting-Zai-Jiao Arcade Corridors (老街騎樓迴廊柱列)
+    const arcadeConfigs = [
+      { x: -68.5, z: 80, rotY: 0 },
+      { x: -68.5, z: -80, rotY: 0 }
+    ];
+    arcadeConfigs.forEach((cfg, idx) => {
+      const arcade = this.factory.createArcadeCorridor();
+      arcade.position.set(cfg.x, 0, cfg.z);
+      arcade.rotation.y = cfg.rotY;
+      this.scene.add(arcade);
+      this.arcadeCorridors.push({
+        id: `arcade_${idx}`,
+        mesh: arcade,
+        pos: arcade.position,
+        rotY: cfg.rotY,
+        columns: arcade.userData.columns || [],
+        slalomProgress: 0,
+        comboAwarded: false,
+        cooldown: 0
+      });
+    });
   }
 
   createDropletMesh(x, y, z) {
@@ -1643,11 +1687,13 @@ export class TrafficSystem {
 
     // 18. Update Commuter Scooter Swarm (台北橋機車瀑布通勤大潮)
     this.commuterScooters.forEach(cs => {
-      cs.swayTimer += dt;
+      cs.swayTimer = (cs.swayTimer || 0) + dt;
+      cs.speed = cs.speed || 0;
+      cs.laneX = cs.laneX ?? cs.pos.x;
       // Commuters ride steadily forward
       cs.pos.z += cs.speed * dt;
       cs.pos.x = cs.laneX + Math.sin(cs.swayTimer * 1.5) * 0.4;
-      cs.mesh.position.copy(cs.pos);
+      if (cs.mesh) cs.mesh.position.copy(cs.pos);
 
       // Wrap around world
       if (cs.pos.z > 175) {
@@ -1658,7 +1704,7 @@ export class TrafficSystem {
 
       // Crash with commuter
       if (dist < 1.3) {
-        playerController.triggerCrash(8);
+        playerController.triggerCrash?.(8);
         this.sound?.speak('逼三小啦！');
       }
 
@@ -1667,6 +1713,14 @@ export class TrafficSystem {
         cs.dodgeAwarded = true;
         this.triggerCombo('台北橋車陣鑽車縫！', 600);
         setTimeout(() => { cs.dodgeAwarded = false; }, 4000);
+
+        // Taipei Bridge Scooter Waterfall Multi-Weave Surge
+        this.waterfallWeaveCount++;
+        if (this.waterfallWeaveCount >= 3 && !this.waterfallComboAwarded) {
+          this.waterfallComboAwarded = true;
+          this.triggerCombo('【台北橋機車瀑布大突圍】世界奇觀百車爭道！', 1000);
+          this.sound?.speak?.('台北橋機車瀑布！世界奇觀看我鑽過去！');
+        }
       }
     });
 
@@ -3012,6 +3066,47 @@ export class TrafficSystem {
           if (p.wingL) p.wingL.rotation.z = flap;
           if (p.wingR) p.wingR.rotation.z = -flap;
         });
+      }
+    });
+
+    // 40. Update Taiwan CPC Gas Stations (中油加油站進站加油與洗鏡片服務)
+    this.gasStations.forEach(station => {
+      if (station.cooldown > 0) station.cooldown -= dt;
+
+      const dist = playerPos.distanceTo(station.pos);
+      // Drive-in refueling threshold: within 4.5m of island and slow speed
+      if (dist < 4.5 && playerSpeed < 14 && station.cooldown <= 0 && !playerController.isCrashed) {
+        station.cooldown = 18.0;
+        playerController.triggerNitro?.(7.0);
+        if (this.onBobaHeal) this.onBobaHeal(30);
+        if (this.onVisorClean) this.onVisorClean();
+        this.sound?.playGasPumpBeep?.();
+        this.sound?.playSqueegeeWipe?.();
+        this.triggerCombo('【中油直營神級補給】加滿跳停！無鉛95催到底！', 650);
+        this.sound?.speak?.('加滿跳停！統編不用！鏡片幫你擦乾淨了！');
+      }
+    });
+
+    // 41. Update Arcade Corridors (老街騎樓柱列穿梭)
+    this.arcadeCorridors.forEach(arcade => {
+      if (arcade.cooldown > 0) arcade.cooldown -= dt;
+
+      // Check if scooter is navigating the covered corridor
+      const dx = Math.abs(playerPos.x - arcade.pos.x);
+      const dz = Math.abs(playerPos.z - arcade.pos.z);
+      const insideCorridor = dx < 1.6 && dz < 8.8;
+
+      if (insideCorridor && playerSpeed > 22 && arcade.cooldown <= 0 && !playerController.isCrashed) {
+        arcade.slalomProgress += dt;
+        if (arcade.slalomProgress > 0.45 && !arcade.comboAwarded) {
+          arcade.comboAwarded = true;
+          arcade.cooldown = 12.0;
+          this.triggerCombo('【騎樓迴廊極限穿梭】老司機專用騎樓密道！', 550);
+          this.sound?.speak?.('神準穿梭騎樓！連阿公看了都鼓掌！');
+        }
+      } else if (!insideCorridor && arcade.cooldown <= 0) {
+        arcade.slalomProgress = 0;
+        arcade.comboAwarded = false;
       }
     });
 

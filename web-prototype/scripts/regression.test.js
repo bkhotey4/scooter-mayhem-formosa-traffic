@@ -2283,3 +2283,105 @@ test('Phase 16: Taiwanese Yellow Garbage Truck patrol & chime, Dadaocheng Rivers
   am.addProgress('PIGEON_WHISPERER', 1);
   assert.deepStrictEqual(unlocked, ['GARBAGE_TRUCK_CHASER', 'FLOODGATE_FLYER', 'PIGEON_WHISPERER'], 'All Phase 16 achievements unlock cleanly');
 });
+
+test('Phase 17: Taiwan CPC Gas Station & visor squeegee pitstop, Ting-Zai-Jiao arcade column slalom, and Taipei Bridge scooter waterfall surge', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { AchievementManager, ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+
+  const factory = new ModelFactory();
+  const scene = new THREE.Scene();
+
+  // 1. ModelFactory Verification
+  const gasStation = factory.createGasStation();
+  assert.ok(gasStation.getObjectByName('cpcLogo'), 'Gas station has CPC torch emblem logo');
+  assert.ok(gasStation.getObjectByName('priceTotem'), 'Gas station has digital price totem tower');
+  assert.ok(gasStation.getObjectByName('pumpUnit_0'), 'Gas station has fuel dispenser island 0');
+  assert.ok(gasStation.getObjectByName('squeegeeBucket_0'), 'Gas station has squeegee bucket tool');
+
+  const arcade = factory.createArcadeCorridor();
+  assert.strictEqual(arcade.userData.columns.length, 4, 'Arcade corridor has 4 concrete columns');
+  assert.ok(arcade.getObjectByName('arcadeCol_0'), 'Arcade has column 0 mesh');
+
+  // 2. TrafficSystem Spawning
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.strictEqual(traffic.gasStations.length, 1, '1 CPC Gas Station spawned');
+  assert.strictEqual(traffic.arcadeCorridors.length, 2, '2 Arcade Corridors spawned in Ximending & Dadaocheng');
+
+  let combos = [];
+  traffic.onComboEvent = (title) => { combos.push(title); };
+  let visorCleaned = false;
+  traffic.onVisorClean = () => { visorCleaned = true; };
+  let bobaHealed = 0;
+  traffic.onBobaHeal = (amt) => { bobaHealed += amt; };
+
+  // 3. Gas Station Refuel & Visor Squeegee Clean
+  let nitroTriggered = false;
+  const gs = traffic.gasStations[0];
+  const refuelController = {
+    position: new THREE.Vector3(gs.pos.x + 2.8, 0, gs.pos.z), // beside pump island
+    getSpeedKmH: () => 5, // slow rolling
+    speed: 1.4,
+    isCrashed: false,
+    triggerNitro: (dur) => { nitroTriggered = true; }
+  };
+  traffic.update(0.1, refuelController);
+  assert.strictEqual(nitroTriggered, true, 'Pulling up to CPC pump triggers nitro boost refill');
+  assert.strictEqual(visorCleaned, true, 'Gas station attendant squeegees visor clean');
+  assert.strictEqual(bobaHealed, 30, 'Gas station pitstop heals cargo seal');
+  assert.ok(combos.some(c => c.includes('中油直營神級補給')), 'Awards 中油直營神級補給 combo');
+
+  // 4. Arcade Corridor Slalom
+  const arc0 = traffic.arcadeCorridors[0];
+  const arcadeController = {
+    position: new THREE.Vector3(arc0.pos.x, 0, arc0.pos.z), // inside covered arcade corridor
+    getSpeedKmH: () => 35,
+    speed: 10,
+    isCrashed: false
+  };
+  for (let i = 0; i < 8; i++) {
+    traffic.update(0.1, arcadeController);
+  }
+  assert.ok(combos.some(c => c.includes('騎樓迴廊極限穿梭')), 'Slaloming through arcade corridor awards 騎樓迴廊極限穿梭 combo');
+
+  // 5. Taipei Bridge Scooter Waterfall Multi-Weave Surge
+  traffic.commuterScooters = [
+    { pos: new THREE.Vector3(0, 0, -50), dodgeAwarded: false, mesh: new THREE.Group(), laneX: 0, speed: 0, swayTimer: 0 },
+    { pos: new THREE.Vector3(0, 0, -45), dodgeAwarded: false, mesh: new THREE.Group(), laneX: 0, speed: 0, swayTimer: 0 },
+    { pos: new THREE.Vector3(0, 0, -40), dodgeAwarded: false, mesh: new THREE.Group(), laneX: 0, speed: 0, swayTimer: 0 }
+  ];
+  traffic.waterfallWeaveCount = 0;
+  traffic.waterfallComboAwarded = false;
+
+  // Weave past 3 commuter scooters consecutively
+  traffic.commuterScooters.forEach(cs => {
+    const weaveController = {
+      position: new THREE.Vector3(cs.pos.x + 1.6, 0, cs.pos.z),
+      getSpeedKmH: () => 40,
+      speed: 11,
+      isCrashed: false
+    };
+    traffic.update(0.1, weaveController);
+  });
+  assert.ok(combos.some(c => c.includes('台北橋機車瀑布大突圍')), '3 consecutive commuter near-misses triggers 台北橋機車瀑布大突圍 combo');
+
+  // 6. SoundManager Synthesis
+  const sound = new SoundManager();
+  assert.strictEqual(typeof sound.playGasPumpBeep, 'function', 'SoundManager has playGasPumpBeep');
+  assert.strictEqual(typeof sound.playSqueegeeWipe, 'function', 'SoundManager has playSqueegeeWipe');
+
+  // 7. Achievement Verification
+  assert.ok(ACHIEVEMENTS.CPC_REFUEL_HERO, 'CPC_REFUEL_HERO achievement defined');
+  assert.ok(ACHIEVEMENTS.ARCADE_SLALOM_PRO, 'ARCADE_SLALOM_PRO achievement defined');
+  assert.ok(ACHIEVEMENTS.WATERFALL_SURGE_HERO, 'WATERFALL_SURGE_HERO achievement defined');
+
+  const am = new AchievementManager(null);
+  let unlocked = [];
+  am.onUnlock = (a) => { unlocked.push(a.id); };
+  am.addProgress('CPC_REFUEL_HERO', 1);
+  am.addProgress('ARCADE_SLALOM_PRO', 1);
+  am.addProgress('WATERFALL_SURGE_HERO', 1);
+  assert.deepStrictEqual(unlocked, ['CPC_REFUEL_HERO', 'ARCADE_SLALOM_PRO', 'WATERFALL_SURGE_HERO'], 'All Phase 17 achievements unlock cleanly');
+});

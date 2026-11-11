@@ -635,6 +635,50 @@ export class SoundManager {
     }
   }
 
+  playGasPumpBeep() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    [0, 0.12].forEach(delay => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1480, now + delay);
+      gain.gain.setValueAtTime(0.18, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.08);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.09);
+    });
+  }
+
+  playSqueegeeWipe() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.linearRampToValueAtTime(160, now + 0.28);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1100, now);
+    filter.frequency.linearRampToValueAtTime(650, now + 0.28);
+    filter.Q.setValueAtTime(3.0, now);
+
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.34);
+  }
+
   playCameraShutter() {
     if (!this.initialized || this.muted) return;
     const now = this.ctx.currentTime;

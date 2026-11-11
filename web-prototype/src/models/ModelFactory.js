@@ -6534,6 +6534,212 @@ export class ModelFactory {
 
     return flock;
   }
+
+  // 40. Taiwan CPC Gas Station & Visor Squeegee Pitstop (台灣中油火炬直營站與免熄火洗鏡片)
+  createGasStation() {
+    const station = new THREE.Group();
+    station.name = 'gasStation';
+    station.userData = { type: 'gasStation' };
+
+    const cpcBlue = new THREE.MeshStandardMaterial({ color: 0x002868, roughness: 0.35 });
+    const cpcRed = new THREE.MeshStandardMaterial({ color: 0xd50000, roughness: 0.35 });
+    const cpcWhite = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.35 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, roughness: 0.85 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x37474f, metalness: 0.6, roughness: 0.3 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffd600, roughness: 0.4 });
+    const glassMat = this.materials.alphardGlass || new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.1 });
+
+    // 1. Large Overhead Canopy Roof (大遮雨棚)
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.75, 8.8), cpcWhite);
+    canopy.position.set(0, 4.8, 0);
+    canopy.castShadow = true;
+    station.add(canopy);
+
+    // Blue & Red Fascia trim on canopy edges
+    const fasciaBlue = new THREE.Mesh(new THREE.BoxGeometry(11.3, 0.35, 8.9), cpcBlue);
+    fasciaBlue.position.set(0, 4.85, 0);
+    station.add(fasciaBlue);
+
+    const fasciaRed = new THREE.Mesh(new THREE.BoxGeometry(11.32, 0.1, 8.92), cpcRed);
+    fasciaRed.position.set(0, 4.65, 0);
+    station.add(fasciaRed);
+
+    // CPC Torch Emblem on Front Canopy Fascia (台灣中油火炬三色圓形徽章)
+    const logoMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.85, 0.85, 0.08, 24),
+      new THREE.MeshStandardMaterial({ color: 0x002868, emissive: 0x001a40, emissiveIntensity: 0.5 })
+    );
+    logoMesh.rotation.x = Math.PI / 2;
+    logoMesh.position.set(0, 4.85, 4.48);
+    logoMesh.name = 'cpcLogo';
+    station.add(logoMesh);
+
+    // Inner Red Flame Core
+    const flameCore = new THREE.Mesh(
+      new THREE.ConeGeometry(0.35, 0.7, 16),
+      new THREE.MeshStandardMaterial({ color: 0xd50000, emissive: 0xb71c1c, emissiveIntensity: 1.2 })
+    );
+    flameCore.position.set(0, 4.95, 4.54);
+    station.add(flameCore);
+
+    // 2. Canopy Support Columns (4支鋼骨圓柱)
+    const colCoords = [
+      [-3.8, -2.6],
+      [3.8, -2.6],
+      [-3.8, 2.6],
+      [3.8, 2.6]
+    ];
+    colCoords.forEach(pos => {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 4.6, 16), cpcBlue);
+      col.position.set(pos[0], 2.3, pos[1]);
+      col.castShadow = true;
+      station.add(col);
+    });
+
+    // 3. Dual Fuel Dispenser Islands (雙加油泵島)
+    [-2.8, 2.8].forEach((ix, islandIdx) => {
+      // Concrete Curb Base with hazard yellow trim
+      const islandBase = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 4.2), concreteMat);
+      islandBase.position.set(ix, 0.11, 0);
+      station.add(islandBase);
+
+      const curbTrim = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.08, 4.24), yellowMat);
+      curbTrim.position.set(ix, 0.2, 0);
+      station.add(curbTrim);
+
+      // Dispenser Unit (加油機)
+      const pumpUnit = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.6, 1.2), cpcWhite);
+      pumpUnit.position.set(ix, 0.95, 0);
+      pumpUnit.name = `pumpUnit_${islandIdx}`;
+      station.add(pumpUnit);
+
+      // Color-coded Fuel Nozzles (綠92, 藍95, 紅98)
+      const nozzleColors = [0x2e7d32, 0x1565c0, 0xd50000];
+      [-0.32, 0, 0.32].forEach((nz, ni) => {
+        const nozzle = new THREE.Mesh(
+          new THREE.BoxGeometry(0.06, 0.35, 0.06),
+          new THREE.MeshStandardMaterial({ color: nozzleColors[ni] })
+        );
+        nozzle.position.set(ix > 0 ? ix + 0.4 : ix - 0.4, 1.1, nz);
+        station.add(nozzle);
+      });
+
+      // Squeegee Water Bucket & Wiper Tool (洗安全帽鏡片水桶與橡皮刮刀)
+      const bucket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.13, 0.32, 12),
+        new THREE.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.3 })
+      );
+      bucket.position.set(ix, 0.38, 1.6);
+      bucket.name = `squeegeeBucket_${islandIdx}`;
+      station.add(bucket);
+
+      const squeegeeHandle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.015, 0.55, 6),
+        steelMat
+      );
+      squeegeeHandle.position.set(ix, 0.58, 1.6);
+      squeegeeHandle.rotation.x = 0.35;
+      station.add(squeegeeHandle);
+
+      // Pump Island Indicator Light
+      const pLight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 1.5 })
+      );
+      pLight.name = `pumpLight_${islandIdx}`;
+      pLight.position.set(ix, 1.85, 0);
+      station.add(pLight);
+    });
+
+    // 4. Digital LED Price Totem Tower (中油高聳油價牌)
+    const totem = new THREE.Group();
+    totem.name = 'priceTotem';
+    totem.position.set(6.0, 0, 4.2);
+
+    const totemPole = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.4, 0.5), cpcBlue);
+    totemPole.position.y = 2.7;
+    totem.add(totemPole);
+
+    const priceTex = this.createTextTexture('台灣中油 CPC', '#002868', '#ffffff', 32, '92:29.8  95:31.3\n98:33.3  柴:27.5');
+    const priceBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 2.6),
+      new THREE.MeshStandardMaterial({ map: priceTex })
+    );
+    priceBoard.position.set(0, 3.2, 0.26);
+    totem.add(priceBoard);
+    station.add(totem);
+
+    // 5. Cashier / Convenience Booth (收銀便利亭)
+    const booth = new THREE.Group();
+    booth.name = 'cashierBooth';
+    booth.position.set(0, 1.3, -3.2);
+
+    const boothBody = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.6, 2.0), cpcWhite);
+    booth.add(boothBody);
+
+    const boothGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.2), glassMat);
+    boothGlass.position.set(0, 0.2, 1.01);
+    booth.add(boothGlass);
+    station.add(booth);
+
+    return station;
+  }
+
+  // 41. Taiwanese Ting-Zai-Jiao Arcade Corridor (老街騎樓迴廊柱列)
+  createArcadeCorridor() {
+    const arcade = new THREE.Group();
+    arcade.name = 'arcadeCorridor';
+    arcade.userData = { type: 'arcadeCorridor', columns: [] };
+
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, roughness: 0.8 });
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.6 });
+    const shutterMat = new THREE.MeshStandardMaterial({ color: 0x455a64, metalness: 0.6, roughness: 0.4 });
+
+    // 1. Sidewalk Tile Floor (騎樓抿石子/磨石子地坪)
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.15, 18.0), tileMat);
+    floor.position.set(0, 0.075, 0);
+    arcade.add(floor);
+
+    // 2. 4 Concrete Load-Bearing Columns (4根承重方柱)
+    const colZPositions = [-6.75, -2.25, 2.25, 6.75];
+    colZPositions.forEach((cz, idx) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.8, 0.55), concreteMat);
+      col.position.set(1.5, 1.9, cz);
+      col.castShadow = true;
+      col.name = `arcadeCol_${idx}`;
+      arcade.add(col);
+      arcade.userData.columns.push(new THREE.Vector3(1.5, 0, cz));
+    });
+
+    // 3. Overhead Arcade Header Beam (騎樓承重過樑)
+    const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 18.0), concreteMat);
+    headerBeam.position.set(1.5, 3.8, 0);
+    arcade.add(headerBeam);
+
+    // 4. Inner Wall with Roll-up Iron Shutters (內側建築立面鐵捲門)
+    const innerWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.8, 18.0), shutterMat);
+    innerWall.position.set(-1.7, 1.9, 0);
+    arcade.add(innerWall);
+
+    // 5. Hanging Retro Shop Signboards (騎樓懸掛懷舊招牌)
+    const signs = [
+      { z: -4.5, title: '老蔡水煎包', bg: '#d50000', fg: '#ffffff', sub: '正宗老字號 肉包菜包' },
+      { z: 0, title: '阿宏排氣管', bg: '#1565c0', fg: '#ffd600', sub: '專業改裝 回壓加速管' },
+      { z: 4.5, title: '大安鎖匙刻印', bg: '#2e7d32', fg: '#ffffff', sub: '遙控器 配鎖開鎖' }
+    ];
+    signs.forEach(s => {
+      const sTex = this.createTextTexture(s.title, s.bg, s.fg, 30, s.sub);
+      const signMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.6, 0.7),
+        new THREE.MeshStandardMaterial({ map: sTex })
+      );
+      signMesh.position.set(0, 3.2, s.z);
+      signMesh.rotation.y = Math.PI / 2;
+      arcade.add(signMesh);
+    });
+
+    return arcade;
+  }
 }
 
 

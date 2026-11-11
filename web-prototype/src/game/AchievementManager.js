@@ -309,6 +309,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  CPC_REFUEL_HERO: {
+    id: 'CPC_REFUEL_HERO',
+    title: '【中油加滿神騎士】',
+    desc: '在台灣中油直營站進站加油並獲得鏡片擦拭服務！',
+    icon: '⛽',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  ARCADE_SLALOM_PRO: {
+    id: 'ARCADE_SLALOM_PRO',
+    title: '【騎樓過彎王】',
+    desc: '全速穿梭老街騎樓柱列密道！',
+    icon: '🏛️',
+    points: 1600,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  WATERFALL_SURGE_HERO: {
+    id: 'WATERFALL_SURGE_HERO',
+    title: '【瀑布車神】',
+    desc: '在台北橋機車瀑布尖峰車流完成完美連環突圍！',
+    icon: '🌊',
+    points: 2200,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 
