@@ -437,6 +437,9 @@ class GameApp {
       if (title.includes('風雨無阻') || title.includes('颱風')) this.achievementManager?.addProgress('TYPHOON_RIDER', 1);
       if (title.includes('橋下躲暴雨') || title.includes('避雨')) this.achievementManager?.addProgress('BRIDGE_SHELTER_MASTER', 1);
       if (title.includes('夜市萌貓') || title.includes('大橘貓')) this.achievementManager?.addProgress('CAT_WHISPERER', 1);
+      if (title.includes('垃圾車') || title.includes('少女的祈禱')) this.achievementManager?.addProgress('GARBAGE_TRUCK_CHASER', 1);
+      if (title.includes('水門') || title.includes('越堤')) this.achievementManager?.addProgress('FLOODGATE_FLYER', 1);
+      if (title.includes('百鴿齊飛') || title.includes('鴿群')) this.achievementManager?.addProgress('PIGEON_WHISPERER', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -548,6 +551,9 @@ class GameApp {
       if (title.includes('風雨無阻') || title.includes('颱風')) this.achievementManager?.addProgress('TYPHOON_RIDER', 1);
       if (title.includes('橋下躲暴雨') || title.includes('避雨')) this.achievementManager?.addProgress('BRIDGE_SHELTER_MASTER', 1);
       if (title.includes('夜市萌貓') || title.includes('大橘貓')) this.achievementManager?.addProgress('CAT_WHISPERER', 1);
+      if (title.includes('垃圾車') || title.includes('少女的祈禱')) this.achievementManager?.addProgress('GARBAGE_TRUCK_CHASER', 1);
+      if (title.includes('水門') || title.includes('越堤')) this.achievementManager?.addProgress('FLOODGATE_FLYER', 1);
+      if (title.includes('百鴿齊飛') || title.includes('鴿群')) this.achievementManager?.addProgress('PIGEON_WHISPERER', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

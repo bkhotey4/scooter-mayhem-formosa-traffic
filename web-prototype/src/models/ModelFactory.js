@@ -2854,6 +2854,7 @@ export class ModelFactory {
   createGarbageTruck() {
     const truck = new THREE.Group();
     truck.name = 'garbageTruck';
+    truck.userData = { type: 'garbageTruck' };
 
     // Yellow Truck Cab & Cabin
     const cabGeo = new THREE.BoxGeometry(2.3, 2.2, 2.4);
@@ -2908,6 +2909,7 @@ export class ModelFactory {
       new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.65, metalness: 0.35 })
     );
     hopper.position.set(0, 1.1, -3.5);
+    hopper.name = 'garbageHopper';
     truck.add(hopper);
 
     // Side Hydraulic Compactor Cylinders (雙側油壓壓縮機械臂)
@@ -2955,7 +2957,12 @@ export class ModelFactory {
     const beaconR = beaconL.clone();
     beaconR.position.x = 0.7;
     beaconR.name = 'garbageBeaconR';
-    truck.add(beaconL, beaconR);
+
+    const strobeL = beaconL.clone();
+    strobeL.name = 'garbageStrobeL';
+    const strobeR = beaconR.clone();
+    strobeR.name = 'garbageStrobeR';
+    truck.add(beaconL, beaconR, strobeL, strobeR);
 
     // 6 Big Truck Wheels
     [-1.8, 0, 1.8].forEach(wz => {
@@ -6341,6 +6348,191 @@ export class ModelFactory {
 
     group.add(cat);
     return group;
+  }
+
+  // 38. Dadaocheng Riverside Floodgate & Leap Ramp (大稻埕淡水河防汛水門與極限越堤跳台)
+  createRiversideFloodgate() {
+    const group = new THREE.Group();
+    group.name = 'riversideFloodgate';
+    group.userData = { type: 'floodgate' };
+
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, roughness: 0.85 });
+    const crestMat = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.5 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x37474f, metalness: 0.6, roughness: 0.4 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffd600, roughness: 0.4 });
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.8 });
+
+    // 1. Dual Reinforced Concrete Floodwall Towers (防汛水門左右控制塔)
+    [-3.8, 3.8].forEach((tx, idx) => {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(1.8, 7.2, 2.6), concreteMat);
+      tower.position.set(tx, 3.6, 0);
+      tower.castShadow = true;
+      group.add(tower);
+
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.6, 2.8), crestMat);
+      crest.position.set(tx, 7.5, 0);
+      group.add(crest);
+
+      // Warning Strobe on Tower Top
+      const strobe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.15, 0.28, 12),
+        new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xd50000, emissiveIntensity: 2.0 })
+      );
+      strobe.name = idx === 0 ? 'floodStrobeL' : 'floodStrobeR';
+      strobe.position.set(tx, 8.0, 0);
+      group.add(strobe);
+    });
+
+    // 2. Overhead Gantry & Clearance Header (水門頂部跨樑)
+    const gantry = new THREE.Mesh(new THREE.BoxGeometry(9.4, 1.4, 2.6), concreteMat);
+    gantry.position.set(0, 6.8, 0);
+    group.add(gantry);
+
+    // Clearance Warning Sign: "淡水河防汛水門 限高2.8M 颱風警報關閉"
+    const signTex = this.createTextTexture('淡水河防汛水門', '#ffd600', '#d50000', 34, '限高2.8M 平時開啟 颱風關閉');
+    const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.0), new THREE.MeshStandardMaterial({ map: signTex }));
+    signMesh.position.set(0, 6.8, 1.32);
+    group.add(signMesh);
+
+    // 3. Steel Guillotine Flood Gate (吊掛鋼製防汛水門板)
+    const steelGate = new THREE.Mesh(new THREE.BoxGeometry(6.6, 3.2, 0.35), steelMat);
+    steelGate.position.set(0, 4.9, 0);
+    group.add(steelGate);
+
+    // Steel vertical stiffener ribs
+    [-2.2, -0.8, 0.8, 2.2].forEach(rx => {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.2, 0.45), steelMat);
+      rib.position.set(rx, 4.9, 0);
+      group.add(rib);
+    });
+
+    // 4. Integrated Embankment Leap Ramp (越堤極速飛躍斜坡)
+    const rampGroup = new THREE.Group();
+    rampGroup.name = 'floodgateRamp';
+    rampGroup.position.set(0, 0, 0);
+
+    // Inclined launch ramp surface (rising towards embankment Z: 0)
+    const rampMesh = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.35, 9.5), roadMat);
+    rampMesh.position.set(0, 1.15, 4.6);
+    rampMesh.rotation.x = 0.22; // ~12.6 degrees slope
+    rampGroup.add(rampMesh);
+
+    // Upper Embankment Crest Deck (堤頂觀景平面道)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.4, 5.0), roadMat);
+    deck.position.set(0, 2.2, -2.4);
+    rampGroup.add(deck);
+
+    // Ramp Yellow Safety Railings (兩側防墜警示黃色護欄)
+    [-3.0, 3.0].forEach(rx => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 14.0), yellowMat);
+      rail.position.set(rx, 1.6, 2.0);
+      rampGroup.add(rail);
+    });
+
+    group.add(rampGroup);
+    group.userData.ramp = rampGroup;
+
+    return group;
+  }
+
+  // 39. Temple Plaza Pigeon & Flock (廟埕廣場野鴿與群鴿驚飛物理)
+  createPigeon() {
+    const pigeon = new THREE.Group();
+    pigeon.name = 'pigeon';
+
+    const pigeonMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.6 });
+    const neckMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.3, metalness: 0.4 });
+    const beakMat = new THREE.MeshStandardMaterial({ color: 0xffab91, roughness: 0.4 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x212121 });
+
+    // Torso (Cone forward tilted)
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.22, 6), pigeonMat);
+    body.rotation.x = Math.PI / 2.3;
+    body.position.set(0, 0.1, 0);
+    pigeon.add(body);
+
+    // Neck / Breast
+    const neck = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), neckMat);
+    neck.position.set(0, 0.14, 0.07);
+    pigeon.add(neck);
+
+    // Head & Beak
+    const headGroup = new THREE.Group();
+    headGroup.name = 'pigeonHead';
+    headGroup.position.set(0, 0.18, 0.1);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), pigeonMat);
+    headGroup.add(head);
+
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.05, 4), beakMat);
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 0, 0.045);
+    headGroup.add(beak);
+
+    [-0.03, 0.03].forEach(ex => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), eyeMat);
+      eye.position.set(ex, 0.012, 0.025);
+      headGroup.add(eye);
+    });
+    pigeon.add(headGroup);
+
+    // Articulated Wings (可拍動翅膀)
+    const wingL = new THREE.Group();
+    wingL.name = 'wingL';
+    wingL.position.set(-0.065, 0.11, 0);
+    const wingMeshL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.015, 0.09), pigeonMat);
+    wingMeshL.position.set(-0.09, 0, 0);
+    wingL.add(wingMeshL);
+    pigeon.add(wingL);
+
+    const wingR = new THREE.Group();
+    wingR.name = 'wingR';
+    wingR.position.set(0.065, 0.11, 0);
+    const wingMeshR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.015, 0.09), pigeonMat);
+    wingMeshR.position.set(0.09, 0, 0);
+    wingR.add(wingMeshR);
+    pigeon.add(wingR);
+
+    // Tiny legs
+    [-0.03, 0.03].forEach(lx => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 4), beakMat);
+      leg.position.set(lx, 0.03, 0);
+      pigeon.add(leg);
+    });
+
+    pigeon.userData = { head: headGroup, wingL, wingR };
+    return pigeon;
+  }
+
+  createPigeonFlock(count = 7) {
+    const flock = new THREE.Group();
+    flock.name = 'pigeonFlock';
+    flock.userData = { type: 'pigeonFlock', pigeons: [] };
+
+    for (let i = 0; i < count; i++) {
+      const p = this.createPigeon();
+      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+      const radius = 0.5 + Math.random() * 1.8;
+      const px = Math.cos(angle) * radius;
+      const pz = Math.sin(angle) * radius;
+
+      p.position.set(px, 0, pz);
+      p.rotation.y = Math.random() * Math.PI * 2;
+      flock.add(p);
+
+      flock.userData.pigeons.push({
+        mesh: p,
+        head: p.userData.head,
+        wingL: p.userData.wingL,
+        wingR: p.userData.wingR,
+        basePos: new THREE.Vector3(px, 0, pz),
+        flightVel: new THREE.Vector3(),
+        flightAngle: angle,
+        bobPhase: Math.random() * Math.PI * 2
+      });
+    }
+
+    return flock;
   }
 }
 

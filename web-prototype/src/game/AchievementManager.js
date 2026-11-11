@@ -279,6 +279,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  GARBAGE_TRUCK_CHASER: {
+    id: 'GARBAGE_TRUCK_CHASER',
+    title: '【倒垃圾神射手】',
+    desc: '在垃圾車放完少女的祈禱前緊貼後斗完成極速追車！',
+    icon: '🚛',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  FLOODGATE_FLYER: {
+    id: 'FLOODGATE_FLYER',
+    title: '【水門飛車俠】',
+    desc: '全速衝破大稻埕淡水河防汛水門斜坡完成越堤飛躍！',
+    icon: '🌊',
+    points: 2000,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  PIGEON_WHISPERER: {
+    id: 'PIGEON_WHISPERER',
+    title: '【廟口鴿神】',
+    desc: '在廟埕廣場以高速驚飛成群野生白鴿！',
+    icon: '🕊️',
+    points: 1200,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

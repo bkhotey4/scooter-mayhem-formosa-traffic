@@ -29,6 +29,8 @@ export class TrafficSystem {
     this.towTrucks = [];
     this.constructionZones = [];
     this.streetCats = [];
+    this.floodgates = [];
+    this.pigeonFlocks = [];
     this.roastChickenPickups = [];
     this.policeCheckpoints = [];
     this.spikeStrips = [];
@@ -827,6 +829,79 @@ export class TrafficSystem {
         pos: cat.position,
         tail: cat.getObjectByName('catTail'),
         greetingAwarded: false,
+        cooldown: 0
+      });
+    });
+
+    // 37. Taiwanese Yellow Garbage Trucks (黃色垃圾壓縮車巡迴與少女的祈禱)
+    const garbageConfigs = [
+      { x: -65, z: 20, minZ: -360, maxZ: 360, speed: 6.8, dir: 1 },
+      { x: 65, z: -120, minZ: -360, maxZ: 360, speed: 6.8, dir: -1 }
+    ];
+    garbageConfigs.forEach((cfg, idx) => {
+      const truck = this.factory.createGarbageTruck();
+      truck.position.set(cfg.x, 0, cfg.z);
+      truck.rotation.y = cfg.dir < 0 ? Math.PI : 0;
+      this.scene.add(truck);
+      this.garbageTrucks.push({
+        id: `garbage_${idx}`,
+        mesh: truck,
+        pos: truck.position,
+        laneX: cfg.x,
+        speed: cfg.speed,
+        dirZ: cfg.dir,
+        minZ: cfg.minZ,
+        maxZ: cfg.maxZ,
+        strobeTimer: 0,
+        strobeL: truck.getObjectByName('garbageStrobeL'),
+        strobeR: truck.getObjectByName('garbageStrobeR'),
+        musicTimer: 0,
+        chaseTimer: 0,
+        chaseAwarded: false,
+        honkWaved: false,
+        cooldown: 0
+      });
+    });
+
+    // 38. Dadaocheng Riverside Floodgate & Leap Ramp (大稻埕淡水河防汛水門與極限越堤跳台)
+    const fgConfigs = [
+      { x: -210, z: -115, rotY: 0 }
+    ];
+    fgConfigs.forEach((cfg, idx) => {
+      const fg = this.factory.createRiversideFloodgate();
+      fg.position.set(cfg.x, 0, cfg.z);
+      fg.rotation.y = cfg.rotY;
+      this.scene.add(fg);
+      this.floodgates.push({
+        id: `floodgate_${idx}`,
+        mesh: fg,
+        pos: fg.position,
+        rotY: cfg.rotY,
+        strobeTimer: 0,
+        strobeL: fg.getObjectByName('floodStrobeL'),
+        strobeR: fg.getObjectByName('floodStrobeR'),
+        leapAwarded: false,
+        cooldown: 0
+      });
+    });
+
+    // 39. Temple Plaza Pigeon Flocks (廟埕廣場野鴿與群鴿驚飛物理)
+    const pigeonConfigs = [
+      { x: 210, z: 125, count: 8 },  // Songshan Ciyou Temple plaza
+      { x: -210, z: -15, count: 7 }  // Dadaocheng Wharf plaza
+    ];
+    pigeonConfigs.forEach((cfg, idx) => {
+      const flock = this.factory.createPigeonFlock(cfg.count);
+      flock.position.set(cfg.x, 0, cfg.z);
+      this.scene.add(flock);
+      this.pigeonFlocks.push({
+        id: `flock_${idx}`,
+        mesh: flock,
+        pos: flock.position,
+        pigeons: flock.userData.pigeons || [],
+        state: 'idle',
+        scatterTimer: 0,
+        comboAwarded: false,
         cooldown: 0
       });
     });
@@ -2787,6 +2862,156 @@ export class TrafficSystem {
         }
       } else if (dist > 25 && cat.cooldown <= 0) {
         cat.greetingAwarded = false;
+      }
+    });
+
+    // 37. Update Taiwanese Yellow Garbage Trucks (黃色垃圾壓縮車巡迴與少女的祈禱)
+    this.garbageTrucks.forEach(truck => {
+      // Advance along lane
+      truck.pos.z += truck.dirZ * truck.speed * dt;
+      if (truck.dirZ < 0 && truck.pos.z < truck.minZ) {
+        truck.dirZ = 1;
+        truck.mesh.rotation.y = 0;
+      } else if (truck.dirZ > 0 && truck.pos.z > truck.maxZ) {
+        truck.dirZ = -1;
+        truck.mesh.rotation.y = Math.PI;
+      }
+
+      // Amber warning strobes flash
+      truck.strobeTimer += dt * 7;
+      const isStrobeL = Math.floor(truck.strobeTimer) % 2 === 0;
+      if (truck.strobeL) truck.strobeL.visible = isStrobeL;
+      if (truck.strobeR) truck.strobeR.visible = !isStrobeL;
+
+      if (truck.cooldown > 0) truck.cooldown -= dt;
+
+      const dist = playerPos.distanceTo(truck.pos);
+
+      // Distance-attenuated "A Maiden's Prayer" melody
+      if (dist < 48) {
+        truck.musicTimer += dt;
+        if (truck.musicTimer > 2.6) {
+          truck.musicTimer = 0;
+          const volFactor = 1.0 - (dist / 48);
+          this.sound?.playGarbageTruckMelody?.(volFactor);
+        }
+      }
+
+      // Drafting & chasing behind rear hopper
+      const dx = Math.abs(playerPos.x - truck.pos.x);
+      const behindDist = truck.dirZ < 0 ? (playerPos.z - truck.pos.z) : (truck.pos.z - playerPos.z);
+      const inChaseZone = dx < 2.0 && behindDist > 0.8 && behindDist < 4.8;
+
+      if (inChaseZone && playerSpeed > 26 && !playerController.isCrashed) {
+        truck.chaseTimer += dt;
+        if (truck.chaseTimer > 0.5 && !truck.chaseAwarded && truck.cooldown <= 0) {
+          truck.chaseAwarded = true;
+          truck.cooldown = 10.0;
+          if (this.onBonusCash) this.onBonusCash(35);
+          this.triggerCombo('【精準追垃圾車高手】少女的祈禱準時倒垃圾！', 520);
+          this.sound?.speak?.('準時倒垃圾！資源回收環保小尖兵！');
+        }
+      } else {
+        truck.chaseTimer = Math.max(0, truck.chaseTimer - dt * 2);
+        if (truck.cooldown <= 0) truck.chaseAwarded = false;
+      }
+
+      // Honk greeting to sanitation crew
+      const isHonking = playerController.keys?.['h'] || playerController.hornPressed;
+      if (dist < 7.0 && isHonking && !truck.honkWaved && truck.cooldown <= 0 && !playerController.isCrashed) {
+        truck.honkWaved = true;
+        this.triggerCombo('【清潔隊員熱情揮手】辛勞環保英雄點頭致意！', 250);
+        this.sound?.speak?.('辛苦啦！一起維護台北市容！');
+      } else if (dist > 25 && truck.cooldown <= 0) {
+        truck.honkWaved = false;
+      }
+
+      // Collision check
+      if (dist < 2.3 && !playerController.isCrashed) {
+        playerController.triggerCrash?.(13);
+        this.sound?.playCrashThud?.();
+      }
+    });
+
+    // 38. Update Dadaocheng Riverside Floodgate & Leap Ramp (防汛水門越堤飛躍)
+    this.floodgates.forEach(fg => {
+      // Flashing red clearance strobes
+      fg.strobeTimer += dt * 4;
+      const strobeOn = Math.floor(fg.strobeTimer) % 2 === 0;
+      if (fg.strobeL) fg.strobeL.visible = strobeOn;
+      if (fg.strobeR) fg.strobeR.visible = !strobeOn;
+
+      if (fg.cooldown > 0) fg.cooldown -= dt;
+
+      // Check ramp ascent area (approaching from Z: 0 to Z: 9)
+      const dx = Math.abs(playerPos.x - fg.pos.x);
+      const dz = playerPos.z - fg.pos.z;
+      const inRampZone = dx < 2.8 && dz > 0 && dz < 9.5;
+
+      if (inRampZone && playerSpeed > 45 && !fg.leapAwarded && fg.cooldown <= 0 && !playerController.isCrashed) {
+        fg.leapAwarded = true;
+        fg.cooldown = 6.0;
+        playerController.launchJump?.(8.5);
+        playerController.triggerNitro?.(6.0);
+        this.triggerCombo('【水門極限越堤衝刺】老司機專用河濱密道！', 680);
+        this.sound?.speak?.('大稻埕水門越堤起飛！老司機專屬河濱密道！');
+      } else if (fg.pos.distanceTo(playerPos) > 30 && fg.cooldown <= 0) {
+        fg.leapAwarded = false;
+      }
+    });
+
+    // 39. Update Temple Plaza Pigeon Flocks (廣場群鴿驚飛物理與羽翼拍動)
+    this.pigeonFlocks.forEach(flock => {
+      if (flock.cooldown > 0) flock.cooldown -= dt;
+
+      const dist = playerPos.distanceTo(flock.pos);
+      const isHonking = playerController.keys?.['h'] || playerController.hornPressed;
+
+      // Startle trigger by close proximity or horn blast
+      if ((dist < 5.8 || (dist < 14.0 && isHonking)) && flock.state === 'idle' && flock.cooldown <= 0 && !playerController.isCrashed) {
+        flock.state = 'startled';
+        flock.scatterTimer = 0;
+        flock.cooldown = 9.0;
+        this.sound?.playPigeonFlutter?.();
+
+        if (playerSpeed > 30 && !flock.comboAwarded) {
+          flock.comboAwarded = true;
+          this.triggerCombo('【廟埕百鴿齊飛】劃破天際極限穿梭！', 380);
+          this.sound?.speak?.('水啦！群鴿齊飛！香火鼎盛！');
+        }
+      }
+
+      if (flock.state === 'idle') {
+        flock.pigeons.forEach(p => {
+          p.mesh.position.y = 0;
+          if (p.head) p.head.rotation.x = Math.sin(Date.now() * 0.005 + p.bobPhase) * 0.25;
+          if (p.wingL) p.wingL.rotation.z = 0;
+          if (p.wingR) p.wingR.rotation.z = 0;
+        });
+      } else if (flock.state === 'startled') {
+        flock.scatterTimer += dt;
+        const t = flock.scatterTimer;
+        let alt = 0;
+        if (t < 2.0) {
+          alt = (t / 2.0) * 5.5;
+        } else if (t < 5.5) {
+          alt = 5.5 - (t - 2.0) * 0.4;
+        } else if (t < 8.5) {
+          alt = Math.max(0, 4.1 - ((t - 5.5) / 3.0) * 4.1);
+        } else {
+          flock.state = 'idle';
+          flock.comboAwarded = false;
+          alt = 0;
+        }
+
+        const flap = alt > 0.05 ? Math.sin(t * 26.0) * 0.75 : 0;
+        flock.pigeons.forEach(p => {
+          p.mesh.position.y = alt;
+          p.mesh.position.x = p.basePos.x + Math.cos(p.flightAngle) * (alt * 0.45);
+          p.mesh.position.z = p.basePos.z + Math.sin(p.flightAngle) * (alt * 0.45);
+          if (p.wingL) p.wingL.rotation.z = flap;
+          if (p.wingR) p.wingR.rotation.z = -flap;
+        });
       }
     });
 

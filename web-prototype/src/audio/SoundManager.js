@@ -562,6 +562,79 @@ export class SoundManager {
     osc.stop(now + 0.36);
   }
 
+  playGarbageTruckMelody(volumeScale = 1.0) {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    const vol = Math.max(0, Math.min(1.0, volumeScale)) * 0.16;
+    if (vol <= 0.005) return;
+
+    // "A Maiden's Prayer" (少女的祈禱) key phrase notes:
+    // E5 (659.25), D#5 (622.25), E5 (659.25), B4 (493.88), D5 (587.33), C5 (523.25), A4 (440.0)
+    const notes = [
+      { f: 659.25, t: 0.0, d: 0.20 },
+      { f: 622.25, t: 0.22, d: 0.20 },
+      { f: 659.25, t: 0.44, d: 0.20 },
+      { f: 493.88, t: 0.68, d: 0.24 },
+      { f: 587.33, t: 0.96, d: 0.24 },
+      { f: 523.25, t: 1.24, d: 0.26 },
+      { f: 440.00, t: 1.54, d: 0.45 }
+    ];
+
+    notes.forEach(note => {
+      const osc = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      // Music box bell timbre: triangle fundamental + sine 2nd harmonic
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.f, now + note.t);
+
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(note.f * 2, now + note.t);
+
+      gain.gain.setValueAtTime(vol, now + note.t);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + note.t + note.d);
+
+      osc.connect(gain);
+      osc2.connect(gain);
+      gain.connect(this.out);
+
+      osc.start(now + note.t);
+      osc.stop(now + note.t + note.d + 0.02);
+      osc2.start(now + note.t);
+      osc2.stop(now + note.t + note.d + 0.02);
+    });
+  }
+
+  playPigeonFlutter() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Rapid fluttering wing flaps (7 rapid thumps)
+    for (let i = 0; i < 7; i++) {
+      const delay = i * 0.038;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(140 - i * 6, now + delay);
+      osc.frequency.exponentialRampToValueAtTime(60, now + delay + 0.035);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(450, now + delay);
+
+      gain.gain.setValueAtTime(0.18, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.036);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.out);
+
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.04);
+    }
+  }
+
   playCameraShutter() {
     if (!this.initialized || this.muted) return;
     const now = this.ctx.currentTime;

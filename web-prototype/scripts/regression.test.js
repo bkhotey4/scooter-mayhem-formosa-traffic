@@ -2175,3 +2175,111 @@ test('Phase 15: Gourmet street food cargo (Beef Noodles & Sweet Potato Balls), N
   am.addProgress('CAT_WHISPERER', 1);
   assert.deepStrictEqual(unlocked, ['NOODLE_CHEF_HERO', 'POTATO_BALL_MASTER', 'CAT_WHISPERER'], 'All Phase 15 achievements unlock cleanly');
 });
+
+test('Phase 16: Taiwanese Yellow Garbage Truck patrol & chime, Dadaocheng Riverside Floodgate leap ramp, and Temple Plaza Pigeon flock physics', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { AchievementManager, ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+
+  const factory = new ModelFactory();
+  const scene = new THREE.Scene();
+
+  // 1. ModelFactory Verification
+  const garbageTruck = factory.createGarbageTruck();
+  assert.ok(garbageTruck.getObjectByName('garbageHopper'), 'Garbage truck has compactor hopper');
+  assert.ok(garbageTruck.getObjectByName('garbageStrobeL'), 'Garbage truck has left strobe beacon');
+  assert.ok(garbageTruck.getObjectByName('garbageStrobeR'), 'Garbage truck has right strobe beacon');
+
+  const floodgate = factory.createRiversideFloodgate();
+  assert.ok(floodgate.getObjectByName('floodgateRamp'), 'Riverside floodgate has integrated launch ramp');
+  assert.ok(floodgate.getObjectByName('floodStrobeL'), 'Riverside floodgate has clearance strobe');
+
+  const pigeonFlock = factory.createPigeonFlock(6);
+  assert.strictEqual(pigeonFlock.userData.pigeons.length, 6, 'Pigeon flock generates 6 articulated pigeons');
+  const p0 = pigeonFlock.userData.pigeons[0];
+  assert.ok(p0.head, 'Pigeon has bobbing head group');
+  assert.ok(p0.wingL, 'Pigeon has articulated left wing');
+  assert.ok(p0.wingR, 'Pigeon has articulated right wing');
+
+  // 2. TrafficSystem Spawning & Patrol
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.strictEqual(traffic.garbageTrucks.length, 2, '2 Garbage trucks spawned on residential and market routes');
+  assert.strictEqual(traffic.floodgates.length, 1, 'Dadaocheng riverside floodgate spawned');
+  assert.strictEqual(traffic.pigeonFlocks.length, 2, '2 Pigeon flocks spawned in Ciyou Temple and Wharf plazas');
+
+  // 3. Garbage Truck Chase Combo
+  let combos = [];
+  traffic.onComboEvent = (title) => { combos.push(title); };
+  let bonusCash = 0;
+  traffic.onBonusCash = (amt) => { bonusCash += amt; };
+
+  const gt = traffic.garbageTrucks[0];
+  // Position player directly behind garbage truck moving north
+  const chaseController = {
+    position: new THREE.Vector3(gt.pos.x, 0, gt.dirZ > 0 ? gt.pos.z - 2.5 : gt.pos.z + 2.5),
+    getSpeedKmH: () => 55,
+    speed: 15,
+    isCrashed: false,
+    keys: {}
+  };
+  for (let i = 0; i < 10; i++) {
+    chaseController.position.set(gt.pos.x, 0, gt.dirZ > 0 ? gt.pos.z - 2.5 : gt.pos.z + 2.5);
+    traffic.update(0.1, chaseController);
+  }
+  assert.ok(combos.some(c => c.includes('精準追垃圾車高手')), 'Tailing garbage truck hopper awards 少女的祈禱 combo');
+  assert.ok(bonusCash >= 35, 'Chasing garbage truck awards clean street tip bonus');
+
+  // 4. Dadaocheng Riverside Floodgate Leap Ramp
+  let jumped = false;
+  let nitroTriggered = false;
+  const fg = traffic.floodgates[0];
+  const jumpController = {
+    position: new THREE.Vector3(fg.pos.x, 0, fg.pos.z + 4.5), // directly on inclined ramp
+    getSpeedKmH: () => 65,
+    speed: 18,
+    isCrashed: false,
+    launchJump: (up) => { jumped = true; },
+    triggerNitro: (dur) => { nitroTriggered = true; }
+  };
+  traffic.update(0.1, jumpController);
+  assert.strictEqual(jumped, true, 'Ascending floodgate ramp launches airborne leap');
+  assert.strictEqual(nitroTriggered, true, 'Floodgate ramp jump triggers nitro refill');
+  assert.ok(combos.some(c => c.includes('水門極限越堤衝刺')), 'Awards 水門極限越堤衝刺 combo');
+
+  // 5. Temple Plaza Pigeon Flock Scatter
+  const flock0 = traffic.pigeonFlocks[0];
+  const scatterController = {
+    position: new THREE.Vector3(flock0.pos.x, 0, flock0.pos.z + 2.0),
+    getSpeedKmH: () => 48,
+    speed: 13,
+    isCrashed: false,
+    keys: { h: true }
+  };
+  traffic.update(0.1, scatterController);
+  assert.strictEqual(flock0.state, 'startled', 'Proximity and horn startle pigeon flock into flight');
+  assert.ok(combos.some(c => c.includes('廟埕百鴿齊飛')), 'Startling flock at speed awards 廟埕百鴿齊飛 combo');
+
+  // Multi-frame flight animation check
+  traffic.update(1.0, scatterController);
+  assert.ok(flock0.pigeons[0].mesh.position.y > 0.5, 'Pigeons take off and rise into the air');
+
+  // 6. SoundManager Synthesis Verification
+  const sound = new SoundManager();
+  assert.strictEqual(typeof sound.playGarbageTruckMelody, 'function', 'SoundManager has playGarbageTruckMelody');
+  assert.strictEqual(typeof sound.playPigeonFlutter, 'function', 'SoundManager has playPigeonFlutter');
+
+  // 7. Achievement Verification
+  assert.ok(ACHIEVEMENTS.GARBAGE_TRUCK_CHASER, 'GARBAGE_TRUCK_CHASER achievement defined');
+  assert.ok(ACHIEVEMENTS.FLOODGATE_FLYER, 'FLOODGATE_FLYER achievement defined');
+  assert.ok(ACHIEVEMENTS.PIGEON_WHISPERER, 'PIGEON_WHISPERER achievement defined');
+
+  const am = new AchievementManager(null);
+  let unlocked = [];
+  am.onUnlock = (a) => { unlocked.push(a.id); };
+  am.addProgress('GARBAGE_TRUCK_CHASER', 1);
+  am.addProgress('FLOODGATE_FLYER', 1);
+  am.addProgress('PIGEON_WHISPERER', 1);
+  assert.deepStrictEqual(unlocked, ['GARBAGE_TRUCK_CHASER', 'FLOODGATE_FLYER', 'PIGEON_WHISPERER'], 'All Phase 16 achievements unlock cleanly');
+});
