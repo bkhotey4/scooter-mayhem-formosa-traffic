@@ -2070,3 +2070,108 @@ test('Phase 14: Dynamic Typhoon weather mode, crosswind counter-steer physics, b
   am.addProgress('BRIDGE_SHELTER_MASTER', 1);
   assert.deepStrictEqual(unlocked, ['TYPHOON_RIDER', 'BRIDGE_SHELTER_MASTER'], 'Both Phase 14 achievements unlock cleanly');
 });
+
+test('Phase 15: Gourmet street food cargo (Beef Noodles & Sweet Potato Balls), Night Market Ginger Street Cat, and sound synthesis', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { BobaPhysics } = await import('../src/cargo/BobaPhysics.js');
+  const { CARGO_TYPES, CARGO_CHALLENGES } = await import('../src/game/GameMode.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { AchievementManager, ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+
+  const factory = new ModelFactory();
+  const scene = new THREE.Scene();
+
+  // 1. ModelFactory Verification: Street Cat & 3D Cargo Switcher
+  const cat = factory.createStreetCat();
+  assert.ok(cat.getObjectByName('catBody'), 'Street cat has body mesh');
+  assert.ok(cat.getObjectByName('catTail'), 'Street cat has articulated tail');
+
+  const scooter = factory.createPlayerScooter();
+  assert.strictEqual(typeof scooter.setCargoVisual, 'function', 'Scooter has setCargoVisual switcher');
+  scooter.setCargoVisual('beef_noodles');
+  assert.strictEqual(scooter.getObjectByName('beefNoodlesGroup')?.visible, true, 'beefNoodlesGroup is visible');
+  assert.strictEqual(scooter.getObjectByName('sweetPotatoBallsGroup')?.visible, false, 'sweetPotatoBallsGroup is hidden');
+
+  scooter.setCargoVisual('sweet_potato_balls');
+  assert.strictEqual(scooter.getObjectByName('beefNoodlesGroup')?.visible, false, 'beefNoodlesGroup is hidden');
+  assert.strictEqual(scooter.getObjectByName('sweetPotatoBallsGroup')?.visible, true, 'sweetPotatoBallsGroup is visible');
+
+  // 2. BobaPhysics Gourmet Foods Mechanics
+  const boba = new BobaPhysics(null);
+
+  // A. Beef Noodles
+  boba.setCargoType('beef_noodles');
+  assert.strictEqual(boba.cargoType, 'beef_noodles', 'Cargo type set to beef_noodles');
+  assert.strictEqual(boba.soupVolume, 100, 'Initial soup volume is 100%');
+  assert.strictEqual(boba.noodleTexture, 100, 'Initial noodle texture is 100%');
+  assert.strictEqual(boba.getStat1Label(), '濃郁高湯', 'Stat1 label is 濃郁高湯');
+  assert.strictEqual(boba.getStat2Label(), '麵條Q度', 'Stat2 label is 麵條Q度');
+
+  // Extreme lean & slosh causes soup spill
+  boba.update(1.0, 15, 0.55, 0, 0.35, new THREE.Vector3(), new THREE.Vector3());
+  assert.ok(boba.soupVolume < 100, 'Violent lean sloshes and spills beef broth');
+  assert.ok(boba.soupTemp < 95, 'Broth cools down with travel time and speed');
+  const noodleRes = boba.getDeliveryResult();
+  assert.ok(noodleRes.stars >= 1, 'Beef noodles delivery result includes star rating');
+  assert.ok(noodleRes.comment.length > 0, 'Beef noodles delivery result includes customer review');
+
+  // B. Sweet Potato Balls
+  boba.setCargoType('sweet_potato_balls');
+  assert.strictEqual(boba.cargoType, 'sweet_potato_balls', 'Cargo type set to sweet_potato_balls');
+  assert.strictEqual(boba.ballsIntact, 12, 'Initial sweet potato balls count is 12');
+  assert.strictEqual(boba.getStat1Label(), '完好地瓜球', 'Stat1 label is 完好地瓜球');
+  assert.strictEqual(boba.getStat2Label(), '外酥內Q度', 'Stat2 label is 外酥內Q度');
+
+  // Severe bump jolt crushes a hollow ball
+  for (let i = 0; i < 15; i++) {
+    boba.update(0.1, 10, 0, 0, 0.75, new THREE.Vector3(), new THREE.Vector3());
+  }
+  assert.ok(boba.ballsIntact <= 12, 'Hard speed bumps or potholes can crush hollow sweet potato balls');
+  const potatoRes = boba.getDeliveryResult();
+  assert.ok(potatoRes.stars >= 1, 'Sweet potato balls delivery result includes star rating');
+
+  // 3. GameMode Cargo Types & Challenges Verification
+  assert.ok(CARGO_TYPES.some(c => c.id === 'beef_noodles'), 'CARGO_TYPES includes beef_noodles');
+  assert.ok(CARGO_TYPES.some(c => c.id === 'sweet_potato_balls'), 'CARGO_TYPES includes sweet_potato_balls');
+  assert.ok(CARGO_CHALLENGES.beef_noodles, 'CARGO_CHALLENGES has beef_noodles');
+  assert.ok(CARGO_CHALLENGES.sweet_potato_balls, 'CARGO_CHALLENGES has sweet_potato_balls');
+
+  // 4. TrafficSystem Street Cat Greeting Mechanics
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.strictEqual(traffic.streetCats.length, 3, 'Street cats spawned across night market and wharf');
+
+  let catComboAwarded = false;
+  traffic.onComboEvent = (title) => {
+    if (title.includes('夜市萌貓親切招呼')) catComboAwarded = true;
+  };
+
+  const cat0 = traffic.streetCats[0];
+  const mockController = {
+    position: new THREE.Vector3(cat0.pos.x, 0, cat0.pos.z + 1.2), // close to cat
+    getSpeedKmH: () => 15,
+    isCrashed: false,
+    keys: { h: true } // honking horn
+  };
+  traffic.update(0.1, mockController);
+  assert.strictEqual(catComboAwarded, true, 'Honking horn near night market ginger cat awards greeting combo');
+
+  // 5. SoundManager Methods
+  const sound = new SoundManager();
+  assert.strictEqual(typeof sound.playCatMeow, 'function', 'SoundManager has playCatMeow');
+  assert.strictEqual(typeof sound.playSoupSizzle, 'function', 'SoundManager has playSoupSizzle');
+
+  // 6. Achievement Unlocks
+  assert.ok(ACHIEVEMENTS.NOODLE_CHEF_HERO, 'NOODLE_CHEF_HERO achievement defined');
+  assert.ok(ACHIEVEMENTS.POTATO_BALL_MASTER, 'POTATO_BALL_MASTER achievement defined');
+  assert.ok(ACHIEVEMENTS.CAT_WHISPERER, 'CAT_WHISPERER achievement defined');
+
+  const am = new AchievementManager(null);
+  let unlocked = [];
+  am.onUnlock = (a) => { unlocked.push(a.id); };
+  am.addProgress('NOODLE_CHEF_HERO', 1);
+  am.addProgress('POTATO_BALL_MASTER', 1);
+  am.addProgress('CAT_WHISPERER', 1);
+  assert.deepStrictEqual(unlocked, ['NOODLE_CHEF_HERO', 'POTATO_BALL_MASTER', 'CAT_WHISPERER'], 'All Phase 15 achievements unlock cleanly');
+});

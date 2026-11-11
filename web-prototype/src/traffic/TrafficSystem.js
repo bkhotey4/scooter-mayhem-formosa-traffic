@@ -28,6 +28,7 @@ export class TrafficSystem {
     this.glassBetelNutKiosks = [];
     this.towTrucks = [];
     this.constructionZones = [];
+    this.streetCats = [];
     this.roastChickenPickups = [];
     this.policeCheckpoints = [];
     this.spikeStrips = [];
@@ -806,6 +807,27 @@ export class TrafficSystem {
         neonFan: kiosk.getObjectByName('betelNutNeonFan'),
         cooler: kiosk.getObjectByName('frozenWaterCooler'),
         cooldownTimer: 0
+      });
+    });
+
+    // 36. Taiwan Night Market Ginger Street Cats (夜市大橘貓)
+    const catConfigs = [
+      { x: -5.2, z: 28, rotY: Math.PI / 2 },
+      { x: -206, z: 172, rotY: -Math.PI / 4 },
+      { x: 204, z: -312, rotY: 0 }
+    ];
+    catConfigs.forEach((cfg, idx) => {
+      const cat = this.factory.createStreetCat();
+      cat.position.set(cfg.x, 0, cfg.z);
+      cat.rotation.y = cfg.rotY;
+      this.scene.add(cat);
+      this.streetCats.push({
+        id: `cat_${idx}`,
+        mesh: cat,
+        pos: cat.position,
+        tail: cat.getObjectByName('catTail'),
+        greetingAwarded: false,
+        cooldown: 0
       });
     });
   }
@@ -2738,6 +2760,33 @@ export class TrafficSystem {
         }
         this.triggerCombo('【雙子星結冰水神級補給】透心涼！引擎瞬間冷卻超頻！', 750);
         this.sound?.speak('少年欸！雙子星結冰水拿去，催到底啦！');
+      }
+    });
+
+    // 36. Update Night Market Street Cats (夜市大橘貓互動)
+    this.streetCats.forEach(cat => {
+      // Gentle tail twitch
+      if (cat.tail) {
+        cat.tail.rotation.z = Math.sin(Date.now() * 0.003) * 0.35;
+      }
+
+      if (cat.cooldown > 0) {
+        cat.cooldown -= dt;
+      }
+
+      const dist = cat.pos.distanceTo(playerPos);
+      if (dist < 4.2 && !playerController.isCrashed) {
+        // Player honks horn gently to say hi to the cat!
+        const isHonking = playerController.keys?.['h'] || playerController.hornPressed;
+        if (isHonking && !cat.greetingAwarded && cat.cooldown <= 0) {
+          cat.greetingAwarded = true;
+          cat.cooldown = 12.0;
+          this.sound?.playCatMeow?.();
+          this.triggerCombo('【夜市萌貓親切招呼】被大橘貓投以崇拜眼神！', 450);
+          this.sound?.speak?.('喵～！大橘貓祝你外送平安！');
+        }
+      } else if (dist > 25 && cat.cooldown <= 0) {
+        cat.greetingAwarded = false;
       }
     });
 

@@ -436,6 +436,7 @@ class GameApp {
       if (title.includes('雙子星') || title.includes('結冰水')) this.achievementManager?.addProgress('FROZEN_WATER_HERO', 1);
       if (title.includes('風雨無阻') || title.includes('颱風')) this.achievementManager?.addProgress('TYPHOON_RIDER', 1);
       if (title.includes('橋下躲暴雨') || title.includes('避雨')) this.achievementManager?.addProgress('BRIDGE_SHELTER_MASTER', 1);
+      if (title.includes('夜市萌貓') || title.includes('大橘貓')) this.achievementManager?.addProgress('CAT_WHISPERER', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -546,6 +547,7 @@ class GameApp {
       if (title.includes('回火放炮')) this.achievementManager?.addProgress('BACKFIRE_POP', 1);
       if (title.includes('風雨無阻') || title.includes('颱風')) this.achievementManager?.addProgress('TYPHOON_RIDER', 1);
       if (title.includes('橋下躲暴雨') || title.includes('避雨')) this.achievementManager?.addProgress('BRIDGE_SHELTER_MASTER', 1);
+      if (title.includes('夜市萌貓') || title.includes('大橘貓')) this.achievementManager?.addProgress('CAT_WHISPERER', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {
@@ -1445,6 +1447,12 @@ class GameApp {
       this.saveCareer();
       if (this.countySystem?.currentCounty?.id === 'TAINAN' && (res.liquidLeft >= 90 || res.eggsIntact >= 9)) {
         this.achievementManager?.addProgress('TAINAN_SUGAR', 1);
+      }
+      if (res.cargoType === 'beef_noodles' && (res.soupVolume ?? 0) >= 85) {
+        this.achievementManager?.addProgress('NOODLE_CHEF_HERO', 1);
+      }
+      if (res.cargoType === 'sweet_potato_balls' && (res.ballsIntact ?? 0) === 12) {
+        this.achievementManager?.addProgress('POTATO_BALL_MASTER', 1);
       }
 
       const courierRankEl = document.getElementById('summary-courier-rank');

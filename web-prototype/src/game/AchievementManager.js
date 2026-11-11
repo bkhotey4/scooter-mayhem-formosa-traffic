@@ -249,6 +249,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  NOODLE_CHEF_HERO: {
+    id: 'NOODLE_CHEF_HERO',
+    title: '【牛肉麵車神】',
+    desc: '以 85% 以上濃郁高湯完成牛肉麵外送！',
+    icon: '🍜',
+    points: 1800,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  POTATO_BALL_MASTER: {
+    id: 'POTATO_BALL_MASTER',
+    title: '【地瓜球守護者】',
+    desc: '12 顆夜市地瓜球完全未壓扁完成外送！',
+    icon: '🍠',
+    points: 1800,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  CAT_WHISPERER: {
+    id: 'CAT_WHISPERER',
+    title: '【街角貓奴外送員】',
+    desc: '對街頭夜市大橘貓按喇叭親切打招呼！',
+    icon: '🐱',
+    points: 1200,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

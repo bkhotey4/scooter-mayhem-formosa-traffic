@@ -946,6 +946,74 @@ export class ModelFactory {
     gasTanksGroup.add(gasStrap);
     cargoMountPivot.add(gasTanksGroup);
 
+    // 6. Taipei Beef Noodles Thermal Takeout (台北紅燒牛肉麵保溫袋與熱湯碗)
+    const beefNoodlesGroup = new THREE.Group();
+    beefNoodlesGroup.name = 'beefNoodlesGroup';
+    beefNoodlesGroup.position.set(0, 0.85, -0.55);
+    beefNoodlesGroup.visible = false;
+
+    const thermalBagMat = new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.5 });
+    const thermalBag = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.38), thermalBagMat);
+    thermalBag.position.y = 0.14;
+    beefNoodlesGroup.add(thermalBag);
+
+    const beefBowlMat = new THREE.MeshStandardMaterial({ color: 0xfff9c4, roughness: 0.3 });
+    const beefBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.15, 14), beefBowlMat);
+    beefBowl.position.set(0, 0.35, 0);
+    beefNoodlesGroup.add(beefBowl);
+
+    const brothMat = new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 0.1 });
+    const broth = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.02, 12), brothMat);
+    broth.position.set(0, 0.42, 0);
+    beefNoodlesGroup.add(broth);
+
+    [-0.04, 0.04].forEach((bx, bi) => {
+      const beef = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.035, 0.04), new THREE.MeshStandardMaterial({ color: 0x4e342e }));
+      beef.position.set(bx, 0.44, bi === 0 ? 0.03 : -0.03);
+      beefNoodlesGroup.add(beef);
+    });
+    const scallion = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.015, 0.02), new THREE.MeshStandardMaterial({ color: 0x4caf50 }));
+    scallion.position.set(0.01, 0.44, 0);
+    beefNoodlesGroup.add(scallion);
+
+    const chopstick = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.015, 0.28), new THREE.MeshStandardMaterial({ color: 0xd7ccc8 }));
+    chopstick.position.set(0, 0.45, 0);
+    chopstick.rotation.y = 0.35;
+    beefNoodlesGroup.add(chopstick);
+
+    cargoMountPivot.add(beefNoodlesGroup);
+
+    // 7. Night Market Crispy Sweet Potato Balls (夜市金黃地瓜球紙袋)
+    const sweetPotatoBallsGroup = new THREE.Group();
+    sweetPotatoBallsGroup.name = 'sweetPotatoBallsGroup';
+    sweetPotatoBallsGroup.position.set(0, 0.85, -0.55);
+    sweetPotatoBallsGroup.visible = false;
+
+    const pBag = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.22), new THREE.MeshStandardMaterial({ color: 0xffe082, roughness: 0.7 }));
+    pBag.position.y = 0.13;
+    sweetPotatoBallsGroup.add(pBag);
+
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffb300, roughness: 0.35 });
+    const purpleMat = new THREE.MeshStandardMaterial({ color: 0x8e24aa, roughness: 0.35 });
+    const ballGeo = new THREE.SphereGeometry(0.045, 10, 10);
+    const ballPositions = [
+      [-0.06, 0.28, -0.04], [0.06, 0.28, -0.04],
+      [-0.07, 0.31, 0.03], [0.07, 0.31, 0.03],
+      [0, 0.34, 0]
+    ];
+    ballPositions.forEach(([bx, by, bz], idx) => {
+      const ball = new THREE.Mesh(ballGeo, idx % 2 === 0 ? goldMat : purpleMat);
+      ball.position.set(bx, by, bz);
+      sweetPotatoBallsGroup.add(ball);
+    });
+
+    const ballSkewer = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.32, 6), new THREE.MeshStandardMaterial({ color: 0xd7ccc8 }));
+    ballSkewer.position.set(0.08, 0.35, 0);
+    ballSkewer.rotation.z = -0.3;
+    sweetPotatoBallsGroup.add(ballSkewer);
+
+    cargoMountPivot.add(sweetPotatoBallsGroup);
+
     // Dynamic Cargo Visual Switcher Method
     scooter.setCargoVisual = (cargoType = 'boba', vehicleId = 'cygnus') => {
       if (vehicleId === 'gas_tank') {
@@ -954,12 +1022,16 @@ export class ModelFactory {
         eggCrateGroup.visible = false;
         shavedIceGroup.visible = false;
         friedChickenGroup.visible = false;
+        beefNoodlesGroup.visible = false;
+        sweetPotatoBallsGroup.visible = false;
       } else {
         gasTanksGroup.visible = false;
         boxGroup.visible = (cargoType === 'boba');
         eggCrateGroup.visible = (cargoType === 'eggs');
         shavedIceGroup.visible = (cargoType === 'shaved_ice');
         friedChickenGroup.visible = (cargoType === 'fried_chicken');
+        beefNoodlesGroup.visible = (cargoType === 'beef_noodles');
+        sweetPotatoBallsGroup.visible = (cargoType === 'sweet_potato_balls');
       }
     };
 
@@ -6185,6 +6257,89 @@ export class ModelFactory {
     cooler.position.set(1.1, 0.8, -0.6);
     group.add(cooler);
 
+    return group;
+  }
+
+  // 46. Taiwan Night Market Ginger Street Cat (夜市街頭萌橘貓與水果紙箱)
+  createStreetCat() {
+    const group = new THREE.Group();
+    group.name = 'streetCat';
+    group.userData = { type: 'streetCat' };
+
+    // Kraft fruit cardboard box
+    const boxMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.8 });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.42), boxMat);
+    box.position.y = 0.13;
+    group.add(box);
+
+    // Box side stamp: "特級 產地直送"
+    const stampTex = this.createTextTexture('特級水果', '#8d6e63', '#d32f2f', 24, '產地直送 嚴選');
+    [-0.265, 0.265].forEach(sx => {
+      const stamp = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16), new THREE.MeshStandardMaterial({ map: stampTex }));
+      stamp.position.set(sx, 0.13, 0);
+      stamp.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      group.add(stamp);
+    });
+
+    // Cat Group perched on box
+    const cat = new THREE.Group();
+    cat.name = 'catBody';
+    cat.position.set(0, 0.26, 0);
+
+    const gingerMat = new THREE.MeshStandardMaterial({ color: 0xf57c00, roughness: 0.6 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfffde7, roughness: 0.5 });
+    const pinkMat = new THREE.MeshStandardMaterial({ color: 0xff80ab, roughness: 0.4 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00c853, emissiveIntensity: 0.4 });
+
+    // Loaf Torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.32), gingerMat);
+    torso.position.y = 0.08;
+    cat.add(torso);
+
+    // White Chest Bib
+    const bib = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.04), whiteMat);
+    bib.position.set(0, 0.07, 0.16);
+    cat.add(bib);
+
+    // Cat Head
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.15, 0.16), gingerMat);
+    head.position.set(0, 0.17, 0.15);
+    cat.add(head);
+
+    // Pointed Ears
+    [-0.06, 0.06].forEach(ex => {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.07, 4), gingerMat);
+      ear.position.set(ex, 0.27, 0.14);
+      ear.rotation.y = Math.PI / 4;
+      cat.add(ear);
+
+      const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.05, 4), pinkMat);
+      innerEar.position.set(ex, 0.265, 0.15);
+      innerEar.rotation.y = Math.PI / 4;
+      cat.add(innerEar);
+    });
+
+    // Emerald Green Eyes & Pink Nose
+    [-0.045, 0.045].forEach(eyeX => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), eyeMat);
+      eye.position.set(eyeX, 0.18, 0.23);
+      cat.add(eye);
+    });
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.015, 0.015), pinkMat);
+    nose.position.set(0, 0.15, 0.235);
+    cat.add(nose);
+
+    // Articulated Tail (可擺動貓尾巴)
+    const tailGroup = new THREE.Group();
+    tailGroup.name = 'catTail';
+    tailGroup.position.set(0, 0.08, -0.16);
+    const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.24, 8), gingerMat);
+    tailMesh.position.set(0, 0.1, -0.06);
+    tailMesh.rotation.x = -0.65;
+    tailGroup.add(tailMesh);
+    cat.add(tailGroup);
+
+    group.add(cat);
     return group;
   }
 }

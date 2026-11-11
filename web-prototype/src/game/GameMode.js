@@ -6,7 +6,9 @@ export const CARGO_TYPES = [
   { id: 'boba', name: '黑糖珍珠鮮奶兩杯', icon: '🧋', prep: '現煮珍珠波濤洶湧，小心封膜！' },
   { id: 'eggs', name: '特選紅殼土雞蛋一箱', icon: '🥚', prep: '易碎物品！小心路面坑洞顛簸！' },
   { id: 'shaved_ice', name: '滿料八寶全糖挫冰', icon: '🍧', prep: '熱氣逼人！趁挫冰山融化前快送！' },
-  { id: 'fried_chicken', name: '逢甲大雞排+甜不辣', icon: '🍗', prep: '現炸燙手多汁！別讓外皮受潮軟爛！' }
+  { id: 'fried_chicken', name: '逢甲大雞排+甜不辣', icon: '🍗', prep: '現炸燙手多汁！別讓外皮受潮軟爛！' },
+  { id: 'beef_noodles', name: '永康街紅燒牛肉麵', icon: '🍜', prep: '熱湯滾燙濃郁！小心轉彎顛簸外溢，趁麵條軟爛前送達！' },
+  { id: 'sweet_potato_balls', name: '夜市現炸雙色地瓜球', icon: '🍠', prep: '圓滾滾空氣感！小心路面顛簸壓扁，保持金黃酥脆！' }
 ];
 
 export const CARGO_CHALLENGES = {
@@ -25,6 +27,14 @@ export const CARGO_CHALLENGES = {
   fried_chicken: [
     { title: '滾燙酥脆單', instruction: '出爐溫度 > 70°C', bonus: 240, qualifies: (r) => r.chickenTemp >= 70 },
     { title: '喀滋爽脆單', instruction: '溫度保留 60°C 以上', bonus: 190, qualifies: (r) => r.chickenTemp >= 60 }
+  ],
+  beef_noodles: [
+    { title: '熱騰騰濃郁高湯單', instruction: '高湯保留 85%', bonus: 240, qualifies: (r) => (r.soupVolume ?? 100) >= 85 },
+    { title: '黃金三分鐘Q彈單', instruction: '麵條Q度保留 75%', bonus: 260, qualifies: (r) => (r.noodleTexture ?? 100) >= 75 }
+  ],
+  sweet_potato_balls: [
+    { title: '完好如初地瓜球單', instruction: '地瓜球 0 壓扁 (12/12)', bonus: 280, qualifies: (r) => (r.ballsIntact ?? 12) === 12 },
+    { title: '喀滋爽脆地瓜球單', instruction: '酥脆度保留 75% 以上', bonus: 220, qualifies: (r) => (r.crispiness ?? 100) >= 75 }
   ]
 };
 
@@ -52,7 +62,9 @@ export function getCustomerReview(cargoId, stars) {
       boba: '天啊！送到我家珍奶一滴都沒灑！吸管直接插好太神啦！五星推爆！',
       eggs: '神級避震！十顆紅殼土雞蛋完好如初！今晚可以加菜了！',
       shaved_ice: '挫冰山完全沒塌！一口吃下去透心涼！外送車神無誤！',
-      fried_chicken: '大雞排燙到拿不住！外皮酥脆卡滋卡滋！神速送達！'
+      fried_chicken: '大雞排燙到拿不住！外皮酥脆卡滋卡滋！神速送達！',
+      beef_noodles: '太美味了！紅燒湯頭滾燙濃郁、半筋半肉超嫩，麵條彈牙吸飽湯汁！五星吹捧！',
+      sweet_potato_balls: '地瓜球圓滾滾一顆都沒壓扁！外酥內Q金黃香甜，配梅子粉絕配！五星好評！'
     };
     return list[cargoId] || '活著送到就是五星好評！太神啦！';
   } else if (stars >= 3) {
@@ -60,7 +72,9 @@ export function getCustomerReview(cargoId, stars) {
       boba: '稍微有點晃出來，封膜微凸，但珍珠還是很Q啦，給過！',
       eggs: '破了一兩顆，還好大部分都健在，騎士辛苦了～',
       shaved_ice: '融化了一點變成八寶甜湯，不過甜度剛剛好！',
-      fried_chicken: '溫度稍微降了一點，但還是蠻香的，下次再騎快點！'
+      fried_chicken: '溫度稍微降了一點，但還是蠻香的，下次再騎快點！',
+      beef_noodles: '稍微灑了一點在塑膠袋底，但牛肉還是很大塊，吃得很過癮！',
+      sweet_potato_balls: '壓扁了兩三顆，不過還是很酥脆，很香！'
     };
     return list[cargoId] || '送得很快，路況辛苦了！四星好評！';
   } else {
@@ -68,7 +82,9 @@ export function getCustomerReview(cargoId, stars) {
       boba: '封膜直接爆開噴滿袋！整杯珍奶只剩半杯！差評！',
       eggs: '整袋蛋液蛋花湯！安全帽鏡片還都是蛋黃！給一星退錢！',
       shaved_ice: '挫冰融成洗碗水！外送員你是騎去環島順便送的嗎？！',
-      fried_chicken: '雞排冷掉外皮像泡水抹布！完全不酥脆了啦！'
+      fried_chicken: '雞排冷掉外皮像泡水抹布！完全不酥脆了啦！',
+      beef_noodles: '湯全灑光了只剩一團發脹的麵糰！是要我乾吃牛肉麵乾拌坨是不是？！一星退錢！',
+      sweet_potato_balls: '整包被壓成實心地瓜泥餅乾！根本不是地瓜球了！大差評！'
     };
     return list[cargoId] || '路上都在狂飆超速，東西都撞爛了！一星負評！';
   }

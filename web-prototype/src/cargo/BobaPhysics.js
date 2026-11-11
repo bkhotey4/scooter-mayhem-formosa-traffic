@@ -49,6 +49,17 @@ export class BobaPhysics {
     this.chickenTemp = 100; // Temperature in Celsius (starts at 100°C)
     this.crispiness = 100; // Crispiness %
 
+    // 5. Beef Noodles Specs (台北永康街紅燒牛肉麵)
+    this.soupVolume = 100; // Remaining soup %
+    this.noodleTexture = 100; // Noodle Q-bounce % (softens if delayed or cooled)
+    this.soupTemp = 95; // Broth temperature in Celsius
+    this.soggyTimer = 0;
+
+    // 6. Sweet Potato Balls Specs (夜市現炸金黃地瓜球)
+    this.ballsTotal = 12;
+    this.ballsIntact = 12;
+    this.crispiness = 100;
+
     // 3D Particles for liquid / crumbs splashes
     this.particleGroup = new THREE.Group();
     this.splashParticles = [];
@@ -111,6 +122,17 @@ export class BobaPhysics {
     this.chickenTemp = 100;
     this.crispiness = 100;
 
+    // Reset Beef Noodles
+    this.soupVolume = 100;
+    this.noodleTexture = 100;
+    this.soupTemp = 95;
+    this.soggyTimer = 0;
+
+    // Reset Sweet Potato Balls
+    this.ballsTotal = 12;
+    this.ballsIntact = 12;
+    this.crispiness = 100;
+
     this.updateStatusMessage();
   }
 
@@ -168,8 +190,49 @@ export class BobaPhysics {
       case 'fried_chicken':
         this.updateFriedChicken(dt, scooterSpeed, bumpJolt);
         break;
+      case 'beef_noodles':
+        this.updateBeefNoodles(dt, scooterSpeed, rollAngle, yawRate, bumpJolt);
+        break;
+      case 'sweet_potato_balls':
+        this.updateSweetPotatoBalls(dt, scooterSpeed, bumpJolt);
+        break;
     }
     this.updateStatusMessage();
+  }
+
+  updateBeefNoodles(dt, scooterSpeed, rollAngle, yawRate, bumpJolt) {
+    // Broth thermal dissipation
+    const windChill = (scooterSpeed / 10) * 0.3;
+    this.soupTemp = Math.max(30, this.soupTemp - dt * (0.35 + windChill));
+
+    // Noodles absorb soup and lose elasticity over time
+    this.soggyTimer += dt;
+    if (this.soggyTimer > 6.0) {
+      this.noodleTexture = Math.max(10, this.noodleTexture - dt * 2.2);
+    }
+
+    // Soup slosh & spill on violent leans or speed bumps
+    const sloshForce = Math.abs(rollAngle) * 0.75 + bumpJolt * 1.1;
+    if (sloshForce > 0.38) {
+      const spill = (sloshForce - 0.38) * dt * 22;
+      this.soupVolume = Math.max(0, this.soupVolume - spill);
+      if (Math.random() < 0.15) {
+        this.sound?.playBobaSpill?.();
+      }
+    }
+  }
+
+  updateSweetPotatoBalls(dt, scooterSpeed, bumpJolt) {
+    // Hard impacts or bumps crush airy hollow balls
+    if (bumpJolt > 0.42 && this.ballsIntact > 0) {
+      if (Math.random() < 0.4) {
+        this.ballsIntact = Math.max(0, this.ballsIntact - 1);
+        this.sound?.playCrashThud?.();
+      }
+    }
+
+    // Cooling and air humidity softens crunchiness
+    this.crispiness = Math.max(15, this.crispiness - dt * 0.45);
   }
 
   updateBoba(dt, scooterSpeed, rollAngle, yawRate, bumpJolt, worldPos, forwardVec) {
@@ -334,6 +397,24 @@ export class BobaPhysics {
           this.statusMessage = '⚡ 受潮冷卻！外皮軟爛！';
         }
         break;
+      case 'beef_noodles':
+        if (this.soupVolume < 40) {
+          this.statusMessage = '⚡ 高湯嚴重外溢！';
+        } else if (this.noodleTexture < 40) {
+          this.statusMessage = '⚠️ 麵條快泡爛了！';
+        } else {
+          this.statusMessage = '★ 紅燒牛肉麵香濃滾燙 ★';
+        }
+        break;
+      case 'sweet_potato_balls':
+        if (this.ballsIntact <= 6) {
+          this.statusMessage = '⚡ 地瓜球被壓扁過半！';
+        } else if (this.crispiness < 50) {
+          this.statusMessage = '⚠️ 受潮軟化，缺乏空氣感！';
+        } else {
+          this.statusMessage = '★ 夜市現炸地瓜球酥脆 ★';
+        }
+        break;
     }
   }
 
@@ -344,6 +425,8 @@ export class BobaPhysics {
       case 'eggs': return '特選紅殼土雞蛋 避震監控儀';
       case 'shaved_ice': return '滿料八寶全糖挫冰 融化監控儀';
       case 'fried_chicken': return '逢甲大雞排+甜不辣 溫度監控儀';
+      case 'beef_noodles': return '永康街紅燒牛肉麵 溫控監控儀';
+      case 'sweet_potato_balls': return '夜市現炸地瓜球 膨度監控儀';
     }
   }
 
@@ -353,6 +436,8 @@ export class BobaPhysics {
       case 'eggs': return '完好蛋數';
       case 'shaved_ice': return '挫冰山高度';
       case 'fried_chicken': return '出爐溫度';
+      case 'beef_noodles': return '濃郁高湯';
+      case 'sweet_potato_balls': return '完好地瓜球';
     }
   }
 
@@ -362,6 +447,8 @@ export class BobaPhysics {
       case 'eggs': return `${this.eggsIntact} / 10 顆`;
       case 'shaved_ice': return `${Math.round(this.iceVolume)}%`;
       case 'fried_chicken': return `${Math.round(this.chickenTemp)}°C`;
+      case 'beef_noodles': return `${Math.round(this.soupVolume)}%`;
+      case 'sweet_potato_balls': return `${this.ballsIntact} / 12 顆`;
     }
   }
 
@@ -371,6 +458,8 @@ export class BobaPhysics {
       case 'eggs': return (this.eggsIntact / 10) * 100;
       case 'shaved_ice': return this.iceVolume;
       case 'fried_chicken': return Math.min(100, Math.max(0, (this.chickenTemp - 25) / 75 * 100));
+      case 'beef_noodles': return this.soupVolume;
+      case 'sweet_potato_balls': return (this.ballsIntact / 12) * 100;
     }
   }
 
@@ -380,6 +469,8 @@ export class BobaPhysics {
       case 'eggs': return '蛋箱完整度';
       case 'shaved_ice': return '黑糖煉乳量';
       case 'fried_chicken': return '外皮酥脆度';
+      case 'beef_noodles': return '麵條Q度';
+      case 'sweet_potato_balls': return '外酥內Q度';
     }
   }
 
@@ -389,6 +480,8 @@ export class BobaPhysics {
       case 'eggs': return `${Math.round((this.eggsIntact / 10) * 100)}%`;
       case 'shaved_ice': return `${Math.round(this.syrupLevel)}%`;
       case 'fried_chicken': return `${Math.round(this.crispiness)}%`;
+      case 'beef_noodles': return `${Math.round(this.noodleTexture)}%`;
+      case 'sweet_potato_balls': return `${Math.round(this.crispiness)}%`;
     }
   }
 
@@ -398,6 +491,8 @@ export class BobaPhysics {
       case 'eggs': return (this.eggsIntact / 10) * 100;
       case 'shaved_ice': return this.syrupLevel;
       case 'fried_chicken': return this.crispiness;
+      case 'beef_noodles': return this.noodleTexture;
+      case 'sweet_potato_balls': return this.crispiness;
     }
   }
 
@@ -762,6 +857,38 @@ export class BobaPhysics {
         }
         break;
       }
+      case 'beef_noodles': {
+        if (this.soupVolume >= 85 && this.noodleTexture >= 70) {
+          stars = 5; rank = 'SSS';
+          comment = '太美味了！紅燒湯頭滾燙濃郁、半筋半肉超嫩，麵條彈牙吸飽湯汁！五星吹捧！';
+        } else if (this.soupVolume >= 65) {
+          stars = 4; rank = 'A';
+          comment = '稍微灑了一點在塑膠袋底，但牛肉還是很大塊，吃得很過癮！';
+        } else if (this.soupVolume >= 40) {
+          stars = 3; rank = 'B';
+          comment = '高湯漏了一半，麵條泡得有點爛爛的，下次請騎慢一點！';
+        } else {
+          stars = 1; rank = 'F';
+          comment = '湯全灑光了只剩一團發脹的麵糰！是要我乾吃牛肉麵乾拌坨是不是？！一星退錢！';
+        }
+        break;
+      }
+      case 'sweet_potato_balls': {
+        if (this.ballsIntact === 12 && this.crispiness >= 75) {
+          stars = 5; rank = 'SSS';
+          comment = '地瓜球圓滾滾一顆都沒壓扁！外酥內Q金黃香甜，配梅子粉絕配！五星好評！';
+        } else if (this.ballsIntact >= 9) {
+          stars = 4; rank = 'A';
+          comment = '壓扁了兩三顆，不過還是很酥脆，很香！';
+        } else if (this.ballsIntact >= 5) {
+          stars = 3; rank = 'B';
+          comment = '一半都被壓成扁扁的番薯餅了，空氣感都沒了啦！';
+        } else {
+          stars = 1; rank = 'F';
+          comment = '整包被壓成實心地瓜泥餅乾！根本不是地瓜球了！大差評！';
+        }
+        break;
+      }
     }
 
     return {
@@ -773,6 +900,10 @@ export class BobaPhysics {
       eggsIntact: this.eggsIntact,
       iceVolume: Math.round(this.iceVolume),
       chickenTemp: Math.round(this.chickenTemp),
+      soupVolume: Math.round(this.soupVolume),
+      noodleTexture: Math.round(this.noodleTexture),
+      ballsIntact: this.ballsIntact,
+      crispiness: Math.round(this.crispiness),
       comment
     };
   }
