@@ -229,6 +229,26 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  TYPHOON_RIDER: {
+    id: 'TYPHOON_RIDER',
+    title: '【暴風騎士】',
+    desc: '在強烈颱風中頂著猛烈強陣風破浪騎乘！',
+    icon: '🌀',
+    points: 2000,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  BRIDGE_SHELTER_MASTER: {
+    id: 'BRIDGE_SHELTER_MASTER',
+    title: '【橋下躲雨大前輩】',
+    desc: '在狂風暴雨中騎進台北橋下完美避雨！',
+    icon: '🌂',
+    points: 1200,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

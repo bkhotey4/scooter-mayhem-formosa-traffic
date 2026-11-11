@@ -1817,7 +1817,9 @@ test('Phase 11: Classic Taiwanese Wolf 125 & Breeze 50 vehicles, responsive full
   globalThis.document = {
     createElement: makeFakeEl,
     getElementById: () => makeFakeEl('button'),
-    body: { append() {} }
+    body: { append() {} },
+    addEventListener() {},
+    removeEventListener() {}
   };
 
   const fakeApp = {
@@ -1985,4 +1987,86 @@ test('Phase 13: Police tow truck patrol, construction flagger dummy slalom, and 
   am.addProgress('CONE_SLALOM_PRO', 1);
   am.addProgress('FROZEN_WATER_HERO', 1);
   assert.deepStrictEqual(unlocked, ['TOW_DRAFTER', 'CONE_SLALOM_PRO', 'FROZEN_WATER_HERO'], 'All 3 Phase 13 achievements can be unlocked');
+});
+
+test('Phase 14: Dynamic Typhoon weather mode, crosswind counter-steer physics, bridge rain shelter, and atmospheric storm audio', async () => {
+  const { TimeWeatherSystem, TIME_MODES } = await import('../src/game/TimeWeatherSystem.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { AchievementManager, ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+
+  // 1. TimeWeatherSystem Typhoon Mode
+  assert.ok(TIME_MODES.TYPHOON, 'TYPHOON mode exists in TIME_MODES');
+  assert.strictEqual(TIME_MODES.TYPHOON.typhoon, true, 'TYPHOON has typhoon flag');
+  assert.strictEqual(TIME_MODES.TYPHOON.rain, true, 'TYPHOON has rain flag');
+
+  let typhoonWindPlayed = false;
+  const mockSound = {
+    playCrash() {},
+    playTyphoonWind: () => { typhoonWindPlayed = true; }
+  };
+  const tws = new TimeWeatherSystem(null, null, null, mockSound);
+  tws.setMode('TYPHOON');
+  assert.strictEqual(tws.currentMode.id, 'TYPHOON', 'Mode set to TYPHOON');
+
+  // Trigger typhoon audio via update
+  tws.typhoonTimer = 7.0;
+  tws.update(0.1);
+  assert.ok(typhoonWindPlayed, 'Typhoon update triggers howling wind audio');
+
+  // 2. SoundManager Audio Synthesis Methods
+  const sound = new SoundManager();
+  assert.strictEqual(typeof sound.playTyphoonWind, 'function', 'SoundManager has playTyphoonWind');
+  assert.strictEqual(typeof sound.playThunderRumble, 'function', 'SoundManager has playThunderRumble');
+
+  // 3. ScooterController Crosswind & Bridge Shelter Mechanics
+  const c = controller();
+  let comboList = [];
+  c.onComboCallback = (title) => { comboList.push(title); };
+
+  // A. Crosswind Push & Counter-Steer Combo
+  c.isTyphoonWeather = true;
+  c.speed = 10; // ~36 km/h
+  c.position.set(0, 0, 100);
+  c.update(0.1, null, [], []);
+  assert.notStrictEqual(c.windPushForce, 0, 'Typhoon weather generates non-zero lateral wind force');
+
+  // Force a constant crosswind for predictable counter-steer verification
+  c.fixedWindPushForce = 3.5;
+  // Hold throttle ('w') and steer opposite to wind ('a')
+  c.keys.w = true;
+  c.keys.a = true;
+  c.speed = 12.0;
+  for (let i = 0; i < 25; i++) {
+    c.update(0.1, null, [], []);
+  }
+  assert.ok(comboList.some(t => t.includes('風雨無阻神級騎士')), 'Counter-steering through strong typhoon wind awards combo');
+  c.keys.w = false;
+  c.keys.a = false;
+  c.fixedWindPushForce = null;
+
+  // B. Taipei Bridge Rain Shelter Detection
+  comboList = [];
+  c.isTyphoonWeather = false;
+  c.isStormWeather = true;
+  c.speed = 0; // Parked safely under bridge
+  // Position right under Taipei Bridge (Z = -45, X = 0)
+  c.position.set(0, 0, -45);
+  c.update(0.1, null, [], []);
+  assert.strictEqual(c.isUnderShelter, true, 'Position under Taipei Bridge triggers isUnderShelter');
+
+  for (let i = 0; i < 15; i++) {
+    c.update(0.1, null, [], []);
+  }
+  assert.ok(comboList.some(t => t.includes('橋下躲暴雨標準機車族')), 'Sheltering under bridge awards standard scooterist combo');
+
+  // 4. Achievement Verification
+  assert.ok(ACHIEVEMENTS.TYPHOON_RIDER, 'TYPHOON_RIDER achievement defined');
+  assert.ok(ACHIEVEMENTS.BRIDGE_SHELTER_MASTER, 'BRIDGE_SHELTER_MASTER achievement defined');
+
+  const am = new AchievementManager(null);
+  let unlocked = [];
+  am.onUnlock = (a) => { unlocked.push(a.id); };
+  am.addProgress('TYPHOON_RIDER', 1);
+  am.addProgress('BRIDGE_SHELTER_MASTER', 1);
+  assert.deepStrictEqual(unlocked, ['TYPHOON_RIDER', 'BRIDGE_SHELTER_MASTER'], 'Both Phase 14 achievements unlock cleanly');
 });

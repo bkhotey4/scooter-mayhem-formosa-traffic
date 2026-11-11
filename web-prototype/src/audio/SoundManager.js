@@ -449,6 +449,54 @@ export class SoundManager {
     osc.stop(now + 0.72);
   }
 
+  playTyphoonWind() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.linearRampToValueAtTime(320, now + 0.8);
+    osc.frequency.linearRampToValueAtTime(110, now + 1.8);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(350, now);
+    filter.frequency.linearRampToValueAtTime(750, now + 0.8);
+    filter.frequency.linearRampToValueAtTime(250, now + 1.8);
+
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.8);
+    gain.gain.linearRampToValueAtTime(0.001, now + 1.8);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 1.85);
+  }
+
+  playThunderRumble() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    [42, 54].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.05);
+      osc.frequency.exponentialRampToValueAtTime(28, now + 1.4);
+
+      gain.gain.setValueAtTime(0.25, now + idx * 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + idx * 0.05);
+      osc.stop(now + 1.52);
+    });
+  }
+
   playDogBark() {
     if (!this.initialized || this.muted) return;
     const now = this.ctx.currentTime;

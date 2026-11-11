@@ -98,6 +98,13 @@ export class ScooterController {
     this.isOnWetLine = false;
     this.wetDriftTimer = 0;
     this.isStormWeather = false;
+    this.isTyphoonWeather = false;
+    this.windPushForce = 0;
+    this.windCounterSteerTimer = 0;
+    this.typhoonWindAwarded = false;
+    this.isUnderShelter = false;
+    this.shelterTimer = 0;
+    this.shelterAwarded = false;
     this.onWetDriftSuccess = null;
 
     // Hydroplaning Puddle Drift (積水水漂漂移物理)
@@ -478,7 +485,7 @@ export class ScooterController {
     ) && Math.abs(this.position.x) < 5.5;
     const onRumbleMarkings = onCrosswalk || onDecelStripes;
     const onMarking = onDoubleYellow || onWhiteBorder || onRumbleMarkings;
-    const isWetWeather = this.roadFrictionMultiplier < 0.88 || this.isStormWeather;
+    const isWetWeather = this.roadFrictionMultiplier < 0.88 || this.isStormWeather || this.isTyphoonWeather;
 
     this.isOnWetLine = onMarking && isWetWeather;
     let effectiveFriction = this.isOnWetLine
@@ -646,6 +653,60 @@ export class ScooterController {
       } else {
         this.kaohsiungTimer = 0;
       }
+    }
+
+    // Typhoon Crosswind Physics & Bridge Shelter Detection
+    const isRaining = this.isStormWeather || this.isTyphoonWeather;
+    const underBridge = (Math.abs(this.position.z - (-45)) < 14 && Math.abs(this.position.x) < 8.5);
+    const underPavilion = (Math.abs(this.position.x - 210) < 18 && Math.abs(this.position.z - (-320)) < 18);
+    this.isUnderShelter = isRaining && (underBridge || underPavilion);
+
+    if (this.isUnderShelter) {
+      this.shelterTimer += dt;
+      if (this.shelterTimer > 1.0 && !this.shelterAwarded) {
+        this.shelterAwarded = true;
+        if (this.onComboCallback) this.onComboCallback('【橋下躲暴雨標準機車族】內行老司機！', 700);
+        this.sound?.speak?.('好險！趕快躲橋下避雨！');
+      }
+    } else {
+      this.shelterTimer = 0;
+      if (!isRaining) {
+        this.shelterAwarded = false;
+      }
+    }
+
+    if (this.isTyphoonWeather) {
+      if (this.fixedWindPushForce != null) {
+        this.windPushForce = this.fixedWindPushForce;
+      } else {
+        const timeSec = Date.now() * 0.001;
+        const baseWind = Math.sin(timeSec * 1.8) * 2.8;
+        const gust = (Math.sin(timeSec * 4.2) > 0.6) ? 2.2 : 0;
+        this.windPushForce = baseWind + (baseWind > 0 ? gust : -gust);
+      }
+
+      if (!this.isUnderShelter) {
+        this.position.x += this.windPushForce * dt;
+        this.externalRoll = THREE.MathUtils.lerp(this.externalRoll, this.windPushForce * 0.08, dt * 6);
+
+        // Counter-steering against crosswind while driving fast
+        const isCounterSteering = Math.abs(steer * this.windPushForce) > 0.25 && Math.abs(this.speed) > 8.5;
+        if (isCounterSteering && !this.isCrashed) {
+          this.windCounterSteerTimer += dt;
+          if (this.windCounterSteerTimer > 1.8 && !this.typhoonWindAwarded) {
+            this.typhoonWindAwarded = true;
+            if (this.onComboCallback) this.onComboCallback('【風雨無阻神級騎士】強烈颱風逆風破浪！', 950);
+            this.sound?.speak?.('強烈颱風也擋不住外送的決心！');
+          }
+        } else {
+          this.windCounterSteerTimer = Math.max(0, this.windCounterSteerTimer - dt);
+        }
+      }
+    } else {
+      this.windPushForce = 0;
+      this.externalRoll = THREE.MathUtils.lerp(this.externalRoll, 0, dt * 8);
+      this.windCounterSteerTimer = 0;
+      this.typhoonWindAwarded = false;
     }
 
     // 4. Scooter Leaning (壓車傾角) & Wheelie Pitch (翹孤輪) + Crosswind Roll
@@ -1242,6 +1303,12 @@ export class ScooterController {
     this.lastOnPatch = false;
     this.inWestAlley = false;
     this.inEastAlley = false;
+    this.windPushForce = 0;
+    this.windCounterSteerTimer = 0;
+    this.typhoonWindAwarded = false;
+    this.isUnderShelter = false;
+    this.shelterTimer = 0;
+    this.shelterAwarded = false;
     this.particleGroup.children.forEach(p => { p.visible = false; });
     this.keys = {};
     this.mesh.position.copy(this.position);

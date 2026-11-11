@@ -434,6 +434,8 @@ class GameApp {
       if (title.includes('拖吊車') || title.includes('破風')) this.achievementManager?.addProgress('TOW_DRAFTER', 1);
       if (title.includes('繞錐') || title.includes('工務段')) this.achievementManager?.addProgress('CONE_SLALOM_PRO', 1);
       if (title.includes('雙子星') || title.includes('結冰水')) this.achievementManager?.addProgress('FROZEN_WATER_HERO', 1);
+      if (title.includes('風雨無阻') || title.includes('颱風')) this.achievementManager?.addProgress('TYPHOON_RIDER', 1);
+      if (title.includes('橋下躲暴雨') || title.includes('避雨')) this.achievementManager?.addProgress('BRIDGE_SHELTER_MASTER', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -542,6 +544,8 @@ class GameApp {
       if (title.includes('翹孤輪')) this.achievementManager?.addProgress('WHEELIE_GHOST', 1);
       if (title.includes('白線') || title.includes('溜冰場')) this.achievementManager?.addProgress('WET_LINE_DRIFTER', 1);
       if (title.includes('回火放炮')) this.achievementManager?.addProgress('BACKFIRE_POP', 1);
+      if (title.includes('風雨無阻') || title.includes('颱風')) this.achievementManager?.addProgress('TYPHOON_RIDER', 1);
+      if (title.includes('橋下躲暴雨') || title.includes('避雨')) this.achievementManager?.addProgress('BRIDGE_SHELTER_MASTER', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {
@@ -568,6 +572,7 @@ class GameApp {
       this.postFx?.setMood({ night: !!mode.night, storm: !!mode.rain });
       this.city?.dressing?.setRain(!!mode.rain);
       this.controller.isStormWeather = !!mode.rain;
+      this.controller.isTyphoonWeather = !!mode.typhoon;
     };
     this.timeWeather.setMode('DUSK');
     this.timeWeather.onLightningFlash = () => {
@@ -2315,6 +2320,7 @@ class GameApp {
       if (this.timeWeather) {
         this.timeWeather.update(dt);
         this.controller.isStormWeather = !!this.timeWeather.currentMode?.rain;
+        this.controller.isTyphoonWeather = !!this.timeWeather.currentMode?.typhoon;
       }
 
       // Live Achievement Milestones

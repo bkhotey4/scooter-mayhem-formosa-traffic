@@ -54,6 +54,21 @@ export const TIME_MODES = {
     sunIntensity: 0.5,
     neonMultiplier: 1.6,
     rain: true
+  },
+  TYPHOON: {
+    id: 'TYPHOON',
+    name: '🌀 強烈颱風',
+    skyColor: 0x05080f,
+    fogColor: 0x1f2937,
+    fogDensity: 0.022,
+    ambientColor: 0x1e293b,
+    ambientIntensity: 0.28,
+    sunColor: 0x38bdf8,
+    sunIntensity: 0.25,
+    neonMultiplier: 2.8,
+    night: true,
+    rain: true,
+    typhoon: true
   }
 };
 
@@ -107,18 +122,28 @@ export class TimeWeatherSystem {
   }
 
   nextMode() {
-    const keys = ['DUSK', 'MIDNIGHT', 'RAIN_NIGHT', 'STORM'];
+    const keys = ['DUSK', 'MIDNIGHT', 'RAIN_NIGHT', 'STORM', 'TYPHOON'];
     const idx = keys.indexOf(this.currentMode.id);
     const nextKey = keys[(idx + 1) % keys.length];
     this.setMode(nextKey);
   }
 
   update(dt) {
-    // Thunderstorm lightning flashes
-    if (this.currentMode.id === 'STORM') {
+    // Thunderstorm and Typhoon lightning & gust simulation
+    const isStormOrTyphoon = this.currentMode.id === 'STORM' || this.currentMode.id === 'TYPHOON';
+    if (isStormOrTyphoon) {
+      const interval = this.currentMode.id === 'TYPHOON' ? (2.5 + Math.random() * 4.0) : (4.0 + Math.random() * 6.0);
       this.lightningTimer += dt;
-      if (!this.isLightning && this.lightningTimer > (4.0 + Math.random() * 6.0)) {
+      if (!this.isLightning && this.lightningTimer > interval) {
         this.triggerLightning();
+      }
+
+      if (this.currentMode.id === 'TYPHOON') {
+        this.typhoonTimer = (this.typhoonTimer || 0) + dt;
+        if (this.typhoonTimer > 6.0) {
+          this.typhoonTimer = 0;
+          this.sound?.playTyphoonWind?.();
+        }
       }
 
       if (this.isLightning) {
