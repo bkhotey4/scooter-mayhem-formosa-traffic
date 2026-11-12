@@ -339,6 +339,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  ICED_MILK_TEA_TURBO: {
+    id: 'ICED_MILK_TEA_TURBO',
+    title: '【大冰奶傳奇】',
+    desc: '在永和豆漿大王喝下傳奇大冰奶啟動超頻加速！',
+    icon: '🧋',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  PINBALL_JACKPOT_KING: {
+    id: 'PINBALL_JACKPOT_KING',
+    title: '【夜市彈珠王】',
+    desc: '在夜市彈珠台打出滿貫連線贏得特獎烤香腸！',
+    icon: '🎯',
+    points: 1600,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  WATERMELON_BOUNCE_PRO: {
+    id: 'WATERMELON_BOUNCE_PRO',
+    title: '【西瓜神救援】',
+    desc: '以高速撞上青果行西瓜堆成功彈跳免摔車！',
+    icon: '🍉',
+    points: 1800,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

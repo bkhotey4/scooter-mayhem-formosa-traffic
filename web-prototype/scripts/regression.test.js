@@ -2385,3 +2385,99 @@ test('Phase 17: Taiwan CPC Gas Station & visor squeegee pitstop, Ting-Zai-Jiao a
   am.addProgress('WATERFALL_SURGE_HERO', 1);
   assert.deepStrictEqual(unlocked, ['CPC_REFUEL_HERO', 'ARCADE_SLALOM_PRO', 'WATERFALL_SURGE_HERO'], 'All Phase 17 achievements unlock cleanly');
 });
+
+test('Phase 18: Traditional breakfast shop Iced Milk Tea turbo, night market pinball stall jackpot, and fruit stall watermelon bounce bumper', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { AchievementManager, ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+
+  const factory = new ModelFactory();
+  const scene = new THREE.Scene();
+
+  // 1. ModelFactory Verification
+  const shop = factory.createBreakfastShop();
+  assert.ok(shop.getObjectByName('soyMilkCauldron'), 'Breakfast shop has soy milk cauldron');
+  assert.ok(shop.getObjectByName('icedMilkTeaCup'), 'Breakfast shop has iced milk tea cup');
+
+  const pinball = factory.createPinballStall();
+  assert.ok(pinball.getObjectByName('pinballPlunger'), 'Pinball stall has spring plunger');
+  assert.ok(pinball.getObjectByName('pinballLightBar'), 'Pinball stall has glowing LED light bar');
+
+  const fruit = factory.createFruitStall();
+  assert.ok(fruit.getObjectByName('watermelonPyramid'), 'Fruit stall has watermelon pyramid bumper');
+
+  // 2. TrafficSystem Spawning
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.strictEqual(traffic.breakfastShops.length, 1, '1 Breakfast shop spawned');
+  assert.strictEqual(traffic.pinballStalls.length, 1, '1 Pinball stall spawned');
+  assert.strictEqual(traffic.fruitStalls.length, 1, '1 Fruit stall spawned');
+
+  let combos = [];
+  traffic.onComboEvent = (title) => { combos.push(title); };
+  let bonusCash = 0;
+  traffic.onBonusCash = (amt) => { bonusCash += amt; };
+
+  // 3. Breakfast Shop Iced Milk Tea Turbo Boost
+  let nitroTriggered = false;
+  const bf = traffic.breakfastShops[0];
+  const breakfastController = {
+    position: new THREE.Vector3(bf.pos.x, 0, bf.pos.z + 2.0),
+    getSpeedKmH: () => 35,
+    speed: 10,
+    isCrashed: false,
+    triggerNitro: (dur) => { nitroTriggered = true; }
+  };
+  traffic.update(0.1, breakfastController);
+  assert.strictEqual(nitroTriggered, true, 'Drinking breakfast shop iced milk tea triggers nitro turbo boost');
+  assert.ok(combos.some(c => c.includes('早餐店大冰奶超頻爆發')), 'Awards 早餐店大冰奶超頻爆發 combo');
+
+  // 4. Night Market Pinball Stall Jackpot
+  const pb = traffic.pinballStalls[0];
+  const pinballController = {
+    position: new THREE.Vector3(pb.pos.x, 0, pb.pos.z + 1.5),
+    getSpeedKmH: () => 15,
+    speed: 4,
+    isCrashed: false,
+    keys: { h: true } // honking horn at game stall
+  };
+  traffic.update(0.1, pinballController);
+  assert.ok(bonusCash >= 50, 'Pinball jackpot awards $50 bonus cash');
+  assert.ok(combos.some(c => c.includes('夜市打彈珠神手連線')), 'Awards 夜市打彈珠神手連線 combo');
+
+  // 5. Fruit Stall Watermelon Mountain Bounce Bumper
+  const fs = traffic.fruitStalls[0];
+  const bumperLocal = new THREE.Vector3(0.9, 0, 0.5);
+  const bumperWorld = bumperLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), fs.rotY).add(fs.pos);
+  const fruitController = {
+    position: new THREE.Vector3(bumperWorld.x, 0, bumperWorld.z + 0.5),
+    getSpeedKmH: () => 45,
+    speed: 12.5,
+    isCrashed: false,
+    bumpJolt: 0
+  };
+  traffic.update(0.1, fruitController);
+  assert.ok(fruitController.speed < 0, 'Watermelon pyramid absorbs impact and bounces scooter backwards');
+  assert.strictEqual(fruitController.isCrashed, false, 'Watermelon cushion saves rider from crash damage');
+  assert.ok(combos.some(c => c.includes('水果行西瓜堆神級彈跳')), 'Awards 水果行西瓜堆神級彈跳 combo');
+
+  // 6. SoundManager Synthesis
+  const sound = new SoundManager();
+  assert.strictEqual(typeof sound.playDrinkSlurp, 'function', 'SoundManager has playDrinkSlurp');
+  assert.strictEqual(typeof sound.playPinballJackpot, 'function', 'SoundManager has playPinballJackpot');
+  assert.strictEqual(typeof sound.playMelonBounce, 'function', 'SoundManager has playMelonBounce');
+
+  // 7. Achievement Verification
+  assert.ok(ACHIEVEMENTS.ICED_MILK_TEA_TURBO, 'ICED_MILK_TEA_TURBO achievement defined');
+  assert.ok(ACHIEVEMENTS.PINBALL_JACKPOT_KING, 'PINBALL_JACKPOT_KING achievement defined');
+  assert.ok(ACHIEVEMENTS.WATERMELON_BOUNCE_PRO, 'WATERMELON_BOUNCE_PRO achievement defined');
+
+  const am = new AchievementManager(null);
+  let unlocked = [];
+  am.onUnlock = (a) => { unlocked.push(a.id); };
+  am.addProgress('ICED_MILK_TEA_TURBO', 1);
+  am.addProgress('PINBALL_JACKPOT_KING', 1);
+  am.addProgress('WATERMELON_BOUNCE_PRO', 1);
+  assert.deepStrictEqual(unlocked, ['ICED_MILK_TEA_TURBO', 'PINBALL_JACKPOT_KING', 'WATERMELON_BOUNCE_PRO'], 'All Phase 18 achievements unlock cleanly');
+});

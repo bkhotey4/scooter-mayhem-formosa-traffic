@@ -6740,6 +6740,256 @@ export class ModelFactory {
 
     return arcade;
   }
+
+  // 42. Traditional Taiwanese Breakfast Shop "Yonghe Soy Milk King" (永和豆漿大王與早餐店大冰奶)
+  createBreakfastShop() {
+    const shop = new THREE.Group();
+    shop.name = 'breakfastShop';
+    shop.userData = { type: 'breakfastShop' };
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.75, roughness: 0.25 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.7 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.4 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffd600, roughness: 0.35 });
+    const pastryMat = new THREE.MeshStandardMaterial({ color: 0xffb74d, roughness: 0.5 });
+    const teaCupMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+
+    // 1. Awning Canopy (紅黃相間斜雨遮與招牌)
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.15, 2.6), yellowMat);
+    awning.position.set(0, 3.2, 0.4);
+    awning.rotation.x = 0.2;
+    shop.add(awning);
+
+    // Shop Signboard: "永和豆漿大王 傳統古早味 蛋餅燒餅油條"
+    const signTex = this.createTextTexture('永和豆漿大王', '#d32f2f', '#ffffff', 32, '傳統早點 燒餅油條 招牌大冰奶');
+    const signBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.4, 0.9),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    signBoard.position.set(0, 3.65, 1.4);
+    shop.add(signBoard);
+
+    // 2. Stainless Steel Cooking Counter (不鏽鋼料理台與工作台)
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.1, 1.4), steelMat);
+    counter.position.set(0, 0.55, 0);
+    shop.add(counter);
+
+    // Steaming Soy Milk Cauldron (大型煮豆漿白鐵圓桶鍋)
+    const cauldron = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.38, 0.65, 16),
+      steelMat
+    );
+    cauldron.position.set(-1.3, 1.35, 0.1);
+    cauldron.name = 'soyMilkCauldron';
+    shop.add(cauldron);
+
+    // Flat Griddle for Egg Pancakes (煎蛋餅平面鑄鐵鍋)
+    const griddle = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 0.08, 0.8),
+      new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.8 })
+    );
+    griddle.position.set(0.1, 1.15, 0.1);
+    shop.add(griddle);
+
+    // Golden Scallion Egg Pancakes on griddle
+    [-0.3, 0.3].forEach(gx => {
+      const danbing = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.03, 12), pastryMat);
+      danbing.position.set(0.1 + gx, 1.22, 0.1);
+      shop.add(danbing);
+    });
+
+    // Bamboo Display Shelf with Crullers (油條燒餅竹蒸架)
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.35, 0.6), woodMat);
+    shelf.position.set(1.4, 1.3, 0);
+    shop.add(shelf);
+
+    // Golden Crullers (金黃酥脆油條)
+    [-0.15, 0.15].forEach(oy => {
+      const youtiao = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 8), pastryMat);
+      youtiao.rotation.z = Math.PI / 2;
+      youtiao.position.set(1.4, 1.5 + oy, 0);
+      shop.add(youtiao);
+    });
+
+    // 3. Giant Legendary Cups of Iced Milk Tea (招牌大冰奶外帶杯)
+    const teaCupGroup = new THREE.Group();
+    teaCupGroup.name = 'icedMilkTeaCup';
+    teaCupGroup.position.set(0.8, 1.25, 0.45);
+
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 0.28, 14), teaCupMat);
+    teaCupGroup.add(cup);
+
+    // Red Straw
+    const straw = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, 0.42, 6),
+      redMat
+    );
+    straw.position.set(0.02, 0.16, 0.02);
+    straw.rotation.z = 0.22;
+    teaCupGroup.add(straw);
+    shop.add(teaCupGroup);
+
+    // 4. Red Plastic Stools (台灣辦桌經典紅色塑膠椅)
+    const stoolMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.5 });
+    [-1.2, 0, 1.2].forEach(sx => {
+      const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.45, 10), stoolMat);
+      stool.position.set(sx, 0.225, 1.6);
+      shop.add(stool);
+    });
+
+    return shop;
+  }
+
+  // 43. Retro Night Market Pinball & Marble Table Stall (夜市木造復古彈珠台與小鋼珠遊戲攤)
+  createPinballStall() {
+    const stall = new THREE.Group();
+    stall.name = 'pinballStall';
+    stall.userData = { type: 'pinballStall' };
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.7 });
+    const tableTopMat = new THREE.MeshStandardMaterial({ color: 0xffecb3, roughness: 0.5 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, metalness: 0.8, roughness: 0.2 });
+    const acrylicMat = this.materials.glassClear || new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xe53935, roughness: 0.4 });
+
+    // 1. Colorful Striped Tent Canopy (紅白相間夜市帳篷遮雨棚)
+    const tentRoof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.2, 4), redMat);
+    tentRoof.position.set(0, 3.2, 0);
+    tentRoof.rotation.y = Math.PI / 4;
+    stall.add(tentRoof);
+
+    // Neon Header Sign: "古早味打彈珠 獎品香腸冬瓜茶"
+    const signTex = this.createTextTexture('古早味打彈珠', '#e53935', '#ffffff', 32, '連線送烤香腸 冬瓜茶');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.8, 0.7),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 2.7, 1.2);
+    stall.add(sign);
+
+    // 2. Wooden Pinball Table Base (傾斜木造打彈珠台)
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 1.8), woodMat);
+    base.position.set(0, 0.45, 0);
+    stall.add(base);
+
+    // Slanted Playfield Board (傾斜式彈珠走道)
+    const playfield = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 1.5), tableTopMat);
+    playfield.position.set(0, 0.95, 0.05);
+    playfield.rotation.x = 0.22; // angled upwards
+    stall.add(playfield);
+
+    // Transparent Acrylic Glass Cover (壓克力玻璃防護蓋)
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.02, 1.52), acrylicMat);
+    cover.position.set(0, 1.05, 0.05);
+    cover.rotation.x = 0.22;
+    stall.add(cover);
+
+    // Brass Deflection Pins (走道黃銅擋釘陣列)
+    for (let row = 0; row < 3; row++) {
+      for (let col = -3; col <= 3; col++) {
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 6), brassMat);
+        pin.position.set(col * 0.3, 1.0 + row * 0.05, -0.3 + row * 0.35);
+        stall.add(pin);
+      }
+    }
+
+    // Spring Plunger Handle on the right side (彈簧發射把手)
+    const plunger = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.35, 8), redMat);
+    plunger.rotation.x = Math.PI / 2;
+    plunger.position.set(1.2, 0.88, 0.8);
+    plunger.name = 'pinballPlunger';
+    stall.add(plunger);
+
+    // Glowing LED Score Light Bar across top (跑馬燈獎品計分光條)
+    const lightBar = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 0.1, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 1.8 })
+    );
+    lightBar.position.set(0, 1.25, -0.65);
+    lightBar.name = 'pinballLightBar';
+    stall.add(lightBar);
+
+    // Hanging Grilled Sausage Prize Rack (吊掛烤香腸獎品區)
+    const sausageRack = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.05), brassMat);
+    sausageRack.position.set(0, 2.1, 0.6);
+    stall.add(sausageRack);
+
+    [-0.5, 0, 0.5].forEach(sx => {
+      const sausage = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.28, 8), redMat);
+      sausage.position.set(sx, 1.95, 0.6);
+      stall.add(sausage);
+    });
+
+    return stall;
+  }
+
+  // 44. Traditional Taiwanese Fresh Fruit Stall & Watermelon Mountain (台灣在地青果行與西瓜山彈跳)
+  createFruitStall() {
+    const stall = new THREE.Group();
+    stall.name = 'fruitStall';
+    stall.userData = { type: 'fruitStall' };
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.7 });
+    const greenAwningMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.4 });
+    const melonMat = new THREE.MeshStandardMaterial({ color: 0x1b5e20, roughness: 0.3 });
+    const pineappleMat = new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.6 });
+
+    // 1. Green-and-White Fruit Stand Awning (青果行綠白斜遮棚)
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 2.4), greenAwningMat);
+    awning.position.set(0, 3.0, 0.3);
+    awning.rotation.x = 0.22;
+    stall.add(awning);
+
+    // Header Signboard: "台灣在地青果行 金鑽鳳梨 花蓮西瓜"
+    const signTex = this.createTextTexture('台灣產地青果行', '#2e7d32', '#ffffff', 32, '花蓮大西瓜 關廟金鑽鳳梨');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.0, 0.8),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 3.4, 1.25);
+    stall.add(sign);
+
+    // 2. Stepped Wooden Display Shelves (斜面水果木階架)
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.8, 1.6), woodMat);
+    shelf.position.set(0, 0.4, 0);
+    stall.add(shelf);
+
+    // Wooden Crates of Golden Pineapples (一箱箱金鑽鳳梨)
+    [-1.2, -0.4].forEach(px => {
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.35, 0.7), woodMat);
+      crate.position.set(px, 0.95, -0.2);
+      stall.add(crate);
+
+      const pineapple = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.32, 8), pineappleMat);
+      pineapple.position.set(px, 1.2, -0.2);
+      stall.add(pineapple);
+    });
+
+    // 3. Watermelon Mountain Spring Bumper (前置大西瓜山防撞緩衝堆)
+    const melonGroup = new THREE.Group();
+    melonGroup.name = 'watermelonPyramid';
+    melonGroup.position.set(0.9, 0, 0.5);
+
+    // Base layer of watermelons (4 large round melons)
+    const melonPositions = [
+      [-0.25, 0.3, -0.2],
+      [0.25, 0.3, -0.2],
+      [-0.25, 0.3, 0.2],
+      [0.25, 0.3, 0.2],
+      [0, 0.65, 0] // Apex top melon
+    ];
+    melonPositions.forEach(mp => {
+      const melon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), melonMat);
+      melon.position.set(mp[0], mp[1], mp[2]);
+      melon.scale.set(1.0, 1.15, 1.0);
+      melonGroup.add(melon);
+    });
+
+    stall.add(melonGroup);
+    stall.userData.watermelonBumper = melonGroup;
+
+    return stall;
+  }
 }
 
 

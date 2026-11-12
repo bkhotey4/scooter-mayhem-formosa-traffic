@@ -443,6 +443,9 @@ class GameApp {
       if (title.includes('中油') || title.includes('加滿跳停')) this.achievementManager?.addProgress('CPC_REFUEL_HERO', 1);
       if (title.includes('騎樓迴廊') || title.includes('騎樓密道')) this.achievementManager?.addProgress('ARCADE_SLALOM_PRO', 1);
       if (title.includes('台北橋機車瀑布大突圍') || title.includes('百車爭道')) this.achievementManager?.addProgress('WATERFALL_SURGE_HERO', 1);
+      if (title.includes('大冰奶') || title.includes('永和豆漿')) this.achievementManager?.addProgress('ICED_MILK_TEA_TURBO', 1);
+      if (title.includes('打彈珠') || title.includes('滿貫連線')) this.achievementManager?.addProgress('PINBALL_JACKPOT_KING', 1);
+      if (title.includes('西瓜堆') || title.includes('青果行')) this.achievementManager?.addProgress('WATERMELON_BOUNCE_PRO', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -564,6 +567,9 @@ class GameApp {
       if (title.includes('中油') || title.includes('加滿跳停')) this.achievementManager?.addProgress('CPC_REFUEL_HERO', 1);
       if (title.includes('騎樓迴廊') || title.includes('騎樓密道')) this.achievementManager?.addProgress('ARCADE_SLALOM_PRO', 1);
       if (title.includes('台北橋機車瀑布大突圍') || title.includes('百車爭道')) this.achievementManager?.addProgress('WATERFALL_SURGE_HERO', 1);
+      if (title.includes('大冰奶') || title.includes('永和豆漿')) this.achievementManager?.addProgress('ICED_MILK_TEA_TURBO', 1);
+      if (title.includes('打彈珠') || title.includes('滿貫連線')) this.achievementManager?.addProgress('PINBALL_JACKPOT_KING', 1);
+      if (title.includes('西瓜堆') || title.includes('青果行')) this.achievementManager?.addProgress('WATERMELON_BOUNCE_PRO', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

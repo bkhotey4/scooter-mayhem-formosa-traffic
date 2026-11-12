@@ -33,6 +33,9 @@ export class TrafficSystem {
     this.pigeonFlocks = [];
     this.gasStations = [];
     this.arcadeCorridors = [];
+    this.breakfastShops = [];
+    this.pinballStalls = [];
+    this.fruitStalls = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -946,6 +949,60 @@ export class TrafficSystem {
         columns: arcade.userData.columns || [],
         slalomProgress: 0,
         comboAwarded: false,
+        cooldown: 0
+      });
+    });
+
+    // 42. Traditional Breakfast Shop "Yonghe Soy Milk King" (永和豆漿大王)
+    const bfConfigs = [
+      { x: -65, z: 240, rotY: Math.PI / 2 }
+    ];
+    bfConfigs.forEach((cfg, idx) => {
+      const shop = this.factory.createBreakfastShop();
+      shop.position.set(cfg.x, 0, cfg.z);
+      shop.rotation.y = cfg.rotY;
+      this.scene.add(shop);
+      this.breakfastShops.push({
+        id: `breakfast_${idx}`,
+        mesh: shop,
+        pos: shop.position,
+        cooldown: 0
+      });
+    });
+
+    // 43. Retro Night Market Pinball Machine Stall (夜市打彈珠遊戲攤)
+    const pbConfigs = [
+      { x: 32, z: 80, rotY: 0 }
+    ];
+    pbConfigs.forEach((cfg, idx) => {
+      const pb = this.factory.createPinballStall();
+      pb.position.set(cfg.x, 0, cfg.z);
+      pb.rotation.y = cfg.rotY;
+      this.scene.add(pb);
+      this.pinballStalls.push({
+        id: `pinball_${idx}`,
+        mesh: pb,
+        pos: pb.position,
+        lightBar: pb.getObjectByName('pinballLightBar'),
+        cooldown: 0
+      });
+    });
+
+    // 44. Fresh Fruit Stall & Watermelon Mountain Bumper (青果行與大西瓜緩衝山)
+    const fruitConfigs = [
+      { x: 65, z: -60, rotY: -Math.PI / 2 }
+    ];
+    fruitConfigs.forEach((cfg, idx) => {
+      const fs = this.factory.createFruitStall();
+      fs.position.set(cfg.x, 0, cfg.z);
+      fs.rotation.y = cfg.rotY;
+      this.scene.add(fs);
+      this.fruitStalls.push({
+        id: `fruit_${idx}`,
+        mesh: fs,
+        pos: fs.position,
+        rotY: cfg.rotY,
+        bumper: fs.userData.watermelonBumper,
         cooldown: 0
       });
     });
@@ -3107,6 +3164,57 @@ export class TrafficSystem {
       } else if (!insideCorridor && arcade.cooldown <= 0) {
         arcade.slalomProgress = 0;
         arcade.comboAwarded = false;
+      }
+    });
+
+    // 42. Update Traditional Breakfast Shops (永和豆漿大王與早餐店大冰奶)
+    this.breakfastShops.forEach(shop => {
+      if (shop.cooldown > 0) shop.cooldown -= dt;
+
+      const dist = playerPos.distanceTo(shop.pos);
+      if (dist < 4.2 && playerSpeed > 10 && shop.cooldown <= 0 && !playerController.isCrashed) {
+        shop.cooldown = 15.0;
+        playerController.triggerNitro?.(5.0);
+        this.sound?.playDrinkSlurp?.();
+        this.triggerCombo('【早餐店大冰奶超頻爆發】傳奇神力注入！油門灌到底！', 620);
+        this.sound?.speak?.('老闆娘一杯大冰奶！喝完油門直接灌到底！');
+      }
+    });
+
+    // 43. Update Night Market Pinball Stalls (夜市打彈珠遊戲攤)
+    this.pinballStalls.forEach(stall => {
+      if (stall.cooldown > 0) stall.cooldown -= dt;
+
+      const dist = playerPos.distanceTo(stall.pos);
+      const isHonking = playerController.keys?.['h'] || playerController.hornPressed;
+      if (dist < 4.0 && (isHonking || playerSpeed < 20) && stall.cooldown <= 0 && !playerController.isCrashed) {
+        stall.cooldown = 14.0;
+        this.sound?.playPinballJackpot?.();
+        if (this.onBonusCash) this.onBonusCash(50);
+        this.triggerCombo('【夜市打彈珠神手連線】連中六排！通通有獎大滿貫！', 550);
+        this.sound?.speak?.('中了啦！特獎烤香腸一條！再來一局！');
+      }
+    });
+
+    // 44. Update Fresh Fruit Stalls & Watermelon Mountain Bumpers (青果行大西瓜山防撞彈跳)
+    this.fruitStalls.forEach(fs => {
+      if (fs.cooldown > 0) fs.cooldown -= dt;
+
+      // Watermelon pyramid offset in world space
+      const bumperLocal = new THREE.Vector3(0.9, 0, 0.5);
+      const bumperWorld = bumperLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), fs.rotY).add(fs.pos);
+      const bDist = playerPos.distanceTo(bumperWorld);
+
+      if (bDist < 1.6 && playerSpeed > 15 && fs.cooldown <= 0 && !playerController.isCrashed) {
+        fs.cooldown = 8.0;
+        // Bouncy melon pad absorbs crash and spring-bounces scooter
+        if (typeof playerController.speed === 'number') {
+          playerController.speed = -playerController.speed * 0.65;
+        }
+        playerController.bumpJolt = 0.5;
+        this.sound?.playMelonBounce?.();
+        this.triggerCombo('【水果行西瓜堆神級彈跳】老字號青果行神救援！免摔車！', 480);
+        this.sound?.speak?.('好險有西瓜堆緩衝！老字號青果行救你一命！');
       }
     });
 
