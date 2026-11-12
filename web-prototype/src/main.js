@@ -446,6 +446,9 @@ class GameApp {
       if (title.includes('大冰奶') || title.includes('永和豆漿')) this.achievementManager?.addProgress('ICED_MILK_TEA_TURBO', 1);
       if (title.includes('打彈珠') || title.includes('滿貫連線')) this.achievementManager?.addProgress('PINBALL_JACKPOT_KING', 1);
       if (title.includes('西瓜堆') || title.includes('青果行')) this.achievementManager?.addProgress('WATERMELON_BOUNCE_PRO', 1);
+      if (title.includes('純理髮') || title.includes('超低風阻')) this.achievementManager?.addProgress('BARBER_AERO_BOOST', 1);
+      if (title.includes('土地公') || title.includes('誠心參拜')) this.achievementManager?.addProgress('EARTH_GOD_BLESSING', 1);
+      if (title.includes('生大蒜') || title.includes('香腸配生大蒜')) this.achievementManager?.addProgress('SAUSAGE_GARLIC_TURBO', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -570,6 +573,9 @@ class GameApp {
       if (title.includes('大冰奶') || title.includes('永和豆漿')) this.achievementManager?.addProgress('ICED_MILK_TEA_TURBO', 1);
       if (title.includes('打彈珠') || title.includes('滿貫連線')) this.achievementManager?.addProgress('PINBALL_JACKPOT_KING', 1);
       if (title.includes('西瓜堆') || title.includes('青果行')) this.achievementManager?.addProgress('WATERMELON_BOUNCE_PRO', 1);
+      if (title.includes('純理髮') || title.includes('超低風阻')) this.achievementManager?.addProgress('BARBER_AERO_BOOST', 1);
+      if (title.includes('土地公') || title.includes('誠心參拜')) this.achievementManager?.addProgress('EARTH_GOD_BLESSING', 1);
+      if (title.includes('生大蒜') || title.includes('香腸配生大蒜')) this.achievementManager?.addProgress('SAUSAGE_GARLIC_TURBO', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

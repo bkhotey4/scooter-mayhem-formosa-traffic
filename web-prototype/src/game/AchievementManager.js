@@ -369,6 +369,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  BARBER_AERO_BOOST: {
+    id: 'BARBER_AERO_BOOST',
+    title: '【平頭低風阻】',
+    desc: '在傳統理髮廳旋轉霓虹燈柱旁極速破風！',
+    icon: '💈',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  EARTH_GOD_BLESSING: {
+    id: 'EARTH_GOD_BLESSING',
+    title: '【在地伯公保庇】',
+    desc: '路過街角土地公廟誠心參拜獲得招財小費！',
+    icon: '⛩️',
+    points: 1600,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  SAUSAGE_GARLIC_TURBO: {
+    id: 'SAUSAGE_GARLIC_TURBO',
+    title: '【蒜香爆擊車神】',
+    desc: '在香腸伯攤車大口咬下炭烤香腸配生大蒜啟動高轉爆發！',
+    icon: '🧄',
+    points: 1800,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

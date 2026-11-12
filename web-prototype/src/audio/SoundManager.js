@@ -748,6 +748,82 @@ export class SoundManager {
     osc.stop(now + 0.32);
   }
 
+  playBarberBuzzer() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220, now);
+
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(32, now);
+    lfoGain.gain.setValueAtTime(45, now);
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+    osc.connect(gain);
+    gain.connect(this.out);
+
+    lfo.start(now);
+    osc.start(now);
+    lfo.stop(now + 0.36);
+    osc.stop(now + 0.36);
+  }
+
+  playTempleSingingBowl() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Resonant singing bowl harmonics (528 Hz, 1056 Hz)
+    [528, 1056].forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+
+      const initVol = idx === 0 ? 0.22 : 0.08;
+      gain.gain.setValueAtTime(initVol, now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + 1.2);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now);
+      osc.stop(now + 1.25);
+    });
+  }
+
+  playSausageSizzle() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.linearRampToValueAtTime(380, now + 0.25);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, now);
+    filter.Q.setValueAtTime(2.0, now);
+
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.36);
+  }
+
   playCameraShutter() {
     if (!this.initialized || this.muted) return;
     const now = this.ctx.currentTime;

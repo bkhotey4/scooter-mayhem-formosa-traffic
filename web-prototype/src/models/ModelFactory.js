@@ -6990,6 +6990,265 @@ export class ModelFactory {
 
     return stall;
   }
+
+  // 45. Traditional Taiwanese Barber Shop with Spinning Barber Pole (傳統男子理髮與旋轉三色燈柱)
+  createBarberShop() {
+    const shop = new THREE.Group();
+    shop.name = 'barberShop';
+    shop.userData = { type: 'barberShop' };
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x00796b, roughness: 0.6 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.6, roughness: 0.3 });
+    const glassMat = this.materials.alphardGlass || new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.1 });
+    const chromeMat = this.materials.chrome || new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.85, roughness: 0.15 });
+
+    // 1. Shop Building Frontage (復古墨綠磁磚店面)
+    const facade = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 1.8), wallMat);
+    facade.position.set(0, 1.7, 0);
+    facade.castShadow = true;
+    shop.add(facade);
+
+    // Large Front Display Window
+    const windowMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.8), glassMat);
+    windowMesh.position.set(-0.6, 1.6, 0.91);
+    shop.add(windowMesh);
+
+    // Signboard: "傳統男子理髮 專業修面刮鬍"
+    const signTex = this.createTextTexture('傳統男子理髮', '#ffffff', '#d32f2f', 32, '專業理容 修面刮鬍 電熱毛巾');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 0.75),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 3.1, 0.92);
+    shop.add(sign);
+
+    // 2. Spinning Tricolor Barber Pole Cylinder (傳統三色螺旋霓虹旋轉柱)
+    const poleGroup = new THREE.Group();
+    poleGroup.name = 'barberPole';
+    poleGroup.position.set(1.6, 2.0, 1.05);
+
+    // Chrome Mount Brackets
+    [-0.55, 0.55].forEach(by => {
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.28), chromeMat);
+      bracket.position.set(0, by, -0.08);
+      poleGroup.add(bracket);
+
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), chromeMat);
+      cap.position.set(0, by, 0);
+      poleGroup.add(cap);
+    });
+
+    // Glass Outer Cylinder
+    const glassTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 0.98, 16),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })
+    );
+    poleGroup.add(glassTube);
+
+    // Inner Spinning Helix Mesh (紅白藍三色螺旋芯)
+    const helixCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.12, 0.95, 12),
+      new THREE.MeshStandardMaterial({ color: 0xd32f2f, emissive: 0x1565c0, emissiveIntensity: 0.6 })
+    );
+    helixCore.name = 'barberHelix';
+    poleGroup.add(helixCore);
+
+    shop.add(poleGroup);
+    shop.userData.barberPole = helixCore;
+    shop.userData.barberHelix = helixCore;
+
+    // 3. Vintage Red Vinyl Barber Chair visible inside (復古紅色升降理髮椅)
+    const chair = new THREE.Group();
+    chair.position.set(-0.6, 0, 0.1);
+    const chairBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12), chromeMat);
+    chairBase.position.y = 0.04;
+    const chairStem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 8), chromeMat);
+    chairStem.position.y = 0.29;
+    const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.45), new THREE.MeshStandardMaterial({ color: 0xb71c1c }));
+    chairSeat.position.y = 0.55;
+    chair.add(chairBase, chairStem, chairSeat);
+    shop.add(chair);
+
+    return shop;
+  }
+
+  // 46. Street Corner Tu-Di-Gong Earth God Shrine (街角福德正神土地公廟與祈福金爐)
+  createEarthGodShrine() {
+    const shrine = new THREE.Group();
+    shrine.name = 'earthGodShrine';
+    shrine.userData = { type: 'earthGodShrine' };
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.75 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.4 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, metalness: 0.6, roughness: 0.3 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xffb300, metalness: 0.8, roughness: 0.2 });
+
+    // 1. Miniature Stone Shrine Structure (石造燕尾翹脊土地公廟身)
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 1.6), stoneMat);
+    base.position.y = 0.15;
+    shrine.add(base);
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.2), redMat);
+    body.position.set(0, 1.0, 0);
+    shrine.add(body);
+
+    // Ornate Swallowtail Ridge Roof (閩南傳統燕尾翹脊金瓦頂)
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.35, 1.5), goldMat);
+    roof.position.set(0, 1.85, 0);
+    shrine.add(roof);
+
+    // Front Swallowtail Horns
+    [-0.95, 0.95].forEach(rx => {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.45, 4), goldMat);
+      horn.position.set(rx, 2.1, 0);
+      horn.rotation.z = rx > 0 ? -0.45 : 0.45;
+      shrine.add(horn);
+    });
+
+    // Golden Plaque: "福德正神"
+    const plaqueTex = this.createTextTexture('福德正神', '#b71c1c', '#ffd54f', 36, '保佑平安 一路發財');
+    const plaque = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, 0.4),
+      new THREE.MeshStandardMaterial({ map: plaqueTex })
+    );
+    plaque.position.set(0, 1.4, 0.61);
+    shrine.add(plaque);
+
+    // Golden Incense Urn (銅香爐與三炷清香)
+    const urn = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 0.14, 12), brassMat);
+    urn.position.set(0, 0.45, 0.55);
+    urn.name = 'shrineIncenseUrn';
+    shrine.add(urn);
+    shrine.userData.shrineIncenseUrn = urn;
+
+    // Burning Joss Sticks with Glowing Tips
+    [-0.03, 0, 0.03].forEach(jx => {
+      const stick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.005, 0.005, 0.22, 4),
+        new THREE.MeshStandardMaterial({ color: 0xd32f2f, emissive: 0xff3d00, emissiveIntensity: 1.8 })
+      );
+      stick.position.set(jx, 0.58, 0.55);
+      shrine.add(stick);
+    });
+
+    // 2. Hexagonal Joss Paper Gold Furnace (八卦六角金爐)
+    const furnaceGroup = new THREE.Group();
+    furnaceGroup.name = 'goldFurnace';
+    furnaceGroup.position.set(1.5, 0, 0.3);
+
+    const furnaceBody = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.95, 6), redMat);
+    furnaceBody.position.y = 0.48;
+    furnaceGroup.add(furnaceBody);
+
+    const furnaceRoof = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.45, 6), goldMat);
+    furnaceRoof.position.y = 1.15;
+    furnaceGroup.add(furnaceRoof);
+
+    // Glowing Ember Port in front
+    const ember = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.18, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0xff6d00, emissive: 0xff3d00, emissiveIntensity: 2.2 })
+    );
+    ember.position.set(0, 0.38, 0.33);
+    furnaceGroup.add(ember);
+
+    shrine.add(furnaceGroup);
+    shrine.userData.goldFurnace = furnaceGroup;
+    return shrine;
+  }
+
+  // 47. Uncle Sausage's Charcoal Grill Cart & Raw Garlic (香腸伯炭烤香腸與生大蒜發財車)
+  createSausageCart() {
+    const cart = new THREE.Group();
+    cart.name = 'sausageCart';
+    cart.userData = { type: 'sausageCart' };
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.8 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.7, roughness: 0.3 });
+    const sausageMat = new THREE.MeshStandardMaterial({ color: 0xc2185b, roughness: 0.35 });
+    const garlicMat = new THREE.MeshStandardMaterial({ color: 0xfffde7, roughness: 0.5 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.4 });
+
+    // 1. Mobile Wooden Cart Body with Dual Bike Wheels (傳統木造手推發財車)
+    const cartBox = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 1.2), redMat);
+    cartBox.position.set(0, 0.75, 0);
+    cart.add(cartBox);
+
+    // Signboard: "香腸伯 黑豬肉炭烤香腸 免費附大蒜 十八仔打香腸"
+    const signTex = this.createTextTexture('香腸伯炭烤香腸', '#d32f2f', '#ffd600', 32, '黑豬肉古早味 免費附大蒜 十八仔打香腸');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.8, 0.55),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 0.75, 0.61);
+    cart.add(sign);
+
+    // Spoked Cart Wheels
+    [-0.95, 0.95].forEach(wx => {
+      const wheel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.38, 0.38, 0.08, 16),
+        new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.6 })
+      );
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.38, 0);
+      cart.add(wheel);
+    });
+
+    // 2. Stainless Steel Charcoal Grill with Glowing Coals (炭烤爐與紅熱木炭)
+    const grill = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.25, 0.65), steelMat);
+    grill.position.set(-0.35, 1.3, 0);
+    cart.add(grill);
+
+    const coals = new THREE.Mesh(
+      new THREE.BoxGeometry(1.0, 0.05, 0.55),
+      new THREE.MeshStandardMaterial({ color: 0xff3d00, emissive: 0xff1744, emissiveIntensity: 2.0 })
+    );
+    coals.position.set(-0.35, 1.4, 0);
+    cart.add(coals);
+
+    // Sizzling Red Sausages on the Grill (烤網上的黑豬肉香腸)
+    [-0.2, 0, 0.2].forEach((sz, si) => {
+      const sausage = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.38, 8), sausageMat);
+      sausage.rotation.z = Math.PI / 2;
+      sausage.position.set(-0.35, 1.46, sz);
+      cart.add(sausage);
+    });
+
+    // 3. Hanging Strings of Fresh Raw Garlic (整串辛辣生大蒜)
+    const garlicGroup = new THREE.Group();
+    garlicGroup.name = 'rawGarlicBunch';
+    garlicGroup.position.set(0.65, 1.5, 0.35);
+
+    for (let g = 0; g < 6; g++) {
+      const clove = new THREE.Mesh(new THREE.DodecahedronGeometry(0.065, 1), garlicMat);
+      clove.position.set((g % 2 === 0 ? 0.04 : -0.04), -g * 0.09, 0);
+      garlicGroup.add(clove);
+    }
+    cart.add(garlicGroup);
+    cart.userData.garlic = garlicGroup;
+    cart.userData.rawGarlicBunch = garlicGroup;
+
+    // 4. Ceramic Dice Bowl for Si-Ba-La Game (十八仔打香腸公碗)
+    const diceBowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.12, 0.12, 14),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 })
+    );
+    diceBowl.name = 'diceBowl';
+    diceBowl.position.set(0.55, 1.25, -0.2);
+    cart.add(diceBowl);
+    cart.userData.diceBowl = diceBowl;
+
+    // 4 Tiny Dice inside
+    [-0.04, 0.04].forEach(dx => {
+      [-0.04, 0.04].forEach(dz => {
+        const die = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), redMat);
+        die.position.set(0.55 + dx, 1.3, -0.2 + dz);
+        cart.add(die);
+      });
+    });
+
+    return cart;
+  }
 }
 
 

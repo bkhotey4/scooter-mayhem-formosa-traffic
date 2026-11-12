@@ -2481,3 +2481,104 @@ test('Phase 18: Traditional breakfast shop Iced Milk Tea turbo, night market pin
   am.addProgress('WATERMELON_BOUNCE_PRO', 1);
   assert.deepStrictEqual(unlocked, ['ICED_MILK_TEA_TURBO', 'PINBALL_JACKPOT_KING', 'WATERMELON_BOUNCE_PRO'], 'All Phase 18 achievements unlock cleanly');
 });
+
+test('Phase 19: Traditional Barber Shop spinning pole aero boost, Earth God shrine blessing, and Uncle Sausage raw garlic turbo', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { AchievementManager, ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+
+  const factory = new ModelFactory();
+
+  // 1. Bespoke 3D Cultural Models
+  const barber = factory.createBarberShop();
+  assert.strictEqual(barber.name, 'barberShop', 'ModelFactory creates barberShop');
+  assert.ok(barber.userData.barberPole, 'Barber shop has spinning barber pole');
+  assert.ok(barber.userData.barberHelix, 'Barber pole has helical tricolor geometry');
+
+  const shrine = factory.createEarthGodShrine();
+  assert.strictEqual(shrine.name, 'earthGodShrine', 'ModelFactory creates earthGodShrine');
+  assert.ok(shrine.userData.goldFurnace, 'Earth God shrine has hexagonal gold furnace');
+  assert.ok(shrine.userData.shrineIncenseUrn, 'Earth God shrine has golden incense urn');
+
+  const sausage = factory.createSausageCart();
+  assert.strictEqual(sausage.name, 'sausageCart', 'ModelFactory creates sausageCart');
+  assert.ok(sausage.userData.rawGarlicBunch, 'Sausage cart has strings of fresh raw garlic');
+  assert.ok(sausage.userData.diceBowl, 'Sausage cart has Si-Ba-La dice bowl');
+
+  // 2. TrafficSystem Grid Spawning
+  const scene = new THREE.Scene();
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+
+  assert.ok(traffic.barberShops.length >= 1, 'TrafficSystem spawns traditional barber shop');
+  assert.ok(traffic.earthGodShrines.length >= 1, 'TrafficSystem spawns Earth God shrine');
+  assert.ok(traffic.sausageCarts.length >= 1, 'TrafficSystem spawns Uncle Sausage charcoal cart');
+
+  let combos = [];
+  let bonusCash = 0;
+  traffic.onComboEvent = (title) => { combos.push(title); };
+  traffic.onBonusCash = (amt) => { bonusCash += amt; };
+
+  // 3. Barber Shop Aero Slipstream Boost & Spinning Pole
+  const bs = traffic.barberShops[0];
+  const initialRotY = bs.pole.rotation.y;
+  let barberNitroTriggered = false;
+  const barberController = {
+    position: new THREE.Vector3(bs.pos.x, 0, bs.pos.z + 2.0),
+    getSpeedKmH: () => 36,
+    speed: 10,
+    isCrashed: false,
+    triggerNitro: (dur) => { barberNitroTriggered = true; }
+  };
+  traffic.update(0.1, barberController);
+  assert.ok(bs.pole.rotation.y > initialRotY, 'Barber pole spins in real-time');
+  assert.strictEqual(barberNitroTriggered, true, 'Passing barber shop at speed triggers low wind-drag nitro boost');
+  assert.ok(combos.some(c => c.includes('純理髮超低風阻')), 'Awards 純理髮超低風阻 combo');
+
+  // 4. Street Corner Earth God Shrine Lucky Tip Blessing
+  const eg = traffic.earthGodShrines[0];
+  const shrineController = {
+    position: new THREE.Vector3(eg.pos.x, 0, eg.pos.z + 2.0),
+    getSpeedKmH: () => 10,
+    speed: 2.5,
+    isCrashed: false,
+    keys: { h: true } // honking horn or slowing down to pay respects
+  };
+  traffic.update(0.1, shrineController);
+  assert.ok(bonusCash >= 40, 'Earth God blessing awards $40 bonus cash tip');
+  assert.ok(combos.some(c => c.includes('路過土地公誠心參拜')), 'Awards 路過土地公誠心參拜 combo');
+
+  // 5. Uncle Sausage Charcoal Cart & Raw Garlic Turbo Boost
+  const sc = traffic.sausageCarts[0];
+  let sausageNitroTriggered = false;
+  const sausageController = {
+    position: new THREE.Vector3(sc.pos.x, 0, sc.pos.z + 1.8),
+    getSpeedKmH: () => 20,
+    speed: 5.5,
+    isCrashed: false,
+    triggerNitro: (dur) => { sausageNitroTriggered = true; }
+  };
+  traffic.update(0.1, sausageController);
+  assert.strictEqual(sausageNitroTriggered, true, 'Sausage with raw garlic triggers explosive turbo boost');
+  assert.ok(combos.some(c => c.includes('香腸配生大蒜神級絕配')), 'Awards 香腸配生大蒜神級絕配 combo');
+
+  // 6. SoundManager Synthesis
+  const sound = new SoundManager();
+  assert.strictEqual(typeof sound.playBarberBuzzer, 'function', 'SoundManager has playBarberBuzzer');
+  assert.strictEqual(typeof sound.playTempleSingingBowl, 'function', 'SoundManager has playTempleSingingBowl');
+  assert.strictEqual(typeof sound.playSausageSizzle, 'function', 'SoundManager has playSausageSizzle');
+
+  // 7. Achievement Verification
+  assert.ok(ACHIEVEMENTS.BARBER_AERO_BOOST, 'BARBER_AERO_BOOST achievement defined');
+  assert.ok(ACHIEVEMENTS.EARTH_GOD_BLESSING, 'EARTH_GOD_BLESSING achievement defined');
+  assert.ok(ACHIEVEMENTS.SAUSAGE_GARLIC_TURBO, 'SAUSAGE_GARLIC_TURBO achievement defined');
+
+  const am = new AchievementManager(null);
+  let unlocked = [];
+  am.onUnlock = (a) => { unlocked.push(a.id); };
+  am.addProgress('BARBER_AERO_BOOST', 1);
+  am.addProgress('EARTH_GOD_BLESSING', 1);
+  am.addProgress('SAUSAGE_GARLIC_TURBO', 1);
+  assert.deepStrictEqual(unlocked, ['BARBER_AERO_BOOST', 'EARTH_GOD_BLESSING', 'SAUSAGE_GARLIC_TURBO'], 'All Phase 19 achievements unlock cleanly');
+});

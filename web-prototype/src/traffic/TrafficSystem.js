@@ -36,6 +36,9 @@ export class TrafficSystem {
     this.breakfastShops = [];
     this.pinballStalls = [];
     this.fruitStalls = [];
+    this.barberShops = [];
+    this.earthGodShrines = [];
+    this.sausageCarts = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -109,7 +112,7 @@ export class TrafficSystem {
   }
 
   // Populate street with parked cars & dynamic hazards
-  spawnTrafficGrid(streetSegments) {
+  spawnTrafficGrid(streetSegments = []) {
     streetSegments.forEach(seg => {
       // 1. Double-Parked Alphard / Van with dynamic opening doors
       if (seg.hasAlphard) {
@@ -1003,6 +1006,58 @@ export class TrafficSystem {
         pos: fs.position,
         rotY: cfg.rotY,
         bumper: fs.userData.watermelonBumper,
+        cooldown: 0
+      });
+    });
+
+    // 45. Traditional Taiwanese Barber Shop (傳統男子理髮與旋轉三色燈柱)
+    const barberConfigs = [
+      { x: -65, z: 160, rotY: Math.PI / 2 }
+    ];
+    barberConfigs.forEach((cfg, idx) => {
+      const shop = this.factory.createBarberShop();
+      shop.position.set(cfg.x, 0, cfg.z);
+      shop.rotation.y = cfg.rotY;
+      this.scene.add(shop);
+      this.barberShops.push({
+        id: `barber_${idx}`,
+        mesh: shop,
+        pos: shop.position,
+        pole: shop.userData.barberPole,
+        cooldown: 0
+      });
+    });
+
+    // 46. Street Corner Earth God Shrine (街角福德正神土地公廟與金爐)
+    const shrineConfigs = [
+      { x: 210, z: -180, rotY: 0 }
+    ];
+    shrineConfigs.forEach((cfg, idx) => {
+      const shrine = this.factory.createEarthGodShrine();
+      shrine.position.set(cfg.x, 0, cfg.z);
+      shrine.rotation.y = cfg.rotY;
+      this.scene.add(shrine);
+      this.earthGodShrines.push({
+        id: `shrine_${idx}`,
+        mesh: shrine,
+        pos: shrine.position,
+        cooldown: 0
+      });
+    });
+
+    // 47. Uncle Sausage's Charcoal Grill Cart & Raw Garlic (香腸伯炭烤香腸與生大蒜發財車)
+    const sausageConfigs = [
+      { x: -210, z: 50, rotY: Math.PI }
+    ];
+    sausageConfigs.forEach((cfg, idx) => {
+      const cart = this.factory.createSausageCart();
+      cart.position.set(cfg.x, 0, cfg.z);
+      cart.rotation.y = cfg.rotY;
+      this.scene.add(cart);
+      this.sausageCarts.push({
+        id: `sausage_${idx}`,
+        mesh: cart,
+        pos: cart.position,
         cooldown: 0
       });
     });
@@ -3215,6 +3270,47 @@ export class TrafficSystem {
         this.sound?.playMelonBounce?.();
         this.triggerCombo('【水果行西瓜堆神級彈跳】老字號青果行神救援！免摔車！', 480);
         this.sound?.speak?.('好險有西瓜堆緩衝！老字號青果行救你一命！');
+      }
+    });
+
+    // 45. Update Traditional Barber Shops (傳統男子理髮與旋轉三色燈柱)
+    this.barberShops.forEach(shop => {
+      if (shop.pole) shop.pole.rotation.y += dt * 6.5;
+      if (shop.cooldown > 0) shop.cooldown -= dt;
+      const dist = playerPos.distanceTo(shop.pos);
+      if (dist < 4.2 && playerSpeed > 25 && shop.cooldown <= 0 && !playerController.isCrashed) {
+        shop.cooldown = 14.0;
+        playerController.triggerNitro?.(4.0);
+        this.sound?.playBarberBuzzer?.();
+        this.triggerCombo('【純理髮超低風阻】平頭老司機！風阻極小化極速飆升！', 480);
+        this.sound?.speak?.('平頭最霸氣！風阻極小化！油門催落去！');
+      }
+    });
+
+    // 46. Update Street Corner Earth God Shrines (街角福德正神土地公廟與金爐)
+    this.earthGodShrines.forEach(shrine => {
+      if (shrine.cooldown > 0) shrine.cooldown -= dt;
+      const dist = playerPos.distanceTo(shrine.pos);
+      const isHonking = playerController.keys?.['h'] || playerController.hornPressed;
+      if (dist < 4.5 && (playerSpeed < 14 || isHonking) && shrine.cooldown <= 0 && !playerController.isCrashed) {
+        shrine.cooldown = 20.0;
+        if (this.onBonusCash) this.onBonusCash(40);
+        this.sound?.playTempleSingingBowl?.();
+        this.triggerCombo('【路過土地公誠心參拜】在地伯公有保庇！小費大翻倍！', 550);
+        this.sound?.speak?.('有拜有保庇！在地伯公保佑你外送發大財！');
+      }
+    });
+
+    // 47. Update Uncle Sausage Charcoal Carts (香腸伯炭烤香腸與生大蒜)
+    this.sausageCarts.forEach(cart => {
+      if (cart.cooldown > 0) cart.cooldown -= dt;
+      const dist = playerPos.distanceTo(cart.pos);
+      if (dist < 4.0 && playerSpeed > 10 && cart.cooldown <= 0 && !playerController.isCrashed) {
+        cart.cooldown = 14.0;
+        playerController.triggerNitro?.(5.5);
+        this.sound?.playSausageSizzle?.();
+        this.triggerCombo('【香腸配生大蒜神級絕配】辛辣蒜香爆擊！引擎瞬間高轉爆發！', 600);
+        this.sound?.speak?.('一口香腸一口生大蒜！台灣人最愛這一味啦！');
       }
     });
 
