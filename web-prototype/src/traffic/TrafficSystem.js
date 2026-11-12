@@ -39,6 +39,9 @@ export class TrafficSystem {
     this.barberShops = [];
     this.earthGodShrines = [];
     this.sausageCarts = [];
+    this.scooterRepairShops = [];
+    this.herbalTeaShops = [];
+    this.raincoatVendors = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -1058,6 +1061,57 @@ export class TrafficSystem {
         id: `sausage_${idx}`,
         mesh: cart,
         pos: cart.position,
+        cooldown: 0
+      });
+    });
+
+    // 48. Traditional Taiwanese Scooter Repair & Emission Test Station (傳統機車行與排氣定檢站)
+    const repairConfigs = [
+      { x: -160, z: -110, rotY: Math.PI / 2 }
+    ];
+    repairConfigs.forEach((cfg, idx) => {
+      const shop = this.factory.createScooterRepairShop();
+      shop.position.set(cfg.x, 0, cfg.z);
+      shop.rotation.y = cfg.rotY;
+      this.scene.add(shop);
+      this.scooterRepairShops.push({
+        id: `repair_${idx}`,
+        mesh: shop,
+        pos: shop.position,
+        cooldown: 0
+      });
+    });
+
+    // 49. Traditional Herbal Tea & Grass Jelly Shop (萬華青草巷百年老字號草藥茶鋪)
+    const herbalConfigs = [
+      { x: 65, z: 230, rotY: -Math.PI / 2 }
+    ];
+    herbalConfigs.forEach((cfg, idx) => {
+      const shop = this.factory.createHerbalTeaShop();
+      shop.position.set(cfg.x, 0, cfg.z);
+      shop.rotation.y = cfg.rotY;
+      this.scene.add(shop);
+      this.herbalTeaShops.push({
+        id: `herbal_${idx}`,
+        mesh: shop,
+        pos: shop.position,
+        cooldown: 0
+      });
+    });
+
+    // 50. Scooter Waterfall Raincoat Street Peddler (暴雨機車族救星 雨衣阿姨活動小攤車)
+    const raincoatConfigs = [
+      { x: -25, z: -350, rotY: 0 }
+    ];
+    raincoatConfigs.forEach((cfg, idx) => {
+      const stall = this.factory.createRaincoatVendor();
+      stall.position.set(cfg.x, 0, cfg.z);
+      stall.rotation.y = cfg.rotY;
+      this.scene.add(stall);
+      this.raincoatVendors.push({
+        id: `raincoat_${idx}`,
+        mesh: stall,
+        pos: stall.position,
         cooldown: 0
       });
     });
@@ -3311,6 +3365,54 @@ export class TrafficSystem {
         this.sound?.playSausageSizzle?.();
         this.triggerCombo('【香腸配生大蒜神級絕配】辛辣蒜香爆擊！引擎瞬間高轉爆發！', 600);
         this.sound?.speak?.('一口香腸一口生大蒜！台灣人最愛這一味啦！');
+      }
+    });
+
+    // 48. Update Traditional Scooter Repair Shops (傳統機車行充氣大保養與排氣定檢)
+    this.scooterRepairShops.forEach(shop => {
+      if (shop.cooldown > 0) shop.cooldown -= dt;
+      const dist = playerPos.distanceTo(shop.pos);
+      if (dist < 4.2 && playerSpeed > 10 && shop.cooldown <= 0 && !playerController.isCrashed) {
+        shop.cooldown = 18.0;
+        playerController.isTireBoosted = true;
+        playerController.tireBoostTimer = 15.0;
+        playerController.tireWear = 0;
+        playerController.durability = 1.0;
+        this.sound?.playPneumaticWrench?.();
+        this.triggerCombo('【傳統機車行專業大保養】輪胎打飽氣！排氣檢驗合格綠標！起步瞬間彈射！', 520);
+        this.sound?.speak?.('老闆胎壓幫你打飽了！排氣定檢合格！催油門直接噴射！');
+      }
+    });
+
+    // 49. Update Traditional Herbal Tea Shops (萬華青草巷百年草藥茶退火降星)
+    this.herbalTeaShops.forEach(shop => {
+      if (shop.cooldown > 0) shop.cooldown -= dt;
+      const dist = playerPos.distanceTo(shop.pos);
+      if (dist < 4.2 && shop.cooldown <= 0 && !playerController.isCrashed) {
+        shop.cooldown = 18.0;
+        if (this.wantedHeat > 0) {
+          this.wantedHeat = Math.max(0, this.wantedHeat - 1);
+          if (this.onWantedChange) this.onWantedChange(this.wantedHeat);
+        }
+        playerController.engineTemp = 0.2;
+        this.sound?.playHerbalTeaPour?.();
+        this.triggerCombo('【萬華青草巷降火百草茶】退火消暑神清氣爽！引擎低溫冷卻！通緝降星！', 500);
+        this.sound?.speak?.('呼～好苦但是退火又降溫！通緝熱度直接歸零啦！');
+      }
+    });
+
+    // 50. Update Scooter Waterfall Raincoat Vendors (暴雨雨衣阿姨雙拉鍊雨衣)
+    this.raincoatVendors.forEach(stall => {
+      if (stall.cooldown > 0) stall.cooldown -= dt;
+      const dist = playerPos.distanceTo(stall.pos);
+      if (dist < 4.0 && stall.cooldown <= 0 && !playerController.isCrashed) {
+        stall.cooldown = 18.0;
+        if (this.onVisorClean) this.onVisorClean();
+        playerController.hasRaincoat = true;
+        playerController.raincoatTimer = 25.0;
+        this.sound?.playRaincoatRustle?.();
+        this.triggerCombo('【黃色雙拉鍊一件式雨衣】暴雨剋星！全天候視線清晰免雨刷！', 550);
+        this.sound?.speak?.('穿上阿姨的雙拉鍊小飛俠雨衣！颳風下雨完全沒在怕！');
       }
     });
 

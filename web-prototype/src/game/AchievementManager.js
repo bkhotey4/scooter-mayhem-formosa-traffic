@@ -399,6 +399,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  SCOOTER_REPAIR_PRO: {
+    id: 'SCOOTER_REPAIR_PRO',
+    title: '【老店大保養】',
+    desc: '在傳統機車行完成輪胎充氣與排氣合格定檢！',
+    icon: '🔧',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  HERBAL_TEA_CHILL: {
+    id: 'HERBAL_TEA_CHILL',
+    title: '【萬華退火神茶】',
+    desc: '在青草巷暢飲百年百草茶消暑降溫消除通緝熱度！',
+    icon: '🍵',
+    points: 1600,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  YELLOW_RAINCOAT_HERO: {
+    id: 'YELLOW_RAINCOAT_HERO',
+    title: '【小飛俠雨衣戰神】',
+    desc: '穿上正港雙拉鍊一件式黃色雨衣抵禦傾盆暴雨！',
+    icon: '🧥',
+    points: 1800,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

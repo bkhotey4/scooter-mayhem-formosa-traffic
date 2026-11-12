@@ -2582,3 +2582,107 @@ test('Phase 19: Traditional Barber Shop spinning pole aero boost, Earth God shri
   am.addProgress('SAUSAGE_GARLIC_TURBO', 1);
   assert.deepStrictEqual(unlocked, ['BARBER_AERO_BOOST', 'EARTH_GOD_BLESSING', 'SAUSAGE_GARLIC_TURBO'], 'All Phase 19 achievements unlock cleanly');
 });
+
+test('Phase 20: Traditional Scooter Repair Shop tune-up, Wanhua herbal tea heat decay, and raincoat peddler waterproof buff', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { AchievementManager, ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+
+  const factory = new ModelFactory();
+
+  // 1. Bespoke 3D Cultural Models
+  const repair = factory.createScooterRepairShop();
+  assert.strictEqual(repair.name, 'scooterRepairShop', 'ModelFactory creates scooterRepairShop');
+  assert.ok(repair.userData.hydraulicLift, 'Repair shop has hydraulic motorcycle lift');
+  assert.ok(repair.userData.airReel, 'Repair shop has pneumatic air hose reel');
+  assert.ok(repair.userData.tireRack, 'Repair shop has spare tire display rack');
+
+  const herbal = factory.createHerbalTeaShop();
+  assert.strictEqual(herbal.name, 'herbalTeaShop', 'ModelFactory creates herbalTeaShop');
+  assert.ok(herbal.userData.teaCauldron, 'Herbal tea shop has giant brass tea cauldron');
+
+  const raincoat = factory.createRaincoatVendor();
+  assert.strictEqual(raincoat.name, 'raincoatVendor', 'ModelFactory creates raincoatVendor');
+  assert.ok(raincoat.userData.raincoatDisplay, 'Raincoat vendor has yellow raincoat display');
+
+  // 2. TrafficSystem Grid Spawning
+  const scene = new THREE.Scene();
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+
+  assert.ok(traffic.scooterRepairShops.length >= 1, 'TrafficSystem spawns scooter repair shop');
+  assert.ok(traffic.herbalTeaShops.length >= 1, 'TrafficSystem spawns Wanhua herbal tea shop');
+  assert.ok(traffic.raincoatVendors.length >= 1, 'TrafficSystem spawns raincoat street vendor');
+
+  let combos = [];
+  let visorCleaned = false;
+  traffic.onComboEvent = (title) => { combos.push(title); };
+  traffic.onVisorClean = () => { visorCleaned = true; };
+
+  // 3. Scooter Repair Shop Full Tune-up & Tire Inflation
+  const rs = traffic.scooterRepairShops[0];
+  const repairController = {
+    position: new THREE.Vector3(rs.pos.x, 0, rs.pos.z + 2.0),
+    getSpeedKmH: () => 28,
+    speed: 8,
+    isCrashed: false,
+    isTireBoosted: false,
+    tireBoostTimer: 0,
+    tireWear: 0.8,
+    durability: 0.4
+  };
+  traffic.update(0.1, repairController);
+  assert.strictEqual(repairController.isTireBoosted, true, 'Passing repair shop grants tire pressure boost');
+  assert.strictEqual(repairController.tireWear, 0, 'Repair shop completely restores tire wear to 0');
+  assert.strictEqual(repairController.durability, 1.0, 'Repair shop restores scooter durability to 100%');
+  assert.ok(combos.some(c => c.includes('傳統機車行專業大保養')), 'Awards 傳統機車行專業大保養 combo');
+
+  // 4. Herbal Tea Shop Wanted Heat Decay & Engine Coolant
+  const hs = traffic.herbalTeaShops[0];
+  traffic.wantedHeat = 2;
+  const herbalController = {
+    position: new THREE.Vector3(hs.pos.x, 0, hs.pos.z + 1.8),
+    getSpeedKmH: () => 18,
+    speed: 5,
+    isCrashed: false,
+    engineTemp: 0.9
+  };
+  traffic.update(0.1, herbalController);
+  assert.strictEqual(traffic.wantedHeat, 1, 'Herbal tea cools down wanted pursuit heat by 1 star');
+  assert.strictEqual(herbalController.engineTemp, 0.2, 'Herbal tea chills engine temperature');
+  assert.ok(combos.some(c => c.includes('萬華青草巷降火百草茶')), 'Awards 萬華青草巷降火百草茶 combo');
+
+  // 5. Raincoat Vendor Waterproof Buff & Visor Clearing
+  const rv = traffic.raincoatVendors[0];
+  const raincoatController = {
+    position: new THREE.Vector3(rv.pos.x, 0, rv.pos.z + 1.5),
+    getSpeedKmH: () => 24,
+    speed: 6.5,
+    isCrashed: false,
+    hasRaincoat: false
+  };
+  traffic.update(0.1, raincoatController);
+  assert.strictEqual(visorCleaned, true, 'Raincoat vendor wipes visor clean of rain droplets');
+  assert.strictEqual(raincoatController.hasRaincoat, true, 'Raincoat vendor equips yellow double-zipper raincoat');
+  assert.ok(combos.some(c => c.includes('黃色雙拉鍊一件式雨衣')), 'Awards 黃色雙拉鍊一件式雨衣 combo');
+
+  // 6. SoundManager Synthesis
+  const sound = new SoundManager();
+  assert.strictEqual(typeof sound.playPneumaticWrench, 'function', 'SoundManager has playPneumaticWrench');
+  assert.strictEqual(typeof sound.playHerbalTeaPour, 'function', 'SoundManager has playHerbalTeaPour');
+  assert.strictEqual(typeof sound.playRaincoatRustle, 'function', 'SoundManager has playRaincoatRustle');
+
+  // 7. Achievement Verification
+  assert.ok(ACHIEVEMENTS.SCOOTER_REPAIR_PRO, 'SCOOTER_REPAIR_PRO achievement defined');
+  assert.ok(ACHIEVEMENTS.HERBAL_TEA_CHILL, 'HERBAL_TEA_CHILL achievement defined');
+  assert.ok(ACHIEVEMENTS.YELLOW_RAINCOAT_HERO, 'YELLOW_RAINCOAT_HERO achievement defined');
+
+  const am = new AchievementManager(null);
+  let unlocked = [];
+  am.onUnlock = (a) => { unlocked.push(a.id); };
+  am.addProgress('SCOOTER_REPAIR_PRO', 1);
+  am.addProgress('HERBAL_TEA_CHILL', 1);
+  am.addProgress('YELLOW_RAINCOAT_HERO', 1);
+  assert.deepStrictEqual(unlocked, ['SCOOTER_REPAIR_PRO', 'HERBAL_TEA_CHILL', 'YELLOW_RAINCOAT_HERO'], 'All Phase 20 achievements unlock cleanly');
+});

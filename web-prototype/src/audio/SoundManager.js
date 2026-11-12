@@ -824,6 +824,85 @@ export class SoundManager {
     osc.stop(now + 0.36);
   }
 
+  // 42. Pneumatic Impact Wrench / Scooter Shop Air Gun (機車行氣動板手 噠噠噠噠)
+  playPneumaticWrench() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [0, 0.045, 0.09, 0.135, 0.18].forEach(dt => {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(820, now + dt);
+      osc.frequency.exponentialRampToValueAtTime(260, now + dt + 0.035);
+
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1200, now + dt);
+      filter.Q.setValueAtTime(3.0, now + dt);
+
+      gain.gain.setValueAtTime(0.22, now + dt);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.038);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + dt);
+      osc.stop(now + dt + 0.04);
+    });
+  }
+
+  // 43. Traditional Herbal Tea Dispensing Pour (青草茶與苦茶冷飲倒茶聲)
+  playHerbalTeaPour() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(540, now);
+    osc.frequency.linearRampToValueAtTime(720, now + 0.3);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(950, now);
+    filter.Q.setValueAtTime(2.5, now);
+
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.36);
+  }
+
+  // 44. Waterproof Raincoat Crisp Fabric Rustle (黃色雙拉鍊雨衣穿套沙沙聲)
+  playRaincoatRustle() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1800, now);
+    osc.frequency.exponentialRampToValueAtTime(650, now + 0.22);
+
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(1500, now);
+
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
   playCameraShutter() {
     if (!this.initialized || this.muted) return;
     const now = this.ctx.currentTime;

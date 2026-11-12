@@ -449,6 +449,9 @@ class GameApp {
       if (title.includes('純理髮') || title.includes('超低風阻')) this.achievementManager?.addProgress('BARBER_AERO_BOOST', 1);
       if (title.includes('土地公') || title.includes('誠心參拜')) this.achievementManager?.addProgress('EARTH_GOD_BLESSING', 1);
       if (title.includes('生大蒜') || title.includes('香腸配生大蒜')) this.achievementManager?.addProgress('SAUSAGE_GARLIC_TURBO', 1);
+      if (title.includes('機車行') || title.includes('排氣檢驗')) this.achievementManager?.addProgress('SCOOTER_REPAIR_PRO', 1);
+      if (title.includes('青草巷') || title.includes('百草茶')) this.achievementManager?.addProgress('HERBAL_TEA_CHILL', 1);
+      if (title.includes('雙拉鍊') || title.includes('雨衣')) this.achievementManager?.addProgress('YELLOW_RAINCOAT_HERO', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -576,6 +579,9 @@ class GameApp {
       if (title.includes('純理髮') || title.includes('超低風阻')) this.achievementManager?.addProgress('BARBER_AERO_BOOST', 1);
       if (title.includes('土地公') || title.includes('誠心參拜')) this.achievementManager?.addProgress('EARTH_GOD_BLESSING', 1);
       if (title.includes('生大蒜') || title.includes('香腸配生大蒜')) this.achievementManager?.addProgress('SAUSAGE_GARLIC_TURBO', 1);
+      if (title.includes('機車行') || title.includes('排氣檢驗')) this.achievementManager?.addProgress('SCOOTER_REPAIR_PRO', 1);
+      if (title.includes('青草巷') || title.includes('百草茶')) this.achievementManager?.addProgress('HERBAL_TEA_CHILL', 1);
+      if (title.includes('雙拉鍊') || title.includes('雨衣')) this.achievementManager?.addProgress('YELLOW_RAINCOAT_HERO', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

@@ -7249,6 +7249,268 @@ export class ModelFactory {
 
     return cart;
   }
+
+  // 48. Traditional Taiwanese Scooter Repair & Emission Test Station (傳統機車行與排氣定檢站)
+  createScooterRepairShop() {
+    const shop = new THREE.Group();
+    shop.name = 'scooterRepairShop';
+    shop.userData = { type: 'scooterRepairShop' };
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.7 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.75, roughness: 0.25 });
+    const liftMat = new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.4 }); // Industrial yellow lift
+    const tireRubberMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85 });
+
+    // 1. Garage Workshop Facade & Interior Bay
+    const facade = new THREE.Mesh(new THREE.BoxGeometry(4.8, 3.4, 2.2), wallMat);
+    facade.position.set(0, 1.7, 0);
+    shop.add(facade);
+
+    // Roll-up overhead shutter header
+    const shutterHeader = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.45, 0.3), steelMat);
+    shutterHeader.position.set(0, 2.8, 1.05);
+    shop.add(shutterHeader);
+
+    // Signboard: "正大機車專業行 機車排氣定檢合格站 免費充氣 道路救援"
+    const signTex = this.createTextTexture('正大機車行', '#ffffff', '#0277bd', 32, '排氣定檢合格站 免費打氣 道路救援 大小保養');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 0.7),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 3.2, 1.12);
+    shop.add(sign);
+
+    // Environmental Protection Bureau Green Label Emission Totem (環保局排氣定檢合格標章)
+    const epbTex = this.createTextTexture('排氣定檢站', '#ffffff', '#2e7d32', 28, 'EPA QUALIFIED STATION');
+    const epbTotem = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.7, 1.4),
+      new THREE.MeshStandardMaterial({ map: epbTex })
+    );
+    epbTotem.position.set(2.1, 1.8, 1.12);
+    shop.add(epbTotem);
+
+    // 2. Heavy-duty Hydraulic Motorcycle Lift (機車專用油壓升降台)
+    const lift = new THREE.Group();
+    lift.name = 'hydraulicLift';
+    lift.position.set(-0.6, 0.05, 0.4);
+
+    const liftBase = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 2.0), steelMat);
+    liftBase.position.y = 0.04;
+    lift.add(liftBase);
+
+    const liftPlatform = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.06, 1.8), liftMat);
+    liftPlatform.position.y = 0.28;
+    lift.add(liftPlatform);
+
+    // Scissor linkage struts
+    const scissorL = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6), steelMat);
+    scissorL.rotation.x = Math.PI / 4;
+    scissorL.position.set(0.35, 0.16, 0);
+    lift.add(scissorL);
+
+    const scissorR = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6), steelMat);
+    scissorR.rotation.x = -Math.PI / 4;
+    scissorR.position.set(-0.35, 0.16, 0);
+    lift.add(scissorR);
+
+    shop.add(lift);
+    shop.userData.hydraulicLift = lift;
+
+    // 3. Overhead Pneumatic Air Hose Reel (氣壓自動捲線打氣管)
+    const airReel = new THREE.Group();
+    airReel.name = 'airHoseReel';
+    airReel.position.set(1.4, 2.5, 0.8);
+
+    const reelDrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.2, 0.18, 12),
+      new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.5 })
+    );
+    reelDrum.rotation.z = Math.PI / 2;
+    airReel.add(reelDrum);
+
+    // Yellow coiled air hose
+    const hoseCoil = new THREE.Mesh(
+      new THREE.TorusGeometry(0.18, 0.03, 8, 16),
+      new THREE.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.5 })
+    );
+    hoseCoil.rotation.y = Math.PI / 2;
+    airReel.add(hoseCoil);
+
+    shop.add(airReel);
+    shop.userData.airReel = airReel;
+
+    // 4. Scooter Tire Stack / Tire Rack (輪胎陳列架)
+    const tireRack = new THREE.Group();
+    tireRack.name = 'tireRack';
+    tireRack.position.set(-1.8, 0, 0.7);
+
+    for (let t = 0; t < 4; t++) {
+      const tire = new THREE.Mesh(
+        new THREE.TorusGeometry(0.25, 0.08, 10, 18),
+        tireRubberMat
+      );
+      tire.rotation.x = Math.PI / 2;
+      tire.position.y = 0.1 + t * 0.18;
+      tireRack.add(tire);
+    }
+    shop.add(tireRack);
+    shop.userData.tireRack = tireRack;
+
+    return shop;
+  }
+
+  // 49. Traditional Herbal Tea & Grass Jelly Shop (萬華青草巷百年老字號草藥茶鋪)
+  createHerbalTeaShop() {
+    const shop = new THREE.Group();
+    shop.name = 'herbalTeaShop';
+    shop.userData = { type: 'herbalTeaShop' };
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.8 });
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.5 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xffb300, metalness: 0.85, roughness: 0.2 });
+    const herbMat = new THREE.MeshStandardMaterial({ color: 0x33691e, roughness: 0.9 });
+
+    // 1. Herbal Shop Facade
+    const facade = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 1.8), woodMat);
+    facade.position.set(0, 1.7, 0);
+    shop.add(facade);
+
+    // Eaves with green glazed tiles
+    const eaves = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.25, 0.7), tileMat);
+    eaves.position.set(0, 3.25, 0.95);
+    shop.add(eaves);
+
+    // Signboard: "萬華青草巷 百年古早味 苦茶 百草茶 仙草蜜 清涼退火"
+    const signTex = this.createTextTexture('萬華百年青草茶', '#ffffff', '#1b5e20', 32, '退火生津 苦茶仙草 百草茶 生津止渴');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 0.7),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 3.0, 0.92);
+    shop.add(sign);
+
+    // 2. Giant Polished Brass Herbal Tea Cauldron (雙龍抱柱純銅大茶壺/保溫冷熱飲水槽)
+    const cauldronGroup = new THREE.Group();
+    cauldronGroup.name = 'teaCauldron';
+    cauldronGroup.position.set(-0.7, 0.95, 0.8);
+
+    const cauldronBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.3, 0.75, 16),
+      brassMat
+    );
+    cauldronGroup.add(cauldronBody);
+
+    const cauldronLid = new THREE.Mesh(
+      new THREE.ConeGeometry(0.38, 0.2, 16),
+      brassMat
+    );
+    cauldronLid.position.y = 0.45;
+    cauldronGroup.add(cauldronLid);
+
+    // Dual dispensing spigots
+    [-0.15, 0.15].forEach(sx => {
+      const spigot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.14, 8),
+        brassMat
+      );
+      spigot.rotation.x = Math.PI / 2;
+      spigot.position.set(sx, -0.15, 0.32);
+      cauldronGroup.add(spigot);
+    });
+
+    shop.add(cauldronGroup);
+    shop.userData.teaCauldron = cauldronGroup;
+
+    // 3. Hanging Bundles of Dried Medicinal Herbs (屋簷懸掛風乾青草束)
+    [-1.5, -0.1, 1.2, 1.8].forEach((hx) => {
+      const herbBundle = new THREE.Mesh(
+        new THREE.ConeGeometry(0.08, 0.55, 6),
+        herbMat
+      );
+      herbBundle.rotation.x = Math.PI;
+      herbBundle.position.set(hx, 2.7, 0.9);
+      shop.add(herbBundle);
+    });
+
+    return shop;
+  }
+
+  // 50. Scooter Waterfall Raincoat Street Peddler (暴雨機車族救星 雨衣阿姨活動小攤車)
+  createRaincoatVendor() {
+    const stall = new THREE.Group();
+    stall.name = 'raincoatVendor';
+    stall.userData = { type: 'raincoatVendor' };
+
+    const clothYellow = new THREE.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.3 }); // Iconic Taiwan yellow raincoat
+    const clothBlue = new THREE.MeshStandardMaterial({ color: 0x0288d1, roughness: 0.3 });
+    const clothPink = new THREE.MeshStandardMaterial({ color: 0xe91e63, roughness: 0.3 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.8 });
+    const umbrellaMat = new THREE.MeshStandardMaterial({ color: 0x0277bd, roughness: 0.4 });
+
+    // 1. Large Street Market Umbrella Awning (路邊營業遮雨大陽傘)
+    const umbrellaPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 2.4, 8),
+      new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.7 })
+    );
+    umbrellaPole.position.y = 1.2;
+    stall.add(umbrellaPole);
+
+    const umbrellaCanopy = new THREE.Mesh(
+      new THREE.ConeGeometry(1.6, 0.6, 12),
+      umbrellaMat
+    );
+    umbrellaCanopy.position.y = 2.4;
+    stall.add(umbrellaCanopy);
+
+    // 2. Folding Merchandise Display Table (折疊擺攤商品桌)
+    const table = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.75, 0.9), woodMat);
+    table.position.set(0, 0.38, 0);
+    stall.add(table);
+
+    // Signboard: "暴雨必備 雙拉鍊小飛俠雨衣 特價$100 加厚鞋套"
+    const signTex = this.createTextTexture('雨衣阿姨專賣', '#ffffff', '#e65100', 32, '雙拉鍊一件式雨衣 防暴雨鞋套 機車專用');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.6, 0.45),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 0.55, 0.46);
+    stall.add(sign);
+
+    // 3. Stacks of Packaged Raincoats in Taiwan Neon Colors (整齊堆疊的袋裝雨衣)
+    const colors = [clothYellow, clothBlue, clothPink];
+    for (let rx = -0.55; rx <= 0.55; rx += 0.55) {
+      for (let rz = -0.2; rz <= 0.2; rz += 0.25) {
+        const mat = colors[Math.floor(Math.random() * colors.length)];
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.2), mat);
+        pack.position.set(rx, 0.88, rz);
+        stall.add(pack);
+      }
+    }
+
+    // 4. Mannequin / Display Hanger with Iconic Bright Yellow Raincoat (招牌黃色一件式長雨衣)
+    const hangerGroup = new THREE.Group();
+    hangerGroup.name = 'yellowRaincoatDisplay';
+    hangerGroup.position.set(1.1, 0.7, 0);
+
+    const coatBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.35, 1.2, 10),
+      clothYellow
+    );
+    coatBody.position.y = 0.6;
+    hangerGroup.add(coatBody);
+
+    const coatHood = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 10, 10),
+      clothYellow
+    );
+    coatHood.position.y = 1.25;
+    hangerGroup.add(coatHood);
+
+    stall.add(hangerGroup);
+    stall.userData.raincoatDisplay = hangerGroup;
+
+    return stall;
+  }
 }
 
 
