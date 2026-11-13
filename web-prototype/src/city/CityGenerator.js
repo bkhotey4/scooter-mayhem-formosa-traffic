@@ -57,8 +57,8 @@ export class CityGenerator {
   }
 
   createGroundAndRoads() {
-    // 1. Asphalt Ground (expanded to 540m x 900m)
-    const groundGeo = new THREE.PlaneGeometry(540, 900);
+    // 1. Asphalt Ground (expanded to 760m x 1260m)
+    const groundGeo = new THREE.PlaneGeometry(760, 1260);
     groundGeo.rotateX(-Math.PI / 2);
     const ground = new THREE.Mesh(groundGeo, this.factory.materials.asphalt);
     ground.receiveShadow = true;
@@ -729,7 +729,16 @@ export class CityGenerator {
       { x: 65.0, z: 345, name: '信義都會商圈 101精品旗艦店貴婦' },
       { x: 210.0, z: 115, name: '松山慈祐宮 香客服務處陳主事' },
       { x: 0.0, z: -420, name: '陽明山冷水坑 觀景台熱血登山客' },
-      { x: -65.0, z: 420, name: '世貿展覽大廳 科技展專業Showgirl' }
+      { x: -65.0, z: 420, name: '世貿展覽大廳 科技展專業Showgirl' },
+      // Phase 23 Mega Greater Taipei & Outer River Districts (大台北全域擴張 8 大新外送點)
+      { x: -180.0, z: -540, name: '淡水漁人碼頭 情人橋街頭情侶' },
+      { x: 80.0, z: -480, name: '士林夜市 豪大大雞排排隊學生' },
+      { x: -310.0, z: -120, name: '重新橋跳蚤市場 古玩尋寶老伯' },
+      { x: -310.0, z: 200, name: '二重疏洪道公園 直排輪滑板教練' },
+      { x: -120.0, z: 540, name: '木柵貓空 邀月茶坊品茶泡茶師' },
+      { x: 120.0, z: 540, name: '台北動物園 穿山甲館熱血保育員' },
+      { x: 310.0, z: 60, name: '台北流行音樂中心 彩排獨立樂團主唱' },
+      { x: 310.0, z: -200, name: '南港軟體經貿園區 熬夜加班AI工程師' }
     ];
 
     dropCoords.forEach((coord, idx) => {

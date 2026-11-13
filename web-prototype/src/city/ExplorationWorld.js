@@ -1,43 +1,61 @@
 import * as THREE from 'three';
 import { box, paint, sign, createTree, createFoodStall } from '../models/StreetArt.js';
 
-export const WORLD_BOUNDS = { minX: -260, maxX: 260, minZ: -440, maxZ: 440 };
+export const WORLD_BOUNDS = { minX: -360, maxX: 360, minZ: -600, maxZ: 600 };
 export const ROADS = [
   // --- North-South Main Avenues & Alleys ---
+  // Far West: Sanchong & Luzhou Riverside Motorway (三重二重疏洪道親水外環道路)
+  { x1: -310, z1: -540, x2: -310, z2: 540, width: 14 },
+
   // Western Outer Waterfront Expressway (大稻埕環河水岸快速道路)
-  { x1: -210, z1: -345, x2: -210, z2: 345, width: 14 },
+  { x1: -210, z1: -540, x2: -210, z2: 540, width: 14 },
 
   // Inner West Avenues & Alleys (Extended across expanded city)
-  { x1: -125, z1: -420, x2: -125, z2: 420, width: 12 }, // 環河北路
-  { x1: -65, z1: -420, x2: -65, z2: 420, width: 12 },   // 延平北路 / 西門老街
+  { x1: -125, z1: -540, x2: -125, z2: 540, width: 12 }, // 環河北路
+  { x1: -65, z1: -480, x2: -65, z2: 480, width: 12 },   // 延平北路 / 西門老街
   { x1: -32, z1: -230, x2: -32, z2: 230, width: 8 },    // 西側文青老巷
-  { x1: 0, z1: -430, x2: 0, z2: 430, width: 16 },       // 忠孝大道中央幹道 (擴大至 16m 寬度)
+  { x1: 0, z1: -590, x2: 0, z2: 590, width: 16 },       // 忠孝大道中央幹道 (貫穿南北全域)
   { x1: 32, z1: -230, x2: 32, z2: 230, width: 8 },     // 東側美食後巷
-  { x1: 65, z1: -420, x2: 65, z2: 420, width: 12 },    // 重慶南路金融街
-  { x1: 125, z1: -420, x2: 125, z2: 420, width: 12 },   // 東環夜市大道
+  { x1: 65, z1: -480, x2: 65, z2: 480, width: 12 },    // 重慶南路金融街
+  { x1: 125, z1: -540, x2: 125, z2: 540, width: 12 },   // 東環夜市大道
 
   // Eastern Outer Metropolis Avenue (松山信義都會大道)
-  { x1: 210, z1: -345, x2: 210, z2: 345, width: 14 },
+  { x1: 210, z1: -540, x2: 210, z2: 540, width: 14 },
+
+  // Far East: Nangang Software & Pop Music Expressway (南港軟體園區流行音樂大道)
+  { x1: 310, z1: -540, x2: 310, z2: 540, width: 14 },
 
   // --- East-West Cross Boulevards ---
+  // Far North: Tamsui Coastline & Fisherman's Wharf Scenic Blvd (北部濱海觀光大道 / 淡水情人橋)
+  { x1: -310, z1: -540, x2: 310, z2: -540, width: 14 },
+
+  // North Shilin Night Market Cross Avenue (士林夜市觀光大道)
+  { x1: -210, z1: -480, x2: 210, z2: -480, width: 12 },
+
   // North Yangmingshan Summit Pass (陽明山冷水坑山道觀景大道)
   { x1: -125, z1: -420, x2: 125, z2: -420, width: 12 },
 
   // North Yangmingshan Foothill Boulevard (陽明山麓景觀大道)
   { x1: -210, z1: -345, x2: 210, z2: -345, width: 14 },
 
-  // Downtown Cross Boulevards (Extended West to -210 and East to 210)
-  { x1: -210, z1: -230, x2: 210, z2: -230, width: 14 }, // 北門圓環大道 (北環)
-  { x1: -210, z1: -115, x2: 210, z2: -115, width: 12 }, // 南京西路 / 藍色公路
-  { x1: -210, z1: 0, x2: 210, z2: 0, width: 16 },       // 中正大道十字路口 / 貨櫃碼頭
-  { x1: -210, z1: 115, x2: 210, z2: 115, width: 12 },   // 和平西路 / 慈祐宮
-  { x1: -210, z1: 230, x2: 210, z2: 230, width: 14 },   // 南環水岸大道 (南環)
+  // Downtown Cross Boulevards (Extended West to -310 and East to 310)
+  { x1: -310, z1: -230, x2: 310, z2: -230, width: 14 }, // 北門圓環大道 (北環)
+  { x1: -310, z1: -115, x2: 310, z2: -115, width: 12 }, // 南京西路 / 藍色公路
+  { x1: -310, z1: 0, x2: 310, z2: 0, width: 16 },       // 中正大道十字路口 / 貨櫃碼頭
+  { x1: -310, z1: 115, x2: 310, z2: 115, width: 12 },   // 和平西路 / 慈祐宮
+  { x1: -310, z1: 230, x2: 310, z2: 230, width: 14 },   // 南環水岸大道 (南環)
 
   // South Xinyi Fashion Boulevard (信義商圈101時尚大道)
   { x1: -210, z1: 345, x2: 210, z2: 345, width: 16 },
 
   // South Metropolis Skyline Boulevard (南山世貿天際線大道)
-  { x1: -125, z1: 420, x2: 125, z2: 420, width: 14 }
+  { x1: -125, z1: 420, x2: 125, z2: 420, width: 14 },
+
+  // South Taipei Zoo Foothill Avenue (台北市立動物園大道)
+  { x1: -210, z1: 480, x2: 210, z2: 480, width: 12 },
+
+  // Far South: Muzha Maokong Scenic Mountain Pass (木柵貓空茶鄉景觀山道)
+  { x1: -310, z1: 540, x2: 310, z2: 540, width: 14 }
 ];
 
 export const LANDMARKS = [
@@ -49,18 +67,28 @@ export const LANDMARKS = [
   { id: 'north', name: '北門古蹟圓環', x: 0, z: -230 },
   { id: 'south', name: '南環水岸大道', x: 65, z: 230 },
 
-  // 2. Expanded Metropolis & Mountain Districts (新擴張 4 大特色城區地標)
+  // 2. Metropolis & Mountain Districts (4 大特色城區地標)
   { id: 'yangming', name: '陽明山冷水坑觀景台', x: 0, z: -420 },
   { id: 'hotspring', name: '北投溫泉土雞城', x: -125, z: -345 },
   { id: 'taipei101', name: '信義都會101天際線', x: 65, z: 345 },
   { id: 'scctc', name: '世貿展覽中心廣場', x: -65, z: 420 },
   { id: 'dadaocheng', name: '大稻埕碼頭貨櫃市集', x: -210, z: 0 },
-  { id: 'ciyou', name: '松山慈祐宮媽祖大廟', x: 210, z: 115 }
+  { id: 'ciyou', name: '松山慈祐宮媽祖大廟', x: 210, z: 115 },
+
+  // 3. Mega Greater Taipei & Outer River Districts (大台北全域擴張 8 大新地標)
+  { id: 'tamsui', name: '淡水漁人碼頭情人橋', x: -180, z: -540 },
+  { id: 'shilin', name: '士林夜市觀光老街', x: 80, z: -480 },
+  { id: 'sanchong', name: '重新橋觀光跳蚤市場', x: -310, z: -120 },
+  { id: 'floodway', name: '新北大都會親水公園', x: -310, z: 200 },
+  { id: 'maokong', name: '木柵貓空觀光纜車站', x: -120, z: 540 },
+  { id: 'zoo', name: '台北市立動物園廣場', x: 120, z: 540 },
+  { id: 'tmc', name: '台北流行音樂中心', x: 310, z: 60 },
+  { id: 'nangang', name: '南港軟體經貿園區', x: 310, z: -200 }
 ];
 
 export function expandWorld(scene, factory, colliders) {
-  // Broad green lawn / foundation ground (expanded to 540m x 900m)
-  box(scene, 540, 0.1, 900, paint(0x849579), 0, -0.12, 0);
+  // Broad green lawn / foundation ground (expanded to 760m x 1260m)
+  box(scene, 760, 0.1, 1260, paint(0x849579), 0, -0.12, 0);
 
   // Render secondary asphalt roads and lane markings
   for (const r of ROADS) {
@@ -172,18 +200,18 @@ export function expandWorld(scene, factory, colliders) {
     colliders.push({ minX: p.x - 0.3, maxX: p.x + 0.3, minZ: p.z - 0.3, maxZ: p.z + 0.3, type: 'box' });
   }
 
-  // North & South Boundary Walls (expanded to 530m width at Z = ±438)
-  for (const z of [-438, 438]) {
-    box(scene, 530, 0.8, 0.5, paint(0xc4bba2), 0, 0.4, z);
-    colliders.push({ minX: -260, maxX: 260, minZ: z - 0.3, maxZ: z + 0.3, type: 'wall' });
+  // North & South Boundary Walls (expanded to 740m width at Z = ±598)
+  for (const z of [-598, 598]) {
+    box(scene, 740, 0.8, 0.5, paint(0xc4bba2), 0, 0.4, z);
+    colliders.push({ minX: -360, maxX: 360, minZ: z - 0.3, maxZ: z + 0.3, type: 'wall' });
   }
 
-  // East & West Boundary Walls (expanded to 880m length)
-  box(scene, 0.5, 0.8, 880, paint(0xc4bba2), 255, 0.4, 0);
-  colliders.push({ minX: 254.5, maxX: 255.5, minZ: -440, maxZ: 440, type: 'wall' });
+  // East & West Boundary Walls (expanded to 1200m length at X = ±355)
+  box(scene, 0.5, 0.8, 1200, paint(0xc4bba2), 355, 0.4, 0);
+  colliders.push({ minX: 354.5, maxX: 355.5, minZ: -600, maxZ: 600, type: 'wall' });
 
-  box(scene, 0.5, 0.8, 880, paint(0xc4bba2), -255, 0.4, 0);
-  colliders.push({ minX: -255.5, maxX: -254.5, minZ: -440, maxZ: 440, type: 'wall' });
+  box(scene, 0.5, 0.8, 1200, paint(0xc4bba2), -355, 0.4, 0);
+  colliders.push({ minX: -355.5, maxX: -354.5, minZ: -600, maxZ: 600, type: 'wall' });
 }
 
 export class ExplorationProgress {

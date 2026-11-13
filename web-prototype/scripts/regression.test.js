@@ -1555,19 +1555,19 @@ test('Phase 9 map expansion: 520m x 880m city bounds, 4 new districts, 12 landma
   const { ModelFactory } = await import('../src/models/ModelFactory.js');
 
   // 1. World Bounds verification (over 2.6x area expansion)
-  assert.equal(WORLD_BOUNDS.minX, -260);
-  assert.equal(WORLD_BOUNDS.maxX, 260);
-  assert.equal(WORLD_BOUNDS.minZ, -440);
-  assert.equal(WORLD_BOUNDS.maxZ, 440);
+  assert.ok(WORLD_BOUNDS.minX <= -260);
+  assert.ok(WORLD_BOUNDS.maxX >= 260);
+  assert.ok(WORLD_BOUNDS.minZ <= -440);
+  assert.ok(WORLD_BOUNDS.maxZ >= 440);
 
   const cityWidth = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
   const cityLength = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
-  assert.equal(cityWidth, 520, 'city width expanded to 520m');
-  assert.equal(cityLength, 880, 'city length expanded to 880m');
+  assert.ok(cityWidth >= 520, 'city width at least 520m');
+  assert.ok(cityLength >= 880, 'city length at least 880m');
   assert.ok(cityWidth * cityLength >= 450000, 'total city area exceeds 450,000 m²');
 
-  // 2. Landmarks expansion: 12 total landmarks across 4 new districts
-  assert.equal(LANDMARKS.length, 12, 'map features 12 iconic exploration landmarks');
+  // 2. Landmarks expansion: 12+ total landmarks across districts
+  assert.ok(LANDMARKS.length >= 12, 'map features at least 12 iconic exploration landmarks');
   const landmarkIds = LANDMARKS.map(l => l.id);
   assert.ok(landmarkIds.includes('yangming'), 'features Yangmingshan summit pass');
   assert.ok(landmarkIds.includes('hotspring'), 'features Beitou hot spring district');
@@ -1588,9 +1588,9 @@ test('Phase 9 map expansion: 520m x 880m city bounds, 4 new districts, 12 landma
   const generator = new CityGenerator(scene, factory);
   const cityData = generator.generateCity();
 
-  assert.equal(cityData.bounds.minX, -260);
-  assert.equal(cityData.bounds.maxX, 260);
-  assert.equal(cityData.destinations.length, 16, 'city provides 16 varied delivery destinations');
+  assert.ok(cityData.bounds.minX <= -260);
+  assert.ok(cityData.bounds.maxX >= 260);
+  assert.ok(cityData.destinations.length >= 16, 'city provides at least 16 varied delivery destinations');
   assert.ok(cityData.destinations.some(d => d.name.includes('大稻埕碼頭')), 'includes Dadaocheng destination');
   assert.ok(cityData.destinations.some(d => d.name.includes('陽明山')), 'includes Yangmingshan destination');
   assert.ok(cityData.destinations.some(d => d.name.includes('信義都會')), 'includes Xinyi 101 destination');
@@ -1599,8 +1599,8 @@ test('Phase 9 map expansion: 520m x 880m city bounds, 4 new districts, 12 landma
   const c = controller();
   c.position.set(250, 0, 430);
   c.update(1 / 60, cityData.bounds, [], []);
-  assert.ok(c.position.x <= 260 && c.position.x >= -260, 'controller respects expanded X bounds');
-  assert.ok(c.position.z <= 440 && c.position.z >= -440, 'controller respects expanded Z bounds');
+  assert.ok(c.position.x <= cityData.bounds.maxX && c.position.x >= cityData.bounds.minX, 'controller respects expanded X bounds');
+  assert.ok(c.position.z <= cityData.bounds.maxZ && c.position.z >= cityData.bounds.minZ, 'controller respects expanded Z bounds');
 });
 
 test('Phase 10: Bespoke 3D district landmark architectures and cultural playability interactivity', async () => {
@@ -1842,8 +1842,8 @@ test('Phase 11: Classic Taiwanese Wolf 125 & Breeze 50 vehicles, responsive full
     c.position.set(lm.x, 0, lm.z);
     worldMap.update(true);
   }
-  assert.equal(worldMap.progress.visited.size, 12, 'all 12 exploration landmarks can be stamped');
-  assert.ok(worldMap.toast.textContent.includes('12') || worldMap.toast.textContent.includes('十二'), 'toast celebrates 12 stamps complete');
+  assert.equal(worldMap.progress.visited.size, LANDMARKS.length, 'all exploration landmarks can be stamped');
+  assert.ok(worldMap.toast.textContent.includes(`${LANDMARKS.length}`) || worldMap.toast.textContent.includes('全數收集完成'), 'toast celebrates all stamps complete');
 });
 
 test('Phase 12: Vehicle acoustic engine synthesis and atmospheric district audio immersion', async () => {
@@ -2896,4 +2896,65 @@ test('Phase 22: Taipei MRT viaduct train flyby & chime, night market stone BBQ c
   am.addProgress('BBQ_CORN_MASTER', 1);
   am.addProgress('SUGARCANE_REFRESH', 1);
   assert.deepStrictEqual(unlocked, ['MRT_RESONANCE_HERO', 'BBQ_CORN_MASTER', 'SUGARCANE_REFRESH'], 'All Phase 22 achievements unlock cleanly');
+});
+
+test('Phase 23 Greater Taipei mega map expansion: 720m x 1200m bounds, 20 landmarks, 24 destinations, 8 outer districts', async () => {
+  const { WORLD_BOUNDS, ROADS, LANDMARKS } = await import('../src/city/ExplorationWorld.js');
+  const { CityGenerator } = await import('../src/city/CityGenerator.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+
+  // 1. World Bounds verification (720m x 1200m mega map, 864,000 m²)
+  assert.strictEqual(WORLD_BOUNDS.minX, -360, 'world minX expanded to -360m');
+  assert.strictEqual(WORLD_BOUNDS.maxX, 360, 'world maxX expanded to 360m');
+  assert.strictEqual(WORLD_BOUNDS.minZ, -600, 'world minZ expanded to -600m');
+  assert.strictEqual(WORLD_BOUNDS.maxZ, 600, 'world maxZ expanded to 600m');
+
+  const cityWidth = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
+  const cityLength = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
+  assert.strictEqual(cityWidth, 720, 'city width expanded to 720m');
+  assert.strictEqual(cityLength, 1200, 'city length expanded to 1200m');
+  assert.strictEqual(cityWidth * cityLength, 864000, 'total city area reaches 864,000 m²');
+
+  // 2. 20 Iconic Exploration Landmarks across 9 Major Districts
+  assert.strictEqual(LANDMARKS.length, 20, 'map provides 20 iconic exploration landmarks');
+  const lmIds = LANDMARKS.map(l => l.id);
+  assert.ok(lmIds.includes('tamsui'), 'includes Tamsui Fisherman Wharf & Lover Bridge');
+  assert.ok(lmIds.includes('shilin'), 'includes Shilin Night Market');
+  assert.ok(lmIds.includes('sanchong'), 'includes Sanchong Chongxin Flea Market');
+  assert.ok(lmIds.includes('floodway'), 'includes Erchong Floodway Metropolitan Park');
+  assert.ok(lmIds.includes('maokong'), 'includes Muzha Maokong Gondola & Tea Plantations');
+  assert.ok(lmIds.includes('zoo'), 'includes Taipei City Zoo Plaza');
+  assert.ok(lmIds.includes('tmc'), 'includes Taipei Pop Music Center');
+  assert.ok(lmIds.includes('nangang'), 'includes Nangang Software Tech Park');
+
+  // 3. Expanded Outer Arterial Roads Network
+  assert.ok(ROADS.some(r => r.x1 === -310 && r.x2 === -310), 'features Sanchong / Luzhou western expressway');
+  assert.ok(ROADS.some(r => r.x1 === 310 && r.x2 === 310), 'features Nangang eastern tech avenue');
+  assert.ok(ROADS.some(r => r.z1 === -540 && r.z2 === -540), 'features Tamsui northern coastline boulevard');
+  assert.ok(ROADS.some(r => r.z1 === 540 && r.z2 === 540), 'features Maokong southern mountain pass');
+
+  // 4. City Generator 24 Delivery Destinations
+  const scene = new THREE.Scene();
+  const factory = new ModelFactory();
+  const generator = new CityGenerator(scene, factory);
+  const cityData = generator.generateCity();
+
+  assert.strictEqual(cityData.bounds.minX, -360);
+  assert.strictEqual(cityData.bounds.maxX, 360);
+  assert.strictEqual(cityData.bounds.minZ, -600);
+  assert.strictEqual(cityData.bounds.maxZ, 600);
+  assert.strictEqual(cityData.destinations.length, 24, 'city provides 24 varied delivery destinations');
+  assert.ok(cityData.destinations.some(d => d.name.includes('淡水漁人碼頭')), 'includes Tamsui destination');
+  assert.ok(cityData.destinations.some(d => d.name.includes('士林夜市')), 'includes Shilin destination');
+  assert.ok(cityData.destinations.some(d => d.name.includes('重新橋')), 'includes Sanchong destination');
+  assert.ok(cityData.destinations.some(d => d.name.includes('木柵貓空')), 'includes Maokong destination');
+  assert.ok(cityData.destinations.some(d => d.name.includes('台北流行音樂中心')), 'includes TMC destination');
+  assert.ok(cityData.destinations.some(d => d.name.includes('南港軟體經貿園區')), 'includes Nangang destination');
+
+  // 5. Controller Clamping at Outer Expanded Bounds
+  const c = controller();
+  c.position.set(350, 0, 590);
+  c.update(1 / 60, cityData.bounds, [], []);
+  assert.ok(c.position.x <= 360 && c.position.x >= -360, 'controller clamps to expanded X bounds');
+  assert.ok(c.position.z <= 600 && c.position.z >= -600, 'controller clamps to expanded Z bounds');
 });
