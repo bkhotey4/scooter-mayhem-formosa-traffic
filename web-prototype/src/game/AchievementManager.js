@@ -459,6 +459,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  MRT_RESONANCE_HERO: {
+    id: 'MRT_RESONANCE_HERO',
+    title: '【捷運音速共振】',
+    desc: '在台北捷運高架列車呼嘯過頂時極速衝刺觸發超頻！',
+    icon: '🚇',
+    points: 1800,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  BBQ_CORN_MASTER: {
+    id: 'BBQ_CORN_MASTER',
+    title: '【炭烤玉米老饕】',
+    desc: '在夜市石頭炭烤玉米攤品嚐刷滿獨門沙茶醬的烤珍珠玉米！',
+    icon: '🌽',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  SUGARCANE_REFRESH: {
+    id: 'SUGARCANE_REFRESH',
+    title: '【白玉甘蔗汁生津】',
+    desc: '在雙鋼輪現榨甘蔗汁攤大口暢飲冰鎮甘蔗原汁！',
+    icon: '🥤',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

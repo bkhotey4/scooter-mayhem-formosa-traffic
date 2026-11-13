@@ -45,6 +45,9 @@ export class TrafficSystem {
     this.postalScooters = [];
     this.weddingCars = [];
     this.taipowerBucketTrucks = [];
+    this.mrtViaducts = [];
+    this.bbqCornStalls = [];
+    this.sugarCaneCarts = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -1176,6 +1179,61 @@ export class TrafficSystem {
         pos: truck.position,
         rotY: cfg.rotY,
         strobe: truck.userData.strobe,
+        cooldown: 0
+      });
+    });
+
+    // 54. Taipei Metro MRT Elevated Viaduct & Commuter Train Flyby (台北捷運高架橋與電聯車穿梭)
+    const mrtConfigs = [
+      { x: 0, z: -240, rotY: 0 }
+    ];
+    mrtConfigs.forEach((cfg, idx) => {
+      const viaduct = this.factory.createMrtViaductSystem();
+      viaduct.position.set(cfg.x, 0, cfg.z);
+      viaduct.rotation.y = cfg.rotY;
+      this.scene.add(viaduct);
+      this.mrtViaducts.push({
+        id: `mrt_${idx}`,
+        mesh: viaduct,
+        pos: viaduct.position,
+        train: viaduct.userData.mrtTrain,
+        trainDir: 1,
+        cooldown: 0
+      });
+    });
+
+    // 55. Night Market Stone-Roasted BBQ Corn Stall (夜市石頭碳烤珍珠玉米攤與沙茶醬刷)
+    const cornConfigs = [
+      { x: 175, z: 120, rotY: -Math.PI / 2 }
+    ];
+    cornConfigs.forEach((cfg, idx) => {
+      const stall = this.factory.createBbqCornStall();
+      stall.position.set(cfg.x, 0, cfg.z);
+      stall.rotation.y = cfg.rotY;
+      this.scene.add(stall);
+      this.bbqCornStalls.push({
+        id: `corn_${idx}`,
+        mesh: stall,
+        pos: stall.position,
+        rotisserie: stall.userData.cornRotisserie,
+        cooldown: 0
+      });
+    });
+
+    // 56. Traditional Sugarcane Juice Cart with Dual Gear Press (現榨白玉甘蔗原汁雙鋼輪攤車)
+    const caneConfigs = [
+      { x: -95, z: -40, rotY: Math.PI }
+    ];
+    caneConfigs.forEach((cfg, idx) => {
+      const cart = this.factory.createSugarCaneCart();
+      cart.position.set(cfg.x, 0, cfg.z);
+      cart.rotation.y = cfg.rotY;
+      this.scene.add(cart);
+      this.sugarCaneCarts.push({
+        id: `cane_${idx}`,
+        mesh: cart,
+        pos: cart.position,
+        gears: cart.userData.caneGears,
         cooldown: 0
       });
     });
@@ -3550,6 +3608,54 @@ export class TrafficSystem {
         this.sound?.playElectricArc?.();
         this.triggerCombo('【台電高空雲梯極限飛越】避開高壓電弧！離地騰空大迴旋！', 620);
         this.sound?.speak?.('台電維修斜坡大彈跳！高空飛越超刺激！');
+      }
+    });
+
+    // 54. Update Taipei Metro MRT Elevated Viaduct & Commuter Train Flyby (台北捷運高架橋與電聯車穿梭)
+    this.mrtViaducts.forEach(viaduct => {
+      if (viaduct.train) {
+        viaduct.train.position.x += (viaduct.trainDir || 1) * 22 * dt;
+        if (viaduct.train.position.x > 60) {
+          viaduct.train.position.x = -60;
+        }
+      }
+      if (viaduct.cooldown > 0) viaduct.cooldown -= dt;
+      const distUnder = Math.hypot(playerPos.x - viaduct.pos.x, playerPos.z - viaduct.pos.z);
+      if (distUnder < 12.0 && playerSpeed > 25 && viaduct.cooldown <= 0 && !playerController.isCrashed) {
+        viaduct.cooldown = 15.0;
+        playerController.triggerNitro?.(5.0);
+        this.sound?.playMrtChime?.();
+        this.triggerCombo('【捷運高架音速共振】捷運列車呼嘯過頂！重低音引擎共鳴超頻爆發！', 680);
+        this.sound?.speak?.('捷運進站！列車呼嘯過頂！音速共振全速超頻！');
+      }
+    });
+
+    // 55. Update Night Market BBQ Corn Stalls (夜市石頭炭烤珍珠玉米攤與沙茶醬刷)
+    this.bbqCornStalls.forEach(stall => {
+      if (stall.rotisserie) stall.rotisserie.rotation.x += dt * 3.5;
+      if (stall.cooldown > 0) stall.cooldown -= dt;
+      const dist = playerPos.distanceTo(stall.pos);
+      if (dist < 4.2 && stall.cooldown <= 0 && !playerController.isCrashed) {
+        stall.cooldown = 16.0;
+        if (this.onBonusCash) this.onBonusCash(35);
+        this.sound?.playBbqCornSizzle?.();
+        this.triggerCombo('【夜市石頭碳烤玉米】古早味獨門沙茶醬刷滿！香氣四溢能量爆發！', 540);
+        this.sound?.speak?.('現烤珍珠玉米出爐！沙茶醬刷滿！吃飽再出發！');
+      }
+    });
+
+    // 56. Update Traditional Sugarcane Juice Carts (現榨白玉甘蔗原汁雙鋼輪攤車)
+    this.sugarCaneCarts.forEach(cart => {
+      if (cart.gears) cart.gears.rotation.z += dt * 5.0;
+      if (cart.cooldown > 0) cart.cooldown -= dt;
+      const dist = playerPos.distanceTo(cart.pos);
+      if (dist < 4.0 && cart.cooldown <= 0 && !playerController.isCrashed) {
+        cart.cooldown = 16.0;
+        playerController.engineTemp = 0.1;
+        playerController.stability = 1.0;
+        this.sound?.playSugarCanePress?.();
+        this.triggerCombo('【現榨白玉甘蔗原汁】香甜沁涼生津解渴！引擎低溫超頻持久續航！', 500);
+        this.sound?.speak?.('白玉甘蔗原汁好喝退火！引擎瞬間冷卻超順暢！');
       }
     });
 

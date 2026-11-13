@@ -2793,3 +2793,107 @@ test('Phase 21: Chunghwa Post scooter slipstream escort, wedding convoy firecrac
   am.addProgress('TAIPOWER_RAMP_FLYER', 1);
   assert.deepStrictEqual(unlocked, ['POSTAL_ESCORT_HERO', 'WEDDING_CONVOY_BLESSING', 'TAIPOWER_RAMP_FLYER'], 'All Phase 21 achievements unlock cleanly');
 });
+
+test('Phase 22: Taipei MRT viaduct train flyby & chime, night market stone BBQ corn, and sugarcane press cart', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { AchievementManager, ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+
+  const factory = new ModelFactory();
+
+  // 1. Bespoke 3D Cultural Models
+  const mrt = factory.createMrtViaductSystem();
+  assert.strictEqual(mrt.name, 'mrtViaductSystem', 'ModelFactory creates mrtViaductSystem');
+  assert.ok(mrt.userData.mrtTrain, 'MRT viaduct has streamlined commuter train');
+
+  const corn = factory.createBbqCornStall();
+  assert.strictEqual(corn.name, 'bbqCornStall', 'ModelFactory creates bbqCornStall');
+  assert.ok(corn.userData.cornRotisserie, 'BBQ corn stall has rotating skewer rotisserie');
+  assert.ok(corn.userData.bbqBrush, 'BBQ corn stall has shacha sauce brush');
+
+  const cane = factory.createSugarCaneCart();
+  assert.strictEqual(cane.name, 'sugarCaneCart', 'ModelFactory creates sugarCaneCart');
+  assert.ok(cane.userData.caneGears, 'Sugarcane cart has dual heavy steel press gears');
+  assert.ok(cane.userData.caneBundle, 'Sugarcane cart has bundled green sugarcane stalks');
+
+  // 2. TrafficSystem Grid Spawning
+  const scene = new THREE.Scene();
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+
+  assert.ok(traffic.mrtViaducts.length >= 1, 'TrafficSystem spawns Taipei MRT viaduct');
+  assert.ok(traffic.bbqCornStalls.length >= 1, 'TrafficSystem spawns night market BBQ corn stall');
+  assert.ok(traffic.sugarCaneCarts.length >= 1, 'TrafficSystem spawns fresh sugarcane juice cart');
+
+  let combos = [];
+  let bonusCash = 0;
+  traffic.onComboEvent = (title) => { combos.push(title); };
+  traffic.onBonusCash = (amt) => { bonusCash += amt; };
+
+  // 3. Taipei MRT Elevated Viaduct Train Flyby & Resonance
+  const mv = traffic.mrtViaducts[0];
+  const initialTrainX = mv.train.position.x;
+  let mrtNitroTriggered = false;
+  const mrtController = {
+    position: new THREE.Vector3(mv.pos.x, 0, mv.pos.z),
+    getSpeedKmH: () => 36,
+    speed: 10,
+    isCrashed: false,
+    triggerNitro: (dur) => { mrtNitroTriggered = true; }
+  };
+  traffic.update(0.1, mrtController);
+  assert.ok(mv.train.position.x > initialTrainX, 'MRT commuter train advances along viaduct track');
+  assert.strictEqual(mrtNitroTriggered, true, 'Speeding underneath MRT viaduct triggers sonic resonance nitro');
+  assert.ok(combos.some(c => c.includes('捷運高架音速共振')), 'Awards 捷運高架音速共振 combo');
+
+  // 4. Night Market Stone-Roasted BBQ Corn
+  const cs = traffic.bbqCornStalls[0];
+  const initialRotX = cs.rotisserie.rotation.x;
+  const cornController = {
+    position: new THREE.Vector3(cs.pos.x, 0, cs.pos.z + 1.8),
+    getSpeedKmH: () => 16,
+    speed: 4.5,
+    isCrashed: false
+  };
+  traffic.update(0.1, cornController);
+  assert.ok(cs.rotisserie.rotation.x > initialRotX, 'Corn skewers spin on rotisserie');
+  assert.ok(bonusCash >= 35, 'BBQ corn stall awards $35 bonus cash');
+  assert.ok(combos.some(c => c.includes('夜市石頭碳烤玉米')), 'Awards 夜市石頭碳烤玉米 combo');
+
+  // 5. Fresh Sugarcane Juice Cart
+  const sc = traffic.sugarCaneCarts[0];
+  const initialGearZ = sc.gears.rotation.z;
+  const caneController = {
+    position: new THREE.Vector3(sc.pos.x, 0, sc.pos.z + 1.8),
+    getSpeedKmH: () => 18,
+    speed: 5,
+    isCrashed: false,
+    engineTemp: 0.95,
+    stability: 0.3
+  };
+  traffic.update(0.1, caneController);
+  assert.ok(sc.gears.rotation.z > initialGearZ, 'Sugarcane press gears rotate mechanically');
+  assert.strictEqual(caneController.engineTemp, 0.1, 'Sugarcane juice chills engine temp');
+  assert.strictEqual(caneController.stability, 1.0, 'Sugarcane juice completely restores scooter stability');
+  assert.ok(combos.some(c => c.includes('現榨白玉甘蔗原汁')), 'Awards 現榨白玉甘蔗原汁 combo');
+
+  // 6. SoundManager Synthesis
+  const sound = new SoundManager();
+  assert.strictEqual(typeof sound.playMrtChime, 'function', 'SoundManager has playMrtChime');
+  assert.strictEqual(typeof sound.playBbqCornSizzle, 'function', 'SoundManager has playBbqCornSizzle');
+  assert.strictEqual(typeof sound.playSugarCanePress, 'function', 'SoundManager has playSugarCanePress');
+
+  // 7. Achievement Verification
+  assert.ok(ACHIEVEMENTS.MRT_RESONANCE_HERO, 'MRT_RESONANCE_HERO achievement defined');
+  assert.ok(ACHIEVEMENTS.BBQ_CORN_MASTER, 'BBQ_CORN_MASTER achievement defined');
+  assert.ok(ACHIEVEMENTS.SUGARCANE_REFRESH, 'SUGARCANE_REFRESH achievement defined');
+
+  const am = new AchievementManager(null);
+  let unlocked = [];
+  am.onUnlock = (a) => { unlocked.push(a.id); };
+  am.addProgress('MRT_RESONANCE_HERO', 1);
+  am.addProgress('BBQ_CORN_MASTER', 1);
+  am.addProgress('SUGARCANE_REFRESH', 1);
+  assert.deepStrictEqual(unlocked, ['MRT_RESONANCE_HERO', 'BBQ_CORN_MASTER', 'SUGARCANE_REFRESH'], 'All Phase 22 achievements unlock cleanly');
+});

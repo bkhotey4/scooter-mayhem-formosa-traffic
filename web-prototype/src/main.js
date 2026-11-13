@@ -455,6 +455,9 @@ class GameApp {
       if (title.includes('綠衣天使') || title.includes('中華郵政')) this.achievementManager?.addProgress('POSTAL_ESCORT_HERO', 1);
       if (title.includes('喜從天降') || title.includes('迎娶')) this.achievementManager?.addProgress('WEDDING_CONVOY_BLESSING', 1);
       if (title.includes('台電高空雲梯') || title.includes('台電工程')) this.achievementManager?.addProgress('TAIPOWER_RAMP_FLYER', 1);
+      if (title.includes('捷運高架') || title.includes('捷運列車')) this.achievementManager?.addProgress('MRT_RESONANCE_HERO', 1);
+      if (title.includes('石頭碳烤玉米') || title.includes('沙茶醬')) this.achievementManager?.addProgress('BBQ_CORN_MASTER', 1);
+      if (title.includes('白玉甘蔗') || title.includes('甘蔗原汁')) this.achievementManager?.addProgress('SUGARCANE_REFRESH', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -588,6 +591,9 @@ class GameApp {
       if (title.includes('綠衣天使') || title.includes('中華郵政')) this.achievementManager?.addProgress('POSTAL_ESCORT_HERO', 1);
       if (title.includes('喜從天降') || title.includes('迎娶')) this.achievementManager?.addProgress('WEDDING_CONVOY_BLESSING', 1);
       if (title.includes('台電高空雲梯') || title.includes('台電工程')) this.achievementManager?.addProgress('TAIPOWER_RAMP_FLYER', 1);
+      if (title.includes('捷運高架') || title.includes('捷運列車')) this.achievementManager?.addProgress('MRT_RESONANCE_HERO', 1);
+      if (title.includes('石頭碳烤玉米') || title.includes('沙茶醬')) this.achievementManager?.addProgress('BBQ_CORN_MASTER', 1);
+      if (title.includes('白玉甘蔗') || title.includes('甘蔗原汁')) this.achievementManager?.addProgress('SUGARCANE_REFRESH', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

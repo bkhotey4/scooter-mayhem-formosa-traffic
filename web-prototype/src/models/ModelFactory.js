@@ -7806,6 +7806,249 @@ export class ModelFactory {
 
     return truck;
   }
+
+  // 54. Taipei Metro MRT Elevated Viaduct & Commuter Train Flyby (台北捷運高架橋與電聯車穿梭)
+  createMrtViaductSystem() {
+    const group = new THREE.Group();
+    group.name = 'mrtViaductSystem';
+    group.userData = { type: 'mrtViaductSystem' };
+
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x9e9e9e, roughness: 0.8 });
+    const trackMat = new THREE.MeshStandardMaterial({ color: 0x424242, metalness: 0.6, roughness: 0.4 });
+    const trainMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.3 }); // White train body
+    const mrtBlueMat = new THREE.MeshStandardMaterial({ color: 0x0277bd, roughness: 0.4 }); // MRT Blue Line stripe
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x81d4fa, emissiveIntensity: 0.4 });
+    const headlightMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfffde7, emissiveIntensity: 2.5 });
+
+    // 1. Concrete Viaduct Bridge Deck & Twin Support Pillars (跨道高架橋與雙圓柱橋墩)
+    [-12, 12].forEach(px => {
+      const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 6.2, 16), concreteMat);
+      pier.position.set(px, 3.1, 0);
+      pier.castShadow = true;
+      group.add(pier);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 3.8), concreteMat);
+      cap.position.set(px, 6.2, 0);
+      group.add(cap);
+    });
+
+    // Elevated Bridge Track Bed (跨越道路的預力混凝土箱型梁)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(32, 0.8, 3.6), concreteMat);
+    deck.position.set(0, 6.6, 0);
+    group.add(deck);
+
+    // Twin Steel Rails
+    [-0.7, 0.7].forEach(rz => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(32, 0.12, 0.1), trackMat);
+      rail.position.set(0, 7.06, rz);
+      group.add(rail);
+    });
+
+    // Concrete Acoustic Guard Walls
+    [-1.75, 1.75].forEach(wz => {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(32, 1.1, 0.2), concreteMat);
+      wall.position.set(0, 7.55, wz);
+      group.add(wall);
+    });
+
+    // 2. Streamlined 3-Car Taipei MRT Commuter Train (台北捷運三節流線型電聯車)
+    const trainGroup = new THREE.Group();
+    trainGroup.name = 'mrtTrain';
+    trainGroup.position.set(0, 7.1, 0);
+
+    const carLength = 5.8;
+    [-1, 0, 1].forEach(carIdx => {
+      const car = new THREE.Group();
+      car.position.set(carIdx * (carLength + 0.3), 0, 0);
+
+      // Car Body
+      const carBody = new THREE.Mesh(new THREE.BoxGeometry(carLength, 1.6, 2.2), trainMat);
+      carBody.position.y = 0.9;
+      car.add(carBody);
+
+      // Iconic MRT Blue Stripe
+      const blueStripe = new THREE.Mesh(new THREE.BoxGeometry(carLength + 0.02, 0.3, 2.22), mrtBlueMat);
+      blueStripe.position.y = 0.7;
+      car.add(blueStripe);
+
+      // Passenger Windows with Interior Glow
+      [-1.5, 0, 1.5].forEach(wx => {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.5, 2.24), glassMat);
+        win.position.set(wx, 1.1, 0);
+        car.add(win);
+      });
+
+      // Front / Rear Aerodynamic Nose & Headlights on end cars
+      if (carIdx === 1) {
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.2, 4), trainMat);
+        nose.rotation.z = -Math.PI / 2;
+        nose.position.set(carLength / 2 + 0.45, 0.9, 0);
+        car.add(nose);
+
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), headlightMat);
+        light.position.set(carLength / 2 + 0.85, 0.8, 0);
+        car.add(light);
+      } else if (carIdx === -1) {
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.2, 4), trainMat);
+        nose.rotation.z = Math.PI / 2;
+        nose.position.set(-carLength / 2 - 0.45, 0.9, 0);
+        car.add(nose);
+      }
+
+      trainGroup.add(car);
+    });
+
+    group.add(trainGroup);
+    group.userData.mrtTrain = trainGroup;
+    return group;
+  }
+
+  // 55. Night Market Stone-Roasted BBQ Corn Stall (夜市石頭碳烤珍珠玉米攤與沙茶醬刷)
+  createBbqCornStall() {
+    const stall = new THREE.Group();
+    stall.name = 'bbqCornStall';
+    stall.userData = { type: 'bbqCornStall' };
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.75, roughness: 0.25 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.4 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.6 }); // Golden grilled corn
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.9 }); // Black river pebbles
+    const sauceMat = new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.5 }); // Dark shacha BBQ sauce
+
+    // 1. Mobile Street Pushcart Base
+    const table = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 1.1), redMat);
+    table.position.set(0, 0.45, 0);
+    stall.add(table);
+
+    // Signboard: "夜市石頭碳烤玉米 現烤珍珠玉米 獨門沙茶特調醬汁"
+    const signTex = this.createTextTexture('石頭炭烤玉米', '#ffffff', '#b71c1c', 32, '現烤珍珠玉米 獨門沙茶醬 素食可');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 0.5),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 0.45, 0.56);
+    stall.add(sign);
+
+    // 2. Stone Roaster Pit with Black River Pebbles & Glowing Coals (黑卵石燜烤爐)
+    const roaster = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 0.7), steelMat);
+    roaster.position.set(-0.3, 0.95, 0);
+    stall.add(roaster);
+
+    // River stones layer
+    const pebbles = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 0.08, 0.6),
+      stoneMat
+    );
+    pebbles.position.set(-0.3, 1.05, 0);
+    stall.add(pebbles);
+
+    // Glowing charcoal embers under the stones
+    const coalGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.04, 0.55),
+      new THREE.MeshStandardMaterial({ color: 0xff3d00, emissive: 0xff1744, emissiveIntensity: 2.2 })
+    );
+    coalGlow.position.set(-0.3, 1.02, 0);
+    stall.add(coalGlow);
+
+    // 3. Rotating Corn Cobs on Stainless Steel Skewers (烤架上滋滋旋轉的珍珠玉米)
+    const cornGroup = new THREE.Group();
+    cornGroup.name = 'cornRotisserie';
+    [-0.2, 0, 0.2].forEach(cz => {
+      const corn = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 10), yellowMat);
+      corn.rotation.z = Math.PI / 2;
+      corn.position.set(-0.3, 1.15, cz);
+      cornGroup.add(corn);
+    });
+    stall.add(cornGroup);
+    stall.userData.cornRotisserie = cornGroup;
+
+    // 4. Shacha BBQ Sauce Pot with Baster Brush (獨門沙茶醬料桶與調味刷)
+    const saucePot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.22, 12), steelMat);
+    saucePot.position.set(0.65, 0.98, 0.15);
+    stall.add(saucePot);
+
+    const sauceFill = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 12), sauceMat);
+    sauceFill.position.set(0.65, 1.07, 0.15);
+    stall.add(sauceFill);
+
+    const brush = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.35, 6), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    brush.rotation.z = 0.3;
+    brush.position.set(0.68, 1.18, 0.15);
+    brush.name = 'bbqBrush';
+    stall.add(brush);
+    stall.userData.bbqBrush = brush;
+
+    return stall;
+  }
+
+  // 56. Traditional Sugarcane Juice Cart with Dual Gear Press (現榨白玉甘蔗原汁雙鋼輪攤車)
+  createSugarCaneCart() {
+    const cart = new THREE.Group();
+    cart.name = 'sugarCaneCart';
+    cart.userData = { type: 'sugarCaneCart' };
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.75, roughness: 0.25 });
+    const caneGreenMat = new THREE.MeshStandardMaterial({ color: 0x558b2f, roughness: 0.5 }); // Fresh sugarcane stalks
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6d4c41, roughness: 0.8 });
+    const awningMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.5 });
+
+    // 1. Mobile Cart Body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 1.1), woodMat);
+    body.position.set(0, 0.45, 0);
+    cart.add(body);
+
+    // Green Striped Awning Eaves
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.15, 1.2), awningMat);
+    awning.position.set(0, 1.85, 0);
+    cart.add(awning);
+
+    // Awning Support Poles
+    [[-0.85, -0.45], [0.85, -0.45], [-0.85, 0.45], [0.85, 0.45]].forEach(([px, pz]) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 6), steelMat);
+      pole.position.set(px, 1.35, pz);
+      cart.add(pole);
+    });
+
+    // Signboard: "現榨白玉甘蔗汁 天然原汁 生津解渴 純天然不加糖"
+    const signTex = this.createTextTexture('白玉甘蔗原汁', '#ffffff', '#1b5e20', 32, '現點現榨 產地直送 天然甘甜 生津解渴');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.6, 0.45),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 0.5, 0.56);
+    cart.add(sign);
+
+    // 2. Dual Counter-Rotating Heavy Steel Press Gears (雙鋼輪齒輪連動榨汁機)
+    const gearsGroup = new THREE.Group();
+    gearsGroup.name = 'caneGears';
+    gearsGroup.position.set(-0.25, 1.12, 0);
+
+    [-0.12, 0.12].forEach((gx) => {
+      const gear = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.32, 14), steelMat);
+      gear.rotation.x = Math.PI / 2;
+      gear.position.set(gx, 0, 0);
+      gearsGroup.add(gear);
+    });
+    cart.add(gearsGroup);
+    cart.userData.caneGears = gearsGroup;
+
+    // 3. Bundled Stalks of Fresh Sugarcane (整捆現採新鮮白玉甘蔗)
+    const bundleGroup = new THREE.Group();
+    bundleGroup.name = 'caneBundle';
+    bundleGroup.position.set(0.55, 1.2, 0);
+
+    [-0.08, 0, 0.08].forEach(bx => {
+      [-0.08, 0.08].forEach(bz => {
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.1, 8), caneGreenMat);
+        stalk.position.set(bx, 0, bz);
+        bundleGroup.add(stalk);
+      });
+    });
+    cart.add(bundleGroup);
+    cart.userData.caneBundle = bundleGroup;
+
+    return cart;
+  }
 }
 
 

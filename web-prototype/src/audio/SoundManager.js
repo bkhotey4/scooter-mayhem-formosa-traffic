@@ -951,6 +951,80 @@ export class SoundManager {
     osc.stop(now + 0.24);
   }
 
+  // 47. Taipei Metro MRT Iconic Transit Chime (台北捷運經典進站廣播音樂 四音符和弦)
+  playMrtChime() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // F4, A4, C5, F5
+    [349.23, 440.0, 523.25, 698.46].forEach((freq, idx) => {
+      const delay = idx * 0.16;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + delay);
+
+      gain.gain.setValueAtTime(0.2, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.45);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.48);
+    });
+  }
+
+  // 48. Night Market BBQ Corn Sizzle & Brush (石頭炭烤玉米沙茶醬刷烤滋滋聲)
+  playBbqCornSizzle() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.linearRampToValueAtTime(120, now + 0.28);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.Q.setValueAtTime(2.0, now);
+
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.34);
+  }
+
+  // 49. Fresh Sugarcane Juice Gear Press Crushing (現榨甘蔗機鋼輪輾壓喀啦甘甜聲)
+  playSugarCanePress() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.linearRampToValueAtTime(480, now + 0.22);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(800, now);
+
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.26);
+  }
+
   playCameraShutter() {
     if (!this.initialized || this.muted) return;
     const now = this.ctx.currentTime;
