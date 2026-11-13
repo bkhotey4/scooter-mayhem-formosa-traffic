@@ -452,6 +452,9 @@ class GameApp {
       if (title.includes('機車行') || title.includes('排氣檢驗')) this.achievementManager?.addProgress('SCOOTER_REPAIR_PRO', 1);
       if (title.includes('青草巷') || title.includes('百草茶')) this.achievementManager?.addProgress('HERBAL_TEA_CHILL', 1);
       if (title.includes('雙拉鍊') || title.includes('雨衣')) this.achievementManager?.addProgress('YELLOW_RAINCOAT_HERO', 1);
+      if (title.includes('綠衣天使') || title.includes('中華郵政')) this.achievementManager?.addProgress('POSTAL_ESCORT_HERO', 1);
+      if (title.includes('喜從天降') || title.includes('迎娶')) this.achievementManager?.addProgress('WEDDING_CONVOY_BLESSING', 1);
+      if (title.includes('台電高空雲梯') || title.includes('台電工程')) this.achievementManager?.addProgress('TAIPOWER_RAMP_FLYER', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -582,6 +585,9 @@ class GameApp {
       if (title.includes('機車行') || title.includes('排氣檢驗')) this.achievementManager?.addProgress('SCOOTER_REPAIR_PRO', 1);
       if (title.includes('青草巷') || title.includes('百草茶')) this.achievementManager?.addProgress('HERBAL_TEA_CHILL', 1);
       if (title.includes('雙拉鍊') || title.includes('雨衣')) this.achievementManager?.addProgress('YELLOW_RAINCOAT_HERO', 1);
+      if (title.includes('綠衣天使') || title.includes('中華郵政')) this.achievementManager?.addProgress('POSTAL_ESCORT_HERO', 1);
+      if (title.includes('喜從天降') || title.includes('迎娶')) this.achievementManager?.addProgress('WEDDING_CONVOY_BLESSING', 1);
+      if (title.includes('台電高空雲梯') || title.includes('台電工程')) this.achievementManager?.addProgress('TAIPOWER_RAMP_FLYER', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

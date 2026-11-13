@@ -42,6 +42,9 @@ export class TrafficSystem {
     this.scooterRepairShops = [];
     this.herbalTeaShops = [];
     this.raincoatVendors = [];
+    this.postalScooters = [];
+    this.weddingCars = [];
+    this.taipowerBucketTrucks = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -1112,6 +1115,67 @@ export class TrafficSystem {
         id: `raincoat_${idx}`,
         mesh: stall,
         pos: stall.position,
+        cooldown: 0
+      });
+    });
+
+    // 51. Chunghwa Post Green Delivery Scooter Patrol (中華郵政野狼綠色郵務車巡迴)
+    const postalConfigs = [
+      { x: 35, z: -120, dirZ: 1, minZ: -320, maxZ: 280, speed: 11.5 }
+    ];
+    postalConfigs.forEach((cfg, idx) => {
+      const scooter = this.factory.createChunghwaPostScooter();
+      scooter.position.set(cfg.x, 0, cfg.z);
+      this.scene.add(scooter);
+      this.postalScooters.push({
+        id: `postal_${idx}`,
+        mesh: scooter,
+        pos: scooter.position,
+        dirZ: cfg.dirZ,
+        minZ: cfg.minZ,
+        maxZ: cfg.maxZ,
+        speed: cfg.speed,
+        cooldown: 0
+      });
+    });
+
+    // 52. Taiwan Wedding Procession Lead Car (台灣迎娶禮車車隊與車頭彩帶)
+    const weddingConfigs = [
+      { x: -75, z: 200, dirZ: -1, minZ: -180, maxZ: 360, speed: 8.0 }
+    ];
+    weddingConfigs.forEach((cfg, idx) => {
+      const car = this.factory.createWeddingCar();
+      car.position.set(cfg.x, 0, cfg.z);
+      car.rotation.y = Math.PI;
+      this.scene.add(car);
+      this.weddingCars.push({
+        id: `wedding_${idx}`,
+        mesh: car,
+        pos: car.position,
+        dirZ: cfg.dirZ,
+        minZ: cfg.minZ,
+        maxZ: cfg.maxZ,
+        speed: cfg.speed,
+        blinkTimer: 0,
+        cooldown: 0
+      });
+    });
+
+    // 53. Taipower High-Altitude Bucket Maintenance Truck (台電高空昇降作業車與絕緣吊桶)
+    const taipowerConfigs = [
+      { x: 140, z: -50, rotY: 0 }
+    ];
+    taipowerConfigs.forEach((cfg, idx) => {
+      const truck = this.factory.createTaipowerBucketTruck();
+      truck.position.set(cfg.x, 0, cfg.z);
+      truck.rotation.y = cfg.rotY;
+      this.scene.add(truck);
+      this.taipowerBucketTrucks.push({
+        id: `taipower_${idx}`,
+        mesh: truck,
+        pos: truck.position,
+        rotY: cfg.rotY,
+        strobe: truck.userData.strobe,
         cooldown: 0
       });
     });
@@ -3413,6 +3477,79 @@ export class TrafficSystem {
         this.sound?.playRaincoatRustle?.();
         this.triggerCombo('【黃色雙拉鍊一件式雨衣】暴雨剋星！全天候視線清晰免雨刷！', 550);
         this.sound?.speak?.('穿上阿姨的雙拉鍊小飛俠雨衣！颳風下雨完全沒在怕！');
+      }
+    });
+
+    // 51. Update Chunghwa Post Green Delivery Scooters (中華郵政野狼綠色郵務車領航破風)
+    this.postalScooters.forEach(scooter => {
+      scooter.pos.z += scooter.dirZ * scooter.speed * dt;
+      if (scooter.dirZ < 0 && scooter.pos.z < scooter.minZ) {
+        scooter.dirZ = 1;
+        scooter.mesh.rotation.y = 0;
+      } else if (scooter.dirZ > 0 && scooter.pos.z > scooter.maxZ) {
+        scooter.dirZ = -1;
+        scooter.mesh.rotation.y = Math.PI;
+      }
+
+      if (scooter.cooldown > 0) scooter.cooldown -= dt;
+
+      // Drafting & chasing behind postal scooter
+      const dx = Math.abs(playerPos.x - scooter.pos.x);
+      const behindDist = scooter.dirZ < 0 ? (playerPos.z - scooter.pos.z) : (scooter.pos.z - playerPos.z);
+      const inChaseZone = dx < 1.8 && behindDist > 0.6 && behindDist < 4.2;
+
+      if (inChaseZone && playerSpeed > 24 && scooter.cooldown <= 0 && !playerController.isCrashed) {
+        scooter.cooldown = 14.0;
+        playerController.triggerNitro?.(4.5);
+        this.sound?.playPostmanWhistle?.();
+        this.triggerCombo('【綠衣天使神級領航】中華郵政野狼大前輩破風！綠色奇蹟全速開道！', 580);
+        this.sound?.speak?.('野狼大前輩帶路！中華郵政掛保證！跟緊破風啦！');
+      }
+    });
+
+    // 52. Update Taiwan Wedding Procession Lead Cars (台灣迎娶禮車車隊與車頭彩帶)
+    this.weddingCars.forEach(car => {
+      car.pos.z += car.dirZ * car.speed * dt;
+      if (car.dirZ < 0 && car.pos.z < car.minZ) {
+        car.dirZ = 1;
+        car.mesh.rotation.y = 0;
+      } else if (car.dirZ > 0 && car.pos.z > car.maxZ) {
+        car.dirZ = -1;
+        car.mesh.rotation.y = Math.PI;
+      }
+
+      car.blinkTimer = (car.blinkTimer || 0) + dt * 4;
+      if (car.cooldown > 0) car.cooldown -= dt;
+
+      const dist = playerPos.distanceTo(car.pos);
+      if (dist < 6.5 && car.cooldown <= 0 && !playerController.isCrashed) {
+        car.cooldown = 16.0;
+        if (this.onBonusCash) this.onBonusCash(50);
+        this.sound?.playFirecrackers?.();
+        this.triggerCombo('【喜從天降迎娶開路】沾沾新人大喜之氣！鞭炮洗禮狂飆發大財！', 660);
+        this.sound?.speak?.('恭喜老爺賀喜夫人！迎娶車隊放排炮！送你大紅包一路發！');
+      }
+    });
+
+    // 53. Update Taipower High-Altitude Bucket Trucks (台電高空昇降作業車與斜坡跳台)
+    this.taipowerBucketTrucks.forEach(truck => {
+      if (truck.cooldown > 0) truck.cooldown -= dt;
+      if (truck.strobe) {
+        truck.strobe.visible = Math.floor(Date.now() / 150) % 2 === 0;
+      }
+
+      const rampLocal = new THREE.Vector3(-1.8, 0.2, 0);
+      const rampWorld = rampLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), truck.rotY).add(truck.pos);
+      const dist = playerPos.distanceTo(rampWorld);
+
+      if (dist < 2.8 && playerSpeed > 28 && truck.cooldown <= 0 && !playerController.isCrashed) {
+        truck.cooldown = 12.0;
+        if (typeof playerController.jumpVel === 'number') playerController.jumpVel = 9.5;
+        if (typeof playerController.isAirborne !== 'undefined') playerController.isAirborne = true;
+        playerController.triggerNitro?.(3.0);
+        this.sound?.playElectricArc?.();
+        this.triggerCombo('【台電高空雲梯極限飛越】避開高壓電弧！離地騰空大迴旋！', 620);
+        this.sound?.speak?.('台電維修斜坡大彈跳！高空飛越超刺激！');
       }
     });
 

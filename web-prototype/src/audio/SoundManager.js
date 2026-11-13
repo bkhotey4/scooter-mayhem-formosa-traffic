@@ -903,6 +903,54 @@ export class SoundManager {
     osc.stop(now + 0.25);
   }
 
+  // 45. Chunghwa Post Postman High-Pitch Whistle (郵差送信雙音哨音 嗶嗶！)
+  playPostmanWhistle() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [0, 0.12].forEach(dt => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2600, now + dt);
+      osc.frequency.linearRampToValueAtTime(2950, now + dt + 0.04);
+      osc.frequency.exponentialRampToValueAtTime(2400, now + dt + 0.09);
+
+      gain.gain.setValueAtTime(0.2, now + dt);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.1);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + dt);
+      osc.stop(now + dt + 0.11);
+    });
+  }
+
+  // 46. Taipower High-Voltage Electric Arc Spark (台電高壓電弧火花滋滋聲)
+  playElectricArc() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(120, now);
+    osc.frequency.linearRampToValueAtTime(2200, now + 0.18);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1800, now);
+    filter.Q.setValueAtTime(4.0, now);
+
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
+
   playCameraShutter() {
     if (!this.initialized || this.muted) return;
     const now = this.ctx.currentTime;

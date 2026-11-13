@@ -429,6 +429,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  POSTAL_ESCORT_HERO: {
+    id: 'POSTAL_ESCORT_HERO',
+    title: '【綠衣天使破風手】',
+    desc: '緊貼中華郵政野狼郵務車享受綠色奇蹟神級領航！',
+    icon: '📮',
+    points: 1600,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  WEDDING_CONVOY_BLESSING: {
+    id: 'WEDDING_CONVOY_BLESSING',
+    title: '【迎娶喜氣沾滿滿】',
+    desc: '穿越迎娶禮車車隊並在喜慶碎花鞭炮中狂飆獲得大紅包！',
+    icon: '🎉',
+    points: 1800,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  TAIPOWER_RAMP_FLYER: {
+    id: 'TAIPOWER_RAMP_FLYER',
+    title: '【台電雲梯大迴旋】',
+    desc: '利用台電高空維修工程車支撐斜台極限騰空飛越！',
+    icon: '⚡',
+    points: 1700,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

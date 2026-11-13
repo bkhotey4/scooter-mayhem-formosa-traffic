@@ -7511,6 +7511,301 @@ export class ModelFactory {
 
     return stall;
   }
+
+  // 51. Chunghwa Post Green Delivery Scooter (中華郵政野狼綠色郵務車)
+  createChunghwaPostScooter() {
+    const group = new THREE.Group();
+    group.name = 'chunghwaPostScooter';
+    group.userData = { type: 'chunghwaPostScooter' };
+
+    const greenMat = new THREE.MeshStandardMaterial({ color: 0x1b5e20, roughness: 0.4 }); // Iconic Chunghwa Post green
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+    const chromeMat = this.materials?.chrome || new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.85, roughness: 0.2 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85 });
+    const canvasMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.8 }); // Green heavy canvas
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.9 });
+
+    // 1. Scooter Chassis & Cowl
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.45, 1.25), greenMat);
+    chassis.position.set(0, 0.48, 0);
+    chassis.castShadow = true;
+    group.add(chassis);
+
+    // Front wind deflector & headlamp
+    const cowl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.28), greenMat);
+    cowl.position.set(0, 0.72, 0.55);
+    group.add(cowl);
+
+    const headlight = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.09, 0.08, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfffde7, emissive: 0xfff59d, emissiveIntensity: 1.5 })
+    );
+    headlight.rotation.x = Math.PI / 2;
+    headlight.position.set(0, 0.78, 0.71);
+    group.add(headlight);
+
+    // Clear Windshield
+    const windshield = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.38, 0.35),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, roughness: 0.1 })
+    );
+    windshield.position.set(0, 1.08, 0.52);
+    group.add(windshield);
+
+    // Post Logo emblem on front cowl
+    const logoTex = this.createTextTexture('郵', '#1b5e20', '#ffffff', 40, 'POST');
+    const logoMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(0.085, 16),
+      new THREE.MeshStandardMaterial({ map: logoTex })
+    );
+    logoMesh.position.set(0, 0.65, 0.7);
+    group.add(logoMesh);
+    group.userData.postLogo = logoMesh;
+
+    // Handlebars
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.75, 8), chromeMat);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(0, 0.96, 0.45);
+    group.add(bar);
+
+    // Wheels
+    [-0.52, 0.52].forEach(wz => {
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.065, 10, 18), tireMat);
+      wheel.position.set(0, 0.22, wz);
+      group.add(wheel);
+    });
+
+    // Seat
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.58), seatMat);
+    seat.position.set(0, 0.75, -0.1);
+    group.add(seat);
+
+    // 2. Heavy-duty Side Canvas Mail Delivery Panniers (雙側綠色帆布大郵袋)
+    const bagsGroup = new THREE.Group();
+    bagsGroup.name = 'postMailBags';
+    [-0.26, 0.26].forEach(bx => {
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.38, 0.52), canvasMat);
+      bag.position.set(bx, 0.55, -0.42);
+      bagsGroup.add(bag);
+
+      // White reflective stripe across bag
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.05, 0.53), whiteMat);
+      stripe.position.set(bx, 0.55, -0.42);
+      bagsGroup.add(stripe);
+    });
+    group.add(bagsGroup);
+    group.userData.postMailBags = bagsGroup;
+
+    // 3. Rear Metal Parcel Cargo Rack with Bundled Letters (車尾鐵製郵件貨架)
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.35), chromeMat);
+    rack.position.set(0, 0.8, -0.56);
+    group.add(rack);
+
+    // Letter packages
+    const mailBundle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.18, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 })
+    );
+    mailBundle.position.set(0, 0.91, -0.56);
+    group.add(mailBundle);
+
+    return group;
+  }
+
+  // 52. Taiwan Wedding Procession Lead Car (台灣迎娶禮車車隊與車頭彩帶)
+  createWeddingCar() {
+    const group = new THREE.Group();
+    group.name = 'weddingCar';
+    group.userData = { type: 'weddingCar' };
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.4, roughness: 0.3 }); // Black luxury sedan
+    const glassMat = this.materials?.alphardGlass || new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.1 });
+    const chromeMat = this.materials?.chrome || new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.85, roughness: 0.2 });
+    const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xd50000, roughness: 0.4 }); // Festive red ribbon
+    const pinkMat = new THREE.MeshStandardMaterial({ color: 0xf48fb1, roughness: 0.5 }); // Rosette pink
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85 });
+
+    // 1. Luxury Sedan Body & Cabin
+    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.65, 4.4), bodyMat);
+    lowerBody.position.set(0, 0.48, 0);
+    lowerBody.castShadow = true;
+    group.add(lowerBody);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 2.2), bodyMat);
+    cabin.position.set(0, 1.05, -0.15);
+    group.add(cabin);
+
+    // Windows
+    const windshield = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.52), glassMat);
+    windshield.rotation.x = -Math.PI / 4;
+    windshield.position.set(0, 1.08, 0.96);
+    group.add(windshield);
+
+    const rearWindow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.52), glassMat);
+    rearWindow.rotation.x = Math.PI / 4;
+    rearWindow.position.set(0, 1.08, -1.26);
+    group.add(rearWindow);
+
+    // Wheels
+    [[-0.95, 1.25], [0.95, 1.25], [-0.95, -1.25], [0.95, -1.25]].forEach(([wx, wz]) => {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 16), tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.34, wz);
+      group.add(wheel);
+    });
+
+    // 2. Giant Festive Red Wedding Ribbon (車頭車頂迎娶大紅彩帶)
+    const ribbonGroup = new THREE.Group();
+    ribbonGroup.name = 'weddingRibbon';
+
+    // Hood diagonal ribbons crossing to roof
+    [-0.35, 0.35].forEach(rx => {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 1.6), ribbonMat);
+      rib.position.set(rx, 0.83, 1.35);
+      ribbonGroup.add(rib);
+    });
+
+    // Giant Red & Pink Rosette Centerpiece on Hood (車頭大紅花採球)
+    const rosette = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), ribbonMat);
+    rosette.scale.set(1.4, 0.7, 1.4);
+    rosette.position.set(0, 0.88, 1.3);
+    rosette.name = 'weddingRosette';
+    ribbonGroup.add(rosette);
+
+    // Pink bow accents
+    [-0.22, 0.22].forEach(bx => {
+      const bow = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), pinkMat);
+      bow.position.set(bx, 0.88, 1.3);
+      ribbonGroup.add(bow);
+    });
+
+    group.add(ribbonGroup);
+    group.userData.weddingRibbon = ribbonGroup;
+    group.userData.rosette = rosette;
+
+    // 3. Mirror & Door Handle Pink Rosettes (車門把手粉紅彩球)
+    [[-0.98, 0.85, 0.4], [0.98, 0.85, 0.4], [-0.98, 0.85, -0.7], [0.98, 0.85, -0.7]].forEach(([dx, dy, dz]) => {
+      const doorRosette = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), pinkMat);
+      doorRosette.position.set(dx, dy, dz);
+      group.add(doorRosette);
+    });
+
+    // 4. Hazard Warning Blinkers
+    const blinkerMat = new THREE.MeshStandardMaterial({ color: 0xff9800, emissive: 0xff6d00, emissiveIntensity: 2.0 });
+    [[-0.85, 0.6, 2.22], [0.85, 0.6, 2.22], [-0.85, 0.6, -2.22], [0.85, 0.6, -2.22]].forEach(([bx, by, bz], idx) => {
+      const blinker = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.04), blinkerMat);
+      blinker.position.set(bx, by, bz);
+      blinker.name = `blinker_${idx}`;
+      group.add(blinker);
+    });
+
+    return group;
+  }
+
+  // 53. Taipower High-Altitude Bucket Maintenance Truck (台電高空昇降作業車與絕緣吊桶)
+  createTaipowerBucketTruck() {
+    const truck = new THREE.Group();
+    truck.name = 'taipowerBucketTruck';
+    truck.userData = { type: 'taipowerBucketTruck' };
+
+    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xff6f00, roughness: 0.5 }); // Taipower engineering orange
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, metalness: 0.7, roughness: 0.3 });
+    const bucketMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }); // Insulated fiberglass bucket
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85 });
+    const rampYellow = new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.6 }); // Warning yellow ramp
+
+    // 1. Truck Cab & Flatbed Chassis
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.6, 5.8), orangeMat);
+    chassis.position.set(0, 0.7, 0);
+    chassis.castShadow = true;
+    truck.add(chassis);
+
+    // Driver Cab
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.4, 1.8), orangeMat);
+    cab.position.set(0, 1.6, 2.0);
+    truck.add(cab);
+
+    // Cab Windshield
+    const cabWindow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 0.75),
+      new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.2 })
+    );
+    cabWindow.position.set(0, 1.75, 2.91);
+    truck.add(cabWindow);
+
+    // Taipower Bolt Decal
+    const tpTex = this.createTextTexture('台電工程', '#ffffff', '#e65100', 32, 'TAIPOWER MAINTENANCE');
+    const tpSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.6, 0.5),
+      new THREE.MeshStandardMaterial({ map: tpTex })
+    );
+    tpSign.position.set(0, 1.5, 2.92);
+    truck.add(tpSign);
+
+    // Wheels (6-wheel heavy chassis)
+    [[-1.15, 2.0], [1.15, 2.0], [-1.15, -1.0], [1.15, -1.0], [-1.15, -2.0], [1.15, -2.0]].forEach(([wx, wz]) => {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.32, 16), tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.44, wz);
+      truck.add(wheel);
+    });
+
+    // 2. Elevated Articulated Crane Boom & Insulated Bucket (高空油壓伸臂與絕緣作業吊桶)
+    const boomGroup = new THREE.Group();
+    boomGroup.name = 'cherryPickerArm';
+    boomGroup.position.set(0, 1.2, -1.4);
+
+    // Base Turntable
+    const turntable = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.35, 16), steelMat);
+    turntable.position.y = 0.18;
+    boomGroup.add(turntable);
+
+    // Primary Boom Arm (reaching up at 45 degrees)
+    const lowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 3.2), steelMat);
+    lowerArm.rotation.x = Math.PI / 4;
+    lowerArm.position.set(0, 1.4, 0.8);
+    boomGroup.add(lowerArm);
+
+    // Secondary Articulated Arm (extending up toward utility lines)
+    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 2.8), steelMat);
+    upperArm.rotation.x = -Math.PI / 6;
+    upperArm.position.set(0, 2.8, 1.8);
+    boomGroup.add(upperArm);
+
+    // High-Altitude Insulated Bucket (高空絕緣人員工作斗)
+    const bucket = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.05, 0.85), bucketMat);
+    bucket.position.set(0, 3.6, 2.8);
+    bucket.name = 'cherryPickerBucket';
+    boomGroup.add(bucket);
+
+    truck.add(boomGroup);
+    truck.userData.cherryPickerArm = boomGroup;
+    truck.userData.cherryPickerBucket = bucket;
+
+    // 3. Extended Hydraulic Stabilizing Outrigger Stunt Jump Ramp (車側液壓支撐斜坡跳台)
+    const rampGroup = new THREE.Group();
+    rampGroup.name = 'stuntRamp';
+    rampGroup.position.set(-1.8, 0.2, 0);
+
+    const rampMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 2.8), rampYellow);
+    rampMesh.rotation.x = 0.22; // 12-degree inclined launch ramp
+    rampGroup.add(rampMesh);
+
+    truck.add(rampGroup);
+    truck.userData.stuntRamp = rampGroup;
+
+    // 4. Overhead Amber Strobe Beacons on Cab
+    const strobe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.12, 0.12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffa000, emissive: 0xff6f00, emissiveIntensity: 2.5 })
+    );
+    strobe.position.set(0, 2.38, 2.0);
+    strobe.name = 'strobeBeacon';
+    truck.add(strobe);
+    truck.userData.strobe = strobe;
+
+    return truck;
+  }
 }
 
 

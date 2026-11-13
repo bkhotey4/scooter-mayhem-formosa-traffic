@@ -2686,3 +2686,110 @@ test('Phase 20: Traditional Scooter Repair Shop tune-up, Wanhua herbal tea heat 
   am.addProgress('YELLOW_RAINCOAT_HERO', 1);
   assert.deepStrictEqual(unlocked, ['SCOOTER_REPAIR_PRO', 'HERBAL_TEA_CHILL', 'YELLOW_RAINCOAT_HERO'], 'All Phase 20 achievements unlock cleanly');
 });
+
+test('Phase 21: Chunghwa Post scooter slipstream escort, wedding convoy firecracker blessing, and Taipower crane ramp jump', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { AchievementManager, ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+
+  const factory = new ModelFactory();
+
+  // 1. Bespoke 3D Cultural Models
+  const postScooter = factory.createChunghwaPostScooter();
+  assert.strictEqual(postScooter.name, 'chunghwaPostScooter', 'ModelFactory creates chunghwaPostScooter');
+  assert.ok(postScooter.userData.postMailBags, 'Post scooter has dual canvas mail bags');
+  assert.ok(postScooter.userData.postLogo, 'Post scooter has Chunghwa post dove emblem');
+
+  const wedding = factory.createWeddingCar();
+  assert.strictEqual(wedding.name, 'weddingCar', 'ModelFactory creates weddingCar');
+  assert.ok(wedding.userData.weddingRibbon, 'Wedding car has giant red ribbon crossing hood and roof');
+  assert.ok(wedding.userData.rosette, 'Wedding car has pink and red centerpiece floral rosette');
+
+  const taipower = factory.createTaipowerBucketTruck();
+  assert.strictEqual(taipower.name, 'taipowerBucketTruck', 'ModelFactory creates taipowerBucketTruck');
+  assert.ok(taipower.userData.cherryPickerBucket, 'Taipower truck has insulated maintenance bucket');
+  assert.ok(taipower.userData.cherryPickerArm, 'Taipower truck has articulated boom arm');
+  assert.ok(taipower.userData.stuntRamp, 'Taipower truck has hydraulic outrigger jump ramp');
+
+  // 2. TrafficSystem Grid Spawning
+  const scene = new THREE.Scene();
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+
+  assert.ok(traffic.postalScooters.length >= 1, 'TrafficSystem spawns Chunghwa Post delivery scooter');
+  assert.ok(traffic.weddingCars.length >= 1, 'TrafficSystem spawns wedding procession car');
+  assert.ok(traffic.taipowerBucketTrucks.length >= 1, 'TrafficSystem spawns Taipower bucket truck');
+
+  let combos = [];
+  let bonusCash = 0;
+  traffic.onComboEvent = (title) => { combos.push(title); };
+  traffic.onBonusCash = (amt) => { bonusCash += amt; };
+
+  // 3. Chunghwa Post Delivery Scooter Slipstream Escort
+  const ps = traffic.postalScooters[0];
+  let postNitroTriggered = false;
+  // Position player directly behind the moving postal scooter in its slipstream
+  const behindOffset = ps.dirZ < 0 ? 2.0 : -2.0;
+  const postController = {
+    position: new THREE.Vector3(ps.pos.x, 0, ps.pos.z + behindOffset),
+    getSpeedKmH: () => 35,
+    speed: 10,
+    isCrashed: false,
+    triggerNitro: (dur) => { postNitroTriggered = true; }
+  };
+  traffic.update(0.1, postController);
+  assert.strictEqual(postNitroTriggered, true, 'Tailing Chunghwa Post scooter triggers nitro slipstream');
+  assert.ok(combos.some(c => c.includes('綠衣天使神級領航')), 'Awards 綠衣天使神級領航 combo');
+
+  // 4. Wedding Procession Firecracker Blessing & Cash Envelope
+  const wc = traffic.weddingCars[0];
+  const weddingController = {
+    position: new THREE.Vector3(wc.pos.x + 1.5, 0, wc.pos.z),
+    getSpeedKmH: () => 22,
+    speed: 6,
+    isCrashed: false
+  };
+  traffic.update(0.1, weddingController);
+  assert.ok(bonusCash >= 50, 'Wedding procession awards $50 red envelope bonus cash');
+  assert.ok(combos.some(c => c.includes('喜從天降迎娶開路')), 'Awards 喜從天降迎娶開路 combo');
+
+  // 5. Taipower High-Altitude Bucket Truck Ramp Leap
+  const tb = traffic.taipowerBucketTrucks[0];
+  const rampLocal = new THREE.Vector3(-1.8, 0.2, 0);
+  const rampWorld = rampLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), tb.rotY).add(tb.pos);
+  let rampNitroTriggered = false;
+  const taipowerController = {
+    position: new THREE.Vector3(rampWorld.x, 0, rampWorld.z),
+    getSpeedKmH: () => 40,
+    speed: 11.5,
+    isCrashed: false,
+    jumpVel: 0,
+    isAirborne: false,
+    triggerNitro: (dur) => { rampNitroTriggered = true; }
+  };
+  traffic.update(0.1, taipowerController);
+  assert.ok(taipowerController.jumpVel >= 9.0, 'Hitting Taipower outrigger ramp launches scooter airborne');
+  assert.strictEqual(taipowerController.isAirborne, true, 'Scooter is marked airborne');
+  assert.strictEqual(rampNitroTriggered, true, 'Launching off ramp grants aerial nitro');
+  assert.ok(combos.some(c => c.includes('台電高空雲梯極限飛越')), 'Awards 台電高空雲梯極限飛越 combo');
+
+  // 6. SoundManager Synthesis
+  const sound = new SoundManager();
+  assert.strictEqual(typeof sound.playPostmanWhistle, 'function', 'SoundManager has playPostmanWhistle');
+  assert.strictEqual(typeof sound.playFirecrackers, 'function', 'SoundManager has playFirecrackers');
+  assert.strictEqual(typeof sound.playElectricArc, 'function', 'SoundManager has playElectricArc');
+
+  // 7. Achievement Verification
+  assert.ok(ACHIEVEMENTS.POSTAL_ESCORT_HERO, 'POSTAL_ESCORT_HERO achievement defined');
+  assert.ok(ACHIEVEMENTS.WEDDING_CONVOY_BLESSING, 'WEDDING_CONVOY_BLESSING achievement defined');
+  assert.ok(ACHIEVEMENTS.TAIPOWER_RAMP_FLYER, 'TAIPOWER_RAMP_FLYER achievement defined');
+
+  const am = new AchievementManager(null);
+  let unlocked = [];
+  am.onUnlock = (a) => { unlocked.push(a.id); };
+  am.addProgress('POSTAL_ESCORT_HERO', 1);
+  am.addProgress('WEDDING_CONVOY_BLESSING', 1);
+  am.addProgress('TAIPOWER_RAMP_FLYER', 1);
+  assert.deepStrictEqual(unlocked, ['POSTAL_ESCORT_HERO', 'WEDDING_CONVOY_BLESSING', 'TAIPOWER_RAMP_FLYER'], 'All Phase 21 achievements unlock cleanly');
+});
