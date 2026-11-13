@@ -8049,6 +8049,402 @@ export class ModelFactory {
 
     return cart;
   }
+
+  // 57. Tamsui Fisherman's Wharf Lover's Bridge (淡水漁人碼頭情人橋與白色斜張鋼纜)
+  createTamsuiLoversBridge() {
+    const bridge = new THREE.Group();
+    bridge.name = 'tamsuiLoversBridge';
+
+    const whiteSteelMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.25, metalness: 0.65 });
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.3, metalness: 0.8 });
+    const woodDeckMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.85, metalness: 0.1 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.4, metalness: 0.6 });
+
+    // Elevated Wooden Boardwalk Bridge Deck (18m long x 4.8m wide)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(18.0, 0.45, 4.8), woodDeckMat);
+    deck.position.set(0, 0.75, 0);
+    bridge.add(deck);
+    bridge.userData.bridgeDeck = deck;
+
+    // Safety Side Railings & Cable Anchors
+    [-2.3, 2.3].forEach(rz => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(18.0, 0.1, 0.12), railMat);
+      rail.position.set(0, 1.45, rz);
+      bridge.add(rail);
+
+      for (let rx = -8.0; rx <= 8.0; rx += 2.0) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 6), railMat);
+        post.position.set(rx, 1.1, rz);
+        bridge.add(post);
+      }
+    });
+
+    // Iconic Sailboat Mast Curved Main Tower Pylon (15m high sloping pylon)
+    const towerGroup = new THREE.Group();
+    towerGroup.position.set(-6.5, 0.5, 0);
+
+    const mastBase = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 4.0, 10), whiteSteelMat);
+    mastBase.position.y = 2.0;
+    towerGroup.add(mastBase);
+
+    const mastMid = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 6.0, 10), whiteSteelMat);
+    mastMid.position.set(0.6, 6.5, 0);
+    mastMid.rotation.z = -0.15;
+    towerGroup.add(mastMid);
+
+    const mastTop = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.45, 5.5, 10), whiteSteelMat);
+    mastTop.position.set(1.6, 11.5, 0);
+    mastTop.rotation.z = -0.22;
+    towerGroup.add(mastTop);
+
+    // Glowing Harbor Beacon Light at top
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.35, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 2.2 })
+    );
+    beacon.position.set(2.2, 14.5, 0);
+    towerGroup.add(beacon);
+    bridge.userData.beaconLight = beacon;
+    bridge.add(towerGroup);
+
+    // Radiating Harp Stay Cables (斜張鋼纜)
+    [-1.8, 1.8].forEach(cz => {
+      [ -4.0, -1.0, 2.0, 5.0, 8.0 ].forEach(dx => {
+        const p1 = new THREE.Vector3(-4.5, 13.5, 0);
+        const p2 = new THREE.Vector3(dx, 0.95, cz);
+        const dist = p1.distanceTo(p2);
+
+        const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, dist, 6), cableMat);
+        cable.position.copy(p1).add(p2).multiplyScalar(0.5);
+        cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
+        bridge.add(cable);
+      });
+    });
+
+    // Bridge Scenic Welcome Sign
+    const signTex = this.createTextTexture('淡水漁人碼頭情人橋', '#ffffff', '#00838f', 32, '夕陽餘暉・浪濤海風・單車漫遊');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.6, 0.75),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(-8.8, 1.8, 0);
+    sign.rotation.y = Math.PI / 2;
+    bridge.add(sign);
+
+    return bridge;
+  }
+
+  // 58. Shilin Night Market Grand Neon Archway & Fried Chicken Stall (士林夜市觀光老街霓虹牌樓與大雞排攤)
+  createShilinNightMarketArchway() {
+    const archway = new THREE.Group();
+    archway.name = 'shilinNightMarketArchway';
+
+    const redPillarMat = new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.5, metalness: 0.2 });
+    const goldRoofMat = new THREE.MeshStandardMaterial({ color: 0xffb300, roughness: 0.35, metalness: 0.6 });
+    const stainlessMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, roughness: 0.2, metalness: 0.8 });
+    const chickenCrispMat = new THREE.MeshStandardMaterial({ color: 0xd87d27, roughness: 0.9, metalness: 0.1 });
+
+    // Twin Grand Entry Columns (Span 11m across avenue)
+    [-5.2, 5.2].forEach(colX => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.2, 0.9), redPillarMat);
+      col.position.set(colX, 3.1, 0);
+      archway.add(col);
+
+      // Gold base plinth
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 1.2), goldRoofMat);
+      plinth.position.set(colX, 0.25, 0);
+      archway.add(plinth);
+
+      // Hanging Red Celebration Lantern
+      const lantern = new THREE.Mesh(
+        new THREE.SphereGeometry(0.48, 10, 10),
+        new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 1.4 })
+      );
+      lantern.position.set(colX * 0.75, 4.8, 0);
+      archway.add(lantern);
+    });
+
+    // Traditional Eaves & Palace Tiled Roof Span
+    const crossbeam = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.65, 1.1), redPillarMat);
+    crossbeam.position.set(0, 5.8, 0);
+    archway.add(crossbeam);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.4, 1.8), goldRoofMat);
+    roof.position.set(0, 6.3, 0);
+    archway.add(roof);
+
+    // Glowing Neon Signboard: "士林夜市觀光老街"
+    const signTex = this.createTextTexture('士林觀光夜市', '#ffeb3b', '#b71c1c', 38, '臺灣觀光夜市・豪大大雞排・珍珠奶茶・生煎包');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.4, 1.1),
+      new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffeb3b, emissiveIntensity: 0.35 })
+    );
+    sign.position.set(0, 5.0, 0.56);
+    archway.add(sign);
+
+    const backSign = sign.clone();
+    backSign.position.set(0, 5.0, -0.56);
+    backSign.rotation.y = Math.PI;
+    archway.add(backSign);
+
+    // Sizzling Giant Fried Chicken Cutlet Stand (豪大大香酥雞排攤)
+    const chickenStall = new THREE.Group();
+    chickenStall.name = 'shilinChickenStall';
+    chickenStall.position.set(5.8, 0, 1.2);
+
+    // Stainless Steel Deep Fryer Cart
+    const fryerBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 1.1), stainlessMat);
+    fryerBody.position.y = 0.45;
+    chickenStall.add(fryerBody);
+
+    // Deep Fryer Tank & Boiling Golden Oil
+    const oilTank = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.1, 0.65),
+      new THREE.MeshStandardMaterial({ color: 0xffa000, emissive: 0xff8f00, emissiveIntensity: 0.6 })
+    );
+    oilTank.position.set(-0.35, 0.92, 0);
+    chickenStall.add(oilTank);
+
+    // Stainless Wire Rack with Fresh Fried Chicken Cutlets
+    const cutletRack = new THREE.Group();
+    cutletRack.name = 'cutletRack';
+    cutletRack.position.set(0.35, 1.0, 0);
+
+    [-0.15, 0.02, 0.18].forEach((cz, idx) => {
+      const cutlet = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.28), chickenCrispMat);
+      cutlet.position.set(0, idx * 0.05, cz);
+      cutlet.rotation.z = 0.15;
+      cutletRack.add(cutlet);
+    });
+    chickenStall.add(cutletRack);
+    chickenStall.userData.cutletRack = cutletRack;
+
+    // Stall Banner
+    const bannerTex = this.createTextTexture('豪大大香酥雞排', '#ffffff', '#e65100', 30, '外酥內嫩 特調胡椒鹽 現炸噴香');
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.6, 0.4),
+      new THREE.MeshStandardMaterial({ map: bannerTex })
+    );
+    banner.position.set(0, 0.5, 0.56);
+    chickenStall.add(banner);
+
+    archway.add(chickenStall);
+    archway.userData.chickenStall = chickenStall;
+
+    return archway;
+  }
+
+  // 59. Maokong Gondola Teahouse & Cable Car Pylon (木柵貓空鐵觀音觀景茶坊與高空纜車)
+  createMaokongGondolaTeaHouse() {
+    const teahouse = new THREE.Group();
+    teahouse.name = 'maokongGondolaTeaHouse';
+
+    const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.8, metalness: 0.15 });
+    const woodDeckMat = new THREE.MeshStandardMaterial({ color: 0x795548, roughness: 0.75, metalness: 0.1 });
+    const slateTileMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.6, metalness: 0.3 });
+    const steelPylonMat = new THREE.MeshStandardMaterial({ color: 0x546e7a, roughness: 0.35, metalness: 0.7 });
+    const gondolaRedMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.3, metalness: 0.5 });
+    const gondolaYellowMat = new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.3, metalness: 0.5 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x80deea, roughness: 0.1, metalness: 0.8, transparent: true, opacity: 0.75 });
+
+    // 1. Traditional Mountain Teahouse Pavilion (木造茶香觀景亭台)
+    const pavilion = new THREE.Group();
+    pavilion.position.set(0, 0, 0);
+
+    // Elevated Wood Terrace
+    const platform = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.4, 5.2), woodDeckMat);
+    platform.position.y = 0.2;
+    pavilion.add(platform);
+
+    // 4 Corner Wooden Columns
+    [[-2.8, -2.2], [2.8, -2.2], [-2.8, 2.2], [2.8, 2.2]].forEach(([cx, cz]) => {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 8), woodDarkMat);
+      col.position.set(cx, 1.8, cz);
+      pavilion.add(col);
+    });
+
+    // Sloping Ceramic Slate Roof
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.8, 1.6, 4), slateTileMat);
+    roof.position.y = 4.2;
+    roof.rotation.y = Math.PI / 4;
+    pavilion.add(roof);
+
+    // Tea Table & Purple Clay Teapot with Cups (紫砂茶壺與品茗杯)
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.75, 0.7, 12), woodDarkMat);
+    table.position.set(0, 0.65, 0);
+    pavilion.add(table);
+
+    const teapot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.15, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x6d4c41, roughness: 0.7 })
+    );
+    teapot.position.set(0, 1.1, 0);
+    pavilion.add(teapot);
+
+    // Steaming tea cup
+    const cup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.04, 0.08, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+    );
+    cup.position.set(0.3, 1.05, 0.15);
+    pavilion.add(cup);
+
+    // Teahouse Sign: "貓空山頂茶坊・木柵鐵觀音"
+    const teaSignTex = this.createTextTexture('貓空觀景茶坊', '#ffffff', '#2e7d32', 32, '正欉木柵鐵觀音・品茗觀星・雲海悠遊');
+    const teaSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 0.65),
+      new THREE.MeshStandardMaterial({ map: teaSignTex })
+    );
+    teaSign.position.set(0, 3.0, 2.62);
+    pavilion.add(teaSign);
+    teahouse.add(pavilion);
+
+    // 2. Overhead Maokong Gondola Cableway Pylon (高空纜車鋼構支柱與車廂)
+    const gondolaSystem = new THREE.Group();
+    gondolaSystem.name = 'gondolaSystem';
+    gondolaSystem.position.set(-6.5, 0, 0);
+
+    // Lattice Steel Pylon (9m high)
+    const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 9.5, 8), steelPylonMat);
+    pylon.position.y = 4.75;
+    gondolaSystem.add(pylon);
+
+    // Crossarm Beam (T-Bar)
+    const crossarm = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.35, 0.45), steelPylonMat);
+    crossarm.position.y = 9.2;
+    gondolaSystem.add(crossarm);
+
+    // Overhead Cable Wires
+    [-2.0, 2.0].forEach(wx => {
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 18.0, 6), steelPylonMat);
+      cable.position.set(wx, 9.1, 0);
+      cable.rotation.x = Math.PI / 2;
+      gondolaSystem.add(cable);
+    });
+
+    // Suspended Gondola Cabins
+    // Red Cabin
+    const cabin1 = new THREE.Group();
+    cabin1.position.set(-2.0, 7.2, -2.5);
+    const hanger1 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), steelPylonMat);
+    hanger1.position.y = 0.9;
+    cabin1.add(hanger1);
+    const cabBody1 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, 1.4), gondolaRedMat);
+    cabin1.add(cabBody1);
+    const cabWin1 = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.45, 1.2), glassMat);
+    cabWin1.position.y = 0.15;
+    cabin1.add(cabWin1);
+    gondolaSystem.add(cabin1);
+
+    // Yellow Cabin
+    const cabin2 = new THREE.Group();
+    cabin2.position.set(2.0, 7.2, 3.2);
+    const hanger2 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), steelPylonMat);
+    hanger2.position.y = 0.9;
+    cabin2.add(hanger2);
+    const cabBody2 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, 1.4), gondolaYellowMat);
+    cabin2.add(cabBody2);
+    const cabWin2 = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.45, 1.2), glassMat);
+    cabWin2.position.y = 0.15;
+    cabin2.add(cabWin2);
+    gondolaSystem.add(cabin2);
+
+    teahouse.add(gondolaSystem);
+    teahouse.userData.cabin1 = cabin1;
+    teahouse.userData.cabin2 = cabin2;
+
+    return teahouse;
+  }
+
+  // 60. Sanchong Floodway Bridge Flea Market (重新橋觀光跳蚤市場與二重疏洪道跳台)
+  createSanchongFloodwayBridgeMarket() {
+    const market = new THREE.Group();
+    market.name = 'sanchongFloodwayBridgeMarket';
+
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, roughness: 0.8, metalness: 0.2 });
+    const blueTarpMat = new THREE.MeshStandardMaterial({ color: 0x1976d2, roughness: 0.7, metalness: 0.1 });
+    const orangeTarpMat = new THREE.MeshStandardMaterial({ color: 0xf57c00, roughness: 0.7, metalness: 0.1 });
+    const woodTableMat = new THREE.MeshStandardMaterial({ color: 0xa1887f, roughness: 0.8, metalness: 0.1 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, roughness: 0.35, metalness: 0.7 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.4, metalness: 0.6 });
+
+    // Massive Concrete Bridge Pier Column (重新橋橋墩)
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 8.5, 3.2), concreteMat);
+    pier.position.set(0, 4.25, 0);
+    market.add(pier);
+
+    // Flea Market Canvas Bazaar Awnings (遮雨棚市集)
+    [-3.8, 3.8].forEach((mx, idx) => {
+      const stall = new THREE.Group();
+      stall.position.set(mx, 0, 0);
+
+      // Striped Tarp Awning
+      const awning = new THREE.Mesh(
+        new THREE.BoxGeometry(2.8, 0.12, 2.4),
+        idx === 0 ? blueTarpMat : orangeTarpMat
+      );
+      awning.position.set(0, 2.2, 0);
+      awning.rotation.x = 0.08;
+      stall.add(awning);
+
+      // Wooden Display Table
+      const table = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.75, 1.8), woodTableMat);
+      table.position.set(0, 0.4, 0);
+      stall.add(table);
+
+      // Antique Flea Market Relics (復古收音機、老鐘錶、老相機)
+      const radio = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.3, 0.25), woodTableMat);
+      radio.position.set(-0.6, 0.92, 0);
+      stall.add(radio);
+
+      const clock = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.1, 10), brassMat);
+      clock.position.set(0.4, 0.95, 0);
+      stall.add(clock);
+
+      market.add(stall);
+    });
+
+    // Vintage Taiwanese Utility Bicycle with Basket (古早阿公武車鐵馬)
+    const bike = new THREE.Group();
+    bike.name = 'vintageBike';
+    bike.position.set(0, 0, 2.8);
+
+    // Bike Frame
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.6, 1.2), steelMat);
+    frame.position.set(0, 0.55, 0);
+    bike.add(frame);
+
+    // Wheels
+    [-0.6, 0.6].forEach(wz => {
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 8, 14), steelMat);
+      wheel.rotation.y = Math.PI / 2;
+      wheel.position.set(0, 0.35, wz);
+      bike.add(wheel);
+    });
+
+    // Handlebars & Vintage Chrome Bell
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.08), steelMat);
+    handle.position.set(0, 0.95, 0.55);
+    bike.add(handle);
+
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), brassMat);
+    bell.position.set(0.2, 1.0, 0.55);
+    bike.add(bell);
+
+    market.add(bike);
+    market.userData.vintageBike = bike;
+
+    // Market Signboard
+    const signTex = this.createTextTexture('重新橋觀光跳蚤市場', '#ffffff', '#e65100', 32, '萬件古董・二手珍寶・尋寶奇遇・河濱散策');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 0.7),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 3.2, 1.62);
+    market.add(sign);
+
+    return market;
+  }
 }
 
 

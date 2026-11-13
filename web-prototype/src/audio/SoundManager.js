@@ -2070,5 +2070,139 @@ export class SoundManager {
     osc.start(now);
     osc.stop(now + 0.17);
   }
+
+  // 50. Tamsui Lover's Bridge Coastal Sea Breeze & Harbor Bell (淡水情人橋浪濤海風與港灣鐘聲)
+  playTamsuiSeaBreeze() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Ocean Breeze Swell (Pink/White noise wind)
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(450, now);
+      filter.frequency.exponentialRampToValueAtTime(180, now + 0.65);
+      filter.Q.setValueAtTime(1.8, now);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.24, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.out);
+      src.start(now);
+      src.stop(now + 0.7);
+    }
+
+    // Distant Coastal Bell Chime (港灣浮標清脆鐘聲)
+    const bellOsc = this.ctx.createOscillator();
+    const bellGain = this.ctx.createGain();
+    bellOsc.type = 'sine';
+    bellOsc.frequency.setValueAtTime(880, now + 0.08);
+    bellOsc.frequency.exponentialRampToValueAtTime(860, now + 0.45);
+
+    bellGain.gain.setValueAtTime(0.15, now + 0.08);
+    bellGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+    bellOsc.connect(bellGain);
+    bellGain.connect(this.out);
+    bellOsc.start(now + 0.08);
+    bellOsc.stop(now + 0.46);
+  }
+
+  // 51. Shilin Giant Fried Chicken Oil Fry Sizzle (士林豪大大香酥雞排油鍋滋滋噴香)
+  playCrispyChickenSizzle() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Rapid Hot Oil Sizzle Droplets
+    for (let i = 0; i < 7; i++) {
+      const dt = i * 0.045 + Math.random() * 0.02;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1600 + Math.random() * 800, now + dt);
+      osc.frequency.linearRampToValueAtTime(750, now + dt + 0.04);
+
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2400, now + dt);
+      filter.Q.setValueAtTime(4.0, now + dt);
+
+      gain.gain.setValueAtTime(0.22, now + dt);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.042);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + dt);
+      osc.stop(now + dt + 0.045);
+    }
+  }
+
+  // 52. Maokong Mountain Tieguanyin Porcelain Tea Pour & Wind Chime (貓空鐵觀音瓷杯倒茶與山間風鈴)
+  playMaokongTeaPour() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Mountain Bamboo Wind Chime (叮鈴清音)
+    [1046.5, 1318.5, 1567.98].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+
+      gain.gain.setValueAtTime(0.14, now + idx * 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.35);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + idx * 0.06);
+      osc.stop(now + idx * 0.06 + 0.36);
+    });
+
+    // Warm Tea Liquid Pour Tone
+    const pourOsc = this.ctx.createOscillator();
+    const pourGain = this.ctx.createGain();
+    pourOsc.type = 'triangle';
+    pourOsc.frequency.setValueAtTime(480, now + 0.12);
+    pourOsc.frequency.linearRampToValueAtTime(620, now + 0.38);
+
+    pourGain.gain.setValueAtTime(0.16, now + 0.12);
+    pourGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+
+    pourOsc.connect(pourGain);
+    pourGain.connect(this.out);
+    pourOsc.start(now + 0.12);
+    pourOsc.stop(now + 0.42);
+  }
+
+  // 53. Sanchong Vintage Flea Market Bicycle Brass Bell (重新橋跳蚤市場古董雙音銅鈴 叮鈴～叮鈴～)
+  playFleaMarketBicycleBell() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Dual-Ring Brass Bell (叮鈴～叮鈴～)
+    [0, 0.14].forEach((dt, ringIdx) => {
+      [2093.0, 2637.0].forEach(freq => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq + (ringIdx === 1 ? 50 : 0), now + dt);
+
+        gain.gain.setValueAtTime(0.24, now + dt);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.18);
+
+        osc.connect(gain);
+        gain.connect(this.out);
+        osc.start(now + dt);
+        osc.stop(now + dt + 0.2);
+      });
+    });
+  }
 }
 

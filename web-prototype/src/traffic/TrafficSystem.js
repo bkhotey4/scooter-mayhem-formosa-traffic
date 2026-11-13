@@ -48,6 +48,10 @@ export class TrafficSystem {
     this.mrtViaducts = [];
     this.bbqCornStalls = [];
     this.sugarCaneCarts = [];
+    this.tamsuiBridges = [];
+    this.shilinArchways = [];
+    this.maokongTeaHouses = [];
+    this.sanchongMarkets = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -1237,6 +1241,76 @@ export class TrafficSystem {
         cooldown: 0
       });
     });
+
+    // 57. Tamsui Lover's Bridge (淡水漁人碼頭情人橋)
+    let tamsuiMesh = this.scene.getObjectByName('tamsuiLoversBridge');
+    if (!tamsuiMesh && this.factory.createTamsuiLoversBridge) {
+      tamsuiMesh = this.factory.createTamsuiLoversBridge();
+      tamsuiMesh.position.set(-180, 0, -540);
+      this.scene.add(tamsuiMesh);
+    }
+    if (tamsuiMesh) {
+      this.tamsuiBridges.push({
+        id: 'tamsui_0',
+        mesh: tamsuiMesh,
+        pos: tamsuiMesh.position,
+        beacon: tamsuiMesh.userData?.beaconLight,
+        cooldown: 0
+      });
+    }
+
+    // 58. Shilin Night Market Grand Neon Archway & Chicken Stall (士林觀光夜市牌樓與豪大大雞排攤)
+    let shilinMesh = this.scene.getObjectByName('shilinNightMarketArchway');
+    if (!shilinMesh && this.factory.createShilinNightMarketArchway) {
+      shilinMesh = this.factory.createShilinNightMarketArchway();
+      shilinMesh.position.set(80, 0, -480);
+      this.scene.add(shilinMesh);
+    }
+    if (shilinMesh) {
+      this.shilinArchways.push({
+        id: 'shilin_0',
+        mesh: shilinMesh,
+        pos: shilinMesh.position,
+        chickenStall: shilinMesh.userData?.chickenStall,
+        cutletRack: shilinMesh.userData?.chickenStall?.userData?.cutletRack,
+        cooldown: 0
+      });
+    }
+
+    // 59. Maokong Gondola Teahouse (木柵貓空觀景茶坊與高空纜車)
+    let maokongMesh = this.scene.getObjectByName('maokongGondolaTeaHouse');
+    if (!maokongMesh && this.factory.createMaokongGondolaTeaHouse) {
+      maokongMesh = this.factory.createMaokongGondolaTeaHouse();
+      maokongMesh.position.set(-120, 0, 540);
+      this.scene.add(maokongMesh);
+    }
+    if (maokongMesh) {
+      this.maokongTeaHouses.push({
+        id: 'maokong_0',
+        mesh: maokongMesh,
+        pos: maokongMesh.position,
+        cabin1: maokongMesh.userData?.cabin1,
+        cabin2: maokongMesh.userData?.cabin2,
+        cooldown: 0
+      });
+    }
+
+    // 60. Sanchong Floodway Bridge Flea Market (重新橋觀光跳蚤市場)
+    let sanchongMesh = this.scene.getObjectByName('sanchongFloodwayBridgeMarket');
+    if (!sanchongMesh && this.factory.createSanchongFloodwayBridgeMarket) {
+      sanchongMesh = this.factory.createSanchongFloodwayBridgeMarket();
+      sanchongMesh.position.set(-310, 0, -120);
+      this.scene.add(sanchongMesh);
+    }
+    if (sanchongMesh) {
+      this.sanchongMarkets.push({
+        id: 'sanchong_0',
+        mesh: sanchongMesh,
+        pos: sanchongMesh.position,
+        bike: sanchongMesh.userData?.vintageBike,
+        cooldown: 0
+      });
+    }
   }
 
   createDropletMesh(x, y, z) {
@@ -3656,6 +3730,75 @@ export class TrafficSystem {
         this.sound?.playSugarCanePress?.();
         this.triggerCombo('【現榨白玉甘蔗原汁】香甜沁涼生津解渴！引擎低溫超頻持久續航！', 500);
         this.sound?.speak?.('白玉甘蔗原汁好喝退火！引擎瞬間冷卻超順暢！');
+      }
+    });
+
+    // 57. Update Tamsui Lover's Bridge (淡水漁人碼頭情人橋)
+    this.tamsuiBridges.forEach(bridge => {
+      if (bridge.beacon) bridge.beacon.rotation.y += dt * 2.5;
+      if (bridge.cooldown > 0) bridge.cooldown -= dt;
+      const dist = playerPos.distanceTo(bridge.pos);
+      if (dist < 12.0 && bridge.cooldown <= 0 && !playerController.isCrashed) {
+        bridge.cooldown = 18.0;
+        playerController.engineTemp = 0;
+        playerController.speed = Math.max(playerController.speed, 22.0);
+        this.sound?.playTamsuiSeaBreeze?.();
+        this.triggerCombo('【淡水情人橋海風巡航】夕陽餘暉海風吹拂！引擎降溫重置全速滑行！', 580);
+        this.sound?.speak?.('淡水海風好舒服！引擎瞬間降溫！全速滑行！');
+        this.achievements?.unlock?.('TAMSUI_BREEZE_CRUISE');
+      }
+    });
+
+    // 58. Update Shilin Night Market Archway & Fried Chicken Stall (士林夜市牌樓與豪大大雞排攤)
+    this.shilinArchways.forEach(arch => {
+      if (arch.cutletRack) arch.cutletRack.rotation.z = Math.sin(Date.now() * 0.005) * 0.08;
+      if (arch.cooldown > 0) arch.cooldown -= dt;
+      const stallPos = arch.pos.clone().add(new THREE.Vector3(5.8, 0, 1.2));
+      const dist = playerPos.distanceTo(stallPos);
+      if (dist < 4.8 && arch.cooldown <= 0 && !playerController.isCrashed) {
+        arch.cooldown = 16.0;
+        playerController.speed = Math.min(38.0, playerController.speed + 8.5);
+        this.sound?.playCrispyChickenSizzle?.();
+        this.triggerCombo('【士林豪大大香酥雞排】現炸金黃酥脆噴香！特調胡椒鹽極速狂飆！', 620);
+        this.sound?.speak?.('現炸豪大大雞排超大片！外酥內嫩噴香狂飆！');
+        this.achievements?.unlock?.('SHILIN_CRISPY_CHICKEN');
+      }
+    });
+
+    // 59. Update Maokong Gondola Teahouse (木柵貓空鐵觀音觀景茶坊與高空纜車)
+    this.maokongTeaHouses.forEach(tea => {
+      if (tea.cabin1) {
+        tea.cabin1.position.z += dt * 1.8;
+        if (tea.cabin1.position.z > 8.0) tea.cabin1.position.z = -8.0;
+      }
+      if (tea.cabin2) {
+        tea.cabin2.position.z -= dt * 1.8;
+        if (tea.cabin2.position.z < -8.0) tea.cabin2.position.z = 8.0;
+      }
+      if (tea.cooldown > 0) tea.cooldown -= dt;
+      const dist = playerPos.distanceTo(tea.pos);
+      if (dist < 5.5 && tea.cooldown <= 0 && !playerController.isCrashed) {
+        tea.cooldown = 16.0;
+        playerController.stability = 1.0;
+        if (playerController.tireGrip) playerController.tireGrip = 1.25;
+        this.sound?.playMaokongTeaPour?.();
+        this.triggerCombo('【木柵貓空鐵觀音回甘】正欉深焙茶香入喉！提神專注攻克急彎！', 660);
+        this.sound?.speak?.('貓空鐵觀音香濃回甘！思緒清晰壓車急彎不打滑！');
+        this.achievements?.unlock?.('MAOKONG_TEA_DRIFT');
+      }
+    });
+
+    // 60. Update Sanchong Floodway Bridge Flea Market (重新橋觀光跳蚤市場)
+    this.sanchongMarkets.forEach(market => {
+      if (market.bike) market.bike.rotation.y += dt * 0.15;
+      if (market.cooldown > 0) market.cooldown -= dt;
+      const dist = playerPos.distanceTo(market.pos);
+      if (dist < 5.2 && market.cooldown <= 0 && !playerController.isCrashed) {
+        market.cooldown = 18.0;
+        this.sound?.playFleaMarketBicycleBell?.();
+        this.triggerCombo('【重新橋觀光跳蚤市場】挖到絕版古董珍寶！復古阿公車滿載而歸！', 720);
+        this.sound?.speak?.('重新橋跳蚤市場挖到寶物！古董阿公車大驚喜！');
+        this.achievements?.unlock?.('SANCHONG_FLEA_TREASURE');
       }
     });
 

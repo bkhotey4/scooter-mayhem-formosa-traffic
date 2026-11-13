@@ -458,6 +458,10 @@ class GameApp {
       if (title.includes('捷運高架') || title.includes('捷運列車')) this.achievementManager?.addProgress('MRT_RESONANCE_HERO', 1);
       if (title.includes('石頭碳烤玉米') || title.includes('沙茶醬')) this.achievementManager?.addProgress('BBQ_CORN_MASTER', 1);
       if (title.includes('白玉甘蔗') || title.includes('甘蔗原汁')) this.achievementManager?.addProgress('SUGARCANE_REFRESH', 1);
+      if (title.includes('淡水情人橋') || title.includes('海風巡航')) this.achievementManager?.addProgress('TAMSUI_BREEZE_CRUISE', 1);
+      if (title.includes('士林豪大大') || title.includes('香酥雞排')) this.achievementManager?.addProgress('SHILIN_CRISPY_CHICKEN', 1);
+      if (title.includes('貓空鐵觀音') || title.includes('鐵觀音回甘')) this.achievementManager?.addProgress('MAOKONG_TEA_DRIFT', 1);
+      if (title.includes('重新橋') || title.includes('跳蚤市場')) this.achievementManager?.addProgress('SANCHONG_FLEA_TREASURE', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -594,6 +598,10 @@ class GameApp {
       if (title.includes('捷運高架') || title.includes('捷運列車')) this.achievementManager?.addProgress('MRT_RESONANCE_HERO', 1);
       if (title.includes('石頭碳烤玉米') || title.includes('沙茶醬')) this.achievementManager?.addProgress('BBQ_CORN_MASTER', 1);
       if (title.includes('白玉甘蔗') || title.includes('甘蔗原汁')) this.achievementManager?.addProgress('SUGARCANE_REFRESH', 1);
+      if (title.includes('淡水情人橋') || title.includes('海風巡航')) this.achievementManager?.addProgress('TAMSUI_BREEZE_CRUISE', 1);
+      if (title.includes('士林豪大大') || title.includes('香酥雞排')) this.achievementManager?.addProgress('SHILIN_CRISPY_CHICKEN', 1);
+      if (title.includes('貓空鐵觀音') || title.includes('鐵觀音回甘')) this.achievementManager?.addProgress('MAOKONG_TEA_DRIFT', 1);
+      if (title.includes('重新橋') || title.includes('跳蚤市場')) this.achievementManager?.addProgress('SANCHONG_FLEA_TREASURE', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

@@ -489,6 +489,46 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  TAMSUI_BREEZE_CRUISE: {
+    id: 'TAMSUI_BREEZE_CRUISE',
+    title: '【淡水情人橋海風巡航】',
+    desc: '騎乘機車越過淡水漁人碼頭木棧情人橋，沐浴夕陽海風！',
+    icon: '🌉',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  SHILIN_CRISPY_CHICKEN: {
+    id: 'SHILIN_CRISPY_CHICKEN',
+    title: '【士林豪大大香酥雞排】',
+    desc: '穿過士林夜市觀光老街牌樓，品嚐特調胡椒鹽現炸大雞排！',
+    icon: '🍗',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  MAOKONG_TEA_DRIFT: {
+    id: 'MAOKONG_TEA_DRIFT',
+    title: '【木柵貓空鐵觀音回甘】',
+    desc: '在貓空觀景茶坊品嚐深焙鐵觀音，看高空纜車穿梭山嵐！',
+    icon: '🍵',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  SANCHONG_FLEA_TREASURE: {
+    id: 'SANCHONG_FLEA_TREASURE',
+    title: '【重新橋跳蚤市場尋寶】',
+    desc: '在重新橋二重疏洪道跳蚤市集掏得絕版古董老鐵馬與老珍寶！',
+    icon: '🚲',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

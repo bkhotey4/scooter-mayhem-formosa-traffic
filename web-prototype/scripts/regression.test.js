@@ -2222,7 +2222,8 @@ test('Phase 16: Taiwanese Yellow Garbage Truck patrol & chime, Dadaocheng Rivers
     getSpeedKmH: () => 55,
     speed: 15,
     isCrashed: false,
-    keys: {}
+    keys: {},
+    getSpeedKmH: function() { return this.speed * 3.6; }
   };
   for (let i = 0; i < 10; i++) {
     chaseController.position.set(gt.pos.x, 0, gt.dirZ > 0 ? gt.pos.z - 2.5 : gt.pos.z + 2.5);
@@ -2957,4 +2958,137 @@ test('Phase 23 Greater Taipei mega map expansion: 720m x 1200m bounds, 20 landma
   c.update(1 / 60, cityData.bounds, [], []);
   assert.ok(c.position.x <= 360 && c.position.x >= -360, 'controller clamps to expanded X bounds');
   assert.ok(c.position.z <= 600 && c.position.z >= -600, 'controller clamps to expanded Z bounds');
+});
+
+test('Phase 24: Mega map 3D landmark architectures, cultural encounters, and procedural sound synthesis', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { AchievementManager } = await import('../src/game/AchievementManager.js');
+
+  const scene = new THREE.Scene();
+  const factory = new ModelFactory();
+
+  // 1. Bespoke 3D Landmark Architectures
+  const tamsuiBridge = factory.createTamsuiLoversBridge();
+  assert.ok(tamsuiBridge, 'creates Tamsui Lovers Bridge');
+  assert.strictEqual(tamsuiBridge.name, 'tamsuiLoversBridge');
+  assert.ok(tamsuiBridge.userData.bridgeDeck, 'bridge contains elevated timber deck');
+  assert.ok(tamsuiBridge.userData.beaconLight, 'bridge contains harbor beacon light');
+
+  const shilinArchway = factory.createShilinNightMarketArchway();
+  assert.ok(shilinArchway, 'creates Shilin Night Market Archway');
+  assert.strictEqual(shilinArchway.name, 'shilinNightMarketArchway');
+  assert.ok(shilinArchway.userData.chickenStall, 'archway includes adjacent fried chicken stall');
+  assert.ok(shilinArchway.userData.chickenStall.userData.cutletRack, 'chicken stall contains golden cutlet rack');
+
+  const maokongTeahouse = factory.createMaokongGondolaTeaHouse();
+  assert.ok(maokongTeahouse, 'creates Maokong Gondola Teahouse');
+  assert.strictEqual(maokongTeahouse.name, 'maokongGondolaTeaHouse');
+  assert.ok(maokongTeahouse.userData.cabin1, 'teahouse contains red cable car cabin');
+  assert.ok(maokongTeahouse.userData.cabin2, 'teahouse contains yellow cable car cabin');
+
+  const sanchongMarket = factory.createSanchongFloodwayBridgeMarket();
+  assert.ok(sanchongMarket, 'creates Sanchong Floodway Bridge Market');
+  assert.strictEqual(sanchongMarket.name, 'sanchongFloodwayBridgeMarket');
+  assert.ok(sanchongMarket.userData.vintageBike, 'flea market contains vintage grandfather bicycle');
+
+  // 2. Procedural Web Audio Sound Synthesis
+  const sound = new SoundManager();
+  sound.initialized = true;
+  sound.muted = false;
+  sound.ctx = {
+    currentTime: 0,
+    createOscillator: () => ({
+      type: 'sine',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    createGain: () => ({
+      gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {}
+    }),
+    createBiquadFilter: () => ({
+      type: 'bandpass',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      Q: { setValueAtTime() {} },
+      connect() {}
+    }),
+    createBufferSource: () => ({
+      buffer: null,
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    destination: { connect() {} }
+  };
+  sound.masterOut = { connect() {} };
+
+  assert.doesNotThrow(() => sound.playTamsuiSeaBreeze(), 'plays Tamsui sea breeze sound');
+  assert.doesNotThrow(() => sound.playCrispyChickenSizzle(), 'plays Shilin fried chicken oil sizzle');
+  assert.doesNotThrow(() => sound.playMaokongTeaPour(), 'plays Maokong tea pour and wind chime');
+  assert.doesNotThrow(() => sound.playFleaMarketBicycleBell(), 'plays Sanchong flea market vintage bicycle bell');
+
+  // 3. TrafficSystem Cultural Encounters & Buffs
+  const traffic = new TrafficSystem(scene, factory, sound);
+  traffic.spawnTrafficGrid([]);
+  assert.ok(traffic.tamsuiBridges.length > 0, 'initializes Tamsui Lover Bridge encounter');
+  assert.ok(traffic.shilinArchways.length > 0, 'initializes Shilin Archway encounter');
+  assert.ok(traffic.maokongTeaHouses.length > 0, 'initializes Maokong Teahouse encounter');
+  assert.ok(traffic.sanchongMarkets.length > 0, 'initializes Sanchong Market encounter');
+
+  let comboTriggered = null;
+  traffic.onComboEvent = (title, pts) => { comboTriggered = { title, pts }; };
+
+  const fakePlayer = {
+    position: new THREE.Vector3(0, 0, 0),
+    speed: 15.0,
+    engineTemp: 0.85,
+    stability: 0.7,
+    tireGrip: 1.0,
+    isCrashed: false,
+    keys: {},
+    getSpeedKmH: function() { return this.speed * 3.6; }
+  };
+
+  // Test Tamsui Sea Breeze Cruise
+  const bridge = traffic.tamsuiBridges[0];
+  fakePlayer.position.copy(bridge.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.strictEqual(fakePlayer.engineTemp, 0, 'Tamsui sea breeze cools engine heat to zero');
+  assert.ok(fakePlayer.speed >= 22.0, 'Tamsui bridge grants coastal cruise glide speed');
+  assert.ok(comboTriggered?.title.includes('淡水情人橋海風巡航'), 'triggers Tamsui sea breeze cruise combo');
+
+  // Test Shilin Fried Chicken Boost
+  comboTriggered = null;
+  const arch = traffic.shilinArchways[0];
+  fakePlayer.position.copy(arch.pos).add(new THREE.Vector3(5.8, 0, 1.2));
+  traffic.update(0.016, fakePlayer);
+  assert.ok(fakePlayer.speed >= 28.0, 'Shilin fried chicken gives rapid speed dash');
+  assert.ok(comboTriggered?.title.includes('士林豪大大香酥雞排'), 'triggers Shilin fried chicken combo');
+
+  // Test Maokong Tea Focus & Grip
+  comboTriggered = null;
+  const tea = traffic.maokongTeaHouses[0];
+  fakePlayer.position.copy(tea.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.strictEqual(fakePlayer.stability, 1.0, 'Maokong tea restores full handling stability');
+  assert.strictEqual(fakePlayer.tireGrip, 1.25, 'Maokong tea sharpens cornering grip for mountain switchbacks');
+  assert.ok(comboTriggered?.title.includes('木柵貓空鐵觀音回甘'), 'triggers Maokong tea focus combo');
+
+  // Test Sanchong Flea Market Treasure Hunt
+  comboTriggered = null;
+  const market = traffic.sanchongMarkets[0];
+  fakePlayer.position.copy(market.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.ok(comboTriggered?.title.includes('重新橋觀光跳蚤市場'), 'triggers Sanchong flea market treasure combo');
+
+  // 4. Achievement Manager Registrations
+  const achievements = new AchievementManager();
+  assert.ok(achievements.achievements.TAMSUI_BREEZE_CRUISE, 'Tamsui bridge cruise achievement exists');
+  assert.ok(achievements.achievements.SHILIN_CRISPY_CHICKEN, 'Shilin fried chicken achievement exists');
+  assert.ok(achievements.achievements.MAOKONG_TEA_DRIFT, 'Maokong tea drift achievement exists');
+  assert.ok(achievements.achievements.SANCHONG_FLEA_TREASURE, 'Sanchong flea market treasure achievement exists');
 });

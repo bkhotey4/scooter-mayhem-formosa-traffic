@@ -190,6 +190,41 @@ export function expandWorld(scene, factory, colliders) {
     colliders.push({ minX: 216.0, maxX: 217.0, minZ: 106.0, maxZ: 107.0, type: 'box' });
   }
 
+  // 3. Mega Greater Taipei Bespoke 3D Landmark Architectures
+  if (factory.createTamsuiLoversBridge) {
+    const tamsuiModel = factory.createTamsuiLoversBridge();
+    tamsuiModel.position.set(-180, 0, -540);
+    scene.add(tamsuiModel);
+    // Mast pylon & bridge pier colliders
+    colliders.push({ minX: -188.0, maxX: -183.5, minZ: -542.5, maxZ: -537.5, type: 'wall' });
+  }
+
+  if (factory.createShilinNightMarketArchway) {
+    const shilinModel = factory.createShilinNightMarketArchway();
+    shilinModel.position.set(80, 0, -480);
+    scene.add(shilinModel);
+    // Archway twin red columns
+    colliders.push({ minX: 74.3, maxX: 75.3, minZ: -480.5, maxZ: -479.5, type: 'box' });
+    colliders.push({ minX: 84.7, maxX: 85.7, minZ: -480.5, maxZ: -479.5, type: 'box' });
+  }
+
+  if (factory.createMaokongGondolaTeaHouse) {
+    const maokongModel = factory.createMaokongGondolaTeaHouse();
+    maokongModel.position.set(-120, 0, 540);
+    scene.add(maokongModel);
+    // Teahouse wooden pavilion & cableway pylon
+    colliders.push({ minX: -123.5, maxX: -116.5, minZ: 537.5, maxZ: 542.5, type: 'wall' });
+    colliders.push({ minX: -127.0, maxX: -126.0, minZ: 539.5, maxZ: 540.5, type: 'box' });
+  }
+
+  if (factory.createSanchongFloodwayBridgeMarket) {
+    const sanchongModel = factory.createSanchongFloodwayBridgeMarket();
+    sanchongModel.position.set(-310, 0, -120);
+    scene.add(sanchongModel);
+    // Concrete bridge pier & bazaar stall colliders
+    colliders.push({ minX: -312.0, maxX: -308.0, minZ: -122.0, maxZ: -118.0, type: 'wall' });
+  }
+
   // 12 Exploration Landmark Pillars
   for (const p of LANDMARKS) {
     const marker = new THREE.Group();
