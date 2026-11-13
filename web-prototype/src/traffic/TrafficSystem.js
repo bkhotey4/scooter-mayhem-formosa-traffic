@@ -52,6 +52,10 @@ export class TrafficSystem {
     this.shilinArchways = [];
     this.maokongTeaHouses = [];
     this.sanchongMarkets = [];
+    this.musicCenters = [];
+    this.zooPlazas = [];
+    this.floodwayParks = [];
+    this.softwareParks = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -1308,6 +1312,78 @@ export class TrafficSystem {
         mesh: sanchongMesh,
         pos: sanchongMesh.position,
         bike: sanchongMesh.userData?.vintageBike,
+        cooldown: 0
+      });
+    }
+
+    // 61. Taipei Music Center (台北流行音樂中心)
+    let tmcMesh = this.scene.getObjectByName('taipeiMusicCenter');
+    if (!tmcMesh && this.factory.createTaipeiMusicCenter) {
+      tmcMesh = this.factory.createTaipeiMusicCenter();
+      tmcMesh.position.set(310, 0, 60);
+      this.scene.add(tmcMesh);
+    }
+    if (tmcMesh) {
+      this.musicCenters.push({
+        id: 'tmc_0',
+        mesh: tmcMesh,
+        pos: tmcMesh.position,
+        bars: tmcMesh.userData?.equalizerBars,
+        cooldown: 0
+      });
+    }
+
+    // 62. Taipei Zoo Plaza (台北市立動物園廣場與台灣黑熊巨像)
+    let zooMesh = this.scene.getObjectByName('taipeiZooPlaza');
+    if (!zooMesh && this.factory.createTaipeiZooPlaza) {
+      zooMesh = this.factory.createTaipeiZooPlaza();
+      zooMesh.position.set(120, 0, 540);
+      this.scene.add(zooMesh);
+    }
+    if (zooMesh) {
+      this.zooPlazas.push({
+        id: 'zoo_0',
+        mesh: zooMesh,
+        pos: zooMesh.position,
+        bear: zooMesh.userData?.formosanBear,
+        train: zooMesh.userData?.zooTrain,
+        cooldown: 0
+      });
+    }
+
+    // 63. Erchong Floodway Park (新北大都會親水公園與彩虹跳台)
+    let parkMesh = this.scene.getObjectByName('erchongFloodwayPark');
+    if (!parkMesh && this.factory.createErchongFloodwayPark) {
+      parkMesh = this.factory.createErchongFloodwayPark();
+      parkMesh.position.set(-310, 0, 200);
+      this.scene.add(parkMesh);
+    }
+    if (parkMesh) {
+      this.floodwayParks.push({
+        id: 'park_0',
+        mesh: parkMesh,
+        pos: parkMesh.position,
+        ramp: parkMesh.userData?.rainbowRamp,
+        duck: parkMesh.userData?.rubberDuck,
+        turbine: parkMesh.userData?.windTurbine,
+        cooldown: 0
+      });
+    }
+
+    // 64. Nangang Software Park (南港軟體經貿園區與自動配送機器人)
+    let nangangMesh = this.scene.getObjectByName('nangangSoftwarePark');
+    if (!nangangMesh && this.factory.createNangangSoftwarePark) {
+      nangangMesh = this.factory.createNangangSoftwarePark();
+      nangangMesh.position.set(310, 0, -200);
+      this.scene.add(nangangMesh);
+    }
+    if (nangangMesh) {
+      this.softwareParks.push({
+        id: 'nangang_0',
+        mesh: nangangMesh,
+        pos: nangangMesh.position,
+        drone: nangangMesh.userData?.deliveryDrone,
+        lidar: nangangMesh.userData?.lidarPuck,
         cooldown: 0
       });
     }
@@ -3799,6 +3875,77 @@ export class TrafficSystem {
         this.triggerCombo('【重新橋觀光跳蚤市場】挖到絕版古董珍寶！復古阿公車滿載而歸！', 720);
         this.sound?.speak?.('重新橋跳蚤市場挖到寶物！古董阿公車大驚喜！');
         this.achievements?.unlock?.('SANCHONG_FLEA_TREASURE');
+      }
+    });
+
+    // 61. Update Taipei Music Center (台北流行音樂中心幾何晶體館)
+    this.musicCenters.forEach(tmc => {
+      if (tmc.bars) {
+        tmc.bars.children.forEach((b, idx) => {
+          b.scale.y = 0.5 + Math.abs(Math.sin(Date.now() * 0.006 + idx * 0.7)) * 1.5;
+        });
+      }
+      if (tmc.cooldown > 0) tmc.cooldown -= dt;
+      const dist = playerPos.distanceTo(tmc.pos);
+      if (dist < 8.5 && tmc.cooldown <= 0 && !playerController.isCrashed) {
+        tmc.cooldown = 18.0;
+        if (typeof playerController.triggerNitro === 'function') {
+          playerController.triggerNitro(5.0);
+        } else {
+          playerController.speed = Math.max(playerController.speed, 30.0);
+        }
+        this.sound?.playTmcGuitarRiff?.();
+        this.triggerCombo('【北流搖滾音樂祭】幾何晶體音波全開！電吉他重低音極限超頻！', 680);
+        this.sound?.speak?.('北流搖滾現場！全頻低音超頻！電吉他破音狂飆！');
+        this.achievements?.unlock?.('TMC_ROCK_LEGEND');
+      }
+    });
+
+    // 62. Update Taipei Zoo Plaza & Formosan Bear (台北市立動物園廣場與台灣黑熊巨像)
+    this.zooPlazas.forEach(zoo => {
+      if (zoo.train) zoo.train.rotation.y = Math.sin(Date.now() * 0.003) * 0.05;
+      if (zoo.cooldown > 0) zoo.cooldown -= dt;
+      const dist = playerPos.distanceTo(zoo.pos);
+      if (dist < 7.0 && zoo.cooldown <= 0 && !playerController.isCrashed) {
+        zoo.cooldown = 18.0;
+        playerController.stability = 1.0;
+        if (playerController.sealDurability !== undefined) playerController.sealDurability = 1.0;
+        this.sound?.playZooBearFanfare?.();
+        this.triggerCombo('【動物園台灣黑熊元氣】巨像胸前金黃V字神力！元氣充沛車況全面修復！', 650);
+        this.sound?.speak?.('台灣黑熊元氣加油！機車狀態全面修復！');
+        this.achievements?.unlock?.('ZOO_BLACK_BEAR_BUDDY');
+      }
+    });
+
+    // 63. Update Erchong Floodway Park (新北大都會親水公園與彩虹跳台)
+    this.floodwayParks.forEach(park => {
+      if (park.duck) park.duck.position.y = 0.6 + Math.sin(Date.now() * 0.004) * 0.12;
+      if (park.turbine?.userData?.rotor) park.turbine.userData.rotor.rotation.z += dt * 3.0;
+      if (park.cooldown > 0) park.cooldown -= dt;
+      const dist = playerPos.distanceTo(park.pos);
+      if (dist < 8.0 && park.cooldown <= 0 && !playerController.isCrashed) {
+        park.cooldown = 18.0;
+        playerController.speed = Math.max(playerController.speed, 32.0);
+        if (playerController.jumpImpulse !== undefined) playerController.jumpImpulse = 4.5;
+        this.sound?.playRainbowJumpWhoosh?.();
+        this.triggerCombo('【二重疏洪道極限大騰空】彩虹跳台飛躍親水滯洪池！黃色小鴨為你歡呼！', 750);
+        this.sound?.speak?.('二重疏洪道彩虹大跳台！極限大騰空！');
+        this.achievements?.unlock?.('FLOODWAY_AIRTIME_KING');
+      }
+    });
+
+    // 64. Update Nangang Software Park (南港軟體經貿園區與自動配送機器人)
+    this.softwareParks.forEach(nangang => {
+      if (nangang.lidar) nangang.lidar.rotation.y += dt * 8.0;
+      if (nangang.cooldown > 0) nangang.cooldown -= dt;
+      const dist = playerPos.distanceTo(nangang.pos);
+      if (dist < 7.0 && nangang.cooldown <= 0 && !playerController.isCrashed) {
+        nangang.cooldown = 18.0;
+        playerController.engineTemp = Math.max(0, playerController.engineTemp - 0.4);
+        this.sound?.playCyberScanPing?.();
+        this.triggerCombo('【南港半導體科技超頻】矽晶園區AI無人車協同導航！最佳化路線算力爆表！', 700);
+        this.sound?.speak?.('南港晶圓算力超頻！AI最佳化導航路徑！');
+        this.achievements?.unlock?.('NANGANG_TECH_PIONEER');
       }
     });
 

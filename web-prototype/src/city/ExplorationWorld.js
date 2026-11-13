@@ -225,6 +225,40 @@ export function expandWorld(scene, factory, colliders) {
     colliders.push({ minX: -312.0, maxX: -308.0, minZ: -122.0, maxZ: -118.0, type: 'wall' });
   }
 
+  if (factory.createTaipeiMusicCenter) {
+    const tmcModel = factory.createTaipeiMusicCenter();
+    tmcModel.position.set(310, 0, 60);
+    scene.add(tmcModel);
+    // Crystalline shell base colliders
+    colliders.push({ minX: 302.0, maxX: 318.0, minZ: 52.0, maxZ: 68.0, type: 'wall' });
+  }
+
+  if (factory.createTaipeiZooPlaza) {
+    const zooModel = factory.createTaipeiZooPlaza();
+    zooModel.position.set(120, 0, 540);
+    scene.add(zooModel);
+    // Formosan black bear monument pedestal & ticket gate
+    colliders.push({ minX: 118.0, maxX: 122.0, minZ: 538.0, maxZ: 542.0, type: 'box' });
+    colliders.push({ minX: 115.0, maxX: 125.0, minZ: 534.0, maxZ: 535.5, type: 'wall' });
+  }
+
+  if (factory.createErchongFloodwayPark) {
+    const parkModel = factory.createErchongFloodwayPark();
+    parkModel.position.set(-310, 0, 200);
+    scene.add(parkModel);
+    // Levee embankment & lagoon colliders
+    colliders.push({ minX: -318.0, maxX: -302.0, minZ: 196.0, maxZ: 204.0, type: 'wall' });
+  }
+
+  if (factory.createNangangSoftwarePark) {
+    const nangangModel = factory.createNangangSoftwarePark();
+    nangangModel.position.set(310, 0, -200);
+    scene.add(nangangModel);
+    // High-tech twin glass towers colliders
+    colliders.push({ minX: 303.5, maxX: 308.5, minZ: -205.5, maxZ: -194.5, type: 'wall' });
+    colliders.push({ minX: 311.5, maxX: 316.5, minZ: -205.5, maxZ: -194.5, type: 'wall' });
+  }
+
   // 12 Exploration Landmark Pillars
   for (const p of LANDMARKS) {
     const marker = new THREE.Group();

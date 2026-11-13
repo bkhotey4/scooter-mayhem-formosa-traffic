@@ -529,6 +529,46 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  TMC_ROCK_LEGEND: {
+    id: 'TMC_ROCK_LEGEND',
+    title: '【北流搖滾音樂祭】',
+    desc: '在台北流行音樂中心幾何晶體館感受超頻電吉他震撼狂飆！',
+    icon: '🎸',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  ZOO_BLACK_BEAR_BUDDY: {
+    id: 'ZOO_BLACK_BEAR_BUDDY',
+    title: '【動物園台灣黑熊元氣】',
+    desc: '拜訪台北市立動物園廣場與台灣黑熊巨像，獲得活力應援！',
+    icon: '🐻',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  FLOODWAY_AIRTIME_KING: {
+    id: 'FLOODWAY_AIRTIME_KING',
+    title: '【二重疏洪道極限大騰空】',
+    desc: '在新北大都會親水公園彩虹跳台飛躍滯洪池與黃色小鴨！',
+    icon: '🌈',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  NANGANG_TECH_PIONEER: {
+    id: 'NANGANG_TECH_PIONEER',
+    title: '【南港半導體科技超頻】',
+    desc: '穿越南港軟體經貿園區雙子晶圓總部，聯動AI無人車導航！',
+    icon: '🤖',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

@@ -3092,3 +3092,143 @@ test('Phase 24: Mega map 3D landmark architectures, cultural encounters, and pro
   assert.ok(achievements.achievements.MAOKONG_TEA_DRIFT, 'Maokong tea drift achievement exists');
   assert.ok(achievements.achievements.SANCHONG_FLEA_TREASURE, 'Sanchong flea market treasure achievement exists');
 });
+
+test('Phase 25: TMC, Zoo Plaza, Floodway Park, and Nangang Software Park 3D architectures, audio & buffs', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { AchievementManager } = await import('../src/game/AchievementManager.js');
+
+  const scene = new THREE.Scene();
+  const factory = new ModelFactory();
+
+  // 1. Bespoke 3D Landmark Architectures
+  const tmc = factory.createTaipeiMusicCenter();
+  assert.ok(tmc, 'creates Taipei Music Center');
+  assert.strictEqual(tmc.name, 'taipeiMusicCenter');
+  assert.ok(tmc.userData.equalizerBars, 'TMC contains neon equalizer bars');
+
+  const zoo = factory.createTaipeiZooPlaza();
+  assert.ok(zoo, 'creates Taipei Zoo Plaza');
+  assert.strictEqual(zoo.name, 'taipeiZooPlaza');
+  assert.ok(zoo.userData.formosanBear, 'Zoo includes Formosan black bear monument');
+  assert.ok(zoo.userData.zooTrain, 'Zoo includes zebra striped shuttle train');
+
+  const floodway = factory.createErchongFloodwayPark();
+  assert.ok(floodway, 'creates Erchong Floodway Park');
+  assert.strictEqual(floodway.name, 'erchongFloodwayPark');
+  assert.ok(floodway.userData.rainbowRamp, 'Floodway park includes rainbow stunt launch ramp');
+  assert.ok(floodway.userData.rubberDuck, 'Floodway park includes floating giant rubber duck');
+  assert.ok(floodway.userData.windTurbine, 'Floodway park includes river wind turbine');
+
+  const nangang = factory.createNangangSoftwarePark();
+  assert.ok(nangang, 'creates Nangang Software Park');
+  assert.strictEqual(nangang.name, 'nangangSoftwarePark');
+  assert.ok(nangang.userData.deliveryDrone, 'Nangang park includes autonomous AI delivery drone rover');
+  assert.ok(nangang.userData.lidarPuck, 'delivery drone includes spinning lidar puck sensor');
+
+  // 2. Procedural Web Audio Sound Synthesis
+  const sound = new SoundManager();
+  sound.initialized = true;
+  sound.muted = false;
+  sound.ctx = {
+    currentTime: 0,
+    createOscillator: () => ({
+      type: 'sine',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    createGain: () => ({
+      gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {}
+    }),
+    createBiquadFilter: () => ({
+      type: 'bandpass',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      Q: { setValueAtTime() {} },
+      connect() {}
+    }),
+    createBufferSource: () => ({
+      buffer: null,
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    destination: { connect() {} }
+  };
+  sound.masterOut = { connect() {} };
+
+  assert.doesNotThrow(() => sound.playTmcGuitarRiff(), 'plays TMC electric guitar power chord');
+  assert.doesNotThrow(() => sound.playZooBearFanfare(), 'plays Taipei Zoo triumphant brass fanfare');
+  assert.doesNotThrow(() => sound.playRainbowJumpWhoosh(), 'plays Erchong rainbow stunt jump airtime whoosh');
+  assert.doesNotThrow(() => sound.playCyberScanPing(), 'plays Nangang software park AI cyber scan ping');
+
+  // 3. TrafficSystem Cultural Encounters & Buffs
+  const traffic = new TrafficSystem(scene, factory, sound);
+  traffic.spawnTrafficGrid([]);
+  assert.ok(traffic.musicCenters.length > 0, 'initializes TMC encounter');
+  assert.ok(traffic.zooPlazas.length > 0, 'initializes Zoo encounter');
+  assert.ok(traffic.floodwayParks.length > 0, 'initializes Floodway Park encounter');
+  assert.ok(traffic.softwareParks.length > 0, 'initializes Nangang Software Park encounter');
+
+  let comboTriggered = null;
+  traffic.onComboEvent = (title, pts) => { comboTriggered = { title, pts }; };
+
+  let nitroTriggered = false;
+  const fakePlayer = {
+    position: new THREE.Vector3(0, 0, 0),
+    speed: 16.0,
+    engineTemp: 0.85,
+    stability: 0.6,
+    tireGrip: 1.0,
+    sealDurability: 0.4,
+    jumpImpulse: 0,
+    isCrashed: false,
+    keys: {},
+    getSpeedKmH: function() { return this.speed * 3.6; },
+    triggerNitro: (dur) => { nitroTriggered = true; }
+  };
+
+  // Test TMC Rock Blast & Nitro
+  const tmcEnt = traffic.musicCenters[0];
+  fakePlayer.position.copy(tmcEnt.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.strictEqual(nitroTriggered, true, 'TMC rock festival triggers nitro boost');
+  assert.ok(comboTriggered?.title.includes('北流搖滾音樂祭'), 'triggers TMC rock festival combo');
+
+  // Test Taipei Zoo Formosan Bear Repair & Morale
+  comboTriggered = null;
+  const zooEnt = traffic.zooPlazas[0];
+  fakePlayer.position.copy(zooEnt.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.strictEqual(fakePlayer.stability, 1.0, 'Formosan bear restores stability to 100%');
+  assert.strictEqual(fakePlayer.sealDurability, 1.0, 'Formosan bear repairs vehicle seal durability');
+  assert.ok(comboTriggered?.title.includes('動物園台灣黑熊元氣'), 'triggers Zoo Formosan bear combo');
+
+  // Test Erchong Floodway Rainbow Stunt Jump
+  comboTriggered = null;
+  const parkEnt = traffic.floodwayParks[0];
+  fakePlayer.position.copy(parkEnt.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.ok(fakePlayer.speed >= 32.0, 'Rainbow stunt ramp launches scooter over 32 m/s');
+  assert.strictEqual(fakePlayer.jumpImpulse, 4.5, 'Rainbow ramp imparts upward jump airtime impulse');
+  assert.ok(comboTriggered?.title.includes('二重疏洪道極限大騰空'), 'triggers Floodway rainbow airtime combo');
+
+  // Test Nangang Software Park AI Overclock & Cooling
+  comboTriggered = null;
+  const nangangEnt = traffic.softwareParks[0];
+  fakePlayer.position.copy(nangangEnt.pos);
+  fakePlayer.engineTemp = 0.9;
+  traffic.update(0.016, fakePlayer);
+  assert.ok(fakePlayer.engineTemp <= 0.6, 'Nangang tech park AI route cools engine temp');
+  assert.ok(comboTriggered?.title.includes('南港半導體科技超頻'), 'triggers Nangang tech overclock combo');
+
+  // 4. Achievement Manager Registrations
+  const achievements = new AchievementManager();
+  assert.ok(achievements.achievements.TMC_ROCK_LEGEND, 'TMC rock legend achievement exists');
+  assert.ok(achievements.achievements.ZOO_BLACK_BEAR_BUDDY, 'Zoo black bear buddy achievement exists');
+  assert.ok(achievements.achievements.FLOODWAY_AIRTIME_KING, 'Floodway airtime king achievement exists');
+  assert.ok(achievements.achievements.NANGANG_TECH_PIONEER, 'Nangang tech pioneer achievement exists');
+});

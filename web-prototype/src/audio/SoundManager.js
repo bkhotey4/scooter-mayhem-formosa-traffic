@@ -2204,5 +2204,127 @@ export class SoundManager {
       });
     });
   }
+
+  // 54. Taipei Music Center Live Electric Guitar Power Chord (北流搖滾電吉他狂飆破音和弦)
+  playTmcGuitarRiff() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Rock Power Chord Triad (D3 - A3 - D4)
+    [146.83, 220.0, 293.66].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.02, now + 0.55);
+
+      // Overdriven distortion feel with resonant lowpass
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1400 + idx * 300, now);
+      filter.Q.setValueAtTime(4.5, now);
+
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.out);
+      osc.start(now);
+      osc.stop(now + 0.62);
+    });
+  }
+
+  // 55. Taipei Zoo Formosan Black Bear Triumphant Fanfare (動物園台灣黑熊凱旋銅管小號)
+  playZooBearFanfare() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Cheerful Brass Fanfare (G4 - C5 - E5)
+    [392.0, 523.25, 659.25].forEach((freq, idx) => {
+      const dt = idx * 0.08;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + dt);
+
+      gain.gain.setValueAtTime(0.22, now + dt);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.32);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + dt);
+      osc.stop(now + dt + 0.35);
+    });
+  }
+
+  // 56. Erchong Floodway Rainbow Stunt Jump Airtime Whoosh (二重疏洪道彩虹跳台極限騰空破風聲)
+  playRainbowJumpWhoosh() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Upward Sweeping Wind Whoosh
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(320, now);
+      filter.frequency.exponentialRampToValueAtTime(1800, now + 0.45);
+      filter.Q.setValueAtTime(3.2, now);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.out);
+      src.start(now);
+      src.stop(now + 0.58);
+    }
+
+    // Ascending Harmonic Glissando
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(1050, now + 0.4);
+
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+
+    osc.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.45);
+  }
+
+  // 57. Nangang Software Park Cyber AI Radar Ping (南港軟體園區晶圓AI數據掃描音)
+  playCyberScanPing() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Dual Cyber Blips
+    [1760.0, 2637.0].forEach((freq, idx) => {
+      const dt = idx * 0.09;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + dt);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.4, now + dt + 0.12);
+
+      gain.gain.setValueAtTime(0.2, now + dt);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.15);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + dt);
+      osc.stop(now + dt + 0.16);
+    });
+  }
 }
 

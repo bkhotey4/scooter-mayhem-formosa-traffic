@@ -8445,6 +8445,415 @@ export class ModelFactory {
 
     return market;
   }
+
+  // 61. Taipei Music Center Crystalline Polyhedron Shell (台北流行音樂中心幾何晶體館與等化器霓虹燈)
+  createTaipeiMusicCenter() {
+    const tmc = new THREE.Group();
+    tmc.name = 'taipeiMusicCenter';
+
+    const crystalShellMat = new THREE.MeshStandardMaterial({
+      color: 0x1e272e,
+      roughness: 0.15,
+      metalness: 0.88,
+      flatShading: true
+    });
+    const glassCyanMat = new THREE.MeshStandardMaterial({
+      color: 0x00e5ff,
+      roughness: 0.1,
+      metalness: 0.9,
+      emissive: 0x00b0ff,
+      emissiveIntensity: 0.45
+    });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x485460, roughness: 0.4, metalness: 0.7 });
+
+    // 1. Faceted Polygonal Concert Hall Main Shell (幾何折面晶體主場館 14m tall)
+    const shellGroup = new THREE.Group();
+    shellGroup.position.set(0, 0, 0);
+
+    const baseHall = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 9.2, 5.0, 7), crystalShellMat);
+    baseHall.position.y = 2.5;
+    shellGroup.add(baseHall);
+
+    const midCrystal = new THREE.Mesh(new THREE.ConeGeometry(8.2, 6.5, 7), crystalShellMat);
+    midCrystal.position.y = 7.5;
+    midCrystal.rotation.y = Math.PI / 7;
+    shellGroup.add(midCrystal);
+
+    const roofSpire = new THREE.Mesh(new THREE.ConeGeometry(4.5, 3.8, 5), glassCyanMat);
+    roofSpire.position.y = 11.8;
+    shellGroup.add(roofSpire);
+
+    tmc.add(shellGroup);
+
+    // 2. Facade Dynamic LED Soundwave Equalizer Bars (動態音波等化器燈柱)
+    const equalizerBars = new THREE.Group();
+    equalizerBars.name = 'equalizerBars';
+    equalizerBars.position.set(0, 3.0, 7.8);
+
+    const barColors = [0xff007f, 0x00e5ff, 0xffd600, 0x00e676, 0x7c4dff];
+    for (let i = -4; i <= 4; i++) {
+      const height = 1.2 + Math.abs(Math.sin(i * 0.8)) * 2.2;
+      const barMat = new THREE.MeshStandardMaterial({
+        color: barColors[Math.abs(i) % barColors.length],
+        emissive: barColors[Math.abs(i) % barColors.length],
+        emissiveIntensity: 1.8
+      });
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.35, height, 0.18), barMat);
+      bar.position.set(i * 0.7, height / 2, 0);
+      equalizerBars.add(bar);
+    }
+    tmc.add(equalizerBars);
+    tmc.userData.equalizerBars = equalizerBars;
+
+    // 3. Outdoor Stage Amphitheater & Spotlight Truss
+    const stage = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.5, 0.6, 12), steelMat);
+    stage.position.set(0, 0.3, 11.5);
+    tmc.add(stage);
+
+    const trussBeam = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.25, 0.25), steelMat);
+    trussBeam.position.set(0, 4.2, 11.5);
+    tmc.add(trussBeam);
+
+    // TMC Signboard
+    const signTex = this.createTextTexture('台北流行音樂中心', '#ffffff', '#263238', 34, 'TAIPEI MUSIC CENTER・搖滾巨星殿堂・戶外音樂祭');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 0.85),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 1.2, 13.8);
+    tmc.add(sign);
+
+    return tmc;
+  }
+
+  // 62. Taipei Zoo Plaza & Giant Formosan Black Bear Monument (台北市立動物園廣場與台灣黑熊巨像)
+  createTaipeiZooPlaza() {
+    const zoo = new THREE.Group();
+    zoo.name = 'taipeiZooPlaza';
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.85, metalness: 0.1 });
+    const bearFurMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9, metalness: 0.05 });
+    const whiteCrescentMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0.35 });
+    const gateRedMat = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.5, metalness: 0.2 });
+    const trainZebraMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.3 });
+
+    // 1. Monumental Formosan Black Bear Sculpture (台灣黑熊石造基座與胸前金黃V字標記)
+    const bearGroup = new THREE.Group();
+    bearGroup.name = 'formosanBear';
+    bearGroup.position.set(0, 0, 0);
+
+    // Stone Pedestal
+    const pedestal = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.2, 3.6), stoneMat);
+    pedestal.position.y = 0.6;
+    bearGroup.add(pedestal);
+
+    // Bear Torso
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(1.4, 12, 10), bearFurMat);
+    torso.scale.set(1.1, 1.45, 1.0);
+    torso.position.set(0, 2.8, 0);
+    bearGroup.add(torso);
+
+    // Iconic White V-Crescent Emblem on Chest (胸前標誌性白V月牙斑)
+    const crescentV = new THREE.Mesh(
+      new THREE.TorusGeometry(0.65, 0.14, 8, 10, Math.PI * 0.85),
+      whiteCrescentMat
+    );
+    crescentV.position.set(0, 2.9, 1.15);
+    crescentV.rotation.z = Math.PI * 0.58;
+    bearGroup.add(crescentV);
+
+    // Bear Head & Ears
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 10), bearFurMat);
+    head.position.set(0, 4.4, 0.25);
+    bearGroup.add(head);
+
+    [-0.55, 0.55].forEach(ex => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), bearFurMat);
+      ear.position.set(ex, 4.95, 0.15);
+      bearGroup.add(ear);
+    });
+
+    // Snout
+    const snout = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.35, 0.4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x424242, roughness: 0.7 })
+    );
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, 4.25, 0.95);
+    bearGroup.add(snout);
+
+    zoo.add(bearGroup);
+    zoo.userData.formosanBear = bearGroup;
+
+    // 2. Zoo Grand Entrance Ticket Arches (動物園入口迎賓大牌坊)
+    const gateGroup = new THREE.Group();
+    gateGroup.position.set(0, 0, -5.5);
+
+    [-4.5, 4.5].forEach(gx => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.8, 4.5, 0.8), gateRedMat);
+      col.position.set(gx, 2.25, 0);
+      gateGroup.add(col);
+    });
+
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.65, 1.0), gateRedMat);
+    beam.position.set(0, 4.6, 0);
+    gateGroup.add(beam);
+
+    const zooSignTex = this.createTextTexture('台北市立動物園', '#ffffff', '#2e7d32', 36, 'TAIPEI ZOO・保育生態・穿山甲・大貓熊・台灣黑熊');
+    const zooSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.2, 0.95),
+      new THREE.MeshStandardMaterial({ map: zooSignTex })
+    );
+    zooSign.position.set(0, 3.8, 0.52);
+    gateGroup.add(zooSign);
+    zoo.add(gateGroup);
+
+    // 3. Cute Zoo Shuttle Mini-Train Engine (斑馬彩繪遊園小火車)
+    const train = new THREE.Group();
+    train.name = 'zooTrain';
+    train.position.set(5.2, 0, 1.5);
+
+    const engine = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 3.2), trainZebraMat);
+    engine.position.y = 0.8;
+    train.add(engine);
+
+    const chimney = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.22, 0.6, 8),
+      new THREE.MeshStandardMaterial({ color: 0x212121 })
+    );
+    chimney.position.set(0, 1.6, 1.0);
+    train.add(chimney);
+
+    [-0.85, 0.85].forEach(tx => {
+      [-1.0, 1.0].forEach(tz => {
+        const wheel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.28, 0.12, 10),
+          new THREE.MeshStandardMaterial({ color: 0x37474f })
+        );
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(tx, 0.28, tz);
+        train.add(wheel);
+      });
+    });
+
+    zoo.add(train);
+    zoo.userData.zooTrain = train;
+
+    return zoo;
+  }
+
+  // 63. Erchong Floodway Metropolitan Park & Rainbow Spiral Jump Ramp (新北大都會親水公園與彩虹極限跳台)
+  createErchongFloodwayPark() {
+    const park = new THREE.Group();
+    park.name = 'erchongFloodwayPark';
+
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x66bb6a, roughness: 0.9, metalness: 0.05 });
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x0288d1,
+      roughness: 0.1,
+      metalness: 0.8,
+      transparent: true,
+      opacity: 0.82
+    });
+    const duckYellowMat = new THREE.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.35, metalness: 0.1 });
+    const duckOrangeMat = new THREE.MeshStandardMaterial({ color: 0xff6d00, roughness: 0.4, metalness: 0.1 });
+    const whiteSteelMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.3, metalness: 0.7 });
+
+    // 1. Grassy Levee Earth Slope & Extreme Rainbow Jump Ramp (疏洪道高聳綠堤與彩虹跳台)
+    const leveeMound = new THREE.Mesh(new THREE.BoxGeometry(16.0, 1.4, 8.0), grassMat);
+    leveeMound.position.set(0, 0.7, 0);
+    park.add(leveeMound);
+
+    // Rainbow Stunt Launch Ramp
+    const rainbowRamp = new THREE.Group();
+    rainbowRamp.name = 'rainbowRamp';
+    rainbowRamp.position.set(0, 0, 4.5);
+
+    const rainbowColors = [0xff1744, 0xff9100, 0xffea00, 0x00e676, 0x2979ff];
+    rainbowColors.forEach((color, idx) => {
+      const segment = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 0.35 + idx * 0.25, 4.0),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.4 })
+      );
+      segment.position.set(-2.4 + idx * 1.2, (0.35 + idx * 0.25) / 2, 0);
+      rainbowRamp.add(segment);
+    });
+    park.add(rainbowRamp);
+    park.userData.rainbowRamp = rainbowRamp;
+
+    // 2. Retention Mirror Lagoon with Giant Floating Yellow Duck (親水滯洪池與巨型黃色小鴨)
+    const lagoon = new THREE.Mesh(new THREE.PlaneGeometry(15.0, 9.0), waterMat);
+    lagoon.rotation.x = -Math.PI / 2;
+    lagoon.position.set(0, 0.06, -7.5);
+    park.add(lagoon);
+
+    const rubberDuck = new THREE.Group();
+    rubberDuck.name = 'rubberDuck';
+    rubberDuck.position.set(0, 0.6, -7.5);
+
+    const duckBody = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 10), duckYellowMat);
+    duckBody.scale.set(1.2, 0.9, 1.4);
+    rubberDuck.add(duckBody);
+
+    const duckHead = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 10), duckYellowMat);
+    duckHead.position.set(0, 1.05, 0.8);
+    rubberDuck.add(duckHead);
+
+    const duckBeak = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 8), duckOrangeMat);
+    duckBeak.rotation.x = Math.PI / 2;
+    duckBeak.position.set(0, 0.95, 1.55);
+    rubberDuck.add(duckBeak);
+
+    park.add(rubberDuck);
+    park.userData.rubberDuck = rubberDuck;
+
+    // 3. River Breeze Green Wind Turbine (河濱微風發電風車 11m tall)
+    const turbine = new THREE.Group();
+    turbine.name = 'windTurbine';
+    turbine.position.set(-6.5, 0, -2.0);
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 10.5, 8), whiteSteelMat);
+    pole.position.y = 5.25;
+    turbine.add(pole);
+
+    const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.2, 8), whiteSteelMat);
+    nacelle.rotation.x = Math.PI / 2;
+    nacelle.position.set(0, 10.5, 0);
+    turbine.add(nacelle);
+
+    // 3 Spinning Rotor Blades
+    const rotor = new THREE.Group();
+    rotor.position.set(0, 10.5, 0.65);
+    for (let r = 0; r < 3; r++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.8, 0.05), whiteSteelMat);
+      blade.position.y = 1.9;
+      blade.rotation.z = (r * Math.PI * 2) / 3;
+      rotor.add(blade);
+    }
+    turbine.add(rotor);
+    turbine.userData.rotor = rotor;
+    park.add(turbine);
+    park.userData.windTurbine = turbine;
+
+    // Park Welcoming Signboard
+    const parkSignTex = this.createTextTexture('新北大都會親水公園', '#ffffff', '#1b5e20', 32, '二重疏洪道・彩虹極限跳台・水漾婚禮步道・微風滑草');
+    const parkSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.8, 0.8),
+      new THREE.MeshStandardMaterial({ map: parkSignTex })
+    );
+    parkSign.position.set(0, 1.8, 7.2);
+    park.add(parkSign);
+
+    return park;
+  }
+
+  // 64. Nangang Software & High-Tech Park (南港軟體經貿園區與自動配送無人車)
+  createNangangSoftwarePark() {
+    const park = new THREE.Group();
+    park.name = 'nangangSoftwarePark';
+
+    const glassTowerMat = new THREE.MeshStandardMaterial({
+      color: 0x00838f,
+      roughness: 0.12,
+      metalness: 0.88,
+      transparent: true,
+      opacity: 0.92
+    });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.35, metalness: 0.75 });
+    const solarMat = new THREE.MeshStandardMaterial({ color: 0x0d47a1, roughness: 0.2, metalness: 0.9 });
+    const droneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.5 });
+    const lidarMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.2, metalness: 0.8 });
+
+    // 1. High-Tech Twin Glass Curtain Office Towers (16m high skyscrapers)
+    [-3.8, 3.8].forEach((tx, idx) => {
+      const tower = new THREE.Group();
+      tower.position.set(tx, 0, -2.5);
+
+      const core = new THREE.Mesh(new THREE.BoxGeometry(5.2, 16.0, 5.2), glassTowerMat);
+      core.position.y = 8.0;
+      tower.add(core);
+
+      // Aluminum Facade Framing Ribs
+      for (let fy = 2.0; fy <= 15.0; fy += 2.5) {
+        const band = new THREE.Mesh(new THREE.BoxGeometry(5.35, 0.18, 5.35), frameMat);
+        band.position.y = fy;
+        tower.add(band);
+      }
+
+      // Roof cooling units & telecommunication dishes
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.2, 0.4, 8), frameMat);
+      dish.position.set(0, 16.4, 0);
+      tower.add(dish);
+
+      park.add(tower);
+    });
+
+    // 2. Semiconductor Silicon Solar Tree Canopy (六角矽晶太陽能科技樹)
+    const solarTree = new THREE.Group();
+    solarTree.position.set(0, 0, 3.2);
+
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 4.2, 8), frameMat);
+    trunk.position.y = 2.1;
+    solarTree.add(trunk);
+
+    const canopy = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.5, 0.15, 6), solarMat);
+    canopy.position.y = 4.2;
+    canopy.rotation.x = 0.15;
+    solarTree.add(canopy);
+    park.add(solarTree);
+
+    // 3. Autonomous AI Delivery Drone Rover (園區自動導航配送機器人)
+    const rover = new THREE.Group();
+    rover.name = 'deliveryDrone';
+    rover.position.set(2.8, 0, 4.5);
+
+    // Chassis Box
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.65, 1.2), droneMat);
+    chassis.position.y = 0.45;
+    rover.add(chassis);
+
+    // 4 Rover Wheels
+    [-0.5, 0.5].forEach(wx => {
+      [-0.45, 0.45].forEach(wz => {
+        const wheel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.16, 0.1, 10),
+          new THREE.MeshStandardMaterial({ color: 0x263238 })
+        );
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(wx, 0.16, wz);
+        rover.add(wheel);
+      });
+    });
+
+    // Spinning Top LIDAR Sensor Puck
+    const lidar = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.14, 10), lidarMat);
+    lidar.position.set(0, 0.85, 0.35);
+    rover.add(lidar);
+    rover.userData.lidarPuck = lidar;
+
+    // LED Headlamp
+    const lamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.08, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 2.0 })
+    );
+    lamp.position.set(0, 0.5, 0.62);
+    rover.add(lamp);
+
+    park.add(rover);
+    park.userData.deliveryDrone = rover;
+    park.userData.lidarPuck = lidar;
+
+    // Tech Park Monolith Signboard
+    const techSignTex = this.createTextTexture('南港軟體經貿園區', '#ffffff', '#004d40', 32, 'NANGANG SOFTWARE PARK・人工智慧・先進半導體・創新研發');
+    const techSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.6, 0.75),
+      new THREE.MeshStandardMaterial({ map: techSignTex })
+    );
+    techSign.position.set(0, 2.8, 1.5);
+    park.add(techSign);
+
+    return park;
+  }
 }
 
 

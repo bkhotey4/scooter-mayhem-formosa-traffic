@@ -462,6 +462,10 @@ class GameApp {
       if (title.includes('士林豪大大') || title.includes('香酥雞排')) this.achievementManager?.addProgress('SHILIN_CRISPY_CHICKEN', 1);
       if (title.includes('貓空鐵觀音') || title.includes('鐵觀音回甘')) this.achievementManager?.addProgress('MAOKONG_TEA_DRIFT', 1);
       if (title.includes('重新橋') || title.includes('跳蚤市場')) this.achievementManager?.addProgress('SANCHONG_FLEA_TREASURE', 1);
+      if (title.includes('北流') || title.includes('搖滾音樂祭')) this.achievementManager?.addProgress('TMC_ROCK_LEGEND', 1);
+      if (title.includes('台灣黑熊') || title.includes('動物園')) this.achievementManager?.addProgress('ZOO_BLACK_BEAR_BUDDY', 1);
+      if (title.includes('二重疏洪道') || title.includes('極限大騰空')) this.achievementManager?.addProgress('FLOODWAY_AIRTIME_KING', 1);
+      if (title.includes('南港') || title.includes('半導體科技超頻')) this.achievementManager?.addProgress('NANGANG_TECH_PIONEER', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -602,6 +606,10 @@ class GameApp {
       if (title.includes('士林豪大大') || title.includes('香酥雞排')) this.achievementManager?.addProgress('SHILIN_CRISPY_CHICKEN', 1);
       if (title.includes('貓空鐵觀音') || title.includes('鐵觀音回甘')) this.achievementManager?.addProgress('MAOKONG_TEA_DRIFT', 1);
       if (title.includes('重新橋') || title.includes('跳蚤市場')) this.achievementManager?.addProgress('SANCHONG_FLEA_TREASURE', 1);
+      if (title.includes('北流') || title.includes('搖滾音樂祭')) this.achievementManager?.addProgress('TMC_ROCK_LEGEND', 1);
+      if (title.includes('台灣黑熊') || title.includes('動物園')) this.achievementManager?.addProgress('ZOO_BLACK_BEAR_BUDDY', 1);
+      if (title.includes('二重疏洪道') || title.includes('極限大騰空')) this.achievementManager?.addProgress('FLOODWAY_AIRTIME_KING', 1);
+      if (title.includes('南港') || title.includes('半導體科技超頻')) this.achievementManager?.addProgress('NANGANG_TECH_PIONEER', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {
