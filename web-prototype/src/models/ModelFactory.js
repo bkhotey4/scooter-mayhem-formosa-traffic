@@ -8854,6 +8854,351 @@ export class ModelFactory {
 
     return park;
   }
+
+  // 65. Taiwanese Double-Decker Sightseeing Tour Bus (台灣高層雙層豪華遊覽車 / 巨型野雞車)
+  createTourBus() {
+    const bus = new THREE.Group();
+    bus.name = 'tourBus';
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.45 });
+    const tintGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x1a237e,
+      roughness: 0.1,
+      metalness: 0.9,
+      transparent: true,
+      opacity: 0.88
+    });
+    const stripeMagenta = new THREE.MeshStandardMaterial({ color: 0xe91e63, roughness: 0.3, metalness: 0.2 });
+    const stripeCyan = new THREE.MeshStandardMaterial({ color: 0x00e5ff, roughness: 0.3, metalness: 0.4 });
+    const stripeGold = new THREE.MeshStandardMaterial({ color: 0xffd600, roughness: 0.3, metalness: 0.6 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.1, metalness: 0.95 });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.9, metalness: 0.1 });
+
+    // 1. Aerodynamic High-Deck Coach Hull (11.2m long x 2.6m wide x 3.5m high)
+    const lowerChassis = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 11.2), bodyMat);
+    lowerChassis.position.y = 1.0;
+    bus.add(lowerChassis);
+
+    const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.8, 10.8), tintGlassMat);
+    upperDeck.position.y = 2.6;
+    bus.add(upperDeck);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.35, 11.0), bodyMat);
+    roof.position.y = 3.65;
+    bus.add(roof);
+
+    // Front Windshield Sloping Brow
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.45, 0.8), bodyMat);
+    brow.position.set(0, 3.45, 5.2);
+    bus.add(brow);
+
+    // Dynamic Taiwanese Tour Bus Mural Swooshes (車側炫彩飛鷹奔騰彩繪)
+    [-1.31, 1.31].forEach(sx => {
+      const swoosh1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.35, 8.5), stripeMagenta);
+      swoosh1.position.set(sx, 1.3, 0);
+      bus.add(swoosh1);
+
+      const swoosh2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.25, 7.5), stripeCyan);
+      swoosh2.position.set(sx, 1.05, 0.4);
+      bus.add(swoosh2);
+
+      const swoosh3 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 6.5), stripeGold);
+      swoosh3.position.set(sx, 0.85, 0.8);
+      bus.add(swoosh3);
+    });
+
+    // Front LED Destination Matrix Marquee
+    const destTex = this.createTextTexture('台北 ⇌ 日月潭 豪華特快', '#ffeb3b', '#000000', 30, '尊榮頭等艙・氣壓懸吊・全車KTV音響');
+    const destSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.2, 0.42),
+      new THREE.MeshStandardMaterial({ map: destTex, emissive: 0xffeb3b, emissiveIntensity: 0.3 })
+    );
+    destSign.position.set(0, 3.2, 5.56);
+    bus.add(destSign);
+
+    // Front Headlamps & Chrome Grille
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 0.1), chromeMat);
+    grille.position.set(0, 0.65, 5.61);
+    bus.add(grille);
+
+    [-0.95, 0.95].forEach(hx => {
+      const lamp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 0.2, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 2.2 })
+      );
+      lamp.position.set(hx, 0.75, 5.61);
+      bus.add(lamp);
+    });
+
+    // Rear Dual Exhaust Pipes & Brake Lamps
+    [-0.9, 0.9].forEach(rx => {
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.35, 8), chromeMat);
+      exhaust.rotation.x = Math.PI / 2;
+      exhaust.position.set(rx, 0.35, -5.65);
+      bus.add(exhaust);
+
+      const tail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 0.25, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 1.8 })
+      );
+      tail.position.set(rx, 1.2, -5.61);
+      bus.add(tail);
+    });
+
+    // 6 Heavy Coach Wheels with Chrome Hubcaps
+    const wheels = [];
+    const wheelPositions = [
+      [-1.25, 0.48, 3.8], [1.25, 0.48, 3.8],    // Front steering axle
+      [-1.25, 0.48, -2.8], [1.25, 0.48, -2.8],  // Rear drive axle 1
+      [-1.25, 0.48, -4.2], [1.25, 0.48, -4.2]   // Rear tag axle 2
+    ];
+    wheelPositions.forEach(([wx, wy, wz]) => {
+      const wheelGroup = new THREE.Group();
+      wheelGroup.position.set(wx, wy, wz);
+
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.32, 14), rubberMat);
+      tire.rotation.z = Math.PI / 2;
+      wheelGroup.add(tire);
+
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.34, 10), chromeMat);
+      hub.rotation.z = Math.PI / 2;
+      wheelGroup.add(hub);
+
+      bus.add(wheelGroup);
+      wheels.push(wheelGroup);
+    });
+    bus.userData.wheels = wheels;
+
+    // Roof Air-Conditioner Pods
+    const acPod = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.32, 3.2), chromeMat);
+    acPod.position.set(0, 3.95, 0);
+    bus.add(acPod);
+
+    return bus;
+  }
+
+  // 66. Mobile "Fa-Cai" Food Truck (行動發財車・古早味土窯雞與香腸小吃)
+  createFaCaiTruck() {
+    const truck = new THREE.Group();
+    truck.name = 'faCaiTruck';
+
+    const blueCabMat = new THREE.MeshStandardMaterial({ color: 0x1976d2, roughness: 0.4, metalness: 0.4 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x90caf9, roughness: 0.1, metalness: 0.8, transparent: true, opacity: 0.8 });
+    const stainlessMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, roughness: 0.2, metalness: 0.85 });
+    const tarpMat = new THREE.MeshStandardMaterial({ color: 0xf57c00, roughness: 0.8, metalness: 0.1 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.8, metalness: 0.1 });
+    const chickenRoastMat = new THREE.MeshStandardMaterial({ color: 0xc67100, roughness: 0.7, metalness: 0.15 });
+    const hornMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.5, metalness: 0.6 });
+
+    // 1. Blue Utility Truck Cab (4.0m long total)
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.3, 1.4), blueCabMat);
+    cab.position.set(0, 1.05, 1.25);
+    truck.add(cab);
+
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.65, 0.1), glassMat);
+    windshield.position.set(0, 1.35, 1.96);
+    windshield.rotation.x = -0.15;
+    truck.add(windshield);
+
+    // 2. Open Bed with Gull-Wing Folded Canopy Awning
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 2.5), woodMat);
+    bed.position.set(0, 0.65, -0.7);
+    truck.add(bed);
+
+    // Orange Striped Awning Eaves
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 2.6), tarpMat);
+    awning.position.set(0, 2.2, -0.7);
+    awning.rotation.x = 0.06;
+    truck.add(awning);
+
+    // 3. Hot Savory Steamer Drum Pot (熱氣蒸騰大鐵桶)
+    const steamer = new THREE.Group();
+    steamer.name = 'steamerPot';
+    steamer.position.set(-0.45, 1.15, -0.6);
+
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.7, 12), stainlessMat);
+    steamer.add(drum);
+
+    const lid = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.2, 12), stainlessMat);
+    lid.position.y = 0.45;
+    steamer.add(lid);
+    truck.add(steamer);
+    truck.userData.steamerPot = steamer;
+
+    // Chopping board & Golden Roast Chickens
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.8), woodMat);
+    board.position.set(0.4, 0.85, -0.5);
+    truck.add(board);
+
+    [-0.15, 0.15].forEach(cz => {
+      const chicken = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), chickenRoastMat);
+      chicken.scale.set(1.0, 0.7, 1.3);
+      chicken.position.set(0.4, 0.98, -0.5 + cz);
+      truck.add(chicken);
+    });
+
+    // 4. Dual Loudspeaker Megaphone Horns on Cab Roof (車頂大聲公喇叭)
+    const megaphone = new THREE.Group();
+    megaphone.name = 'megaphone';
+    megaphone.position.set(0, 1.85, 1.2);
+
+    [-0.35, 0.35].forEach((hx, idx) => {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.32, 8), hornMat);
+      horn.rotation.x = Math.PI / 2;
+      horn.rotation.y = idx === 0 ? -0.2 : 0.2;
+      horn.position.set(hx, 0, 0);
+      megaphone.add(horn);
+    });
+    truck.add(megaphone);
+    truck.userData.megaphone = megaphone;
+
+    // Hanging Incandescent Warm Bulb
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.08, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffeb3b, emissive: 0xffeb3b, emissiveIntensity: 2.5 })
+    );
+    bulb.position.set(0, 2.05, -0.6);
+    truck.add(bulb);
+
+    // Traditional Food Truck Signboard: "古早味 正宗土窯雞"
+    const signTex = this.createTextTexture('古早味 正宗土窯雞', '#ffffff', '#d32f2f', 32, '四物仔雞・燒酒雞・蒜頭雞・香腸米腸');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.1, 0.45),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 1.8, -2.01);
+    truck.add(sign);
+
+    return truck;
+  }
+
+  // 67. Guan Jiang Shou Temple Fair Divine Guardians (全台廟會官將首出巡護法隊)
+  createGuanJiangShouEnsemble() {
+    const ensemble = new THREE.Group();
+    ensemble.name = 'guanJiangShouEnsemble';
+
+    const stoneBaseMat = new THREE.MeshStandardMaterial({ color: 0x546e7a, roughness: 0.8, metalness: 0.2 });
+    const robesGreenMat = new THREE.MeshStandardMaterial({ color: 0x1b5e20, roughness: 0.4, metalness: 0.5 });
+    const robesRedMat = new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.4, metalness: 0.5 });
+    const robesBlueMat = new THREE.MeshStandardMaterial({ color: 0x0d47a1, roughness: 0.4, metalness: 0.5 });
+    const goldOrnamentMat = new THREE.MeshStandardMaterial({ color: 0xffd700, roughness: 0.25, metalness: 0.85 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, roughness: 0.2, metalness: 0.9 });
+    const featherMat = new THREE.MeshStandardMaterial({ color: 0x00b0ff, roughness: 0.6, metalness: 0.2 });
+
+    // Ceremonial Stone Plinth
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.35, 3.2), stoneBaseMat);
+    plinth.position.y = 0.175;
+    ensemble.add(plinth);
+
+    // Helper to create a ceremonial general figure
+    const createGeneral = (x, z, robesMat, hasTrident, hasFan) => {
+      const fig = new THREE.Group();
+      fig.position.set(x, 0.35, z);
+
+      // Body / Robes
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.48, 1.4, 8), robesMat);
+      body.position.y = 0.7;
+      fig.add(body);
+
+      // Golden Pauldrons & Shoulder Armor
+      [-0.4, 0.4].forEach(px => {
+        const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), goldOrnamentMat);
+        pauldron.position.set(px, 1.35, 0);
+        fig.add(pauldron);
+      });
+
+      // Fierce Tiger Face Makeup Head & Golden Crown
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xff5722, roughness: 0.6 })
+      );
+      head.position.y = 1.6;
+      fig.add(head);
+
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.35, 6), goldOrnamentMat);
+      crown.position.y = 1.85;
+      fig.add(crown);
+
+      // Sweeping Pheasant Feathers (雉雞翎)
+      const plume = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.04, 1.2, 6), featherMat);
+      plume.position.set(0, 2.3, -0.15);
+      plume.rotation.x = -0.35;
+      fig.add(plume);
+
+      // Weapons / Sacred Paraphernalia
+      if (hasTrident) {
+        // Golden Three-Pronged Trident (三叉戟)
+        const tridentGroup = new THREE.Group();
+        tridentGroup.name = 'trident';
+        tridentGroup.position.set(0.48, 0.8, 0.2);
+
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.8, 6), goldOrnamentMat);
+        shaft.position.y = 0.6;
+        tridentGroup.add(shaft);
+
+        const centerProng = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.45, 6), steelMat);
+        centerProng.position.y = 2.15;
+        tridentGroup.add(centerProng);
+
+        [-0.14, 0.14].forEach(px => {
+          const prong = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.35, 6), steelMat);
+          prong.position.set(px, 1.95, 0);
+          tridentGroup.add(prong);
+        });
+        fig.add(tridentGroup);
+        ensemble.userData.trident = tridentGroup;
+      }
+
+      if (hasFan) {
+        // Ceremonial Feather Fan (羽扇)
+        const fanGroup = new THREE.Group();
+        fanGroup.name = 'featherFan';
+        fanGroup.position.set(-0.45, 1.1, 0.2);
+
+        const fanBlade = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.5, 0.04), featherMat);
+        fanBlade.rotation.z = 0.2;
+        fanGroup.add(fanBlade);
+        fig.add(fanGroup);
+        ensemble.userData.featherFan = fanGroup;
+      }
+
+      return fig;
+    };
+
+    // 1. Central Commander General (中軍主將 - Green / Gold with Trident)
+    const centerGen = createGeneral(0, 0.2, robesGreenMat, true, false);
+    ensemble.add(centerGen);
+
+    // 2. Left General (損將軍 - Red / Gold with Clapper)
+    const leftGen = createGeneral(-1.6, -0.2, robesRedMat, false, false);
+    ensemble.add(leftGen);
+
+    // 3. Right General (增將軍 - Blue / Gold with Feather Fan)
+    const rightGen = createGeneral(1.6, -0.2, robesBlueMat, false, true);
+    ensemble.add(rightGen);
+
+    // Ceremonial Dragon Banner Flags
+    [-2.2, 2.2].forEach(fx => {
+      const bannerPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 3.8, 6), goldOrnamentMat);
+      bannerPole.position.set(fx, 1.9, -1.0);
+      ensemble.add(bannerPole);
+
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.4, 0.02), robesRedMat);
+      flag.position.set(fx > 0 ? fx + 0.4 : fx - 0.4, 2.8, -1.0);
+      ensemble.add(flag);
+    });
+
+    // Welcome Plaque
+    const plaqueTex = this.createTextTexture('敕封 官將首出巡', '#ffd700', '#1b5e20', 32, '護國佑民・威震八方・辟邪除煞・保境平安');
+    const plaque = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.6, 0.65),
+      new THREE.MeshStandardMaterial({ map: plaqueTex })
+    );
+    plaque.position.set(0, 0.8, 1.61);
+    ensemble.add(plaque);
+
+    return ensemble;
+  }
 }
 
 

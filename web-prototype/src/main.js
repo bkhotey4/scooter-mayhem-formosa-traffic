@@ -466,6 +466,9 @@ class GameApp {
       if (title.includes('台灣黑熊') || title.includes('動物園')) this.achievementManager?.addProgress('ZOO_BLACK_BEAR_BUDDY', 1);
       if (title.includes('二重疏洪道') || title.includes('極限大騰空')) this.achievementManager?.addProgress('FLOODWAY_AIRTIME_KING', 1);
       if (title.includes('南港') || title.includes('半導體科技超頻')) this.achievementManager?.addProgress('NANGANG_TECH_PIONEER', 1);
+      if (title.includes('遊覽車') || title.includes('吸尾流')) this.achievementManager?.addProgress('TOUR_BUS_SLIPSTREAM', 1);
+      if (title.includes('土窯雞') || title.includes('發財車')) this.achievementManager?.addProgress('FACAI_CHICKEN_FEAST', 1);
+      if (title.includes('官將首') || title.includes('神將護體')) this.achievementManager?.addProgress('GUAN_JIANG_SHOU_WARD', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -610,6 +613,9 @@ class GameApp {
       if (title.includes('台灣黑熊') || title.includes('動物園')) this.achievementManager?.addProgress('ZOO_BLACK_BEAR_BUDDY', 1);
       if (title.includes('二重疏洪道') || title.includes('極限大騰空')) this.achievementManager?.addProgress('FLOODWAY_AIRTIME_KING', 1);
       if (title.includes('南港') || title.includes('半導體科技超頻')) this.achievementManager?.addProgress('NANGANG_TECH_PIONEER', 1);
+      if (title.includes('遊覽車') || title.includes('吸尾流')) this.achievementManager?.addProgress('TOUR_BUS_SLIPSTREAM', 1);
+      if (title.includes('土窯雞') || title.includes('發財車')) this.achievementManager?.addProgress('FACAI_CHICKEN_FEAST', 1);
+      if (title.includes('官將首') || title.includes('神將護體')) this.achievementManager?.addProgress('GUAN_JIANG_SHOU_WARD', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

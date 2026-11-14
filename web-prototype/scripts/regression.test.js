@@ -3232,3 +3232,148 @@ test('Phase 25: TMC, Zoo Plaza, Floodway Park, and Nangang Software Park 3D arch
   assert.ok(achievements.achievements.FLOODWAY_AIRTIME_KING, 'Floodway airtime king achievement exists');
   assert.ok(achievements.achievements.NANGANG_TECH_PIONEER, 'Nangang tech pioneer achievement exists');
 });
+
+test('Phase 26: Taiwanese tour bus drafting, mobile Fa-Cai food truck, and Guan Jiang Shou divine ward', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { AchievementManager } = await import('../src/game/AchievementManager.js');
+
+  const scene = new THREE.Scene();
+  const factory = new ModelFactory();
+
+  // 1. Bespoke 3D Models
+  const tourBus = factory.createTourBus();
+  assert.ok(tourBus, 'creates Taiwanese double-decker tour bus');
+  assert.strictEqual(tourBus.name, 'tourBus');
+  assert.ok(tourBus.userData.wheels && tourBus.userData.wheels.length === 6, 'tour bus contains 6 heavy coach wheels');
+
+  const faCaiTruck = factory.createFaCaiTruck();
+  assert.ok(faCaiTruck, 'creates mobile Fa-Cai food truck');
+  assert.strictEqual(faCaiTruck.name, 'faCaiTruck');
+  assert.ok(faCaiTruck.userData.steamerPot, 'Fa-Cai truck includes hot savory steamer drum');
+  assert.ok(faCaiTruck.userData.megaphone, 'Fa-Cai truck includes roof megaphone horns');
+
+  const guanJiang = factory.createGuanJiangShouEnsemble();
+  assert.ok(guanJiang, 'creates Guan Jiang Shou temple fair ensemble');
+  assert.strictEqual(guanJiang.name, 'guanJiangShouEnsemble');
+  assert.ok(guanJiang.userData.trident, 'ensemble includes golden three-pronged trident');
+  assert.ok(guanJiang.userData.featherFan, 'ensemble includes ceremonial feather fan');
+
+  // 2. Procedural Web Audio Sound Synthesis
+  const sound = new SoundManager();
+  sound.initialized = true;
+  sound.muted = false;
+  sound.ctx = {
+    currentTime: 0,
+    createOscillator: () => ({
+      type: 'sine',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    createGain: () => ({
+      gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {}
+    }),
+    createBiquadFilter: () => ({
+      type: 'bandpass',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      Q: { setValueAtTime() {} },
+      connect() {}
+    }),
+    createBufferSource: () => ({
+      buffer: null,
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    destination: { connect() {} }
+  };
+  sound.masterOut = { connect() {} };
+
+  assert.doesNotThrow(() => sound.playTourBusAirBrake(), 'plays tour bus pneumatic air brake sound');
+  assert.doesNotThrow(() => sound.playFaCaiMegaphone(), 'plays Fa-Cai food truck lo-fi megaphone broadcast');
+  assert.doesNotThrow(() => sound.playGeneralsGongCrash(), 'plays Guan Jiang Shou brass cymbals & bronze gong');
+
+  // 3. TrafficSystem Integration
+  const traffic = new TrafficSystem(scene, factory, sound);
+  traffic.spawnTrafficGrid([]);
+  assert.ok(traffic.tourBuses.length >= 2, 'spawns tour buses on outer arterial expressways');
+  assert.ok(traffic.faCaiTrucks.length >= 2, 'spawns mobile Fa-Cai food trucks at roadside turnouts');
+  assert.ok(traffic.guanJiangShous.length >= 1, 'spawns Guan Jiang Shou ensemble at temple plaza');
+
+  let comboTriggered = null;
+  traffic.onComboEvent = (title, pts) => { comboTriggered = { title, pts }; };
+
+  let slipstreamBoostDuration = 0;
+  const fakePlayer = {
+    position: new THREE.Vector3(0, 0, 0),
+    speed: 16.0,
+    engineTemp: 0.8,
+    stability: 0.6,
+    divineWardCharges: 0,
+    isCrashed: false,
+    keys: {},
+    getSpeedKmH: function() { return this.speed * 3.6; },
+    triggerSlipstreamBoost: (dur) => { slipstreamBoostDuration = dur; }
+  };
+
+  // Test Tour Bus Slipstream Drafting
+  const bus = traffic.tourBuses[0];
+  // Position fake player 4 meters behind bus along its travel direction
+  const busForward = bus.dirX ? new THREE.Vector3(bus.dirX, 0, 0) : new THREE.Vector3(0, 0, bus.dirZ);
+  // Update multiple frames to satisfy draftTimer > 1.0s, tracking behind moving bus
+  for (let step = 0; step < 75; step++) {
+    fakePlayer.position.copy(bus.pos).sub(busForward.clone().multiplyScalar(4.0));
+    traffic.update(0.016, fakePlayer);
+  }
+  assert.ok(slipstreamBoostDuration > 0, 'drafting behind tour bus triggers slipstream boost');
+  assert.ok(comboTriggered?.title.includes('遊覽車極限吸尾流'), 'triggers tour bus slipstream drafting combo');
+
+  // Test Fa-Cai Food Truck Steamer Feast
+  comboTriggered = null;
+  const truck = traffic.faCaiTrucks[0];
+  fakePlayer.position.copy(truck.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.strictEqual(fakePlayer.engineTemp, 0.1, 'Fa-Cai food truck hot meal resets engine temp');
+  assert.ok(fakePlayer.speed >= 23.0, 'Fa-Cai food truck gives sprint speed boost');
+  assert.ok(comboTriggered?.title.includes('行動發財車土窯雞'), 'triggers Fa-Cai truck food combo');
+
+  // Test Guan Jiang Shou Divine Ward
+  comboTriggered = null;
+  const ens = traffic.guanJiangShous[0];
+  fakePlayer.position.copy(ens.pos);
+  fakePlayer.speed = 2.5; // slow down to crawl under 14 km/h to pay respects to the divine generals
+  traffic.update(0.016, fakePlayer);
+  assert.strictEqual(fakePlayer.divineWardCharges, 2, 'Guan Jiang Shou grants 2 charges of divine ward protection');
+  assert.ok(comboTriggered?.title.includes('官將首護法辟邪'), 'triggers Guan Jiang Shou divine blessing combo');
+
+  // 4. ScooterController Divine Ward Crash Absorption
+  const c = controller();
+  c.divineWardCharges = 2;
+  c.isCrashed = false;
+
+  // First crash absorbed
+  c.triggerCrash(15);
+  assert.strictEqual(c.isCrashed, false, '1st crash is fully absorbed by divine ward');
+  assert.strictEqual(c.divineWardCharges, 1, 'divine ward charges decremented to 1');
+
+  // Second crash absorbed
+  c.collisionCooldown = 0;
+  c.triggerCrash(15);
+  assert.strictEqual(c.isCrashed, false, '2nd crash is fully absorbed by divine ward');
+  assert.strictEqual(c.divineWardCharges, 0, 'divine ward charges decremented to 0');
+
+  // Third crash causes actual crash
+  c.collisionCooldown = 0;
+  c.triggerCrash(15);
+  assert.strictEqual(c.isCrashed, true, '3rd crash with 0 charges results in actual crash');
+
+  // 5. Achievement Manager Registrations
+  const achievements = new AchievementManager();
+  assert.ok(achievements.achievements.TOUR_BUS_SLIPSTREAM, 'tour bus slipstream achievement exists');
+  assert.ok(achievements.achievements.FACAI_CHICKEN_FEAST, 'Fa-Cai chicken feast achievement exists');
+  assert.ok(achievements.achievements.GUAN_JIANG_SHOU_WARD, 'Guan Jiang Shou ward achievement exists');
+});

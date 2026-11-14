@@ -569,6 +569,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  TOUR_BUS_SLIPSTREAM: {
+    id: 'TOUR_BUS_SLIPSTREAM',
+    title: '【遊覽車吸風之王】',
+    desc: '緊貼大客車尾流真空帶極限破風滑行，時速暴增！',
+    icon: '🚌',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  FACAI_CHICKEN_FEAST: {
+    id: 'FACAI_CHICKEN_FEAST',
+    title: '【發財車古早味土窯雞】',
+    desc: '在路邊行動發財車購買熱氣蒸騰的四物土窯全雞！',
+    icon: '🍗',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  GUAN_JIANG_SHOU_WARD: {
+    id: 'GUAN_JIANG_SHOU_WARD',
+    title: '【官將首神將護體】',
+    desc: '誠心參拜巡行官將首儀仗隊，獲得神盾碰撞豁免！',
+    icon: '👺',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

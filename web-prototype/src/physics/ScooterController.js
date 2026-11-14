@@ -52,6 +52,7 @@ export class ScooterController {
     this.isCrashed = false;
     this.crashTimer = 0;
     this.collisionCooldown = 0;
+    this.divineWardCharges = 0;
     this.bumpJolt = 0; // Vertical jolt transferred to cargo
     this.lastBumpTail = 0;
 
@@ -1217,6 +1218,17 @@ export class ScooterController {
 
   triggerCrash(knockbackForce = 12) {
     if (this.isCrashed || this.collisionCooldown > 0) return;
+    if (this.divineWardCharges > 0) {
+      this.divineWardCharges--;
+      this.collisionCooldown = 1.2;
+      this.bumpJolt = 0.15;
+      this.sound?.playGeneralsGongCrash?.() || this.sound?.playTempleGong?.();
+      this.sound?.speak?.('官將首護法辟邪！神盾抵擋劇烈撞擊！');
+      if (this.onComboCallback) {
+        this.onComboCallback(`【官將首護法辟邪】神將護體吸收強烈衝擊！剩餘護盾 ${this.divineWardCharges} 次！`, 500);
+      }
+      return;
+    }
     if (this.hasMazuShield) {
       this.hasMazuShield = false;
       this.collisionCooldown = 1.2;
@@ -1265,6 +1277,7 @@ export class ScooterController {
     this.collisionCooldown = 0;
     this.isWheelie = false;
     this.isPlateHidden = false;
+    this.divineWardCharges = 0;
     this.wheelieTimer = 0;
     this.airY = 0;
     this.airVelY = 0;

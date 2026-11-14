@@ -56,6 +56,9 @@ export class TrafficSystem {
     this.zooPlazas = [];
     this.floodwayParks = [];
     this.softwareParks = [];
+    this.tourBuses = [];
+    this.faCaiTrucks = [];
+    this.guanJiangShous = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -1384,6 +1387,72 @@ export class TrafficSystem {
         pos: nangangMesh.position,
         drone: nangangMesh.userData?.deliveryDrone,
         lidar: nangangMesh.userData?.lidarPuck,
+        cooldown: 0
+      });
+    }
+
+    // 65. Taiwanese Double-Decker Tour Buses (台灣豪華遊覽車 / 巨型野雞車)
+    const tourBusConfigs = [
+      { x: -300, z: -540, dirX: 1, minX: -340, maxX: 340, speed: 14.0, rotY: Math.PI / 2 },
+      { x: -310, z: -400, dirZ: 1, minZ: -540, maxZ: 540, speed: 13.5, rotY: 0 }
+    ];
+    tourBusConfigs.forEach((cfg, idx) => {
+      if (this.factory.createTourBus) {
+        const bus = this.factory.createTourBus();
+        bus.position.set(cfg.x, 0, cfg.z);
+        bus.rotation.y = cfg.rotY;
+        this.scene.add(bus);
+        this.tourBuses.push({
+          id: `bus_${idx}`,
+          mesh: bus,
+          pos: bus.position,
+          dirX: cfg.dirX || 0,
+          dirZ: cfg.dirZ || 0,
+          minX: cfg.minX,
+          maxX: cfg.maxX,
+          minZ: cfg.minZ,
+          maxZ: cfg.maxZ,
+          speed: cfg.speed,
+          wheels: bus.userData?.wheels || [],
+          draftTimer: 0,
+          cooldown: 0
+        });
+      }
+    });
+
+    // 66. Mobile Fa-Cai Food Trucks (行動發財車・古早味土窯雞)
+    const faCaiConfigs = [
+      { x: -240, z: -535, rotY: Math.PI / 2 },
+      { x: -60, z: 535, rotY: -Math.PI / 2 }
+    ];
+    faCaiConfigs.forEach((cfg, idx) => {
+      if (this.factory.createFaCaiTruck) {
+        const truck = this.factory.createFaCaiTruck();
+        truck.position.set(cfg.x, 0, cfg.z);
+        truck.rotation.y = cfg.rotY;
+        this.scene.add(truck);
+        this.faCaiTrucks.push({
+          id: `facai_${idx}`,
+          mesh: truck,
+          pos: truck.position,
+          steamer: truck.userData?.steamerPot,
+          megaphone: truck.userData?.megaphone,
+          cooldown: 0
+        });
+      }
+    });
+
+    // 67. Guan Jiang Shou Temple Fair Divine Guardians (官將首出巡護法隊)
+    if (this.factory.createGuanJiangShouEnsemble) {
+      const ens = this.factory.createGuanJiangShouEnsemble();
+      ens.position.set(-160, 0, 15);
+      this.scene.add(ens);
+      this.guanJiangShous.push({
+        id: 'guanjiang_0',
+        mesh: ens,
+        pos: ens.position,
+        trident: ens.userData?.trident,
+        featherFan: ens.userData?.featherFan,
         cooldown: 0
       });
     }
@@ -3946,6 +4015,79 @@ export class TrafficSystem {
         this.triggerCombo('【南港半導體科技超頻】矽晶園區AI無人車協同導航！最佳化路線算力爆表！', 700);
         this.sound?.speak?.('南港晶圓算力超頻！AI最佳化導航路徑！');
         this.achievements?.unlock?.('NANGANG_TECH_PIONEER');
+      }
+    });
+
+    // 65. Update Taiwanese Double-Decker Tour Buses (台灣豪華遊覽車吸尾流)
+    this.tourBuses.forEach(bus => {
+      if (bus.dirX) {
+        bus.pos.x += bus.dirX * bus.speed * dt;
+        if (bus.pos.x > bus.maxX) { bus.dirX = -1; bus.mesh.rotation.y = -Math.PI / 2; }
+        else if (bus.pos.x < bus.minX) { bus.dirX = 1; bus.mesh.rotation.y = Math.PI / 2; }
+      } else if (bus.dirZ) {
+        bus.pos.z += bus.dirZ * bus.speed * dt;
+        if (bus.pos.z > bus.maxZ) { bus.dirZ = -1; bus.mesh.rotation.y = Math.PI; }
+        else if (bus.pos.z < bus.minZ) { bus.dirZ = 1; bus.mesh.rotation.y = 0; }
+      }
+      if (bus.wheels) bus.wheels.forEach(w => { w.rotation.x += dt * bus.speed * 1.5; });
+      if (bus.cooldown > 0) bus.cooldown -= dt;
+
+      // Drafting Detection: Behind bus within 8.5m, lateral offset < 2.2m
+      const toPlayer = playerPos.clone().sub(bus.pos);
+      const forward = bus.dirX ? new THREE.Vector3(bus.dirX, 0, 0) : new THREE.Vector3(0, 0, bus.dirZ);
+      const longitudinalDist = -toPlayer.dot(forward); // positive if player is behind
+      const lateralDist = Math.abs(toPlayer.clone().projectOnPlane(forward).length());
+
+      if (longitudinalDist > 0 && longitudinalDist < 8.5 && lateralDist < 2.2 && !playerController.isCrashed) {
+        bus.draftTimer = (bus.draftTimer || 0) + dt;
+        if (bus.draftTimer > 1.0 && bus.cooldown <= 0) {
+          bus.cooldown = 14.0;
+          bus.draftTimer = 0;
+          if (typeof playerController.triggerSlipstreamBoost === 'function') {
+            playerController.triggerSlipstreamBoost(3.2);
+          } else {
+            playerController.speed += 5.0;
+          }
+          this.sound?.playTourBusAirBrake?.();
+          this.triggerCombo('【遊覽車極限吸尾流】大型豪華客車強烈真空帶！風阻驟降超頻狂飆！', 580);
+          this.sound?.speak?.('進入遊覽車真空尾流帶！極速破風狂飆！');
+          this.achievements?.unlock?.('TOUR_BUS_SLIPSTREAM');
+        }
+      } else {
+        bus.draftTimer = Math.max(0, (bus.draftTimer || 0) - dt * 2.0);
+      }
+    });
+
+    // 66. Update Mobile Fa-Cai Food Trucks (行動發財車・古早味土窯雞)
+    this.faCaiTrucks.forEach(truck => {
+      if (truck.cooldown > 0) truck.cooldown -= dt;
+      const dist = playerPos.distanceTo(truck.pos);
+      if (dist < 4.8 && truck.cooldown <= 0 && !playerController.isCrashed) {
+        truck.cooldown = 18.0;
+        playerController.engineTemp = 0.1;
+        playerController.speed = Math.min(36.0, playerController.speed + 7.0);
+        this.sound?.playFaCaiMegaphone?.();
+        this.triggerCombo('【行動發財車土窯雞】熱氣蒸騰四物土窯全雞！香味撲鼻元氣大爆發！', 620);
+        this.sound?.speak?.('土窯雞好吃的土窯雞出爐！吃飽喝足極速上路！');
+        this.achievements?.unlock?.('FACAI_CHICKEN_FEAST');
+      }
+    });
+
+    // 67. Update Guan Jiang Shou Divine Guardians (官將首出巡護法隊)
+    this.guanJiangShous.forEach(ens => {
+      if (ens.trident) ens.trident.rotation.z = Math.sin(Date.now() * 0.003) * 0.08;
+      if (ens.featherFan) ens.featherFan.rotation.z = 0.2 + Math.sin(Date.now() * 0.004) * 0.12;
+      if (ens.cooldown > 0) ens.cooldown -= dt;
+      const dist = playerPos.distanceTo(ens.pos);
+      const isHonking = playerController.keys?.['h'] || playerController.hornPressed;
+      if (dist < 6.5 && (playerSpeed < 14 || isHonking) && ens.cooldown <= 0 && !playerController.isCrashed) {
+        ens.cooldown = 24.0;
+        playerController.divineWardCharges = 2;
+        playerController.stability = 1.0;
+        this.sound?.playGeneralsGongCrash?.();
+        this.triggerCombo('【官將首護法辟邪】面繪虎紋手持三叉戟！神將賜福護法神盾 2 次碰撞免疫！', 880);
+        this.sound?.speak?.('官將首威震八方！神將護法辟邪！神盾護體！');
+        this.achievements?.unlock?.('GUAN_JIANG_SHOU_WARD');
       }
     });
 

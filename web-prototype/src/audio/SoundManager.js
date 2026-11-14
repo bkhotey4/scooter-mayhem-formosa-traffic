@@ -2326,5 +2326,120 @@ export class SoundManager {
       osc.stop(now + dt + 0.16);
     });
   }
+
+  // 58. Taiwanese Tour Bus Heavy Air Brake Release (遊覽車氣壓煞車排氣嘶～嗤！)
+  playTourBusAirBrake() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // High Pressure Air Hiss
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(1200, now);
+      filter.frequency.exponentialRampToValueAtTime(350, now + 0.35);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.3, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.out);
+      src.start(now);
+      src.stop(now + 0.4);
+    }
+
+    // Heavy Valve Plop
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(45, now + 0.18);
+
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+    osc.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.22);
+  }
+
+  // 59. Fa-Cai Food Truck Lo-Fi Megaphone Melodic Broadcast (行動發財車大聲公廣播 土窯雞～)
+  playFaCaiMegaphone() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Tinny Melodic Horn Sequence (E5 - C5 - D5 - A4)
+    [659.25, 523.25, 587.33, 440.0].forEach((freq, idx) => {
+      const dt = idx * 0.11;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, now + dt);
+
+      // Lo-fi megaphone bandpass filter
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1100, now + dt);
+      filter.Q.setValueAtTime(3.8, now + dt);
+
+      gain.gain.setValueAtTime(0.18, now + dt);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.22);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + dt);
+      osc.stop(now + dt + 0.24);
+    });
+  }
+
+  // 60. Guan Jiang Shou Ceremonial Brass Cymbals & Deep Bronze Gong (官將首九龍銅鈸巨響與伏魔銅鑼)
+  playGeneralsGongCrash() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Sharp Metallic Cymbal Crash
+    const cymbalOsc = this.ctx.createOscillator();
+    const cymbalFilter = this.ctx.createBiquadFilter();
+    const cymbalGain = this.ctx.createGain();
+
+    cymbalOsc.type = 'sawtooth';
+    cymbalOsc.frequency.setValueAtTime(2400, now);
+    cymbalOsc.frequency.exponentialRampToValueAtTime(650, now + 0.45);
+
+    cymbalFilter.type = 'bandpass';
+    cymbalFilter.frequency.setValueAtTime(1800, now);
+    cymbalFilter.Q.setValueAtTime(5.0, now);
+
+    cymbalGain.gain.setValueAtTime(0.32, now);
+    cymbalGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+
+    cymbalOsc.connect(cymbalFilter);
+    cymbalFilter.connect(cymbalGain);
+    cymbalGain.connect(this.out);
+    cymbalOsc.start(now);
+    cymbalOsc.stop(now + 0.52);
+
+    // Deep Resonant Bronze Gong
+    const gongOsc = this.ctx.createOscillator();
+    const gongGain = this.ctx.createGain();
+    gongOsc.type = 'sine';
+    gongOsc.frequency.setValueAtTime(110, now);
+    gongOsc.frequency.exponentialRampToValueAtTime(95, now + 1.5);
+
+    gongGain.gain.setValueAtTime(0.28, now);
+    gongGain.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
+
+    gongOsc.connect(gongGain);
+    gongGain.connect(this.out);
+    gongOsc.start(now);
+    gongOsc.stop(now + 1.65);
+  }
 }
 
