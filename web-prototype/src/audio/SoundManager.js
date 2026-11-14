@@ -2544,5 +2544,121 @@ export class SoundManager {
       osc.stop(now + dt + 0.14);
     });
   }
+
+  // 64. Freeway / Expressway eTag RFID Toll Chime (eTag 快速通關電子逼逼聲)
+  playEtagBeep() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Dual-tone high-tech RFID confirmation ping (C7 -> D7)
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(2093.0, now);
+    osc.frequency.setValueAtTime(2349.3, now + 0.04);
+
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.setValueAtTime(0.26, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    osc.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  // 65. Traditional Southern Lion Dance War Drum & Brass Gong (祥獅獻瑞大堂鼓與銅鑼)
+  playLionDanceDrums() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Deep Ceremonial Drum Punch (大堂鼓重擊)
+    const drumOsc = this.ctx.createOscillator();
+    const drumGain = this.ctx.createGain();
+    drumOsc.type = 'triangle';
+    drumOsc.frequency.setValueAtTime(95, now);
+    drumOsc.frequency.exponentialRampToValueAtTime(42, now + 0.18);
+
+    drumGain.gain.setValueAtTime(0.42, now);
+    drumGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    drumOsc.connect(drumGain);
+    drumGain.connect(this.out);
+    drumOsc.start(now);
+    drumOsc.stop(now + 0.24);
+
+    // 2. Snappy Wooden Rim Strike (鼓框脆擊)
+    const rimOsc = this.ctx.createOscillator();
+    const rimGain = this.ctx.createGain();
+    rimOsc.type = 'square';
+    rimOsc.frequency.setValueAtTime(280, now + 0.02);
+
+    rimGain.gain.setValueAtTime(0.2, now + 0.02);
+    rimGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+    rimOsc.connect(rimGain);
+    rimGain.connect(this.out);
+    rimOsc.start(now + 0.02);
+    rimOsc.stop(now + 0.09);
+
+    // 3. Resonant Temple Copper Gong Crash (大銅鑼長鳴)
+    [853.0, 1280.0].forEach((freq, idx) => {
+      const gongOsc = this.ctx.createOscillator();
+      const gongGain = this.ctx.createGain();
+
+      gongOsc.type = 'sine';
+      gongOsc.frequency.setValueAtTime(freq, now + 0.06);
+
+      gongGain.gain.setValueAtTime(idx === 0 ? 0.22 : 0.14, now + 0.06);
+      gongGain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+
+      gongOsc.connect(gongGain);
+      gongGain.connect(this.out);
+      gongOsc.start(now + 0.06);
+      gongOsc.stop(now + 0.58);
+    });
+  }
+
+  // 66. Night Market Ring Toss Glass Bottle Clink & Victory Chime (夜市套圈圈玻璃瓶撞擊與勝利號角)
+  playRingTossClink() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Glass bottle rim clink (清脆玻璃撞擊)
+    [1480.0, 2960.0].forEach((freq, idx) => {
+      const glassOsc = this.ctx.createOscillator();
+      const glassGain = this.ctx.createGain();
+
+      glassOsc.type = 'sine';
+      glassOsc.frequency.setValueAtTime(freq, now);
+
+      glassGain.gain.setValueAtTime(idx === 0 ? 0.28 : 0.18, now);
+      glassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+      glassOsc.connect(glassGain);
+      glassGain.connect(this.out);
+      glassOsc.start(now);
+      glassOsc.stop(now + 0.16);
+    });
+
+    // 2-Note Carnival Fanfare (G5 -> C6)
+    [783.99, 1046.5].forEach((freq, idx) => {
+      const dt = 0.09 + idx * 0.1;
+      const fanOsc = this.ctx.createOscillator();
+      const fanGain = this.ctx.createGain();
+
+      fanOsc.type = 'triangle';
+      fanOsc.frequency.setValueAtTime(freq, now + dt);
+
+      fanGain.gain.setValueAtTime(0.18, now + dt);
+      fanGain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.16);
+
+      fanOsc.connect(fanGain);
+      fanGain.connect(this.out);
+      fanOsc.start(now + dt);
+      fanOsc.stop(now + dt + 0.18);
+    });
+  }
 }
 

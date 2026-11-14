@@ -62,6 +62,9 @@ export class TrafficSystem {
     this.thsrViaducts = [];
     this.youbikeStations = [];
     this.clawArcades = [];
+    this.etagGantries = [];
+    this.lionDanceTroupes = [];
+    this.ringTossStalls = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -1514,6 +1517,67 @@ export class TrafficSystem {
         cooldown: 0
       });
     }
+
+    // 71. Taiwan Freeway / Expressway eTag Electronic Toll Collection Gantries (eTag 高速公路電子收費門架)
+    const etagConfigs = [
+      { x: 0, z: -460, rotY: 0 },
+      { x: 200, z: 480, rotY: Math.PI / 2 }
+    ];
+    etagConfigs.forEach((cfg, idx) => {
+      if (this.factory.createEtagGantry) {
+        const gantry = this.factory.createEtagGantry();
+        gantry.position.set(cfg.x, 0, cfg.z);
+        gantry.rotation.y = cfg.rotY;
+        this.scene.add(gantry);
+        this.etagGantries.push({
+          id: `etag_${idx}`,
+          mesh: gantry,
+          pos: gantry.position,
+          rotY: cfg.rotY,
+          laser: gantry.userData?.laserScanner,
+          cooldown: 0
+        });
+      }
+    });
+
+    // 72. Traditional Southern Lion Dance Troupe & Plum Blossom Stepping Poles (祥獅獻瑞・醒獅團高樁採青與大堂鼓)
+    if (this.factory.createLionDanceTroupe) {
+      const troupe = this.factory.createLionDanceTroupe();
+      troupe.position.set(185, 0, 130);
+      troupe.rotation.y = -Math.PI / 2;
+      this.scene.add(troupe);
+      this.lionDanceTroupes.push({
+        id: 'lion_0',
+        mesh: troupe,
+        pos: troupe.position,
+        lionDancer: troupe.userData?.lionDancer,
+        drum: troupe.userData?.drum,
+        gong: troupe.userData?.gong,
+        cooldown: 0
+      });
+    }
+
+    // 73. Taiwanese Night Market Classic Ring Toss Grand Arena (夜市經典九層套圈圈酒瓶特獎陣)
+    const ringTossConfigs = [
+      { x: 65, z: -460, rotY: Math.PI },
+      { x: 215, z: -320, rotY: -Math.PI / 2 }
+    ];
+    ringTossConfigs.forEach((cfg, idx) => {
+      if (this.factory.createRingTossStall) {
+        const stall = this.factory.createRingTossStall();
+        stall.position.set(cfg.x, 0, cfg.z);
+        stall.rotation.y = cfg.rotY;
+        this.scene.add(stall);
+        this.ringTossStalls.push({
+          id: `ringtoss_${idx}`,
+          mesh: stall,
+          pos: stall.position,
+          grandPrize: stall.userData?.grandPrize,
+          bottles: stall.userData?.bottles || [],
+          cooldown: 0
+        });
+      }
+    });
   }
 
   createDropletMesh(x, y, z) {
@@ -4198,6 +4262,67 @@ export class TrafficSystem {
         this.triggerCombo('【夾娃娃機保夾大滿貫】狂歡電子音爆發！巨型珍奶抱枕保夾出貨！', 650);
         this.sound?.speak?.('保夾大滿貫！巨型珍珠奶茶抱枕到手！');
         this.achievements?.unlock?.('CLAW_ARCADE_JACKPOT');
+      }
+    });
+
+    // 71. Update Taiwan Freeway eTag Toll Gantries (eTag 高速公路電子收費門架)
+    this.etagGantries.forEach(gantry => {
+      if (gantry.cooldown > 0) gantry.cooldown -= dt;
+      const dx = playerPos.x - gantry.pos.x;
+      const dz = playerPos.z - gantry.pos.z;
+      const rot = gantry.rotY || 0;
+      const cos = Math.cos(-rot);
+      const sin = Math.sin(-rot);
+      const localX = dx * cos - dz * sin;
+      const localZ = dx * sin + dz * cos;
+
+      // Passing through the gantry lane
+      if (Math.abs(localX) < 7.2 && Math.abs(localZ) < 3.8 && playerSpeed > 18 && gantry.cooldown <= 0 && !playerController.isCrashed) {
+        gantry.cooldown = 12.0;
+        playerController.speed = Math.min(38.0, playerController.speed + 7.0);
+        this.sound?.playEtagBeep?.();
+        this.triggerCombo('【eTag 零阻力過站】高速公路電子收費！極限超速嗶卡破風！', 780);
+        this.sound?.speak?.('嗶！eTag扣款成功！高速公路飆速通行！');
+        this.achievements?.unlock?.('ETAG_SPEED_PASS');
+      }
+    });
+
+    // 72. Update Traditional Southern Lion Dance Troupe (祥獅獻瑞・醒獅團高樁採青與大堂鼓)
+    this.lionDanceTroupes.forEach(troupe => {
+      if (troupe.cooldown > 0) troupe.cooldown -= dt;
+      const dist = playerPos.distanceTo(troupe.pos);
+
+      // Idle animated breathing / bobbing
+      if (troupe.lionDancer) {
+        troupe.lionDancer.rotation.y = Math.sin(Date.now() * 0.003) * 0.12;
+      }
+
+      const isStunt = (playerController.isWheelie || (playerController.driftLevel && playerController.driftLevel > 0) || playerController.isHonking || playerSpeed > 16);
+      if (dist < 9.5 && isStunt && troupe.cooldown <= 0 && !playerController.isCrashed) {
+        troupe.cooldown = 16.0;
+        if (troupe.lionDancer) {
+          troupe.lionDancer.position.y = 2.8;
+          setTimeout(() => {
+            if (troupe.lionDancer) troupe.lionDancer.position.y = 2.45;
+          }, 1200);
+        }
+        this.sound?.playLionDanceDrums?.();
+        this.triggerCombo('【祥獅獻瑞高樁採青】醒獅騰空跳樁！鑼鼓喧天賜福行車平安！', 880);
+        this.sound?.speak?.('祥獅獻瑞！鑼鼓喧天大吉大利！');
+        this.achievements?.unlock?.('LION_DANCE_BLESSING');
+      }
+    });
+
+    // 73. Update Taiwanese Night Market Ring Toss Arena (夜市經典九層套圈圈酒瓶特獎陣)
+    this.ringTossStalls.forEach(stall => {
+      if (stall.cooldown > 0) stall.cooldown -= dt;
+      const dist = playerPos.distanceTo(stall.pos);
+      if (dist < 5.2 && stall.cooldown <= 0 && !playerController.isCrashed) {
+        stall.cooldown = 18.0;
+        this.sound?.playRingTossClink?.();
+        this.triggerCombo('【夜市套圈圈神準套中】神準盲拋套中特獎！全場驚呼讚嘆！', 680);
+        this.sound?.speak?.('套中特獎啦！夜市套圈圈大滿貫！');
+        this.achievements?.unlock?.('RING_TOSS_MASTER');
       }
     });
 

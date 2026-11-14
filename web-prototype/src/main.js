@@ -472,6 +472,9 @@ class GameApp {
       if (title.includes('高鐵') || title.includes('700T')) this.achievementManager?.addProgress('THSR_SONIC_CHASE', 1);
       if (title.includes('微笑單車') || title.includes('YouBike')) this.achievementManager?.addProgress('YOUBIKE_ECO_COMMUTER', 1);
       if (title.includes('夾娃娃機') || title.includes('保夾')) this.achievementManager?.addProgress('CLAW_ARCADE_JACKPOT', 1);
+      if (title.includes('eTag') || title.includes('電子收費')) this.achievementManager?.addProgress('ETAG_SPEED_PASS', 1);
+      if (title.includes('祥獅獻瑞') || title.includes('醒獅')) this.achievementManager?.addProgress('LION_DANCE_BLESSING', 1);
+      if (title.includes('套圈圈') || title.includes('特獎')) this.achievementManager?.addProgress('RING_TOSS_MASTER', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -622,6 +625,9 @@ class GameApp {
       if (title.includes('高鐵') || title.includes('700T')) this.achievementManager?.addProgress('THSR_SONIC_CHASE', 1);
       if (title.includes('微笑單車') || title.includes('YouBike')) this.achievementManager?.addProgress('YOUBIKE_ECO_COMMUTER', 1);
       if (title.includes('夾娃娃機') || title.includes('保夾')) this.achievementManager?.addProgress('CLAW_ARCADE_JACKPOT', 1);
+      if (title.includes('eTag') || title.includes('電子收費')) this.achievementManager?.addProgress('ETAG_SPEED_PASS', 1);
+      if (title.includes('祥獅獻瑞') || title.includes('醒獅')) this.achievementManager?.addProgress('LION_DANCE_BLESSING', 1);
+      if (title.includes('套圈圈') || title.includes('特獎')) this.achievementManager?.addProgress('RING_TOSS_MASTER', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

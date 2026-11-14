@@ -9503,6 +9503,378 @@ export class ModelFactory {
 
     return arcade;
   }
+
+  // 71. Taiwan Freeway / Expressway eTag Electronic Toll Collection Gantry (eTag 高速公路電子收費門架)
+  createEtagGantry() {
+    const gantry = new THREE.Group();
+    gantry.name = 'etagGantry';
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, roughness: 0.35, metalness: 0.8 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.8 });
+    const hazardYellowMat = new THREE.MeshStandardMaterial({ color: 0xffd600, roughness: 0.4 });
+    const hazardBlackMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.7 });
+    const laserMat = new THREE.MeshStandardMaterial({
+      color: 0x00e676,
+      emissive: 0x00e676,
+      emissiveIntensity: 1.6,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide
+    });
+    const ledGreenMat = new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 2.5 });
+    const camRedMat = new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 2.0 });
+
+    // Concrete Base Crash Barriers with Hazard Bands (防撞水泥墩)
+    [-7.2, 7.2].forEach(x => {
+      const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 1.4, 12), concreteMat);
+      pier.position.set(x, 0.7, 0);
+      gantry.add(pier);
+
+      // Hazard warning stripes
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.57, 0.57, 0.35, 12), hazardYellowMat);
+      stripe.position.set(x, 0.7, 0);
+      gantry.add(stripe);
+
+      // Steel Vertical Tower Columns (高強度鋼構立柱)
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, 6.2, 0.45), steelMat);
+      col.position.set(x, 4.2, 0);
+      gantry.add(col);
+    });
+
+    // Horizontal Space-Truss Crossbeam (15.4m wide x 1.0m high x 1.0m deep)
+    const beamTop = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.12, 1.0), steelMat);
+    beamTop.position.set(0, 7.2, 0);
+    const beamBottom = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.12, 1.0), steelMat);
+    beamBottom.position.set(0, 6.2, 0);
+    gantry.add(beamTop, beamBottom);
+
+    // Diagonal lattice struts
+    for (let x = -6.8; x <= 6.8; x += 1.4) {
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 6), steelMat);
+      strut.position.set(x, 6.7, 0);
+      strut.rotation.z = (Math.abs(x) % 2.8 < 1.4) ? 0.65 : -0.65;
+      gantry.add(strut);
+    }
+
+    // Overhead Central Freeway Blue Sign: "ETC 電子收費系統"
+    const etcSignTex = this.createTextTexture('ETC 電子收費系統', '#ffffff', '#0d47a1', 34, '小型車・大型車・機車專用車道');
+    const etcSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.4, 1.2),
+      new THREE.MeshStandardMaterial({ map: etcSignTex, emissive: 0x0d47a1, emissiveIntensity: 0.35 })
+    );
+    etcSign.position.set(0, 6.7, 0.52);
+    gantry.add(etcSign);
+
+    // 4 RFID Microwave Transceivers & License Plate Cameras
+    const transceivers = [];
+    [-4.5, -1.5, 1.5, 4.5].forEach(x => {
+      // RFID Antenna Box
+      const ant = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.45, 0.35), steelMat);
+      ant.position.set(x, 6.0, 0.2);
+      ant.rotation.x = 0.35; // angled down towards vehicles
+
+      // Status indicator LED
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), ledGreenMat);
+      led.position.set(0.22, 0.12, 0.18);
+      ant.add(led);
+
+      // Camera lens
+      const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.15, 8), camRedMat);
+      cam.rotation.x = Math.PI / 2;
+      cam.position.set(-0.2, -0.08, 0.18);
+      ant.add(cam);
+
+      gantry.add(ant);
+      transceivers.push(ant);
+    });
+
+    // Glowing Laser Scanning Curtain underneath
+    const laserPlane = new THREE.Mesh(new THREE.PlaneGeometry(14.0, 5.4), laserMat);
+    laserPlane.position.set(0, 3.4, 0);
+    gantry.add(laserPlane);
+
+    gantry.userData = {
+      transceivers,
+      laserScanner: laserPlane
+    };
+
+    return gantry;
+  }
+
+  // 72. Traditional Southern Lion Dance Troupe & Plum Blossom Stepping Poles (祥獅獻瑞・醒獅團高樁採青與大堂鼓)
+  createLionDanceTroupe() {
+    const troupe = new THREE.Group();
+    troupe.name = 'lionDanceTroupe';
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x546e7a, roughness: 0.85 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6d4c41, roughness: 0.7 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.4 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, roughness: 0.3, metalness: 0.7 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 2.0 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xffc107, roughness: 0.3, metalness: 0.85 });
+    const drumSkinMat = new THREE.MeshStandardMaterial({ color: 0xfff8e1, roughness: 0.8 });
+
+    // Granite Courtyard Base Platform (6.6m x 4.0m x 0.15m)
+    const base = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.15, 4.0), stoneMat);
+    base.position.y = 0.075;
+    troupe.add(base);
+
+    // 7 Plum Blossom Stepping Poles (梅花樁, heights 0.8m to 2.4m)
+    const poleConfigs = [
+      { x: -2.4, z: 0.5, h: 0.9 },
+      { x: -1.6, z: -0.6, h: 1.3 },
+      { x: -0.8, z: 0.4, h: 1.7 },
+      { x: 0.0, z: -0.4, h: 2.3 }, // Apex pole for lion
+      { x: 0.8, z: 0.5, h: 1.8 },
+      { x: 1.6, z: -0.5, h: 1.4 },
+      { x: 2.4, z: 0.4, h: 1.0 }
+    ];
+
+    poleConfigs.forEach(cfg => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, cfg.h, 10), woodMat);
+      pole.position.set(cfg.x, cfg.h / 2 + 0.15, cfg.z);
+
+      // Circular landing platform disc
+      const disk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12), redMat);
+      disk.position.set(0, cfg.h / 2, 0);
+      pole.add(disk);
+
+      troupe.add(pole);
+    });
+
+    // Southern Golden Lion Dancer on Apex Pole (醒獅)
+    const lionGroup = new THREE.Group();
+    lionGroup.position.set(0.0, 2.45, -0.4);
+
+    // Lion Head
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 0.7), goldMat);
+    head.position.y = 0.45;
+    lionGroup.add(head);
+
+    // Glowing Eyes
+    [-0.2, 0.2].forEach(ex => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), eyeMat);
+      eye.position.set(ex, 0.52, 0.36);
+      lionGroup.add(eye);
+    });
+
+    // Golden Horn on Forehead & Mirror Crest
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 8), goldMat);
+    horn.position.set(0, 0.85, 0.15);
+    horn.rotation.x = -0.3;
+    const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 12), this.materials.chrome);
+    mirror.rotation.x = Math.PI / 2;
+    mirror.position.set(0, 0.65, 0.36);
+    lionGroup.add(horn, mirror);
+
+    // Fluffy Silk Body & Red Cape (龍鱗綢緞披風)
+    const cape = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.5, 1.2, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd50000, roughness: 0.6 })
+    );
+    cape.position.set(0, 0.25, -0.6);
+    cape.rotation.x = Math.PI / 3;
+    lionGroup.add(cape);
+
+    // Hanging Auspicious Satin Scroll (風調雨順・國泰民安)
+    const scrollTex = this.createTextTexture('風調雨順', '#ffd700', '#b71c1c', 28, '國泰民安・出入平安');
+    const scroll = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.45, 1.4),
+      new THREE.MeshStandardMaterial({ map: scrollTex, side: THREE.DoubleSide })
+    );
+    scroll.position.set(0, -0.4, 0.42);
+    lionGroup.add(scroll);
+
+    troupe.add(lionGroup);
+
+    // Big Ceremonial Temple War Drum (大堂鼓) & Wooden Cross-Stand
+    const drumGroup = new THREE.Group();
+    drumGroup.position.set(-2.2, 0.15, -1.2);
+
+    const drumBody = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.65, 14), redMat);
+    drumBody.rotation.x = Math.PI / 2;
+    drumBody.position.y = 0.7;
+
+    const drumSkinFront = new THREE.Mesh(new THREE.CircleGeometry(0.44, 14), drumSkinMat);
+    drumSkinFront.position.set(0, 0, 0.33);
+    drumBody.add(drumSkinFront);
+
+    // Golden decorative rivets
+    for (let r = 0; r < 8; r++) {
+      const ang = (r / 8) * Math.PI * 2;
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), goldMat);
+      rivet.position.set(Math.cos(ang) * 0.42, Math.sin(ang) * 0.42, 0.33);
+      drumBody.add(rivet);
+    }
+    drumGroup.add(drumBody);
+
+    // Wooden stand legs
+    [-0.3, 0.3].forEach(dx => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6), woodMat);
+      leg.position.set(dx, 0.45, 0);
+      leg.rotation.z = dx > 0 ? -0.2 : 0.2;
+      drumGroup.add(leg);
+    });
+    troupe.add(drumGroup);
+
+    // Polished Copper Gong on Rack (大銅鑼)
+    const gongGroup = new THREE.Group();
+    gongGroup.position.set(2.2, 0.15, -1.2);
+
+    const gong = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), brassMat);
+    gong.rotation.x = Math.PI / 2;
+    gong.position.y = 0.85;
+
+    // Wooden rack
+    const rackTop = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.08), woodMat);
+    rackTop.position.y = 1.35;
+    [-0.5, 0.5].forEach(gx => {
+      const rPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6), woodMat);
+      rPole.position.set(gx, 0.65, 0);
+      gongGroup.add(rPole);
+    });
+    gongGroup.add(gong, rackTop);
+    troupe.add(gongGroup);
+
+    troupe.userData = {
+      lionDancer: lionGroup,
+      drum: drumGroup,
+      gong: gongGroup
+    };
+
+    return troupe;
+  }
+
+  // 73. Taiwanese Night Market Classic Ring Toss Grand Arena (夜市經典九層套圈圈酒瓶特獎陣)
+  createRingTossStall() {
+    const stall = new THREE.Group();
+    stall.name = 'ringTossStall';
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.8 });
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.5 });
+    const yellowStripeMat = new THREE.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.5 });
+    const bottleGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x2e7d32,
+      roughness: 0.1,
+      metalness: 0.3,
+      transparent: true,
+      opacity: 0.85
+    });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, roughness: 0.2, metalness: 0.8 });
+    const redPlasticMat = new THREE.MeshStandardMaterial({ color: 0xf44336, roughness: 0.5 });
+    const lightBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff9c4, emissive: 0xfff59d, emissiveIntensity: 2.2 });
+
+    // Wooden Stepped Grandstand Bleachers (4.6m wide x 3.0m deep)
+    const tiers = 4;
+    for (let t = 0; t < tiers; t++) {
+      const step = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 0.22, 0.65),
+        woodMat
+      );
+      step.position.set(0, 0.2 + t * 0.22, -0.9 + t * 0.6);
+      stall.add(step);
+    }
+
+    // Array of 32 Vintage Green Taiwan Beer Glass Bottles
+    const bottles = [];
+    for (let row = 0; row < tiers; row++) {
+      const zPos = -0.9 + row * 0.6;
+      const yPos = 0.31 + row * 0.22;
+      for (let col = -3; col <= 3; col++) {
+        // Skip center on top row for grand prize
+        if (row === tiers - 1 && Math.abs(col) <= 1) continue;
+
+        const bottle = new THREE.Group();
+        bottle.position.set(col * 0.58, yPos, zPos);
+
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.32, 8), bottleGlassMat);
+        body.position.y = 0.16;
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.18, 8), bottleGlassMat);
+        neck.position.y = 0.38;
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 8), goldMat);
+        cap.position.y = 0.48;
+
+        bottle.add(body, neck, cap);
+        stall.add(bottle);
+        bottles.push(bottle);
+      }
+    }
+
+    // Top Tier Centerpiece: Golden Maneki-Neko Lucky Cat Grand Prize (特獎招財金貓)
+    const grandPrize = new THREE.Group();
+    grandPrize.position.set(0, 0.31 + (tiers - 1) * 0.22, -0.9 + (tiers - 1) * 0.6);
+
+    const catBody = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), goldMat);
+    catBody.position.y = 0.24;
+    const catHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), goldMat);
+    catHead.position.y = 0.52;
+    const catEarL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 6), goldMat);
+    catEarL.position.set(-0.1, 0.68, 0);
+    const catEarR = catEarL.clone();
+    catEarR.position.x = 0.1;
+
+    // Waving Golden Paw
+    const catPaw = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.18, 6), goldMat);
+    catPaw.position.set(0.15, 0.48, 0.1);
+    catPaw.rotation.z = -0.5;
+
+    grandPrize.add(catBody, catHead, catEarL, catEarR, catPaw);
+    stall.add(grandPrize);
+
+    // Front Counter & Red Plastic Ring Buckets (櫃台與套圈圈塑膠桶)
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.8, 0.5), woodMat);
+    counter.position.set(0, 0.4, -1.5);
+    stall.add(counter);
+
+    [-1.2, 0.0, 1.2].forEach(bx => {
+      const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.2, 0.3, 10), redPlasticMat);
+      bucket.position.set(bx, 0.95, -1.5);
+
+      // Stack of toss rings inside
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.02, 6, 12), redPlasticMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.14;
+      bucket.add(ring);
+
+      stall.add(bucket);
+    });
+
+    // Retro Striped Canopy Roof (紅白/黃紅白相間棚架)
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.1, 3.4), canopyMat);
+    roof.position.set(0, 2.7, 0);
+    roof.rotation.x = 0.1;
+    stall.add(roof);
+
+    // 4 Corner Poles
+    [[-2.3, -1.6], [2.3, -1.6], [-2.3, 1.6], [2.3, 1.6]].forEach(([px, pz]) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), woodMat);
+      pole.position.set(px, 1.3, pz);
+      stall.add(pole);
+    });
+
+    // Overhead Carnival Light String (8 Tungsten Fairy Bulbs)
+    for (let lx = -2.0; lx <= 2.0; lx += 0.55) {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), lightBulbMat);
+      bulb.position.set(lx, 2.5, -1.55);
+      stall.add(bulb);
+    }
+
+    // Top Signboard: "夜市傳統套圈圈・一桶50・套中特獎！"
+    const signTex = this.createTextTexture('夜市傳統套圈圈', '#ffd600', '#c62828', 34, '一桶五十・神準套中特獎金貓！');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 0.75),
+      new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xc62828, emissiveIntensity: 0.35 })
+    );
+    sign.position.set(0, 2.9, -1.6);
+    stall.add(sign);
+
+    stall.userData = {
+      bottles,
+      grandPrize
+    };
+
+    return stall;
+  }
 }
 
 

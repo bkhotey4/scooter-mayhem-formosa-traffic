@@ -629,6 +629,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  ETAG_SPEED_PASS: {
+    id: 'ETAG_SPEED_PASS',
+    title: '【eTag 零阻力過站】',
+    desc: '在高速公路電子收費門架下超速呼嘯通過！',
+    icon: '⚡',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  LION_DANCE_BLESSING: {
+    id: 'LION_DANCE_BLESSING',
+    title: '【祥獅獻瑞高樁採青】',
+    desc: '在廟口醒獅團梅花樁前極限炫技獲得神獅賜福！',
+    icon: '🦁',
+    points: 1600,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  RING_TOSS_MASTER: {
+    id: 'RING_TOSS_MASTER',
+    title: '【夜市套圈圈特獎得主】',
+    desc: '在夜市套圈圈攤位前神準甩尾套中頂級特獎！',
+    icon: '🎯',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

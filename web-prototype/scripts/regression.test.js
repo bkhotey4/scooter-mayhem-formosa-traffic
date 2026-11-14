@@ -3493,3 +3493,108 @@ test('Phase 27: Taiwan High-Speed Rail 700T, YouBike 2.0 smart docks, and 24hr c
   assert.ok(achievements.achievements.YOUBIKE_ECO_COMMUTER, 'YouBike eco commuter achievement exists');
   assert.ok(achievements.achievements.CLAW_ARCADE_JACKPOT, 'Claw arcade jackpot achievement exists');
 });
+
+test('Phase 28: Freeway eTag Toll Gantries, Southern Lion Dance Troupe, and Night Market Ring Toss Arena', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { AchievementManager } = await import('../src/game/AchievementManager.js');
+
+  const scene = new THREE.Scene();
+  const factory = new ModelFactory();
+
+  // 1. Model Generation
+  const etag = factory.createEtagGantry();
+  assert.strictEqual(etag.name, 'etagGantry', 'eTag gantry model name matches');
+  assert.ok(etag.userData?.laserScanner, 'eTag gantry includes volumetric laser scanner curtain');
+  assert.strictEqual(etag.userData?.transceivers?.length, 4, 'eTag gantry has 4 overhead RFID microwave transceivers');
+
+  const lionTroupe = factory.createLionDanceTroupe();
+  assert.strictEqual(lionTroupe.name, 'lionDanceTroupe', 'Lion dance troupe model name matches');
+  assert.ok(lionTroupe.userData?.lionDancer, 'Lion dance troupe includes golden southern lion dancer');
+  assert.ok(lionTroupe.userData?.drum, 'Lion dance troupe includes ceremonial temple war drum');
+  assert.ok(lionTroupe.userData?.gong, 'Lion dance troupe includes polished copper gong');
+
+  const ringToss = factory.createRingTossStall();
+  assert.strictEqual(ringToss.name, 'ringTossStall', 'Ring toss stall model name matches');
+  assert.ok(ringToss.userData?.bottles?.length >= 24, 'Ring toss stall features tiered rows of glass bottles');
+  assert.ok(ringToss.userData?.grandPrize, 'Ring toss stall features golden maneki-neko grand prize');
+
+  // 2. Procedural Sound Synthesis
+  const sound = new SoundManager();
+  sound.initialized = true;
+  sound.muted = false;
+  sound.ctx = {
+    currentTime: 1.0,
+    sampleRate: 44100,
+    createGain: () => ({
+      gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {}
+    }),
+    createOscillator: () => ({
+      type: 'sine',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    destination: { connect() {} }
+  };
+  sound.masterOut = { connect() {} };
+
+  assert.doesNotThrow(() => sound.playEtagBeep(), 'plays freeway eTag dual-tone RFID chime');
+  assert.doesNotThrow(() => sound.playLionDanceDrums(), 'plays lion dance war drum and copper gong cadence');
+  assert.doesNotThrow(() => sound.playRingTossClink(), 'plays night market ring toss bottle clink and victory fanfare');
+
+  // 3. Traffic System Integration
+  const traffic = new TrafficSystem(scene, factory, sound);
+  traffic.spawnTrafficGrid([]);
+  assert.ok(traffic.etagGantries.length >= 2, 'initializes 2 freeway eTag toll gantries');
+  assert.ok(traffic.lionDanceTroupes.length >= 1, 'initializes temple plaza lion dance troupe');
+  assert.ok(traffic.ringTossStalls.length >= 2, 'initializes 2 night market ring toss stalls');
+
+  let comboTriggered = null;
+  traffic.onComboEvent = (title, pts) => { comboTriggered = { title, pts }; };
+
+  const fakePlayer = {
+    position: new THREE.Vector3(0, 0, 0),
+    speed: 20.0,
+    engineTemp: 0.8,
+    stability: 0.6,
+    isCrashed: false,
+    isWheelie: false,
+    keys: {},
+    getSpeedKmH: function() { return this.speed * 3.6; }
+  };
+
+  // Test eTag Toll Gantry Pass
+  const gantry = traffic.etagGantries[0];
+  fakePlayer.position.copy(gantry.pos);
+  fakePlayer.speed = 22.0; // ~79 km/h
+  traffic.update(0.016, fakePlayer);
+  assert.ok(fakePlayer.speed >= 28.0, 'eTag toll gantry grants expressway aerodynamic speed boost');
+  assert.ok(comboTriggered?.title.includes('eTag 零阻力過站'), 'triggers eTag expressway pass combo');
+
+  // Test Lion Dance Blessing
+  comboTriggered = null;
+  const troupe = traffic.lionDanceTroupes[0];
+  fakePlayer.position.set(troupe.pos.x + 3.0, 0, troupe.pos.z + 3.0);
+  fakePlayer.isWheelie = true;
+  traffic.update(0.016, fakePlayer);
+  assert.ok(comboTriggered?.title.includes('祥獅獻瑞高樁採青'), 'triggers lion dance plum blossom blessing combo');
+
+  // Test Ring Toss Jackpot
+  comboTriggered = null;
+  const ringStall = traffic.ringTossStalls[0];
+  fakePlayer.position.copy(ringStall.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.ok(comboTriggered?.title.includes('夜市套圈圈神準套中'), 'triggers night market ring toss jackpot combo');
+
+  // 4. Achievement Manager Registrations
+  const achievements = new AchievementManager();
+  assert.ok(achievements.achievements.ETAG_SPEED_PASS, 'eTag speed pass achievement exists');
+  assert.ok(achievements.achievements.LION_DANCE_BLESSING, 'Lion dance blessing achievement exists');
+  assert.ok(achievements.achievements.RING_TOSS_MASTER, 'Ring toss master achievement exists');
+});
+
