@@ -3377,3 +3377,119 @@ test('Phase 26: Taiwanese tour bus drafting, mobile Fa-Cai food truck, and Guan 
   assert.ok(achievements.achievements.FACAI_CHICKEN_FEAST, 'Fa-Cai chicken feast achievement exists');
   assert.ok(achievements.achievements.GUAN_JIANG_SHOU_WARD, 'Guan Jiang Shou ward achievement exists');
 });
+
+test('Phase 27: Taiwan High-Speed Rail 700T, YouBike 2.0 smart docks, and 24hr claw machine arcade', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { AchievementManager } = await import('../src/game/AchievementManager.js');
+
+  const scene = new THREE.Scene();
+  const factory = new ModelFactory();
+
+  // 1. Bespoke 3D Models
+  const thsr = factory.createThsrViaductSystem();
+  assert.ok(thsr, 'creates THSR viaduct system');
+  assert.strictEqual(thsr.name, 'thsrViaductSystem');
+  assert.ok(thsr.userData.thsrTrain, 'THSR viaduct includes 700T bullet train');
+
+  const youbike = factory.createYoubikeStation();
+  assert.ok(youbike, 'creates YouBike 2.0 docking station');
+  assert.strictEqual(youbike.name, 'youbikeStation');
+  assert.ok(youbike.userData.bikes && youbike.userData.bikes.length >= 4, 'YouBike station includes docked bicycles');
+
+  const claw = factory.createClawMachineArcade();
+  assert.ok(claw, 'creates 24hr claw machine arcade');
+  assert.strictEqual(claw.name, 'clawMachineArcade');
+  assert.ok(claw.userData.machines && claw.userData.machines.length === 5, 'arcade includes illuminated claw machines');
+
+  // 2. Procedural Web Audio Sound Synthesis
+  const sound = new SoundManager();
+  sound.initialized = true;
+  sound.muted = false;
+  sound.ctx = {
+    currentTime: 0,
+    createOscillator: () => ({
+      type: 'sine',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    createGain: () => ({
+      gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {}
+    }),
+    createBiquadFilter: () => ({
+      type: 'lowpass',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      Q: { setValueAtTime() {} },
+      connect() {}
+    }),
+    createBufferSource: () => ({
+      buffer: null,
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    destination: { connect() {} }
+  };
+  sound.masterOut = { connect() {} };
+
+  assert.doesNotThrow(() => sound.playThsrDopplerRumble(), 'plays THSR supersonic Doppler flyby rumble');
+  assert.doesNotThrow(() => sound.playYoubikeBell(), 'plays YouBike 2.0 card beep & dual chime');
+  assert.doesNotThrow(() => sound.playClawJackpot(), 'plays 24hr claw machine arcade 8-bit jackpot');
+
+  // 3. TrafficSystem Integration
+  const traffic = new TrafficSystem(scene, factory, sound);
+  traffic.spawnTrafficGrid([]);
+  assert.ok(traffic.thsrViaducts.length > 0, 'initializes THSR viaduct encounter');
+  assert.ok(traffic.youbikeStations.length >= 3, 'initializes 3 YouBike 2.0 stations');
+  assert.ok(traffic.clawArcades.length > 0, 'initializes 24hr claw arcade encounter');
+
+  let comboTriggered = null;
+  traffic.onComboEvent = (title, pts) => { comboTriggered = { title, pts }; };
+
+  let nitroTriggered = false;
+  const fakePlayer = {
+    position: new THREE.Vector3(0, 0, 0),
+    speed: 18.0,
+    engineTemp: 0.8,
+    stability: 0.6,
+    isCrashed: false,
+    keys: {},
+    getSpeedKmH: function() { return this.speed * 3.6; },
+    triggerNitro: (dur) => { nitroTriggered = true; }
+  };
+
+  // Test THSR 700T Supersonic Chase
+  const viaduct = traffic.thsrViaducts[0];
+  const initialTrainX = viaduct.train.position.x;
+  // Position player parallel underneath viaduct track alongside train
+  fakePlayer.position.set(viaduct.train.position.x + 5.0, 0, viaduct.pos.z - 8.0);
+  traffic.update(0.05, fakePlayer);
+  assert.ok(viaduct.train.position.x > initialTrainX, 'THSR bullet train cruises along viaduct track');
+  assert.strictEqual(nitroTriggered, true, 'supersonic chase triggers high-speed nitro boost');
+  assert.ok(comboTriggered?.title.includes('台灣高鐵音速超頻同騎'), 'triggers THSR supersonic chase combo');
+
+  // Test YouBike 2.0 Green Eco Commuter
+  comboTriggered = null;
+  const station = traffic.youbikeStations[0];
+  fakePlayer.position.copy(station.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.ok(fakePlayer.speed >= 24.0, 'YouBike eco dock gives light transit speed boost');
+  assert.ok(comboTriggered?.title.includes('微笑單車綠能接駁'), 'triggers YouBike eco commuter combo');
+
+  // Test 24hr Claw Machine Arcade Jackpot
+  comboTriggered = null;
+  const arcade = traffic.clawArcades[0];
+  fakePlayer.position.copy(arcade.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.ok(comboTriggered?.title.includes('夾娃娃機保夾大滿貫'), 'triggers claw machine arcade jackpot combo');
+
+  // 4. Achievement Manager Registrations
+  const achievements = new AchievementManager();
+  assert.ok(achievements.achievements.THSR_SONIC_CHASE, 'THSR sonic chase achievement exists');
+  assert.ok(achievements.achievements.YOUBIKE_ECO_COMMUTER, 'YouBike eco commuter achievement exists');
+  assert.ok(achievements.achievements.CLAW_ARCADE_JACKPOT, 'Claw arcade jackpot achievement exists');
+});

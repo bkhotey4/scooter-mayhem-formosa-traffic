@@ -469,6 +469,9 @@ class GameApp {
       if (title.includes('遊覽車') || title.includes('吸尾流')) this.achievementManager?.addProgress('TOUR_BUS_SLIPSTREAM', 1);
       if (title.includes('土窯雞') || title.includes('發財車')) this.achievementManager?.addProgress('FACAI_CHICKEN_FEAST', 1);
       if (title.includes('官將首') || title.includes('神將護體')) this.achievementManager?.addProgress('GUAN_JIANG_SHOU_WARD', 1);
+      if (title.includes('高鐵') || title.includes('700T')) this.achievementManager?.addProgress('THSR_SONIC_CHASE', 1);
+      if (title.includes('微笑單車') || title.includes('YouBike')) this.achievementManager?.addProgress('YOUBIKE_ECO_COMMUTER', 1);
+      if (title.includes('夾娃娃機') || title.includes('保夾')) this.achievementManager?.addProgress('CLAW_ARCADE_JACKPOT', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -616,6 +619,9 @@ class GameApp {
       if (title.includes('遊覽車') || title.includes('吸尾流')) this.achievementManager?.addProgress('TOUR_BUS_SLIPSTREAM', 1);
       if (title.includes('土窯雞') || title.includes('發財車')) this.achievementManager?.addProgress('FACAI_CHICKEN_FEAST', 1);
       if (title.includes('官將首') || title.includes('神將護體')) this.achievementManager?.addProgress('GUAN_JIANG_SHOU_WARD', 1);
+      if (title.includes('高鐵') || title.includes('700T')) this.achievementManager?.addProgress('THSR_SONIC_CHASE', 1);
+      if (title.includes('微笑單車') || title.includes('YouBike')) this.achievementManager?.addProgress('YOUBIKE_ECO_COMMUTER', 1);
+      if (title.includes('夾娃娃機') || title.includes('保夾')) this.achievementManager?.addProgress('CLAW_ARCADE_JACKPOT', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

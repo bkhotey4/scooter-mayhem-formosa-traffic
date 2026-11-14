@@ -59,6 +59,9 @@ export class TrafficSystem {
     this.tourBuses = [];
     this.faCaiTrucks = [];
     this.guanJiangShous = [];
+    this.thsrViaducts = [];
+    this.youbikeStations = [];
+    this.clawArcades = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -1453,6 +1456,61 @@ export class TrafficSystem {
         pos: ens.position,
         trident: ens.userData?.trident,
         featherFan: ens.userData?.featherFan,
+        cooldown: 0
+      });
+    }
+
+    // 68. Taiwan High-Speed Rail 700T Viaduct & Bullet Train (台灣高鐵高架橋與700T子彈列車)
+    if (this.factory.createThsrViaductSystem) {
+      const viaduct = this.factory.createThsrViaductSystem();
+      viaduct.position.set(0, 0, 575);
+      this.scene.add(viaduct);
+      this.thsrViaducts.push({
+        id: 'thsr_0',
+        mesh: viaduct,
+        pos: viaduct.position,
+        train: viaduct.userData?.thsrTrain,
+        trainDir: 1,
+        trainSpeed: 45.0,
+        minX: -360,
+        maxX: 360,
+        cooldown: 0
+      });
+    }
+
+    // 69. YouBike 2.0 Smart Bicycle Rental Stations (YouBike 2.0 微笑單車站)
+    const youbikeConfigs = [
+      { x: 0, z: -255, rotY: 0 },
+      { x: -195, z: 20, rotY: Math.PI / 2 },
+      { x: 295, z: -180, rotY: -Math.PI / 2 }
+    ];
+    youbikeConfigs.forEach((cfg, idx) => {
+      if (this.factory.createYoubikeStation) {
+        const station = this.factory.createYoubikeStation();
+        station.position.set(cfg.x, 0, cfg.z);
+        station.rotation.y = cfg.rotY;
+        this.scene.add(station);
+        this.youbikeStations.push({
+          id: `youbike_${idx}`,
+          mesh: station,
+          pos: station.position,
+          bikes: station.userData?.bikes || [],
+          cooldown: 0
+        });
+      }
+    });
+
+    // 70. 24-Hour Neon Claw Machine Arcade (24H 無人夾娃娃機旗艦店)
+    if (this.factory.createClawMachineArcade) {
+      const arcade = this.factory.createClawMachineArcade();
+      arcade.position.set(75, 0, -140);
+      arcade.rotation.y = Math.PI;
+      this.scene.add(arcade);
+      this.clawArcades.push({
+        id: 'claw_0',
+        mesh: arcade,
+        pos: arcade.position,
+        machines: arcade.userData?.machines || [],
         cooldown: 0
       });
     }
@@ -4088,6 +4146,58 @@ export class TrafficSystem {
         this.triggerCombo('【官將首護法辟邪】面繪虎紋手持三叉戟！神將賜福護法神盾 2 次碰撞免疫！', 880);
         this.sound?.speak?.('官將首威震八方！神將護法辟邪！神盾護體！');
         this.achievements?.unlock?.('GUAN_JIANG_SHOU_WARD');
+      }
+    });
+
+    // 68. Update Taiwan High-Speed Rail 700T Viaduct & Bullet Train (台灣高鐵高架橋與700T子彈列車)
+    this.thsrViaducts.forEach(viaduct => {
+      if (viaduct.train) {
+        viaduct.train.position.x += viaduct.trainDir * viaduct.trainSpeed * dt;
+        if (viaduct.train.position.x > viaduct.maxX) {
+          viaduct.train.position.x = viaduct.minX;
+        }
+      }
+      if (viaduct.cooldown > 0) viaduct.cooldown -= dt;
+      const parallelZDist = Math.abs(playerPos.z - viaduct.pos.z);
+      const parallelXDist = viaduct.train ? Math.abs(playerPos.x - viaduct.train.position.x) : 999;
+      if (parallelZDist < 20.0 && parallelXDist < 25.0 && playerSpeed > 20 && viaduct.cooldown <= 0 && !playerController.isCrashed) {
+        viaduct.cooldown = 16.0;
+        if (typeof playerController.triggerNitro === 'function') {
+          playerController.triggerNitro(6.0);
+        } else {
+          playerController.speed = Math.max(playerController.speed, 35.0);
+        }
+        this.sound?.playThsrDopplerRumble?.();
+        this.triggerCombo('【台灣高鐵音速超頻同騎】700T 子彈列車呼嘯破風！音速同騎極限狂飆！', 920);
+        this.sound?.speak?.('高鐵700T音速呼嘯！全速超頻破空狂飆！');
+        this.achievements?.unlock?.('THSR_SONIC_CHASE');
+      }
+    });
+
+    // 69. Update YouBike 2.0 Smart Bicycle Rental Stations (YouBike 2.0 微笑單車站)
+    this.youbikeStations.forEach(station => {
+      if (station.cooldown > 0) station.cooldown -= dt;
+      const dist = playerPos.distanceTo(station.pos);
+      if (dist < 4.5 && station.cooldown <= 0 && !playerController.isCrashed) {
+        station.cooldown = 16.0;
+        playerController.speed = Math.min(34.0, playerController.speed + 6.0);
+        this.sound?.playYoubikeBell?.();
+        this.triggerCombo('【微笑單車綠能接駁】智慧車柱綠能低碳！靈巧切換隨騎隨還！', 520);
+        this.sound?.speak?.('YouBike微笑單車站！綠能接駁輕快順暢！');
+        this.achievements?.unlock?.('YOUBIKE_ECO_COMMUTER');
+      }
+    });
+
+    // 70. Update 24-Hour Neon Claw Machine Arcade (24H 無人夾娃娃機旗艦店)
+    this.clawArcades.forEach(arcade => {
+      if (arcade.cooldown > 0) arcade.cooldown -= dt;
+      const dist = playerPos.distanceTo(arcade.pos);
+      if (dist < 5.2 && arcade.cooldown <= 0 && !playerController.isCrashed) {
+        arcade.cooldown = 18.0;
+        this.sound?.playClawJackpot?.();
+        this.triggerCombo('【夾娃娃機保夾大滿貫】狂歡電子音爆發！巨型珍奶抱枕保夾出貨！', 650);
+        this.sound?.speak?.('保夾大滿貫！巨型珍珠奶茶抱枕到手！');
+        this.achievements?.unlock?.('CLAW_ARCADE_JACKPOT');
       }
     });
 

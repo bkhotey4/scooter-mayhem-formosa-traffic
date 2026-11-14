@@ -599,6 +599,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  THSR_SONIC_CHASE: {
+    id: 'THSR_SONIC_CHASE',
+    title: '【台灣高鐵音速同騎】',
+    desc: '與南側高架橋上的高鐵 700T 子彈列車音速破風並馳！',
+    icon: '🚄',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  YOUBIKE_ECO_COMMUTER: {
+    id: 'YOUBIKE_ECO_COMMUTER',
+    title: '【微笑單車綠能接駁】',
+    desc: '在 YouBike 2.0 智慧車柱旁完成綠能低碳極限接駁！',
+    icon: '🚲',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  CLAW_ARCADE_JACKPOT: {
+    id: 'CLAW_ARCADE_JACKPOT',
+    title: '【夾娃娃機保夾達人】',
+    desc: '突入 24H 夾娃娃機旗艦店觸發保夾大滿貫！',
+    icon: '🕹️',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

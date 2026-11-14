@@ -9199,6 +9199,310 @@ export class ModelFactory {
 
     return ensemble;
   }
+
+  // 68. Taiwan High-Speed Rail 700T Viaduct & Bullet Train (台灣高鐵 700T 高架橋與流線型子彈列車)
+  createThsrViaductSystem() {
+    const viaduct = new THREE.Group();
+    viaduct.name = 'thsrViaductSystem';
+
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, roughness: 0.8, metalness: 0.2 });
+    const barrierMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, roughness: 0.7, metalness: 0.25 });
+    const catenaryMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.4, metalness: 0.7 });
+    const trainWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.2, metalness: 0.5 });
+    const trainOrangeMat = new THREE.MeshStandardMaterial({ color: 0xff6f00, roughness: 0.3, metalness: 0.4 });
+    const trainBlackMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.2, metalness: 0.8 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, roughness: 0.2, metalness: 0.9 });
+
+    // 1. Concrete Viaduct Deck & Heavy Support Piers (11.5m elevated clearance)
+    [-35.0, -12.0, 12.0, 35.0].forEach(px => {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(2.4, 11.5, 2.4), concreteMat);
+      pier.position.set(px, 5.75, 0);
+      viaduct.add(pier);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.8, 6.4), concreteMat);
+      cap.position.set(px, 11.5, 0);
+      viaduct.add(cap);
+    });
+
+    // Viaduct Deck Slab (85m long x 6.2m wide)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(85.0, 1.2, 6.2), concreteMat);
+    deck.position.set(0, 12.1, 0);
+    viaduct.add(deck);
+
+    // Aerodynamic Sound Barrier Walls
+    [-3.05, 3.05].forEach(wz => {
+      const barrier = new THREE.Mesh(new THREE.BoxGeometry(85.0, 1.4, 0.15), barrierMat);
+      barrier.position.set(0, 13.2, wz);
+      viaduct.add(barrier);
+
+      // Catenary Mast Poles (電車線支架)
+      for (let cx = -36.0; cx <= 36.0; cx += 18.0) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.5, 8), catenaryMat);
+        pole.position.set(cx, 14.5, wz);
+        viaduct.add(pole);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.8), catenaryMat);
+        arm.position.set(cx, 16.5, wz > 0 ? wz - 1.4 : wz + 1.4);
+        viaduct.add(arm);
+      }
+    });
+
+    // 2. High-Speed 700T Streamlined Bullet Train (台灣高鐵 700T 列車編組)
+    const trainGroup = new THREE.Group();
+    trainGroup.name = 'thsrTrain';
+    trainGroup.position.set(0, 13.6, 0);
+
+    // Lead Car with Iconic 700T Aerodynamic Beak Nose (車頭鴨嘴流線鼻錐)
+    const leadCar = new THREE.Group();
+    leadCar.position.set(12.0, 0, 0);
+
+    const leadBody = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.4, 2.8), trainWhiteMat);
+    leadCar.add(leadBody);
+
+    const noseCone = new THREE.Mesh(new THREE.ConeGeometry(1.35, 4.2, 10), trainWhiteMat);
+    noseCone.rotation.z = -Math.PI / 2;
+    noseCone.position.set(5.8, 0, 0);
+    leadCar.add(noseCone);
+
+    // THSR Orange Sweeping Livery Chevron
+    const orangeStripe = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.45, 2.85), trainOrangeMat);
+    orangeStripe.position.y = -0.3;
+    leadCar.add(orangeStripe);
+
+    // Tinted Window Ribbon
+    const winBand = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.45, 2.88), trainBlackMat);
+    winBand.position.y = 0.35;
+    leadCar.add(winBand);
+    trainGroup.add(leadCar);
+
+    // Middle Coach Car (中間客車)
+    const midCar = new THREE.Group();
+    midCar.position.set(0, 0, 0);
+
+    const midBody = new THREE.Mesh(new THREE.BoxGeometry(11.5, 2.4, 2.8), trainWhiteMat);
+    midCar.add(midBody);
+
+    const midOrange = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.45, 2.85), trainOrangeMat);
+    midOrange.position.y = -0.3;
+    midCar.add(midOrange);
+
+    const midWin = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.45, 2.88), trainBlackMat);
+    midWin.position.y = 0.35;
+    midCar.add(midWin);
+
+    // Single-Arm High-Speed Pantograph (單臂菱形集電弓)
+    const panto = new THREE.Group();
+    panto.name = 'pantograph';
+    panto.position.set(0, 1.45, 0);
+
+    const pArm1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.6, 0.08), steelMat);
+    pArm1.position.set(-0.25, 0.25, 0);
+    pArm1.rotation.z = -0.45;
+    panto.add(pArm1);
+
+    const pArm2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.6, 0.08), steelMat);
+    pArm2.position.set(0.15, 0.55, 0);
+    pArm2.rotation.z = 0.45;
+    panto.add(pArm2);
+
+    const pShoe = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.05, 1.8), steelMat);
+    pShoe.position.set(0, 0.8, 0);
+    panto.add(pShoe);
+    midCar.add(panto);
+    trainGroup.add(midCar);
+
+    // Rear End Car (車尾駕駛車)
+    const rearCar = new THREE.Group();
+    rearCar.position.set(-12.0, 0, 0);
+
+    const rearBody = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.4, 2.8), trainWhiteMat);
+    rearCar.add(rearBody);
+
+    const rearNose = new THREE.Mesh(new THREE.ConeGeometry(1.35, 4.2, 10), trainWhiteMat);
+    rearNose.rotation.z = Math.PI / 2;
+    rearNose.position.set(-5.8, 0, 0);
+    rearCar.add(rearNose);
+
+    const rearOrange = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.45, 2.85), trainOrangeMat);
+    rearOrange.position.y = -0.3;
+    rearCar.add(rearOrange);
+
+    const rearWin = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.45, 2.88), trainBlackMat);
+    rearWin.position.y = 0.35;
+    rearCar.add(rearWin);
+    trainGroup.add(rearCar);
+
+    viaduct.add(trainGroup);
+    viaduct.userData.thsrTrain = trainGroup;
+
+    return viaduct;
+  }
+
+  // 69. YouBike 2.0 Smart Bicycle Rental Dock Station (YouBike 2.0 微笑單車站與智慧車柱)
+  createYoubikeStation() {
+    const station = new THREE.Group();
+    station.name = 'youbikeStation';
+
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffd600, roughness: 0.3, metalness: 0.3 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.4 });
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.4, metalness: 0.6 });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.9 });
+    const ledGreenMat = new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 2.2 });
+
+    // Solar Kiosk Terminal (太陽能智慧查詢機台)
+    const kiosk = new THREE.Group();
+    kiosk.position.set(-4.2, 0, 0);
+
+    const kBase = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.1, 0.6), pillarMat);
+    kBase.position.y = 1.05;
+    kiosk.add(kBase);
+
+    const kSolar = new THREE.Mesh(
+      new THREE.BoxGeometry(1.2, 0.08, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0x0d47a1, roughness: 0.2, metalness: 0.9 })
+    );
+    kSolar.position.set(0, 2.2, 0);
+    kSolar.rotation.x = 0.2;
+    kiosk.add(kSolar);
+
+    const kScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.5, 0.7),
+      new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 0.6 })
+    );
+    kScreen.position.set(0, 1.35, 0.31);
+    kiosk.add(kScreen);
+    station.add(kiosk);
+
+    // 6 Smart Docking Pillars & Docked Bicycles
+    const bikes = [];
+    for (let i = -2; i <= 3; i++) {
+      const dock = new THREE.Group();
+      dock.position.set(i * 1.3, 0, 0);
+
+      // Smart Lock Pillar with Green Status LED
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.95, 8), pillarMat);
+      pillar.position.y = 0.48;
+      dock.add(pillar);
+
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), ledGreenMat);
+      led.position.set(0, 0.95, 0.07);
+      dock.add(led);
+
+      // Docked YouBike 2.0 (skip 1 for rental gap)
+      if (i !== 1) {
+        const bike = new THREE.Group();
+        bike.position.set(0, 0, 0.45);
+
+        // Frame: Yellow Step-Through Curve
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.45, 0.85), yellowMat);
+        frame.position.y = 0.45;
+        bike.add(frame);
+
+        // White Front Fork
+        const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 6), whiteMat);
+        fork.position.set(0, 0.42, 0.4);
+        bike.add(fork);
+
+        // Wheels
+        [-0.45, 0.45].forEach(wz => {
+          const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 8, 12), rubberMat);
+          wheel.rotation.y = Math.PI / 2;
+          wheel.position.set(0, 0.24, wz);
+          bike.add(wheel);
+        });
+
+        // Front Wire Basket
+        const basket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.24), whiteMat);
+        basket.position.set(0, 0.65, 0.45);
+        bike.add(basket);
+
+        dock.add(bike);
+        bikes.push(bike);
+      }
+      station.add(dock);
+    }
+    station.userData.bikes = bikes;
+
+    // Signboard: "YouBike 2.0 臺北公共自行車"
+    const signTex = this.createTextTexture('YouBike 2.0 微笑單車', '#ffffff', '#ffd600', 32, '綠能低碳・便利接駁・隨騎隨還');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 0.55),
+      new THREE.MeshStandardMaterial({ map: signTex })
+    );
+    sign.position.set(0, 1.8, -0.45);
+    station.add(sign);
+
+    return station;
+  }
+
+  // 70. 24-Hour Neon Claw Machine Arcade (24H 無人夾娃娃機旗艦店)
+  createClawMachineArcade() {
+    const arcade = new THREE.Group();
+    arcade.name = 'clawMachineArcade';
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.8, metalness: 0.2 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x80deea,
+      roughness: 0.1,
+      metalness: 0.85,
+      transparent: true,
+      opacity: 0.75
+    });
+    const neonPinkMat = new THREE.MeshStandardMaterial({ color: 0xff007f, emissive: 0xff007f, emissiveIntensity: 2.2 });
+    const neonCyanMat = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 2.2 });
+    const neonYellowMat = new THREE.MeshStandardMaterial({ color: 0xffeb3b, emissive: 0xffeb3b, emissiveIntensity: 2.0 });
+
+    // Storefront Building Shell (8.0m wide x 3.8m high x 4.0m deep)
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(8.2, 3.8, 3.8), wallMat);
+    shell.position.set(0, 1.9, 0);
+    arcade.add(shell);
+
+    // Glowing Top Fascia Marquee: "24H 夾娃娃旗艦店"
+    const signTex = this.createTextTexture('24H 夾娃娃機旗艦店', '#ff007f', '#212121', 36, '保夾大滿貫・巨型珍珠奶茶抱枕・正版公仔');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.8, 0.9),
+      new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xff007f, emissiveIntensity: 0.4 })
+    );
+    sign.position.set(0, 3.25, 1.92);
+    arcade.add(sign);
+
+    // 6 Illuminated Claw Machines inside
+    const machines = [];
+    const colors = [neonPinkMat, neonCyanMat, neonYellowMat];
+    for (let i = -2; i <= 2; i++) {
+      const machine = new THREE.Group();
+      machine.position.set(i * 1.35, 0, 1.0);
+
+      // Lower Cabinet
+      const cabinet = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.9, 0.9), colors[Math.abs(i) % colors.length]);
+      cabinet.position.y = 0.45;
+      machine.add(cabinet);
+
+      // Glass Prize Display Box
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.0, 0.85), glassMat);
+      glass.position.y = 1.4;
+      machine.add(glass);
+
+      // Roof Canopy
+      const topCap = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.25, 0.9), colors[Math.abs(i) % colors.length]);
+      topCap.position.y = 2.0;
+      machine.add(topCap);
+
+      // Cute Plush Doll Prize inside
+      const plush = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffab91, roughness: 0.9 })
+      );
+      plush.position.set(0, 1.1, 0);
+      machine.add(plush);
+
+      arcade.add(machine);
+      machines.push(machine);
+    }
+    arcade.userData.machines = machines;
+
+    return arcade;
+  }
 }
 
 

@@ -2441,5 +2441,108 @@ export class SoundManager {
     gongOsc.start(now);
     gongOsc.stop(now + 1.65);
   }
+
+  // 61. Taiwan High-Speed Rail 700T Supersonic Doppler Flyby & Track Rumble (台灣高鐵700T列車多普勒音速呼嘯)
+  playThsrDopplerRumble() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // High Speed Doppler Tone (Approaching 540 Hz -> Receding 180 Hz)
+    const dopOsc = this.ctx.createOscillator();
+    const dopFilter = this.ctx.createBiquadFilter();
+    const dopGain = this.ctx.createGain();
+
+    dopOsc.type = 'sawtooth';
+    dopOsc.frequency.setValueAtTime(540, now);
+    dopOsc.frequency.exponentialRampToValueAtTime(180, now + 0.65);
+
+    dopFilter.type = 'lowpass';
+    dopFilter.frequency.setValueAtTime(1800, now);
+    dopFilter.frequency.exponentialRampToValueAtTime(450, now + 0.7);
+
+    dopGain.gain.setValueAtTime(0.3, now);
+    dopGain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+
+    dopOsc.connect(dopFilter);
+    dopFilter.connect(dopGain);
+    dopGain.connect(this.out);
+    dopOsc.start(now);
+    dopOsc.stop(now + 0.75);
+
+    // Deep Sub-Bass Track Rumble
+    const subOsc = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(55, now);
+    subOsc.frequency.linearRampToValueAtTime(40, now + 0.8);
+
+    subGain.gain.setValueAtTime(0.35, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+
+    subOsc.connect(subGain);
+    subGain.connect(this.out);
+    subOsc.start(now);
+    subOsc.stop(now + 0.88);
+  }
+
+  // 62. YouBike 2.0 Smart Card Beep & Dual Ping Bell (YouBike 2.0 感應逼逼與清脆車鈴)
+  playYoubikeBell() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Smart Card Tap Beep (逼～)
+    const cardOsc = this.ctx.createOscillator();
+    const cardGain = this.ctx.createGain();
+    cardOsc.type = 'sine';
+    cardOsc.frequency.setValueAtTime(1760, now);
+
+    cardGain.gain.setValueAtTime(0.18, now);
+    cardGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+    cardOsc.connect(cardGain);
+    cardGain.connect(this.out);
+    cardOsc.start(now);
+    cardOsc.stop(now + 0.09);
+
+    // Dual-Chime Brass Bell (叮鈴～)
+    [0.1, 0.22].forEach((dt, idx) => {
+      const bellOsc = this.ctx.createOscillator();
+      const bellGain = this.ctx.createGain();
+      bellOsc.type = 'sine';
+      bellOsc.frequency.setValueAtTime(idx === 0 ? 2489.0 : 2793.8, now + dt);
+
+      bellGain.gain.setValueAtTime(0.22, now + dt);
+      bellGain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.15);
+
+      bellOsc.connect(bellGain);
+      bellGain.connect(this.out);
+      bellOsc.start(now + dt);
+      bellOsc.stop(now + dt + 0.16);
+    });
+  }
+
+  // 63. 24hr Claw Machine Arcade 8-Bit Chiptune Jackpot (夾娃娃機保夾大滿貫電子音效)
+  playClawJackpot() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // 8-Bit Chiptune Arpeggio (C5 - E5 - G5 - C6)
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      const dt = idx * 0.07;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, now + dt);
+
+      gain.gain.setValueAtTime(0.16, now + dt);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.12);
+
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + dt);
+      osc.stop(now + dt + 0.14);
+    });
+  }
 }
 
