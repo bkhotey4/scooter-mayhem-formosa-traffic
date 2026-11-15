@@ -3598,3 +3598,138 @@ test('Phase 28: Freeway eTag Toll Gantries, Southern Lion Dance Troupe, and Nigh
   assert.ok(achievements.achievements.RING_TOSS_MASTER, 'Ring toss master achievement exists');
 });
 
+test('Phase 29: Ba-Pu Ice Cream Tricycle, Heavy Concrete Mixer Truck, and Wheel Cake Pushcart', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { AchievementManager } = await import('../src/game/AchievementManager.js');
+
+  const scene = new THREE.Scene();
+  const factory = new ModelFactory();
+
+  // 1. Model Generation
+  const bapu = factory.createBapuTricycle();
+  assert.strictEqual(bapu.name, 'bapuTricycle', 'Ba-Pu tricycle model name matches');
+  assert.ok(bapu.userData?.horn, 'Ba-Pu tricycle features rubber squeeze horn');
+  assert.ok(bapu.userData?.diceBox, 'Ba-Pu tricycle features 18-dice game table');
+  assert.strictEqual(bapu.userData?.wheels?.length, 3, 'Ba-Pu tricycle has 3 spoked wheels');
+
+  const mixer = factory.createConcreteMixerTruck();
+  assert.strictEqual(mixer.name, 'concreteMixerTruck', 'Cement mixer truck model name matches');
+  assert.ok(mixer.userData?.mixerDrum, 'Mixer truck includes rotating angled drum');
+  assert.ok(mixer.userData?.chute, 'Mixer truck includes rear discharge chute');
+  assert.strictEqual(mixer.userData?.wheels?.length, 6, 'Mixer truck has 6 wheel nodes on 3 axles');
+
+  const wheelCake = factory.createWheelCakeCart();
+  assert.strictEqual(wheelCake.name, 'wheelCakeCart', 'Wheel cake cart model name matches');
+  assert.ok(wheelCake.userData?.griddleLeft, 'Wheel cake cart has left rotating griddle');
+  assert.ok(wheelCake.userData?.griddleRight, 'Wheel cake cart has right rotating griddle');
+  assert.ok(wheelCake.userData?.heatLamp, 'Wheel cake cart features warm glowing heat lamp');
+
+  // 2. Procedural Sound Synthesis
+  const sound = new SoundManager();
+  sound.initialized = true;
+  sound.muted = false;
+  sound.ctx = {
+    currentTime: 1.0,
+    sampleRate: 44100,
+    createGain: () => ({
+      gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {}
+    }),
+    createOscillator: () => ({
+      type: 'sawtooth',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    createBiquadFilter: () => ({
+      type: 'bandpass',
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} },
+      Q: { setValueAtTime() {} },
+      connect() {}
+    }),
+    createBufferSource: () => ({
+      buffer: null,
+      connect() {},
+      start() {},
+      stop() {}
+    }),
+    createBuffer: () => ({
+      getChannelData: () => new Float32Array(1024)
+    }),
+    destination: { connect() {} }
+  };
+  sound.masterOut = { connect() {} };
+
+  assert.doesNotThrow(() => sound.playBapuHorn(), 'plays Ba-Pu rubber squeeze horn chirp');
+  assert.doesNotThrow(() => sound.playCementMixerRumble(), 'plays heavy cement mixer diesel rumble');
+  assert.doesNotThrow(() => sound.playWheelCakeSizzle(), 'plays wheel cake hot brass griddle sizzle and ding');
+
+  // 3. Traffic System Integration
+  const traffic = new TrafficSystem(scene, factory, sound);
+  traffic.spawnTrafficGrid([]);
+  assert.ok(traffic.bapuTricycles.length >= 2, 'initializes 2 Ba-Pu ice cream tricycles');
+  assert.ok(traffic.cementMixers.length >= 2, 'initializes 2 heavy concrete mixer trucks');
+  assert.ok(traffic.wheelCakeCarts.length >= 2, 'initializes 2 wheel cake pushcarts');
+
+  let comboTriggered = null;
+  traffic.onComboEvent = (title, pts) => { comboTriggered = { title, pts }; };
+
+  const fakePlayer = {
+    position: new THREE.Vector3(0, 0, 0),
+    speed: 18.0,
+    engineTemp: 0.95,
+    stability: 0.6,
+    isCrashed: false,
+    isHonking: false,
+    keys: {},
+    getSpeedKmH: function() { return this.speed * 3.6; }
+  };
+
+  // Test Ba-Pu Ice Cream Engine Cooling
+  const bapuUnit = traffic.bapuTricycles[0];
+  fakePlayer.position.copy(bapuUnit.pos);
+  fakePlayer.isHonking = true;
+  traffic.update(0.016, fakePlayer);
+  assert.strictEqual(fakePlayer.engineTemp, 0.0, 'Ba-Pu ice cream interaction completely cools engine temperature to 0');
+  assert.ok(comboTriggered?.title.includes('古早味叭噗十八啦'), 'triggers Ba-Pu ice cream dice jackpot combo');
+
+  // Test Concrete Mixer Truck Slipstream Drafting
+  comboTriggered = null;
+  const mixerUnit = traffic.cementMixers[0];
+  const initialDrumRot = mixerUnit.drum.rotation.z;
+  fakePlayer.isHonking = false;
+  fakePlayer.speed = 18.0;
+
+  for (let step = 0; step < 30; step++) {
+    // Keep fakePlayer tightly trailing 3.5m behind moving mixer
+    const trailZ = mixerUnit.dirZ > 0 ? mixerUnit.pos.z - 3.5 : mixerUnit.pos.z + 3.5;
+    fakePlayer.position.set(mixerUnit.pos.x, 0, trailZ);
+    traffic.update(0.02, fakePlayer);
+  }
+
+  assert.ok(mixerUnit.drum.rotation.z > initialDrumRot, 'mixer drum rotates during driving');
+  assert.ok(fakePlayer.speed >= 24.0, 'drafting behind concrete mixer truck grants slipstream speed burst');
+  assert.ok(comboTriggered?.title.includes('水泥預拌車破風極速'), 'triggers concrete mixer slipstream drafting combo');
+
+  // Test Wheel Cake Hot Griddle Nitro Refill
+  comboTriggered = null;
+  let nitroTriggered = false;
+  fakePlayer.triggerNitro = (dur) => { nitroTriggered = true; };
+  const cakeUnit = traffic.wheelCakeCarts[0];
+  fakePlayer.position.copy(cakeUnit.pos);
+  traffic.update(0.016, fakePlayer);
+  assert.strictEqual(nitroTriggered, true, 'wheel cake aroma refills boost meter and triggers nitro');
+  assert.ok(comboTriggered?.title.includes('萬丹爆漿車輪餅超頻'), 'triggers wheel cake aroma nitro combo');
+
+  // 4. Achievement Manager Registrations
+  const achievements = new AchievementManager();
+  assert.ok(achievements.achievements.BAPU_ICE_CREAM_NOSTALGIA, 'Ba-Pu ice cream nostalgia achievement exists');
+  assert.ok(achievements.achievements.CEMENT_MIXER_DRAFTER, 'Cement mixer drafter achievement exists');
+  assert.ok(achievements.achievements.WHEEL_CAKE_BAKER, 'Wheel cake baker achievement exists');
+});
+
+

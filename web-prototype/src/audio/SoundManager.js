@@ -2660,5 +2660,138 @@ export class SoundManager {
       fanOsc.stop(now + dt + 0.18);
     });
   }
+
+  // 67. Nostalgic Ba-Pu Rubber Squeeze Horn (古早味叭噗手捏橡膠喇叭・雙響叭噗～叭噗～)
+  playBapuHorn() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Dual-Pulse Rubber Bulb Squeeze ("叭～噗～ 叭～噗～")
+    [0.0, 0.18].forEach((dt, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      // Squeeze compression chirp (upward attack then downward release)
+      osc.frequency.setValueAtTime(520, now + dt);
+      osc.frequency.exponentialRampToValueAtTime(820, now + dt + 0.05);
+      osc.frequency.exponentialRampToValueAtTime(580, now + dt + 0.12);
+
+      gain.gain.setValueAtTime(0.01, now + dt);
+      gain.gain.linearRampToValueAtTime(0.24, now + dt + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.14);
+
+      // Lowpass filter to soften sawtooth bite into realistic brass reed tone
+      const filter = this.ctx.createBiquadFilter ? this.ctx.createBiquadFilter() : null;
+      if (filter) {
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(2200, now + dt);
+        osc.connect(filter);
+        filter.connect(gain);
+      } else {
+        osc.connect(gain);
+      }
+
+      gain.connect(this.out);
+      osc.start(now + dt);
+      osc.stop(now + dt + 0.15);
+    });
+  }
+
+  // 68. Heavy Concrete Mixer Truck Diesel Rumble & Drum Tumbler (水泥預拌車重柴油轟鳴與滾筒攪拌)
+  playCementMixerRumble() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Heavy Low-Frequency Diesel Piston Chug (58 Hz - 64 Hz)
+    const dieselOsc = this.ctx.createOscillator();
+    const dieselGain = this.ctx.createGain();
+    dieselOsc.type = 'triangle';
+    dieselOsc.frequency.setValueAtTime(58, now);
+    dieselOsc.frequency.linearRampToValueAtTime(66, now + 0.3);
+    dieselOsc.frequency.linearRampToValueAtTime(54, now + 0.6);
+
+    dieselGain.gain.setValueAtTime(0.35, now);
+    dieselGain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+
+    dieselOsc.connect(dieselGain);
+    dieselGain.connect(this.out);
+    dieselOsc.start(now);
+    dieselOsc.stop(now + 0.72);
+
+    // Tumbling Gravel & Sand Aggregate Noise Burst
+    if (this.ctx.createBuffer && this.ctx.createBufferSource) {
+      try {
+        const bufLen = Math.floor(this.ctx.sampleRate * 0.45);
+        const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) ch[i] = (Math.random() * 2 - 1) * 0.25;
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buf;
+        const bFilter = this.ctx.createBiquadFilter();
+        bFilter.type = 'bandpass';
+        bFilter.frequency.setValueAtTime(480, now);
+        bFilter.Q.setValueAtTime(2.2, now);
+
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.2, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+        noise.connect(bFilter);
+        bFilter.connect(nGain);
+        nGain.connect(this.out);
+        noise.start(now);
+        noise.stop(now + 0.46);
+      } catch (e) {}
+    }
+  }
+
+  // 69. Wheel Cake Hot Griddle Batter Sizzle & Bell Ding (萬丹紅豆餅銅盤滋滋作響與出爐鈴聲)
+  playWheelCakeSizzle() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Hot Brass Griddle Sizzle (3200 Hz Bandpass Noise)
+    if (this.ctx.createBuffer && this.ctx.createBufferSource) {
+      try {
+        const bufLen = Math.floor(this.ctx.sampleRate * 0.28);
+        const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) ch[i] = (Math.random() * 2 - 1) * 0.22;
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buf;
+        const sFilter = this.ctx.createBiquadFilter();
+        sFilter.type = 'bandpass';
+        sFilter.frequency.setValueAtTime(3200, now);
+        sFilter.Q.setValueAtTime(1.8, now);
+
+        const sGain = this.ctx.createGain();
+        sGain.gain.setValueAtTime(0.22, now);
+        sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+        noise.connect(sFilter);
+        sFilter.connect(sGain);
+        sGain.connect(this.out);
+        noise.start(now);
+        noise.stop(now + 0.29);
+      } catch (e) {}
+    }
+
+    // 2. Oven Ready High Ding (3136 Hz - G7)
+    const dingOsc = this.ctx.createOscillator();
+    const dingGain = this.ctx.createGain();
+    dingOsc.type = 'sine';
+    dingOsc.frequency.setValueAtTime(3136, now + 0.08);
+
+    dingGain.gain.setValueAtTime(0.22, now + 0.08);
+    dingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+    dingOsc.connect(dingGain);
+    dingGain.connect(this.out);
+    dingOsc.start(now + 0.08);
+    dingOsc.stop(now + 0.26);
+  }
 }
 

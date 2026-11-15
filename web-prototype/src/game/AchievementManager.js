@@ -659,6 +659,36 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
+  },
+  BAPU_ICE_CREAM_NOSTALGIA: {
+    id: 'BAPU_ICE_CREAM_NOSTALGIA',
+    title: '【古早味叭噗十八啦】',
+    desc: '在阿伯叭噗三輪車前按喇叭響應並擲骰大獲全勝！',
+    icon: '🍦',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  CEMENT_MIXER_DRAFTER: {
+    id: 'CEMENT_MIXER_DRAFTER',
+    title: '【水泥預拌車極限破風】',
+    desc: '緊貼巨型旋轉攪拌桶水泥預拌車尾流極速狂飆！',
+    icon: '🚛',
+    points: 1600,
+    progress: 0,
+    target: 1,
+    unlocked: false
+  },
+  WHEEL_CAKE_BAKER: {
+    id: 'WHEEL_CAKE_BAKER',
+    title: '【萬丹爆漿車輪餅達人】',
+    desc: '在傳統雙銅烤盤紅豆餅攤前品嚐剛出爐熱騰騰爆漿餡料！',
+    icon: '🥞',
+    points: 1500,
+    progress: 0,
+    target: 1,
+    unlocked: false
   }
 };
 

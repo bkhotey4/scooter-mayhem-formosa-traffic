@@ -9875,6 +9875,340 @@ export class ModelFactory {
 
     return stall;
   }
+
+  // 74. Classic Taiwanese Ba-Pu Ice Cream Tricycle (古早味叭噗三輪冰淇淋車與十八啦彈珠台)
+  createBapuTricycle() {
+    const trike = new THREE.Group();
+    trike.name = 'bapuTricycle';
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.5, metalness: 0.8 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.8 });
+    const chromeMat = this.materials.chrome;
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.9 });
+    const hornRedMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.4 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, roughness: 0.3, metalness: 0.85 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xe0f7fa, transparent: true, opacity: 0.65 });
+
+    // Front Bicycle Half (Frame, Handlebars, Front Wheel)
+    const frontFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95), steelMat);
+    frontFrame.position.set(0, 0.65, 0.7);
+    frontFrame.rotation.x = -0.3;
+    trike.add(frontFrame);
+
+    const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.65), chromeMat);
+    handlebar.rotation.z = Math.PI / 2;
+    handlebar.position.set(0, 1.05, 0.55);
+    trike.add(handlebar);
+
+    // Front Wheel
+    const wheelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.06, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const frontWheel = new THREE.Mesh(wheelGeo, rubberMat);
+    frontWheel.position.set(0, 0.3, 1.05);
+    trike.add(frontWheel);
+
+    // Traditional Squeeze Bulb Horn on Handlebar (紅球叭噗喇叭)
+    const hornGroup = new THREE.Group();
+    hornGroup.position.set(0.22, 1.08, 0.55);
+
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), hornRedMat);
+    bulb.position.set(0, 0, -0.06);
+    const trumpet = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 8), brassMat);
+    trumpet.rotation.x = -Math.PI / 2;
+    trumpet.position.set(0, 0, 0.06);
+    hornGroup.add(bulb, trumpet);
+    trike.add(hornGroup);
+
+    // Rear Wooden Cargo Wagon Body (1.35m long x 0.9m wide x 0.65m high)
+    const wagon = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.65, 1.35), woodMat);
+    wagon.position.set(0, 0.55, -0.3);
+    trike.add(wagon);
+
+    // 2 Rear Wheels
+    const wheels = [frontWheel];
+    [-0.5, 0.5].forEach(wx => {
+      const rw = new THREE.Mesh(wheelGeo, rubberMat);
+      rw.position.set(wx, 0.3, -0.3);
+      trike.add(rw);
+      wheels.push(rw);
+    });
+
+    // 2 Insulated Stainless Steel Ice Cream Tubs (不鏽鋼冰桶)
+    [-0.22, 0.22].forEach(tx => {
+      const tub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.35, 12), chromeMat);
+      tub.position.set(tx, 0.95, -0.2);
+
+      const lidHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.08), brassMat);
+      lidHandle.rotation.z = Math.PI / 2;
+      lidHandle.position.set(0, 0.19, 0);
+      tub.add(lidHandle);
+
+      trike.add(tub);
+    });
+
+    // Glass Sneeze Guard / Display Case
+    const glassGuard = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.35, 0.6), glassMat);
+    glassGuard.position.set(0, 1.05, -0.2);
+    trike.add(glassGuard);
+
+    // Giant 3-Scoop Ice Cream Cone Display Model
+    const conePost = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4), chromeMat);
+    conePost.position.set(-0.35, 1.1, -0.75);
+    const waffleCone = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.25, 8), new THREE.MeshStandardMaterial({ color: 0xd7ccc8 }));
+    waffleCone.rotation.x = Math.PI;
+    waffleCone.position.set(0, 0.25, 0);
+    conePost.add(waffleCone);
+
+    // 3 Scoops: Taro (purple), Plum (pink), Passionfruit (yellow)
+    const scoopColors = [0xba68c8, 0xf06292, 0xffd54f];
+    scoopColors.forEach((sc, idx) => {
+      const scoop = new THREE.Mesh(
+        new THREE.SphereGeometry(0.09, 8, 8),
+        new THREE.MeshStandardMaterial({ color: sc, roughness: 0.7 })
+      );
+      scoop.position.set(
+        Math.cos(idx * 2.1) * 0.05,
+        0.35 + idx * 0.08,
+        Math.sin(idx * 2.1) * 0.05
+      );
+      conePost.add(scoop);
+    });
+    trike.add(conePost);
+
+    // Side-mounted "18-Dice" (十八啦) Game Table
+    const diceBox = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.3), woodMat);
+    diceBox.position.set(0.48, 0.75, -0.6);
+    const diceCover = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), glassMat);
+    diceCover.position.set(0, 0.06, 0);
+    diceBox.add(diceCover);
+    trike.add(diceBox);
+
+    trike.userData = {
+      horn: hornGroup,
+      diceBox,
+      wheels
+    };
+
+    return trike;
+  }
+
+  // 75. Heavy-Duty Concrete Mixer Truck (台灣預拌混凝土車 / 旋轉攪拌筒工程卡車)
+  createConcreteMixerTruck() {
+    const truck = new THREE.Group();
+    truck.name = 'concreteMixerTruck';
+
+    const cabBlueMat = new THREE.MeshStandardMaterial({ color: 0x1976d2, roughness: 0.4, metalness: 0.3 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 });
+    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.8, metalness: 0.6 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.35, metalness: 0.8 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.9 });
+    const chromeMat = this.materials.chrome;
+    const windowMat = new THREE.MeshStandardMaterial({ color: 0x1a237e, roughness: 0.1, metalness: 0.8 });
+    const chevronGreenMat = new THREE.MeshStandardMaterial({ color: 0x00c853, roughness: 0.5 });
+
+    // Heavy Steel Ladder Chassis (7.8m long x 2.2m wide x 0.45m high)
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.35, 7.6), chassisMat);
+    chassis.position.set(0, 0.65, 0);
+    truck.add(chassis);
+
+    // 10 Heavy Truck Wheels (3 Axles: 1 front, 2 rear tandem)
+    const wheels = [];
+    const wheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.3, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+
+    const axleZ = [2.5, -1.6, -2.9]; // Front axle, tandem rear axles
+    axleZ.forEach((az, axIdx) => {
+      [-1.1, 1.1].forEach(wx => {
+        const wheel = new THREE.Mesh(wheelGeo, tireMat);
+        wheel.position.set(wx, 0.48, az);
+
+        // Chrome hubcap
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 8), chromeMat);
+        hub.rotateZ(Math.PI / 2);
+        wheel.add(hub);
+
+        truck.add(wheel);
+        wheels.push(wheel);
+      });
+    });
+
+    // Cab-Over Truck Driver Cabin (前置柴油平頭車頭)
+    const cab = new THREE.Group();
+    cab.position.set(0, 1.65, 2.7);
+
+    const cabBody = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.8, 1.8), cabBlueMat);
+    cab.add(cabBody);
+
+    // Windshield Glass
+    const windshield = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.85), windowMat);
+    windshield.position.set(0, 0.35, 0.91);
+    cab.add(windshield);
+
+    // Front Chrome Grille & Bumper
+    const grille = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.55), chromeMat);
+    grille.position.set(0, -0.45, 0.91);
+    cab.add(grille);
+
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.3, 0.3), steelMat);
+    bumper.position.set(0, -0.8, 0.95);
+    cab.add(bumper);
+
+    // Roof Air Horns & Amber Warning Beacon
+    const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.08, 0.5, 8), chromeMat);
+    horn.rotation.x = Math.PI / 2;
+    horn.position.set(0.65, 1.0, 0.2);
+    cab.add(horn);
+
+    const beacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.12, 0.15, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffab00, emissive: 0xffab00, emissiveIntensity: 2.0 })
+    );
+    beacon.position.set(0, 1.0, 0.2);
+    cab.add(beacon);
+
+    truck.add(cab);
+
+    // Giant Angled Biconical Rotating Mixing Drum (旋轉水泥攪拌桶)
+    const drumPivot = new THREE.Group();
+    drumPivot.position.set(0, 1.9, -0.6);
+    drumPivot.rotation.x = -0.24; // Slanted backward at ~14 degrees
+
+    // Drum Main Pear-shaped Body (dual truncated cones joined together)
+    const drumFront = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 0.55, 2.5, 16), whiteMat);
+    drumFront.position.z = 1.25;
+    drumFront.rotation.x = Math.PI / 2;
+
+    const drumRear = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.3, 2.5, 16), whiteMat);
+    drumRear.position.z = -1.25;
+    drumRear.rotation.x = Math.PI / 2;
+
+    // Green warning chevron spiral stripes around drum
+    for (let s = -2; s <= 2; s++) {
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.08, 6, 16), chevronGreenMat);
+      stripe.position.set(0, 0, s * 0.7);
+      drumPivot.add(stripe);
+    }
+
+    drumPivot.add(drumFront, drumRear);
+    truck.add(drumPivot);
+
+    // Rear Discharge Hopper & Swiveling Chute (後方進出料斗與折疊溜槽)
+    const hopper = new THREE.Mesh(new THREE.ConeGeometry(0.65, 0.8, 8), steelMat);
+    hopper.rotation.x = Math.PI;
+    hopper.position.set(0, 2.7, -3.2);
+    truck.add(hopper);
+
+    const chute = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 1.4), steelMat);
+    chute.position.set(0, 1.4, -3.6);
+    chute.rotation.x = -0.45;
+    truck.add(chute);
+
+    truck.userData = {
+      mixerDrum: drumPivot,
+      wheels,
+      chute
+    };
+
+    return truck;
+  }
+
+  // 76. Taiwan Traditional Wheel Cake Pushcart (萬丹紅豆餅 / 車輪餅雙旋轉銅烤盤攤車)
+  createWheelCakeCart() {
+    const cart = new THREE.Group();
+    cart.name = 'wheelCakeCart';
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.7 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, roughness: 0.3, metalness: 0.85 });
+    const cakeCrustMat = new THREE.MeshStandardMaterial({ color: 0xd7a15c, roughness: 0.7 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xe0f7fa, transparent: true, opacity: 0.7 });
+    const lampGlowMat = new THREE.MeshStandardMaterial({ color: 0xffb74d, emissive: 0xffa726, emissiveIntensity: 2.4 });
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.6 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.9 });
+
+    // Pushcart Wooden Counter Table (2.0m wide x 1.1m deep x 0.85m high)
+    const table = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 1.1), woodMat);
+    table.position.set(0, 0.425, 0);
+    cart.add(table);
+
+    // 2 Large Spoked Bicycle Wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.06, 16);
+    wheelGeo.rotateZ(Math.PI / 2);
+    [-1.05, 1.05].forEach(wx => {
+      const w = new THREE.Mesh(wheelGeo, tireMat);
+      w.position.set(wx, 0.38, 0);
+      cart.add(w);
+    });
+
+    // Twin Rotating Circular Brass Baking Griddles (雙圓形車輪餅銅烤爐)
+    const griddles = [];
+    [-0.55, 0.15].forEach((gx, gIdx) => {
+      const griddle = new THREE.Group();
+      griddle.position.set(gx, 0.88, 0.05);
+
+      // Main circular brass griddle base
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.4, 0.06, 16), brassMat);
+      griddle.add(plate);
+
+      // 8 Circular recessed baking molds with baking wheel cakes
+      for (let m = 0; m < 8; m++) {
+        const ang = (m / 8) * Math.PI * 2;
+        const cake = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.045, 10), cakeCrustMat);
+        cake.position.set(Math.cos(ang) * 0.25, 0.04, Math.sin(ang) * 0.25);
+        griddle.add(cake);
+      }
+
+      cart.add(griddle);
+      griddles.push(griddle);
+    });
+
+    // Glass Showcase Warming Display Box on the right (玻璃保溫展示箱)
+    const showcase = new THREE.Group();
+    showcase.position.set(0.68, 0.88, 0.05);
+
+    const glassBox = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.45, 0.75), glassMat);
+    glassBox.position.y = 0.225;
+    showcase.add(glassBox);
+
+    // Stacks of golden finished wheel cakes inside
+    for (let c = 0; c < 6; c++) {
+      const stkCake = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.045, 10), cakeCrustMat);
+      stkCake.position.set((c % 2 - 0.5) * 0.16, 0.04 + Math.floor(c / 2) * 0.055, 0);
+      showcase.add(stkCake);
+    }
+
+    // Warm Glowing Incandescent Heat Lamp
+    const heatLamp = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), lampGlowMat);
+    heatLamp.position.set(0, 0.4, 0);
+    showcase.add(heatLamp);
+    cart.add(showcase);
+
+    // Retro Striped Canvas Parasol Umbrella (遮陽大雨傘)
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2), this.materials.chrome);
+    pole.position.set(0.9, 1.1, -0.45);
+    cart.add(pole);
+
+    const umbrella = new THREE.Mesh(new THREE.ConeGeometry(1.2, 0.45, 12), canopyMat);
+    umbrella.position.set(0.9, 2.2, -0.45);
+    cart.add(umbrella);
+
+    // Front Wooden Sign: "萬丹紅豆餅・皮脆餡多・爆漿奶油"
+    const signTex = this.createTextTexture('萬丹紅豆餅', '#ffffff', '#b71c1c', 32, '爆漿奶油・綿密紅豆・經典菜脯米');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.6, 0.45),
+      new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xb71c1c, emissiveIntensity: 0.25 })
+    );
+    sign.position.set(0, 0.45, 0.56);
+    cart.add(sign);
+
+    cart.userData = {
+      griddleLeft: griddles[0],
+      griddleRight: griddles[1],
+      heatLamp,
+      showcase
+    };
+
+    return cart;
+  }
 }
 
 

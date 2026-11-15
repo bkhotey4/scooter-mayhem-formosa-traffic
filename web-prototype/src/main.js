@@ -475,6 +475,9 @@ class GameApp {
       if (title.includes('eTag') || title.includes('電子收費')) this.achievementManager?.addProgress('ETAG_SPEED_PASS', 1);
       if (title.includes('祥獅獻瑞') || title.includes('醒獅')) this.achievementManager?.addProgress('LION_DANCE_BLESSING', 1);
       if (title.includes('套圈圈') || title.includes('特獎')) this.achievementManager?.addProgress('RING_TOSS_MASTER', 1);
+      if (title.includes('叭噗') || title.includes('十八啦')) this.achievementManager?.addProgress('BAPU_ICE_CREAM_NOSTALGIA', 1);
+      if (title.includes('水泥預拌車') || title.includes('攪拌筒')) this.achievementManager?.addProgress('CEMENT_MIXER_DRAFTER', 1);
+      if (title.includes('車輪餅') || title.includes('紅豆餅')) this.achievementManager?.addProgress('WHEEL_CAKE_BAKER', 1);
     };
 
     this.traffic.onRivalIntimidated = (sec) => {
@@ -628,6 +631,9 @@ class GameApp {
       if (title.includes('eTag') || title.includes('電子收費')) this.achievementManager?.addProgress('ETAG_SPEED_PASS', 1);
       if (title.includes('祥獅獻瑞') || title.includes('醒獅')) this.achievementManager?.addProgress('LION_DANCE_BLESSING', 1);
       if (title.includes('套圈圈') || title.includes('特獎')) this.achievementManager?.addProgress('RING_TOSS_MASTER', 1);
+      if (title.includes('叭噗') || title.includes('十八啦')) this.achievementManager?.addProgress('BAPU_ICE_CREAM_NOSTALGIA', 1);
+      if (title.includes('水泥預拌車') || title.includes('攪拌筒')) this.achievementManager?.addProgress('CEMENT_MIXER_DRAFTER', 1);
+      if (title.includes('車輪餅') || title.includes('紅豆餅')) this.achievementManager?.addProgress('WHEEL_CAKE_BAKER', 1);
     };
 
     this.controller.onWetDriftSuccess = () => {

@@ -65,6 +65,9 @@ export class TrafficSystem {
     this.etagGantries = [];
     this.lionDanceTroupes = [];
     this.ringTossStalls = [];
+    this.bapuTricycles = [];
+    this.cementMixers = [];
+    this.wheelCakeCarts = [];
     this.waterfallWeaveCount = 0;
     this.waterfallComboAwarded = false;
     this.roastChickenPickups = [];
@@ -1574,6 +1577,77 @@ export class TrafficSystem {
           pos: stall.position,
           grandPrize: stall.userData?.grandPrize,
           bottles: stall.userData?.bottles || [],
+          cooldown: 0
+        });
+      }
+    });
+
+    // 74. Classic Taiwanese Ba-Pu Ice Cream Tricycle (古早味叭噗三輪冰淇淋車與十八啦彈珠台)
+    const bapuConfigs = [
+      { x: -170, z: -40, rotY: Math.PI / 2 },
+      { x: 100, z: 480, rotY: -Math.PI / 2 }
+    ];
+    bapuConfigs.forEach((cfg, idx) => {
+      if (this.factory.createBapuTricycle) {
+        const trike = this.factory.createBapuTricycle();
+        trike.position.set(cfg.x, 0, cfg.z);
+        trike.rotation.y = cfg.rotY;
+        this.scene.add(trike);
+        this.bapuTricycles.push({
+          id: `bapu_${idx}`,
+          mesh: trike,
+          pos: trike.position,
+          horn: trike.userData?.horn,
+          diceBox: trike.userData?.diceBox,
+          cooldown: 0
+        });
+      }
+    });
+
+    // 75. Heavy-Duty Concrete Mixer Trucks (台灣預拌混凝土車 / 旋轉攪拌桶工程卡車)
+    const mixerConfigs = [
+      { x: 310, z: -100, dirZ: 1, minZ: -380, maxZ: 380, speed: 11.5, rotY: 0 },
+      { x: -310, z: 100, dirZ: -1, minZ: -380, maxZ: 380, speed: 11.5, rotY: Math.PI }
+    ];
+    mixerConfigs.forEach((cfg, idx) => {
+      if (this.factory.createConcreteMixerTruck) {
+        const truck = this.factory.createConcreteMixerTruck();
+        truck.position.set(cfg.x, 0, cfg.z);
+        truck.rotation.y = cfg.rotY;
+        this.scene.add(truck);
+        this.cementMixers.push({
+          id: `mixer_${idx}`,
+          mesh: truck,
+          pos: truck.position,
+          drum: truck.userData?.mixerDrum,
+          wheels: truck.userData?.wheels || [],
+          dirZ: cfg.dirZ,
+          minZ: cfg.minZ,
+          maxZ: cfg.maxZ,
+          speed: cfg.speed,
+          draftTimer: 0,
+          cooldown: 0
+        });
+      }
+    });
+
+    // 76. Taiwan Traditional Wheel Cake Pushcart (萬丹紅豆餅 / 車輪餅雙旋轉銅烤盤攤車)
+    const wheelCakeConfigs = [
+      { x: -75, z: -100, rotY: Math.PI / 2 },
+      { x: 95, z: -450, rotY: -Math.PI / 2 }
+    ];
+    wheelCakeConfigs.forEach((cfg, idx) => {
+      if (this.factory.createWheelCakeCart) {
+        const cart = this.factory.createWheelCakeCart();
+        cart.position.set(cfg.x, 0, cfg.z);
+        cart.rotation.y = cfg.rotY;
+        this.scene.add(cart);
+        this.wheelCakeCarts.push({
+          id: `wheelcake_${idx}`,
+          mesh: cart,
+          pos: cart.position,
+          griddleLeft: cart.userData?.griddleLeft,
+          griddleRight: cart.userData?.griddleRight,
           cooldown: 0
         });
       }
@@ -4323,6 +4397,75 @@ export class TrafficSystem {
         this.triggerCombo('【夜市套圈圈神準套中】神準盲拋套中特獎！全場驚呼讚嘆！', 680);
         this.sound?.speak?.('套中特獎啦！夜市套圈圈大滿貫！');
         this.achievements?.unlock?.('RING_TOSS_MASTER');
+      }
+    });
+
+    // 74. Update Classic Taiwanese Ba-Pu Ice Cream Tricycle (古早味叭噗三輪冰淇淋車與十八啦彈珠台)
+    this.bapuTricycles.forEach(trike => {
+      if (trike.cooldown > 0) trike.cooldown -= dt;
+      const dist = playerPos.distanceTo(trike.pos);
+      const isInteracting = (playerController.isHonking || playerSpeed > 10);
+      if (dist < 5.2 && isInteracting && trike.cooldown <= 0 && !playerController.isCrashed) {
+        trike.cooldown = 18.0;
+        playerController.engineTemp = 0.0;
+        this.sound?.playBapuHorn?.();
+        this.triggerCombo('【古早味叭噗十八啦】阿伯手捏喇叭雙響！十八啦豹子通殺引擎全冷卻！', 750);
+        this.sound?.speak?.('叭噗！叭噗！十八啦豹子通殺！引擎全冷卻！');
+        this.achievements?.unlock?.('BAPU_ICE_CREAM_NOSTALGIA');
+      }
+    });
+
+    // 75. Update Heavy-Duty Concrete Mixer Trucks (台灣預拌混凝土車 / 旋轉攪拌桶工程卡車)
+    this.cementMixers.forEach(mixer => {
+      if (mixer.drum) mixer.drum.rotation.z += dt * 3.5;
+      mixer.pos.z += mixer.dirZ * mixer.speed * dt;
+      if (mixer.dirZ > 0 && mixer.pos.z > mixer.maxZ) {
+        mixer.dirZ = -1;
+        mixer.mesh.rotation.y = Math.PI;
+      } else if (mixer.dirZ < 0 && mixer.pos.z < mixer.minZ) {
+        mixer.dirZ = 1;
+        mixer.mesh.rotation.y = 0;
+      }
+      if (mixer.wheels) {
+        mixer.wheels.forEach(w => { w.rotation.x += dt * mixer.speed * 2.0; });
+      }
+
+      if (mixer.cooldown > 0) mixer.cooldown -= dt;
+      const dist = playerPos.distanceTo(mixer.pos);
+      const isTrailing = Math.abs(playerPos.x - mixer.pos.x) < 2.4 && dist < 6.5 && dist > 1.2;
+
+      if (isTrailing && playerSpeed > 14 && !playerController.isCrashed) {
+        mixer.draftTimer = (mixer.draftTimer || 0) + dt;
+        if (mixer.draftTimer > 0.35 && mixer.cooldown <= 0) {
+          mixer.cooldown = 14.0;
+          playerController.speed = Math.min(36.0, playerController.speed + 6.5);
+          this.sound?.playCementMixerRumble?.();
+          this.triggerCombo('【水泥預拌車破風極速】緊咬巨大攪拌筒低壓尾流！極速破風狂飆！', 820);
+          this.sound?.speak?.('水泥預拌車真空尾流！極速破風彈射！');
+          this.achievements?.unlock?.('CEMENT_MIXER_DRAFTER');
+        }
+      } else {
+        mixer.draftTimer = Math.max(0, (mixer.draftTimer || 0) - dt * 2);
+      }
+    });
+
+    // 76. Update Taiwan Traditional Wheel Cake Pushcart (萬丹紅豆餅 / 車輪餅雙旋轉銅烤盤攤車)
+    this.wheelCakeCarts.forEach(cart => {
+      if (cart.griddleLeft) cart.griddleLeft.rotation.y += dt * 0.4;
+      if (cart.griddleRight) cart.griddleRight.rotation.y -= dt * 0.4;
+      if (cart.cooldown > 0) cart.cooldown -= dt;
+      const dist = playerPos.distanceTo(cart.pos);
+      if (dist < 4.8 && cart.cooldown <= 0 && !playerController.isCrashed) {
+        cart.cooldown = 18.0;
+        if (typeof playerController.triggerNitro === 'function') {
+          playerController.triggerNitro(4.0);
+        } else {
+          playerController.speed = Math.min(36.0, playerController.speed + 5.0);
+        }
+        this.sound?.playWheelCakeSizzle?.();
+        this.triggerCombo('【萬丹爆漿車輪餅超頻】現烤奶油紅豆爆漿香氣！氮氣瞬間滿載！', 680);
+        this.sound?.speak?.('萬丹車輪餅出爐！爆漿熱氣全開！');
+        this.achievements?.unlock?.('WHEEL_CAKE_BAKER');
       }
     });
 
