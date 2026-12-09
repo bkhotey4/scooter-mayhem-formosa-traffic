@@ -424,7 +424,28 @@ class GameApp {
     reserveGameplaySpots(occupancy, this.cityData);
     const { roots, buildings, parks } = buildOuterDistricts(this.scene, this.factory, this.cityData.colliders, occupancy);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
-    this.outerDistrictStats = { buildings, parks };
+    this.outerDistrictStats = { buildings, parks: parks.length };
+    this.cityData.parks = parks;
+    // Every solid building (hand-built core and new outer blocks) for the maps.
+    this.cityData.footprints = this.cityData.colliders
+      .filter(c => c.type === 'wall' && c.maxX - c.minX < 60 && c.maxZ - c.minZ < 60)
+      .map(c => ({ ...c, x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2 }));
+  }
+
+  // Bolts, bulbs and chopsticks cast shadows a few pixels wide but each costs a
+  // full extra draw in the shadow pass. The player's scooter keeps all of its own.
+  trimTinyShadowCasters() {
+    const sphere = new THREE.Sphere(), scale = new THREE.Vector3();
+    this.scene.updateMatrixWorld(true);
+    let trimmed = 0;
+    this.scene.traverse(o => {
+      if (!o.isMesh || !o.castShadow || o.isInstancedMesh) return;
+      for (let p = o; p; p = p.parent) if (p === this.scooter) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      o.matrixWorld.decompose(sphere.center, new THREE.Quaternion(), scale);
+      if (o.geometry.boundingSphere.radius * Math.max(scale.x, scale.y, scale.z) < 0.2) { o.castShadow = false; trimmed++; }
+    });
+    this.trimmedShadowCasters = trimmed;
   }
 
   setupWorld() {
@@ -449,6 +470,7 @@ class GameApp {
     this.traffic.spawnTrafficGrid(this.cityData.segments);
     this.flattenTrafficModels();
     this.buildOuterDistricts();
+    this.trimTinyShadowCasters();
 
     // Connect combo callbacks
     this.traffic.onComboEvent = (title, pts) => {
@@ -2093,6 +2115,16 @@ class GameApp {
       ctx.lineTo(p2.x, p2.y);
       ctx.stroke();
     };
+
+    // Building footprints within radar range (~65 m), drawn under the roads.
+    ctx.fillStyle = 'rgba(150, 175, 170, 0.28)';
+    for (const b of this.cityData.footprints || []) {
+      if (Math.abs(b.x - pPos.x) > 70 || Math.abs(b.z - pPos.z) > 70) continue;
+      const corners = [[b.minX, b.minZ], [b.maxX, b.minZ], [b.maxX, b.maxZ], [b.minX, b.maxZ]].map(([x, z]) => worldToRadar(x, z));
+      ctx.beginPath();
+      corners.forEach((c, i) => (i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
+      ctx.fill();
+    }
 
     // Main Avenue (南北向幹道)
     for (const r of this.cityData.roads) {

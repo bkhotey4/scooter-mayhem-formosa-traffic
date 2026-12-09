@@ -738,7 +738,15 @@ export class CityGenerator {
       { x: -120.0, z: 540, name: '木柵貓空 邀月茶坊品茶泡茶師' },
       { x: 120.0, z: 540, name: '台北動物園 穿山甲館熱血保育員' },
       { x: 310.0, z: 60, name: '台北流行音樂中心 彩排獨立樂團主唱' },
-      { x: 310.0, z: -200, name: '南港軟體經貿園區 熬夜加班AI工程師' }
+      { x: 310.0, z: -200, name: '南港軟體經貿園區 熬夜加班AI工程師' },
+      // Outer neighbourhoods (OuterDistricts.js): one stop inside each new block area
+      { x: -310.0, z: -400, name: '三重老公寓五樓 不想下樓的阿嬤' },
+      { x: -210.0, z: -300, name: '大稻埕迪化街 南北貨乾貨行老闆娘' },
+      { x: 165.0, z: -230, name: '民生社區巷口 遛狗的退休教授' },
+      { x: 210.0, z: 300, name: '信義商辦大樓 加班中的業務經理' },
+      { x: 310.0, z: -400, name: '南港宵夜街 剛下班的晶片工程師' },
+      { x: -60.0, z: -540, name: '北投溫泉巷 泡完湯的阿伯' },
+      { x: 60.0, z: 480, name: '木柵文山 考前衝刺的大學生' }
     ];
 
     dropCoords.forEach((coord, idx) => {

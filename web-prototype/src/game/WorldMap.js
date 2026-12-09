@@ -82,8 +82,8 @@ export class WorldMap {
     ctx.fillRect(0, 0, w, h);
 
     // Western Tamsui River (淡水河水岸藍色公路)
-    const [riverX1, riverY1] = point(-255, bounds.minZ);
-    const [riverX2, riverY2] = point(-225, bounds.maxZ);
+    const [riverX1, riverY1] = point(-261, -440);
+    const [riverX2, riverY2] = point(-229, 440);
     ctx.fillStyle = '#1b4b59';
     ctx.fillRect(riverX1, riverY1, riverX2 - riverX1, riverY2 - riverY1);
     ctx.save();
@@ -92,6 +92,18 @@ export class WorldMap {
     ctx.textAlign = 'center';
     ctx.fillText('淡 水 河 藍 色 公 路', (riverX1 + riverX2) / 2, h / 2);
     ctx.restore();
+
+    // Parks and building footprints
+    ctx.fillStyle = '#2f5a3a';
+    for (const p of cityData.parks || []) {
+      const [x1, y1] = point(p.minX, p.minZ), [x2, y2] = point(p.maxX, p.maxZ);
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+    }
+    ctx.fillStyle = '#35514e';
+    for (const b of cityData.footprints || []) {
+      const [x1, y1] = point(b.minX, b.minZ), [x2, y2] = point(b.maxX, b.maxZ);
+      ctx.fillRect(x1, y1, Math.max(1, x2 - x1), Math.max(1, y2 - y1));
+    }
 
     // Road network
     ctx.strokeStyle = '#52726b';

@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // A copy of a mesh's geometry with exactly position / normal / uv (+ colour),
 // transformed by `matrix`, so any set of them can be merged.
 // `tint` bakes a material colour into vertex colours; `atlas` remaps UVs into an atlas tile.
-export function bakeGeometry(o, matrix, { tint = null, atlas = null, withColor = false } = {}) {
+export function bakeGeometry(o, matrix, { tint = null, atlas = null, withColor = false, surface = null } = {}) {
   const src = o.geometry;
   const g = new THREE.BufferGeometry();
   const count = src.attributes.position.count;
@@ -28,6 +28,17 @@ export function bakeGeometry(o, matrix, { tint = null, atlas = null, withColor =
       colors[i * 3 + 2] = b * (c ? c.getZ(i) : 1);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  }
+  if (surface) {
+    // Roughness / metalness / emissive radiance (linear) of the source material.
+    const rm = new Float32Array(count * 2), em = new Float32Array(count * 3);
+    const e = surface.emissive, k = surface.emissiveIntensity ?? 1;
+    for (let i = 0; i < count; i++) {
+      rm[i * 2] = surface.roughness; rm[i * 2 + 1] = surface.metalness;
+      em[i * 3] = e.r * k; em[i * 3 + 1] = e.g * k; em[i * 3 + 2] = e.b * k;
+    }
+    g.setAttribute('surfaceRM', new THREE.Float32BufferAttribute(rm, 2));
+    g.setAttribute('surfaceEmissive', new THREE.Float32BufferAttribute(em, 3));
   }
   if (!g.index) {
     const index = new Uint32Array(count);

@@ -74,7 +74,7 @@ const MATERIAL_KEYS = [
   'fog', 'toneMapped', 'wireframe', 'blending', 'colorWrite', 'dithering', 'premultipliedAlpha',
   'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'visible'
 ];
-const BATCH_CELL = 96; // metres; small enough that frustum culling still drops most chunks
+const BATCH_CELL = 160; // metres; small enough that frustum culling still drops most chunks
 const TINTABLE = new Set(['MeshStandardMaterial', 'MeshBasicMaterial', 'MeshLambertMaterial', 'MeshPhongMaterial']);
 
 // Base colour is left out on purpose: batches bake it into vertex colours, so a red
@@ -85,10 +85,18 @@ export function isTintable(material, shared) {
   return TINTABLE.has(material.type) && !shared.has(material) && !Object.keys(material.userData).length &&
     !Object.prototype.hasOwnProperty.call(material, 'onBeforeCompile');
 }
+// Standard materials without roughness/metalness maps also carry roughness,
+// metalness and emission per vertex (see surfaceShader), so those leave the key too.
+const PER_VERTEX_SURFACE = new Set(['roughness', 'metalness', 'emissive', 'emissiveIntensity']);
+export function usesVertexSurface(material) {
+  return material.type === 'MeshStandardMaterial' && !material.roughnessMap && !material.metalnessMap;
+}
 export function materialSignature(material, shared, atlas = null) {
   if (!isTintable(material, shared)) return `id:${material.uuid}`;
-  const parts = [material.type];
+  const surface = usesVertexSurface(material);
+  const parts = [material.type, surface ? 'vsurf' : ''];
   for (const key of MATERIAL_KEYS) {
+    if (surface && PER_VERTEX_SURFACE.has(key)) continue;
     const v = atlas && (key === 'map' || (key === 'emissiveMap' && material.emissiveMap)) ? atlas : material[key];
     if (v === undefined || v === null) parts.push('-');
     else if (v.isColor) parts.push(v.getHexString());
@@ -103,6 +111,26 @@ function isStaticCandidate(o) {
   if (!isMergeableMesh(o)) return false;
   for (let p = o; p; p = p.parent) if (!p.visible) return false;
   return true;
+}
+
+// Reads roughness, metalness and emissive radiance from vertex attributes, so
+// meshes with different finishes still share one draw call.
+function applySurfaceShader(material) {
+  material.roughness = 1;
+  material.metalness = 1;
+  material.emissive.setRGB(1, 1, 1);
+  material.emissiveIntensity = 1;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 surfaceRM;\nattribute vec3 surfaceEmissive;\nvarying vec2 vSurfaceRM;\nvarying vec3 vSurfaceEmissive;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvSurfaceRM = surfaceRM;\nvSurfaceEmissive = surfaceEmissive;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSurfaceRM;\nvarying vec3 vSurfaceEmissive;')
+      .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vSurfaceEmissive;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurfaceRM.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurfaceRM.y;');
+  };
+  material.customProgramCacheKey = () => 'vertex-surface';
 }
 
 export function batchStaticStreet(scene, roots, sharedMaterials = []) {
@@ -123,6 +151,7 @@ export function batchStaticStreet(scene, roots, sharedMaterials = []) {
         material = o.material.clone();
         material.color.setRGB(1, 1, 1);
         material.vertexColors = true;
+        if (usesVertexSurface(o.material)) applySurfaceShader(material);
         if (atlas) {
           material.map = atlas.texture;
           if (o.material.emissiveMap) material.emissiveMap = atlas.texture;
@@ -144,7 +173,7 @@ export function batchStaticStreet(scene, roots, sharedMaterials = []) {
   for (const batch of batches.values()) {
     const tinted = batch.material !== batch.meshes[0].material || !batch.meshes.every(o => o.material === batch.material);
     const geometries = batch.meshes.map(o => bakeGeometry(o, o.matrixWorld, tinted
-      ? { tint: o.material.color, atlas: atlases.get(o) }
+      ? { tint: o.material.color, atlas: atlases.get(o), surface: usesVertexSurface(batch.material) ? o.material : null }
       : { withColor: !!batch.material.vertexColors }));
     const merged = mergeGeometries(geometries);
     geometries.forEach(g => g.dispose());

@@ -2944,7 +2944,7 @@ test('Phase 23 Greater Taipei mega map expansion: 720m x 1200m bounds, 20 landma
   assert.strictEqual(cityData.bounds.maxX, 360);
   assert.strictEqual(cityData.bounds.minZ, -600);
   assert.strictEqual(cityData.bounds.maxZ, 600);
-  assert.strictEqual(cityData.destinations.length, 24, 'city provides 24 varied delivery destinations');
+  assert.strictEqual(cityData.destinations.length, 31, 'city provides 31 delivery destinations (24 + 7 outer neighbourhoods)');
   assert.ok(cityData.destinations.some(d => d.name.includes('淡水漁人碼頭')), 'includes Tamsui destination');
   assert.ok(cityData.destinations.some(d => d.name.includes('士林夜市')), 'includes Shilin destination');
   assert.ok(cityData.destinations.some(d => d.name.includes('重新橋')), 'includes Sanchong destination');
@@ -3769,9 +3769,11 @@ test('look-alike materials share a batch signature regardless of base colour; sh
   const a = new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.6 });
   const b = new THREE.MeshStandardMaterial({ color: 0x00ff00, roughness: 0.6 });
   const c = new THREE.MeshStandardMaterial({ color: 0x00ff00, roughness: 0.2 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x00ff00, transparent: true, opacity: 0.5 });
   const none = new Set();
   assert.equal(materialSignature(a, none), materialSignature(b, none));
-  assert.notEqual(materialSignature(b, none), materialSignature(c, none));
+  assert.equal(materialSignature(b, none), materialSignature(c, none), 'roughness travels per vertex');
+  assert.notEqual(materialSignature(b, none), materialSignature(glass, none));
   assert.match(materialSignature(a, new Set([a])), /^id:/);
 });
 

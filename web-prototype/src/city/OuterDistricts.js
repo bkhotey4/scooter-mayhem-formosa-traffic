@@ -19,7 +19,7 @@ export const OUTER_DISTRICTS = [
   { name: '三重蘆洲', sub: '河對岸老街屋・機車行與自助餐', test: (x) => x < -262 },
   { name: '大稻埕河岸', sub: '迪化街洋樓・南北貨乾貨行', test: (x) => x < -125 && x >= -262 },
   { name: '南港軟體園區', sub: '玻璃帷幕・工程師宵夜街', test: (x, z) => x > 210 && z < 0 },
-  { name: '信義計畫區', sub: '摩天辦公樓・百貨天橋', test: (x, z) => x > 125 && z >= 0 },
+  { name: '信義計畫區', sub: '摩天辦公樓・百貨天橋', test: (x, z) => x > 125 && z >= 230 },
   { name: '松山民生社區', sub: '綠蔭巷弄・老公寓', test: (x) => x > 125 },
   { name: '士林北投', sub: '陽明山腳・溫泉老社區', test: (x, z) => z < -420 },
   { name: '木柵文山', sub: '茶山腳下・動物園生活圈', test: (x, z) => z > 420 }
@@ -171,7 +171,8 @@ function tower(kit, rand, w, d) {
 export function buildOuterDistricts(scene, factory, colliders, occupancy) {
   const kit = new Kit(factory);
   const roots = [];
-  let buildings = 0, parks = 0;
+  let buildings = 0;
+  const parks = [];
   const add = (obj) => { scene.add(obj); roots.push(obj); return obj; };
   const blocked = (minX, maxX, minZ, maxZ, margin = 1.5) => !occupancy.free(minX - margin, maxX + margin, minZ - margin, maxZ + margin);
   const claim = (minX, maxX, minZ, maxZ, type = 'wall') => {
@@ -197,7 +198,7 @@ export function buildOuterDistricts(scene, factory, colliders, occupancy) {
       const kind = open && rand() < 0.22 ? 'park' : east ? 'tower' : 'shophouse';
 
       if (kind === 'park') {
-        parks++;
+        parks.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
         const g = add(new THREE.Group());
         box(g, x1 - x0 - 3, 0.05, z1 - z0 - 3, kit.lawn, (x0 + x1) / 2, 0.08, (z0 + z1) / 2);
         box(g, x1 - x0 - 3, 0.04, 3, kit.path, (x0 + x1) / 2, 0.1, (z0 + z1) / 2);
