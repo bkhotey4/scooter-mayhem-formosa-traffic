@@ -26,6 +26,7 @@ import { DistanceCuller } from './game/DistanceCuller.js';
 import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots } from './city/OuterDistricts.js';
 import { batchStaticStreet } from './city/StreetLife.js';
+import { OuterTraffic } from './traffic/OuterTraffic.js';
 
 class GameApp {
   constructor() {
@@ -471,6 +472,8 @@ class GameApp {
     this.flattenTrafficModels();
     this.buildOuterDistricts();
     this.trimTinyShadowCasters();
+    this.outerTraffic = new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
+    this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
 
     // Connect combo callbacks
     this.traffic.onComboEvent = (title, pts) => {
@@ -2497,6 +2500,11 @@ class GameApp {
 
       // 4. Traffic System & AI (with Two-Stage Hook Turn Waiting Boxes)
       this.traffic.update(dt, this.controller, this.countySystem?.currentCounty?.id, this.cityData.hookTurnBoxes);
+
+      // Ambient cars and pedestrians on the outer roads.
+      this.outerTraffic?.update(dt, isOnFoot
+        ? { x: this.taiwanSandbox.footPos.x, z: this.taiwanSandbox.footPos.z, speed: 0, controller: null }
+        : { x: this.controller.position.x, z: this.controller.position.z, speed: Math.abs(this.controller.speed), controller: this.controller });
 
       // A crash forfeits the unbanked stunt chain bonus.
       if (this.controller.isCrashed && !this.wasCrashed) this.gameMode.breakChain();

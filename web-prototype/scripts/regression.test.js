@@ -3808,3 +3808,20 @@ test('outer districts get their own names; the central grid keeps its own', () =
   assert.equal(outerDistrictAt(260, -200).name, '南港軟體園區');
   assert.equal(outerDistrictAt(0, 500).name, '木柵文山');
 });
+
+// --- Outer-ring ambient traffic ---
+import { outerLanes } from '../src/traffic/OuterTraffic.js';
+
+test('outer traffic keeps right and stays out of the central grid', () => {
+  const lanes = outerLanes([{ x1: 210, z1: -540, x2: 210, z2: 540, width: 14 }, { x1: -310, z1: 0, x2: 310, z2: 0, width: 16 }]);
+  const north = lanes.find(l => l.vertical && l.dir === 1);
+  assert.equal(north.fixed, 210 - 3.5, 'heading +z keeps to -x (right-hand side)');
+  const east = lanes.filter(l => !l.vertical && l.dir === 1);
+  assert.ok(east.every(l => l.fixed === 4), 'heading +x keeps to +z');
+  assert.ok(east.every(l => l.to <= -125 || l.from >= 125), 'no lane inside the central grid');
+});
+
+test('outer traffic lanes split around landmarks built across the road', () => {
+  const lanes = outerLanes([{ x1: -310, z1: 0, x2: 310, z2: 0, width: 16 }], [{ minX: -232, maxX: -225, minZ: -5, maxZ: 10, type: 'wall' }]);
+  for (const l of lanes.filter(l => l.to < 0)) assert.ok(l.to <= -236 || l.from >= -221, `lane ${l.from}..${l.to} crosses the landmark`);
+});
