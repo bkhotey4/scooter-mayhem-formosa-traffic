@@ -33,7 +33,7 @@ export class CityGenerator {
     this.createSidewalkClutter();
     enrichStreet(this.scene, this.factory, this.colliders);
     expandWorld(this.scene, this.factory, this.colliders);
-    batchStaticStreet(this.scene, this.scene.children.filter(o => !existing.has(o)));
+    batchStaticStreet(this.scene, this.scene.children.filter(o => !existing.has(o)), Object.values(this.factory.materials));
     // Added after batching: the signs are already one merged mesh and the
     // crowd is instanced + animated, so they must stay out of the static batch.
     this.dressing.finalize();

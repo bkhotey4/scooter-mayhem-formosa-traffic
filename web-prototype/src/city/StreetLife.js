@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildAtlases } from './TextureAtlas.js';
+import { bakeGeometry, isMergeableMesh } from '../models/Flatten.js';
+import { outerDistrictAt } from './OuterDistricts.js';
 import { box, part, rod, paint, sign, createTree, createFoodStall, createLantern, createTempleGate } from '../models/StreetArt.js';
 
 export const DISTRICTS = [
@@ -61,33 +64,114 @@ export function enrichStreet(scene, factory, colliders) {
 }
 
 
-export function batchStaticStreet(scene, roots) {
+// Material properties that change how a mesh looks. Two materials that agree on all
+// of them render identically, so their meshes can share one draw call.
+const MATERIAL_KEYS = [
+  'emissive', 'emissiveIntensity', 'roughness', 'metalness', 'specular', 'shininess',
+  'map', 'emissiveMap', 'normalMap', 'normalScale', 'roughnessMap', 'metalnessMap', 'alphaMap', 'aoMap',
+  'lightMap', 'bumpMap', 'envMap', 'envMapIntensity', 'clearcoat', 'transmission', 'sheen', 'ior',
+  'transparent', 'opacity', 'side', 'flatShading', 'vertexColors', 'depthWrite', 'depthTest', 'alphaTest',
+  'fog', 'toneMapped', 'wireframe', 'blending', 'colorWrite', 'dithering', 'premultipliedAlpha',
+  'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'visible'
+];
+const BATCH_CELL = 96; // metres; small enough that frustum culling still drops most chunks
+const TINTABLE = new Set(['MeshStandardMaterial', 'MeshBasicMaterial', 'MeshLambertMaterial', 'MeshPhongMaterial']);
+
+// Base colour is left out on purpose: batches bake it into vertex colours, so a red
+// box and a cream box with otherwise equal materials share one draw call.
+// `shared` materials are changed at runtime (weather, neon), so they are never
+// swapped for a look-alike: the batch keeps the original object.
+export function isTintable(material, shared) {
+  return TINTABLE.has(material.type) && !shared.has(material) && !Object.keys(material.userData).length &&
+    !Object.prototype.hasOwnProperty.call(material, 'onBeforeCompile');
+}
+export function materialSignature(material, shared, atlas = null) {
+  if (!isTintable(material, shared)) return `id:${material.uuid}`;
+  const parts = [material.type];
+  for (const key of MATERIAL_KEYS) {
+    const v = atlas && (key === 'map' || (key === 'emissiveMap' && material.emissiveMap)) ? atlas : material[key];
+    if (v === undefined || v === null) parts.push('-');
+    else if (v.isColor) parts.push(v.getHexString());
+    else if (v.isTexture) parts.push(v.uuid);
+    else if (v.isVector2) parts.push(`${v.x},${v.y}`);
+    else parts.push(String(v));
+  }
+  return parts.join('|');
+}
+
+function isStaticCandidate(o) {
+  if (!isMergeableMesh(o)) return false;
+  for (let p = o; p; p = p.parent) if (!p.visible) return false;
+  return true;
+}
+
+export function batchStaticStreet(scene, roots, sharedMaterials = []) {
   scene.updateMatrixWorld(true);
+  const shared = new Set(sharedMaterials);
+  const canonical = new Map(); // signature -> material used by every batch with that look
   const batches = new Map(), sourceMeshes = [];
-  for (const root of roots) root.traverse(o => {
-    if (!o.isMesh || Array.isArray(o.material) || o.material.transparent || !o.geometry.attributes.normal || !o.geometry.attributes.uv) return;
-    const position = o.getWorldPosition(new THREE.Vector3());
-    const key = `${o.material.uuid}:${Math.floor(position.z / 40)}`;
-    if (!batches.has(key)) batches.set(key, { material: o.material, geometries: [] });
-    const geometry = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    geometry.applyMatrix4(o.matrixWorld);
-    batches.get(key).geometries.push(geometry);
+  const sphere = new THREE.Sphere();
+  const candidates = [];
+  for (const root of roots) root.traverse(o => { if (isStaticCandidate(o)) candidates.push(o); });
+  const atlases = buildAtlases(candidates.filter(o => isTintable(o.material, shared)));
+  for (const o of candidates) {
+    const atlas = atlases.get(o);
+    const sig = materialSignature(o.material, shared, atlas?.texture);
+    if (!canonical.has(sig)) {
+      let material = o.material;
+      if (!sig.startsWith('id:')) {
+        material = o.material.clone();
+        material.color.setRGB(1, 1, 1);
+        material.vertexColors = true;
+        if (atlas) {
+          material.map = atlas.texture;
+          if (o.material.emissiveMap) material.emissiveMap = atlas.texture;
+        }
+      }
+      canonical.set(sig, material);
+    }
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+    // Huge pieces (ground, river, boundary walls) would stretch a chunk's bounds
+    // across the map and defeat culling, so they batch by look alone.
+    const cell = sphere.radius > BATCH_CELL ? 'big'
+      : `${Math.floor(sphere.center.x / BATCH_CELL)},${Math.floor(sphere.center.z / BATCH_CELL)}`;
+    const key = `${sig}#${cell}#${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}`;
+    if (!batches.has(key)) batches.set(key, { material: canonical.get(sig), cast: o.castShadow, receive: o.receiveShadow, meshes: [] });
+    batches.get(key).meshes.push(o);
     sourceMeshes.push(o);
-  });
+  }
   for (const batch of batches.values()) {
-    const merged = mergeGeometries(batch.geometries);
-    batch.geometries.forEach(g => g.dispose());
+    const tinted = batch.material !== batch.meshes[0].material || !batch.meshes.every(o => o.material === batch.material);
+    const geometries = batch.meshes.map(o => bakeGeometry(o, o.matrixWorld, tinted
+      ? { tint: o.material.color, atlas: atlases.get(o) }
+      : { withColor: !!batch.material.vertexColors }));
+    const merged = mergeGeometries(geometries);
+    geometries.forEach(g => g.dispose());
+    if (!merged) continue;
+    batch.meshes.forEach(o => { o.userData.batched = true; });
+    merged.computeBoundingSphere();
     const mesh = new THREE.Mesh(merged, batch.material);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    mesh.castShadow = batch.cast;
+    mesh.receiveShadow = batch.receive;
+    mesh.matrixAutoUpdate = false;
     mesh.name = 'static-street-batch';
     scene.add(mesh);
   }
-  sourceMeshes.forEach(o => o.removeFromParent());
-  // Geometry may be shared by clones; release each only after every copy merged.
-  const retained = new Set();
-  scene.traverse(o => { if (o.isMesh) retained.add(o.geometry); });
-  new Set(sourceMeshes.map(o => o.geometry)).forEach(g => { if (!retained.has(g)) g.dispose(); });
+  const merged = sourceMeshes.filter(o => o.userData.batched);
+  merged.forEach(o => o.removeFromParent());
+  // Drop groups the batch emptied; they would only cost a matrix update each frame.
+  const hasContent = (obj) => obj.isMesh || obj.isLight || obj.isPoints || obj.isLine || obj.isSprite || obj.children.some(hasContent);
+  for (const root of roots) if (root.parent === scene && !hasContent(root)) root.removeFromParent();
+  // Geometry and materials may be shared by clones; release each only after every copy merged.
+  const retainedGeo = new Set(), retainedMat = new Set();
+  scene.traverse(o => { if (o.isMesh) { retainedGeo.add(o.geometry); [].concat(o.material).forEach(m => retainedMat.add(m)); } });
+  new Set(merged.map(o => o.geometry)).forEach(g => { if (!retainedGeo.has(g)) g.dispose(); });
+  const retainedTex = new Set();
+  retainedMat.forEach(m => { if (m.map) retainedTex.add(m.map); if (m.emissiveMap) retainedTex.add(m.emissiveMap); });
+  new Set(merged.map(o => o.material)).forEach(m => { if (!retainedMat.has(m) && !shared.has(m)) m.dispose(); });
+  // Sign textures now live in an atlas; free the originals nobody else draws with.
+  new Set(merged.map(o => atlases.get(o)?.source).filter(Boolean)).forEach(t => { if (!retainedTex.has(t)) t.dispose(); });
 }
 
 export class StreetLife {
@@ -125,8 +209,10 @@ export class StreetLife {
   }
   update(dt, controller, active) {
     this.elapsed += dt;
-    let district;
-    if (Math.abs(controller.position.z) > 174) {
+    let district = outerDistrictAt(controller.position.x, controller.position.z);
+    if (district) {
+      // Outer neighbourhoods built by OuterDistricts.js.
+    } else if (Math.abs(controller.position.z) > 174) {
       district = { name: controller.position.z < 0 ? '北門公園環道' : '南環休息站', sub: '環線串接・自由探索' };
     } else if (controller.position.x < -54) {
       district = { name: '榕樹河堤', sub: '河岸綠蔭・夕照慢行' };
