@@ -22,6 +22,10 @@ import { ShiftManager } from './game/ShiftManager.js';
 import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
 import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
+import { DistanceCuller } from './game/DistanceCuller.js';
+import { flattenRigid } from './models/Flatten.js';
+import { Occupancy, buildOuterDistricts, reserveGameplaySpots } from './city/OuterDistricts.js';
+import { batchStaticStreet } from './city/StreetLife.js';
 
 class GameApp {
   constructor() {
@@ -210,6 +214,11 @@ class GameApp {
       await nextFrame();
       // Pre-compile shaders so the first gameplay frame doesn't hitch
       try { this.renderer.compile(this.scene, this.camera); } catch (_) {}
+      // Created after compile so every shader is warmed up before anything is culled.
+      this.culler = new DistanceCuller(this.scene, this.camera, {
+        exclude: [this.scooter, this.controller.particleGroup, this.boba.particleGroup]
+      });
+      this.culler.collect();
       loader?.reach(95);
       window.addEventListener('resize', () => this.onResize());
       loader?.complete();
@@ -391,6 +400,54 @@ class GameApp {
     });
   }
 
+  // Traffic props are built from hundreds of tiny parts, each its own draw call.
+  // Merge the rigid ones per material; parts the game moves keep their own mesh.
+  flattenTrafficModels() {
+    let merged = 0;
+    for (const value of Object.values(this.traffic)) {
+      if (!Array.isArray(value)) continue;
+      for (const entry of value) {
+        const root = entry?.mesh?.isObject3D ? entry.mesh : entry?.isObject3D ? entry : null;
+        if (!root || root.parent !== this.scene) continue;
+        const keep = entry === root ? [] : Object.values(entry).flat(2).filter(v => v?.isObject3D && v !== root);
+        // Commuter scooters reuse the player model but only ever slide along the road.
+        merged += flattenRigid(root, keep, { wholeBody: value === this.traffic.commuterScooters });
+      }
+    }
+    this.flattenedMeshCount = merged;
+  }
+
+  // Fill the empty outer blocks once traffic props exist, so nothing is built on top of them.
+  buildOuterDistricts() {
+    const occupancy = new Occupancy();
+    occupancy.markScene(this.scene, new Set([this.scooter, this.controller.particleGroup, this.boba.particleGroup]));
+    reserveGameplaySpots(occupancy, this.cityData);
+    const { roots, buildings, parks } = buildOuterDistricts(this.scene, this.factory, this.cityData.colliders, occupancy);
+    batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
+    this.outerDistrictStats = { buildings, parks: parks.length };
+    this.cityData.parks = parks;
+    // Every solid building (hand-built core and new outer blocks) for the maps.
+    this.cityData.footprints = this.cityData.colliders
+      .filter(c => c.type === 'wall' && c.maxX - c.minX < 60 && c.maxZ - c.minZ < 60)
+      .map(c => ({ ...c, x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2 }));
+  }
+
+  // Bolts, bulbs and chopsticks cast shadows a few pixels wide but each costs a
+  // full extra draw in the shadow pass. The player's scooter keeps all of its own.
+  trimTinyShadowCasters() {
+    const sphere = new THREE.Sphere(), scale = new THREE.Vector3();
+    this.scene.updateMatrixWorld(true);
+    let trimmed = 0;
+    this.scene.traverse(o => {
+      if (!o.isMesh || !o.castShadow || o.isInstancedMesh) return;
+      for (let p = o; p; p = p.parent) if (p === this.scooter) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      o.matrixWorld.decompose(sphere.center, new THREE.Quaternion(), scale);
+      if (o.geometry.boundingSphere.radius * Math.max(scale.x, scale.y, scale.z) < 0.2) { o.castShadow = false; trimmed++; }
+    });
+    this.trimmedShadowCasters = trimmed;
+  }
+
   setupWorld() {
     // 1. City Generator
     this.city = new CityGenerator(this.scene, this.factory);
@@ -411,6 +468,9 @@ class GameApp {
     // 4. Traffic System
     this.traffic = new TrafficSystem(this.scene, this.factory, this.sound);
     this.traffic.spawnTrafficGrid(this.cityData.segments);
+    this.flattenTrafficModels();
+    this.buildOuterDistricts();
+    this.trimTinyShadowCasters();
 
     // Connect combo callbacks
     this.traffic.onComboEvent = (title, pts) => {
@@ -2056,6 +2116,16 @@ class GameApp {
       ctx.stroke();
     };
 
+    // Building footprints within radar range (~65 m), drawn under the roads.
+    ctx.fillStyle = 'rgba(150, 175, 170, 0.28)';
+    for (const b of this.cityData.footprints || []) {
+      if (Math.abs(b.x - pPos.x) > 70 || Math.abs(b.z - pPos.z) > 70) continue;
+      const corners = [[b.minX, b.minZ], [b.maxX, b.minZ], [b.maxX, b.maxZ], [b.minX, b.maxZ]].map(([x, z]) => worldToRadar(x, z));
+      ctx.beginPath();
+      corners.forEach((c, i) => (i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
+      ctx.fill();
+    }
+
     // Main Avenue (南北向幹道)
     for (const r of this.cityData.roads) {
       drawRadarRoad(r.x1, r.z1, r.x2, r.z2, 'rgba(180, 220, 210, 0.25)', r.width);
@@ -2472,6 +2542,12 @@ class GameApp {
     // 9. Update Multiplayer State and Synchronization
     this.network?.update(dt, this.controller);
 
+    // Pick up objects spawned after load (remote riders, events) every ~2 s.
+    if (this.culler) {
+      this.cullerCollectTimer = (this.cullerCollectTimer || 0) - dt;
+      if (this.cullerCollectTimer <= 0) { this.cullerCollectTimer = 2; this.culler.collect(); }
+      this.culler.update();
+    }
     this.postFx.render();
   }
 

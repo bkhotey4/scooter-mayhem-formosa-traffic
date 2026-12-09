@@ -2944,7 +2944,7 @@ test('Phase 23 Greater Taipei mega map expansion: 720m x 1200m bounds, 20 landma
   assert.strictEqual(cityData.bounds.maxX, 360);
   assert.strictEqual(cityData.bounds.minZ, -600);
   assert.strictEqual(cityData.bounds.maxZ, 600);
-  assert.strictEqual(cityData.destinations.length, 24, 'city provides 24 varied delivery destinations');
+  assert.strictEqual(cityData.destinations.length, 31, 'city provides 31 delivery destinations (24 + 7 outer neighbourhoods)');
   assert.ok(cityData.destinations.some(d => d.name.includes('淡水漁人碼頭')), 'includes Tamsui destination');
   assert.ok(cityData.destinations.some(d => d.name.includes('士林夜市')), 'includes Shilin destination');
   assert.ok(cityData.destinations.some(d => d.name.includes('重新橋')), 'includes Sanchong destination');
@@ -3733,3 +3733,78 @@ test('Phase 29: Ba-Pu Ice Cream Tricycle, Heavy Concrete Mixer Truck, and Wheel 
 });
 
 
+
+// --- Performance pass: culling, batching, flattening, outer districts ---
+import { cullRange, DistanceCuller } from '../src/game/DistanceCuller.js';
+import { materialSignature } from '../src/city/StreetLife.js';
+import { flattenRigid } from '../src/models/Flatten.js';
+import { Occupancy, outerDistrictAt } from '../src/city/OuterDistricts.js';
+
+test('cull range follows fog density but never drops below the storm floor', () => {
+  assert.equal(cullRange({ density: 0.008 }, 500), 250);
+  assert.equal(cullRange({ density: 0.05 }, 500), 90);
+  assert.equal(cullRange(null, 500), 500);
+});
+
+test('distance culler hides far objects via layer 0 and leaves `visible` alone', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
+  scene.fog = new THREE.FogExp2(0, 0.008);
+  const near = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const far = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  far.position.set(0, 0, 400);
+  scene.add(near, far);
+  const culler = new DistanceCuller(scene, camera);
+  culler.collect();
+  culler.update();
+  assert.equal(near.layers.test(camera.layers), true);
+  assert.equal(far.layers.test(camera.layers), false);
+  assert.equal(far.visible, true, 'gameplay visibility flag must stay untouched');
+  camera.position.z = 380;
+  culler.update();
+  assert.equal(far.layers.test(camera.layers), true);
+});
+
+test('look-alike materials share a batch signature regardless of base colour; shared ones never do', () => {
+  const a = new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.6 });
+  const b = new THREE.MeshStandardMaterial({ color: 0x00ff00, roughness: 0.6 });
+  const c = new THREE.MeshStandardMaterial({ color: 0x00ff00, roughness: 0.2 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x00ff00, transparent: true, opacity: 0.5 });
+  const none = new Set();
+  assert.equal(materialSignature(a, none), materialSignature(b, none));
+  assert.equal(materialSignature(b, none), materialSignature(c, none), 'roughness travels per vertex');
+  assert.notEqual(materialSignature(b, none), materialSignature(glass, none));
+  assert.match(materialSignature(a, new Set([a])), /^id:/);
+});
+
+test('flattening merges rigid parts but keeps named and referenced parts movable', () => {
+  const mat = new THREE.MeshStandardMaterial();
+  const root = new THREE.Group();
+  for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(), mat); m.position.x = i; root.add(m); }
+  const door = new THREE.Mesh(new THREE.BoxGeometry(), mat); door.name = 'doorPivot'; root.add(door);
+  const blinker = new THREE.Mesh(new THREE.BoxGeometry(), mat); root.add(blinker);
+  const removed = flattenRigid(root, [blinker]);
+  assert.equal(removed, 3);
+  assert.equal(root.getObjectByName('doorPivot'), door);
+  assert.equal(blinker.parent, root);
+  const animated = new THREE.Group();
+  animated.userData.update = () => {};
+  animated.add(new THREE.Mesh(new THREE.BoxGeometry(), mat), new THREE.Mesh(new THREE.BoxGeometry(), mat));
+  assert.equal(flattenRigid(animated), 0, 'objects with their own animation closures are left alone');
+});
+
+test('occupancy grid ignores shapes outside the map instead of wrapping the fill', () => {
+  const occ = new Occupancy();
+  occ.mark(-400, -380, -10, 10);
+  assert.equal(occ.cells.reduce((s, v) => s + v, 0), 0);
+  occ.mark(0, 4, 0, 4);
+  assert.equal(occ.free(0, 4, 0, 4), false);
+  assert.equal(occ.free(20, 24, 20, 24), true);
+});
+
+test('outer districts get their own names; the central grid keeps its own', () => {
+  assert.equal(outerDistrictAt(0, 0), null);
+  assert.equal(outerDistrictAt(-300, 0).name, '三重蘆洲');
+  assert.equal(outerDistrictAt(260, -200).name, '南港軟體園區');
+  assert.equal(outerDistrictAt(0, 500).name, '木柵文山');
+});
