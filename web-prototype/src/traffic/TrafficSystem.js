@@ -3082,7 +3082,7 @@ export class TrafficSystem {
 
       if (inInterZ && inCenterLane && playerSpeed > 22 && !playerController.isCrashed && inter.timer <= 0) {
         // Cutting hard left without using hook turn box
-        const turningLeft = playerController.steerInput > 0.6;
+        const turningLeft = playerController.steerInput < -0.6;
         if (turningLeft && countyId !== 'KAOHSIUNG') {
           const hasBoxCompleted = hookTurnBoxes?.some(b => b.interZ === inter.z && b.completed);
           if (!hasBoxCompleted) {

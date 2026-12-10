@@ -104,7 +104,7 @@ test('wet-line comfort braking stays predictable; sport retains slippery roads',
 test('short steering taps are gentle and steering recenters', () => {
   const c = controller(); c.speed = 15; c.keys.w = true; c.keys.a = true;
   step(c, 0.2);
-  assert.ok(c.heading < 0 && c.heading > -0.15);
+  assert.ok(c.heading > 0 && c.heading < 0.15);
   c.keys.a = false; step(c, 0.5);
   assert.ok(Math.abs(c.smoothedSteer) < 0.002);
 });
@@ -226,21 +226,22 @@ test('delivery guidance distinguishes approach, braking, handoff and practice', 
 });
 
 test('left and right steering keys (A/D and Arrows) steer and lean accurately', () => {
-  // A / ArrowLeft -> steer left, heading < 0, rollAngle > 0
+  // Facing +Z with the chase camera behind, world +X is screen left. So A /
+  // ArrowLeft must raise the heading (turn toward +X) and lean that way.
   const cLeft = controller(); cLeft.keys.w = true; cLeft.keys.a = true; step(cLeft, 1);
-  assert.ok(cLeft.heading < 0, 'A key must steer left (heading < 0)');
-  assert.ok(cLeft.rollAngle > 0, 'A key must lean rider left into turn (rollAngle > 0)');
+  assert.ok(cLeft.heading > 0, 'A key must steer left (heading > 0)');
+  assert.ok(cLeft.rollAngle < 0, 'A key must lean rider left into turn (rollAngle < 0)');
 
   const cArrowL = controller(); cArrowL.keys.w = true; cArrowL.keys.arrowleft = true; step(cArrowL, 1);
-  assert.ok(cArrowL.heading < 0, 'ArrowLeft must steer left');
+  assert.ok(cArrowL.heading > 0, 'ArrowLeft must steer left');
 
-  // D / ArrowRight -> steer right, heading > 0, rollAngle < 0
+  // D / ArrowRight -> steer right, heading < 0, rollAngle > 0
   const cRight = controller(); cRight.keys.w = true; cRight.keys.d = true; step(cRight, 1);
-  assert.ok(cRight.heading > 0, 'D key must steer right (heading > 0)');
-  assert.ok(cRight.rollAngle < 0, 'D key must lean rider right into turn (rollAngle < 0)');
+  assert.ok(cRight.heading < 0, 'D key must steer right (heading < 0)');
+  assert.ok(cRight.rollAngle > 0, 'D key must lean rider right into turn (rollAngle > 0)');
 
   const cArrowR = controller(); cArrowR.keys.w = true; cArrowR.keys.arrowright = true; step(cArrowR, 1);
-  assert.ok(cArrowR.heading > 0, 'ArrowRight must steer right');
+  assert.ok(cArrowR.heading < 0, 'ArrowRight must steer right');
 
   // Simultaneous A + D cancels out
   const cBoth = controller(); cBoth.keys.w = true; cBoth.keys.a = true; cBoth.keys.d = true; step(cBoth, 1);
@@ -3887,4 +3888,24 @@ test('adaptive resolution drops on sustained slow frames, recovers with headroom
   ar.setEnabled(false);
   assert.equal(ar.ratio, 2);
   assert.equal(run(20, 5), null, 'disabled never changes resolution');
+});
+
+import { footInput, FOOT_TURN_RATE } from '../src/game/TaiwanSandboxSystem.js';
+
+test('A turns toward screen left as seen from the chase camera', () => {
+  // Same framing as main.js: camera behind the player, looking along heading.
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 500);
+  camera.position.set(0, 2.4, -4.8);
+  camera.lookAt(0, 1, 3.4);
+  camera.updateMatrixWorld();
+  const c = controller(); c.keys.w = true; c.keys.a = true; step(c, 1);
+  const ahead = new THREE.Vector3(Math.sin(c.heading), 0, Math.cos(c.heading)).multiplyScalar(10);
+  assert.ok(ahead.project(camera).x < 0, 'after holding A the scooter points to screen left');
+});
+
+test('walking uses the same turn keys and can turn all the way around', () => {
+  assert.deepEqual(footInput({ a: true, w: true }), { turn: 1, move: 1 });
+  assert.deepEqual(footInput({ arrowright: true, s: true }), { turn: -1, move: -1 });
+  assert.deepEqual(footInput({ a: true, d: true }), { turn: 0, move: 0 });
+  assert.ok(Math.PI / FOOT_TURN_RATE < 1.5, 'a U-turn on foot takes under 1.5 s');
 });
