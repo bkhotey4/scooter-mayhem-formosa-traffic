@@ -11,9 +11,9 @@ const SHOTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 const browser = await puppeteer.launch({
-  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: 'new',
-  args: ['--use-gl=angle', '--use-angle=d3d11', '--no-sandbox'],
+  args: process.env.CHROME_PATH ? ['--no-sandbox'] : ['--use-gl=angle', '--use-angle=d3d11', '--no-sandbox'],
   defaultViewport: { width: 1440, height: 900 }
 });
 
@@ -44,40 +44,13 @@ try {
     };
   });
 
+  // The opening has no key hunt: the scooter is unlocked and parked right beside the player.
   let s = await state();
-  assert.equal(s.tip, '移動', 'first tip teaches walking');
+  assert.equal(s.stage, 'board_scooter', 'game starts ready to board, no key to fetch');
+  assert.equal(s.tip, '上車', 'first tip teaches boarding the scooter');
   assert.equal(s.missionCardVisible, false, 'delivery card is hidden during the prologue');
-  await page.screenshot({ path: `${SHOTS}/tutorial-01-walk-tip.png` });
-
-  // Real keyboard walking (regression: on-foot used to ignore keyboard input).
-  const start = s.foot;
-  await page.keyboard.down('w');
-  await wait(4500);
-  await page.keyboard.up('w');
-  s = await state();
-  const walked = Math.hypot(s.foot.x - start.x, s.foot.z - start.z);
-  assert.ok(walked > 6, `W walks the player on foot (walked ${walked.toFixed(1)}m)`);
-  assert.notEqual(s.tip, '移動', 'walk tip dismisses after walking');
-
-  // Keep walking straight: Ming stands ~31 m up the start sidewalk.
-  const t0 = Date.now();
-  let sawGreeting = false;
-  await page.keyboard.down('w');
-  for (let i = 0; i < 100 && !(s = await state()).questModalOpen; i++) {
-    sawGreeting ||= /表哥阿明/.test(s.subtitle || '');
-    await wait(150);
-  }
-  await page.keyboard.up('w');
-  console.log(`Reached Ming on foot in ${((Date.now() - t0) / 1000).toFixed(1)}s (headless)`);
-  assert.equal(s.questModalOpen, true, 'walking straight ahead reaches Ming and opens his dialogue');
-  assert.ok(sawGreeting, 'Ming greets with a subtitle');
-  await page.screenshot({ path: `${SHOTS}/tutorial-02-talk-tip.png` });
-  assert.equal(await page.$eval('#quest-npc-name', el => el.textContent), '表哥阿明');
-  await page.click('#btn-accept-quest');
-  await wait(500);
-  s = await state();
-  assert.equal(s.stage, 'board_scooter');
-  assert.equal(s.tip, '上車', 'board tip after getting the keys');
+  assert.equal(await page.evaluate(() => window.app.taiwanSandbox.scooterLocked), false, 'scooter is not locked');
+  await page.screenshot({ path: `${SHOTS}/tutorial-01-board-tip.png` });
 
   // Other NPC beacons must not hijack the prologue.
   await page.evaluate(() => {
@@ -87,10 +60,13 @@ try {
   });
   await wait(400);
   assert.equal((await state()).questModalOpen, false, 'no side quest pops up during the prologue');
+  await page.evaluate(() => window.app.taiwanSandbox.footPos.set(-1.5, 0, -135.5));
+  await wait(400);
 
-  await page.evaluate(() => window.app.taiwanSandbox.mountScooter());
-  await wait(600);
-  s = await state();
+  // Real [F] key boards straight away: no walking or key hunt needed.
+  await page.keyboard.press('f');
+  // Software-GL runs can be a few frames behind; wait for the next tip.
+  for (let i = 0; i < 50 && !(s = await state()).tip; i++) await wait(200);
   assert.equal(s.stage, 'completed');
   assert.equal(s.tip, '催油門', 'riding tips start after boarding');
   assert.equal(s.tipDisplayed, !s.orderPopupOpen, 'tip waits while the new-order popup is up');
