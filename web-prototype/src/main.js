@@ -23,6 +23,7 @@ import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
 import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
+import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots } from './city/OuterDistricts.js';
 import { batchStaticStreet } from './city/StreetLife.js';
@@ -357,7 +358,10 @@ class GameApp {
     // 3. Renderer
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    let autoRes = true;
+    try { autoRes = localStorage.getItem('formosa.autoRes') !== 'off'; } catch (_) {}
+    this.adaptiveRes = new AdaptiveResolution(window.devicePixelRatio, { enabled: autoRes });
+    this.renderer.setPixelRatio(this.adaptiveRes.ratio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -448,6 +452,14 @@ class GameApp {
       if (o.geometry.boundingSphere.radius * Math.max(scale.x, scale.y, scale.z) < 0.2) { o.castShadow = false; trimmed++; }
     });
     this.trimmedShadowCasters = trimmed;
+  }
+
+  applyPixelRatio(ratio) {
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.postFx?.setPixelRatio(ratio);
+    this.postFx?.setSize(window.innerWidth, window.innerHeight);
+    this.refreshPauseQuickButtons?.();
   }
 
   // Same toast the landmark stamps use.
@@ -817,6 +829,12 @@ class GameApp {
         source.click();
         this.refreshPauseQuickButtons();
       });
+    });
+    document.getElementById('btn-autores')?.addEventListener('click', () => {
+      const on = !this.adaptiveRes.enabled;
+      this.applyPixelRatio(this.adaptiveRes.setEnabled(on));
+      try { localStorage.setItem('formosa.autoRes', on ? 'on' : 'off'); } catch (_) {}
+      this.refreshPauseQuickButtons();
     });
     document.getElementById('btn-postfx')?.addEventListener('click', () => {
       const next = POSTFX_LEVELS[(POSTFX_LEVELS.indexOf(this.postFx.level) + 1) % POSTFX_LEVELS.length];
@@ -1248,6 +1266,10 @@ class GameApp {
     });
     const fxBtn = document.getElementById('btn-postfx');
     if (fxBtn && this.postFx) fxBtn.textContent = `🎨 畫質：${POSTFX_LABELS[this.postFx.level]}`;
+    const resBtn = document.getElementById('btn-autores');
+    if (resBtn && this.adaptiveRes) resBtn.textContent = this.adaptiveRes.enabled
+      ? `📐 自動解析度：開（目前 ${this.adaptiveRes.percent}%）`
+      : '📐 自動解析度：關（固定最高）';
     const hudBtn = document.getElementById('btn-hud-mode');
     if (hudBtn) hudBtn.textContent = this.hudMode === 'minimal' ? '🧩 介面：精簡 (I)' : '🧩 介面：完整 (I)';
   }
@@ -2437,7 +2459,8 @@ class GameApp {
     requestAnimationFrame(() => this.animate());
 
     const now = performance.now();
-    let dt = Math.min((now - this.lastFrameTime) / 1000, 0.05);
+    const rawDt = (now - this.lastFrameTime) / 1000;
+    let dt = Math.min(rawDt, 0.05);
     // Brief slow-motion beat on chain milestones.
     if (this.slowMoTimer > 0) {
       this.slowMoTimer -= dt;
@@ -2575,6 +2598,11 @@ class GameApp {
     this.network?.update(dt, this.controller);
 
     if (this.ringRace) this.ringRace.hud.hidden = !this.running;
+    // Judge frame rate only while riding; menus and the map idle at their own pace.
+    if (active) {
+      const ratio = this.adaptiveRes?.sample(rawDt);
+      if (ratio) this.applyPixelRatio(ratio);
+    }
 
     // Pick up objects spawned after load (remote riders, events) every ~2 s.
     if (this.culler) {

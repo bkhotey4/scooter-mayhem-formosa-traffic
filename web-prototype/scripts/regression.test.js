@@ -3864,3 +3864,27 @@ test('each outer district is stamped once and persists', () => {
   assert.equal(d.update({ x: -300, z: 10 }), null);
   assert.equal(new DistrictDiscovery(storage).found.has('三重蘆洲'), true);
 });
+
+// --- Adaptive resolution ---
+import { AdaptiveResolution, ratioSteps } from '../src/game/AdaptiveResolution.js';
+
+test('adaptive resolution drops on sustained slow frames, recovers with headroom, ignores hitches', () => {
+  assert.deepEqual(ratioSteps(3), [2, 1.5, 1.25, 1, 0.85, 0.75, 0.6]);
+  assert.deepEqual(ratioSteps(1), [1, 0.85, 0.75, 0.6]);
+  const ar = new AdaptiveResolution(2);
+  const run = (fps, seconds) => { let changed = null; for (let t = 0; t < seconds; t += 1 / fps) changed = ar.sample(1 / fps) ?? changed; return changed; };
+  run(60, 3);
+  assert.equal(ar.ratio, 2, 'smooth 60 fps keeps full resolution');
+  for (let i = 0; i < 20; i++) ar.sample(5); // tab switches
+  ar.sample(0.2); // one GC pause
+  run(60, 0.5);
+  assert.equal(ar.ratio, 2, 'tab switches and one-off hitches are ignored');
+  run(30, 4);
+  assert.ok(ar.ratio < 2, 'sustained 30 fps lowers the pixel ratio');
+  const low = ar.ratio;
+  run(60, 20);
+  assert.ok(ar.ratio > low, 'headroom raises it again');
+  ar.setEnabled(false);
+  assert.equal(ar.ratio, 2);
+  assert.equal(run(20, 5), null, 'disabled never changes resolution');
+});
