@@ -1,7 +1,9 @@
 // ModelFactory.js - Procedural 3D Low-Poly Taiwanese Assets
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { detailScooter, detailBuilding } from './StreetArt.js';
+import { detailScooter } from './StreetArt.js';
+import { createShophouse } from './BuildingModels.js';
+import { createStreetPedestrian } from './PeopleModels.js';
 import { bodyShell, createDetailedCar, createDetailedRider, polishScooter, polishTruck } from './VehicleModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
@@ -1402,77 +1404,7 @@ export class ModelFactory {
 
   // 7. Shophouse Building with Arcade (透天厝騎樓店面、冷氣、鐵皮屋頂、霓虹招牌)
   createTaiwanBuilding(width = 12, height = 16, depth = 14, signText = '五十嵐', signSub = '正宗奶茶') {
-    const building = new THREE.Group();
-
-    // Random tile color
-    const tileMats = [this.materials.tileWallBeige, this.materials.tileWallTeal, this.materials.tileWallBrown];
-    const wallMat = tileMats[Math.floor(Math.random() * tileMats.length)];
-
-    // Main Upper Floors (2F ~ 4F)
-    const upperGeo = new THREE.BoxGeometry(width, height - 4.5, depth);
-    const upper = new THREE.Mesh(upperGeo, wallMat);
-    upper.position.set(0, (height - 4.5) / 2 + 4.5, 0);
-    building.add(upper);
-
-    // Ground Floor Arcade (騎樓 - Walkway with pillars)
-    const backWallGeo = new THREE.BoxGeometry(width, 4.5, depth - 4);
-    const backWall = new THREE.Mesh(backWallGeo, wallMat);
-    backWall.position.set(0, 2.25, -2);
-    building.add(backWall);
-
-    // Roll-up Iron Door (鐵捲門) on Ground Floor with textured corrugated lines
-    const shutterGeo = new THREE.BoxGeometry(width - 1.5, 3.8, 0.1);
-    const shutter = new THREE.Mesh(shutterGeo, this.materials.metalShutter);
-    shutter.position.set(0, 1.9, 0.05);
-    building.add(shutter);
-
-    // Arcade Columns (騎樓柱子)
-    const colGeo = new THREE.BoxGeometry(0.8, 4.5, 0.8);
-    [-width / 2 + 0.6, width / 2 - 0.6].forEach(x => {
-      const col = new THREE.Mesh(colGeo, wallMat);
-      col.position.set(x, 2.25, depth / 2 - 0.4);
-      building.add(col);
-    });
-
-    // Rooftop Corrugated Iron Addition (頂樓鐵皮加蓋 - 經典台味綠/藍)
-    const roofColorMat = Math.random() > 0.5 ? this.materials.metalRoofGreen : this.materials.metalRoofBlue;
-    const roofAdditionGeo = new THREE.BoxGeometry(width - 1.5, 3.5, depth - 2);
-    const roofAddition = new THREE.Mesh(roofAdditionGeo, roofColorMat);
-    roofAddition.position.set(0, height + 1.75, 0);
-    building.add(roofAddition);
-
-    // Corrugated Pitched Roof
-    const roofGableGeo = new THREE.ConeGeometry((width - 1.2) * 0.7, 1.8, 4);
-    roofGableGeo.rotateY(Math.PI / 4);
-    const pitchedRoof = new THREE.Mesh(roofGableGeo, roofColorMat);
-    pitchedRoof.position.set(0, height + 3.5 + 0.9, 0);
-    pitchedRoof.scale.set(1, 1, (depth - 2) / (width - 1.5));
-    building.add(pitchedRoof);
-
-    // AC Outdoor Compressor Unit on balcony with water drop potential (冷氣室外機)
-    const acGeo = new THREE.BoxGeometry(1.0, 0.7, 0.45);
-    const acMat = new THREE.MeshStandardMaterial({ color: 0xdcdcdc, roughness: 0.6 });
-    const ac = new THREE.Mesh(acGeo, acMat);
-    ac.position.set(width * 0.25, 8.5, depth / 2 + 0.25);
-    ac.name = 'acUnit';
-    building.add(ac);
-
-    // Warm illuminated window panes & Traditional Iron Window Grilles (鐵窗花)
-    for (let f = 1; f <= 2; f++) {
-      [-width * 0.25, width * 0.25].forEach(x => {
-        // Warm interior light pane
-        const winPane = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.6), this.materials.windowWarm);
-        winPane.position.set(x, 6 + f * 3.8, depth / 2 + 0.05);
-        building.add(winPane);
-
-        // Security Grille
-        const grilleGeo = new THREE.BoxGeometry(2.4, 1.8, 0.15);
-        const grilleMat = new THREE.MeshStandardMaterial({ color: 0x263238, wireframe: true });
-        const grille = new THREE.Mesh(grilleGeo, grilleMat);
-        grille.position.set(x, 6 + f * 3.8, depth / 2 + 0.12);
-        building.add(grille);
-      });
-    }
+    const building = createShophouse(this, width, height, depth, signText, signSub);
 
     // Protruding Vertical Neon Signboard (經典台灣懸掛直立招牌)
     if (signText) {
@@ -1485,18 +1417,18 @@ export class ModelFactory {
         roughness: 0.25
       });
       const sign = new THREE.Mesh(signGeo, signMat);
-      sign.position.set(width / 2 + 0.15, 7.5, depth / 2 - 1.5);
+      // Hangs off the left edge of the façade, perpendicular to the street.
+      sign.position.set(-width / 2 + 0.68, 7.6, depth / 2 + 0.95);
       building.add(sign);
 
       // Support metal bracket
       const bracketGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.2);
-      bracketGeo.rotateZ(Math.PI / 2);
+      bracketGeo.rotateX(Math.PI / 2);
       const bracket = new THREE.Mesh(bracketGeo, this.materials.chrome);
-      bracket.position.set(width / 2 + 0.6, 9.2, depth / 2 - 1.5);
+      bracket.position.set(-width / 2 + 0.68, 9.95, depth / 2 + 0.6);
       building.add(bracket);
     }
 
-    detailBuilding(building, this, width, height, depth, signText, signSub);
     return building;
   }
 
@@ -3652,194 +3584,7 @@ export class ModelFactory {
 
   // 28. Authentic Taiwanese Pedestrian on Crosswalk (行人地獄斑馬線行人)
   createPedestrian(type = 0) {
-    const ped = new THREE.Group();
-    ped.name = 'pedestrian';
-
-    // 1. Legs (Animated walking pivots)
-    const legGeo = new THREE.BoxGeometry(0.14, 0.65, 0.16);
-    const legMat = type === 0
-      ? new THREE.MeshStandardMaterial({ color: 0xf5cda8, roughness: 0.6 }) // Skirt legs
-      : (type === 1
-        ? new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.8 }) // Slacks
-        : new THREE.MeshStandardMaterial({ color: 0xf5cda8, roughness: 0.6 })); // Shorts
-
-    const leftLeg = new THREE.Group();
-    leftLeg.position.set(-0.12, 0.65, 0);
-    const leftLegMesh = new THREE.Mesh(legGeo, legMat);
-    leftLegMesh.position.y = -0.32;
-    leftLeg.add(leftLegMesh);
-    ped.add(leftLeg);
-
-    const rightLeg = new THREE.Group();
-    rightLeg.position.set(0.12, 0.65, 0);
-    const rightLegMesh = new THREE.Mesh(legGeo, legMat);
-    rightLegMesh.position.y = -0.32;
-    rightLeg.add(rightLegMesh);
-    ped.add(rightLeg);
-
-    // 2. Torso & Upper Body
-    let torsoMat;
-    if (type === 0) {
-      torsoMat = new THREE.MeshStandardMaterial({ color: 0xe91e63, roughness: 0.5 }); // Pink floral dress
-    } else if (type === 1) {
-      torsoMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.7 }); // Elderly cardigan
-    } else {
-      torsoMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }); // White tank top
-    }
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.55, 0.24), torsoMat);
-    torso.position.y = 1.05;
-    ped.add(torso);
-
-    // 3. Head & Hair/Hats
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), this.materials.skin);
-    head.position.y = 1.45;
-    ped.add(head);
-
-    // Arms
-    const armGeo = new THREE.BoxGeometry(0.1, 0.5, 0.12);
-    const leftArm = new THREE.Group();
-    leftArm.position.set(-0.25, 1.25, 0);
-    const leftArmMesh = new THREE.Mesh(armGeo, this.materials.skin);
-    leftArmMesh.position.y = -0.22;
-    leftArm.add(leftArmMesh);
-    ped.add(leftArm);
-
-    const rightArm = new THREE.Group();
-    rightArm.position.set(0.25, 1.25, 0);
-    const rightArmMesh = new THREE.Mesh(armGeo, this.materials.skin);
-    rightArmMesh.position.y = -0.22;
-    rightArm.add(rightArmMesh);
-    ped.add(rightArm);
-
-    // Type-specific Props & Aesthetics
-    if (type === 0) {
-      // Umbrella Auntie (撐抗UV花陽傘阿姨)
-      const umbrellaPole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.015, 0.015, 0.85, 6),
-        this.materials.chrome
-      );
-      umbrellaPole.position.set(0.28, 1.45, 0.1);
-      ped.add(umbrellaPole);
-
-      const canopy = new THREE.Mesh(
-        new THREE.ConeGeometry(0.65, 0.28, 12),
-        new THREE.MeshStandardMaterial({ color: 0xab47bc, roughness: 0.35 })
-      );
-      canopy.position.set(0.28, 1.9, 0.1);
-      ped.add(canopy);
-
-      // Tote shopping bag on left arm
-      const bag = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.28, 0.22),
-        new THREE.MeshStandardMaterial({ color: 0xffca28, roughness: 0.4 })
-      );
-      bag.position.set(-0.28, 0.92, 0);
-      ped.add(bag);
-    } else if (type === 1) {
-      // Elder with Walker / Shopping Pushcart (推菜籃助行車阿公)
-      const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.15, 0.17, 0.06, 8),
-        new THREE.MeshStandardMaterial({ color: 0x4e342e })
-      );
-      cap.position.y = 1.58;
-      ped.add(cap);
-
-      // Pushcart Frame
-      const cart = new THREE.Group();
-      cart.position.set(0, 0, 0.55);
-
-      const frameMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, metalness: 0.7, roughness: 0.3 });
-      // Handles
-      const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6), frameMat);
-      hBar.rotation.z = Math.PI / 2;
-      hBar.position.y = 0.95;
-      cart.add(hBar);
-
-      // Vertical legs
-      [-0.18, 0.18].forEach(cx => {
-        const cLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.85, 6), frameMat);
-        cLeg.position.set(cx, 0.5, 0);
-        cart.add(cLeg);
-      });
-
-      // Basket
-      const basket = new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 0.35, 0.38),
-        new THREE.MeshStandardMaterial({ color: 0x2e7d32, wireframe: false, roughness: 0.6 })
-      );
-      basket.position.set(0, 0.45, 0.1);
-      cart.add(basket);
-
-      // White Daikon Radish in basket
-      const radish = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.06, 0.35, 8),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 })
-      );
-      radish.rotation.z = 0.4;
-      radish.position.set(0.06, 0.6, 0.1);
-      cart.add(radish);
-
-      ped.add(cart);
-    } else {
-      // Uncle walking Shiba Inu Dog (吊嘎海灘褲牽柴犬阿伯)
-      // Dog
-      const dog = new THREE.Group();
-      dog.position.set(0.7, 0, 0.3);
-
-      const dogMat = new THREE.MeshStandardMaterial({ color: 0xd97724, roughness: 0.8 }); // Shiba golden tan
-      const dogBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 0.48), dogMat);
-      dogBody.position.y = 0.28;
-      dog.add(dogBody);
-
-      // Dog Head
-      const dogHead = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.2), dogMat);
-      dogHead.position.set(0, 0.42, 0.26);
-      dog.add(dogHead);
-
-      // Dog Ears
-      [-0.06, 0.06].forEach(ex => {
-        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.08, 4), dogMat);
-        ear.position.set(ex, 0.53, 0.26);
-        dog.add(ear);
-      });
-
-      // Dog Curled Tail
-      const tail = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.025, 4, 8), dogMat);
-      tail.position.set(0, 0.42, -0.25);
-      tail.rotation.x = Math.PI / 2;
-      dog.add(tail);
-
-      // Dog Legs
-      const dLegGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.22, 6);
-      [[-0.08, 0.15], [0.08, 0.15], [-0.08, -0.15], [0.08, -0.15]].forEach(([lx, lz]) => {
-        const dLeg = new THREE.Mesh(dLegGeo, dogMat);
-        dLeg.position.set(lx, 0.11, lz);
-        dog.add(dLeg);
-      });
-
-      ped.add(dog);
-
-      // Leash (Tension line from hand to collar)
-      const leash = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.008, 0.008, 0.85, 4),
-        new THREE.MeshBasicMaterial({ color: 0xd50000 })
-      );
-      leash.position.set(0.48, 0.65, 0.18);
-      leash.rotation.z = -0.7;
-      ped.add(leash);
-    }
-
-    ped.userData = {
-      type,
-      leftLeg,
-      rightLeg,
-      leftArm,
-      rightArm,
-      walkPhase: Math.random() * Math.PI * 2
-    };
-
-    return ped;
+    return createStreetPedestrian(this, type);
   }
 
   // 29. High-Speed Police Pursuit Patrol Cruiser (高速巡邏追捕警車 - 流線曲面升級版)
