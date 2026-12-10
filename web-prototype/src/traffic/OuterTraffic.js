@@ -201,6 +201,36 @@ export class OuterTraffic {
     return [loop.x0, loop.z1 - t, 0, -1];
   }
 
+  // Solid boxes for the cars and circles for the walkers near (x, z), so the
+  // player cannot ride or walk through them (see physics/SolidBodies.js).
+  collectSolids(x, z, range, boxes, circles) {
+    for (const kind of this.kinds) {
+      if (!kind.footprint) {
+        const geo = kind.mesh.geometry;
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        const bb = geo.boundingBox;
+        kind.footprint = {
+          hx: Math.min(1.6, (bb.max.x - bb.min.x) / 2), hz: Math.min(6.5, (bb.max.z - bb.min.z) / 2),
+          ox: (bb.max.x + bb.min.x) / 2, oz: (bb.max.z + bb.min.z) / 2
+        };
+      }
+      const fp = kind.footprint;
+      for (const v of kind.items) {
+        const lane = v.lane;
+        if (!lane) continue;
+        const [vx, vz] = lane.vertical ? [lane.fixed, v.s] : [v.s, lane.fixed];
+        if (Math.abs(vx - x) > range + fp.hz || Math.abs(vz - z) > range + fp.hz) continue;
+        const rot = lane.vertical ? (lane.dir > 0 ? 0 : Math.PI) : (lane.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+        const c = Math.cos(rot), s = Math.sin(rot);
+        boxes.push({ x: vx + c * fp.ox + s * fp.oz, z: vz - s * fp.ox + c * fp.oz, hx: fp.hx, hz: fp.hz, rot, kind: 'vehicle', ref: null });
+      }
+    }
+    for (const w of this.walkers) {
+      const [wx, wz] = this.walkerPoint(w.loop, w.t);
+      if (Math.abs(wx - x) < range && Math.abs(wz - z) < range) circles.push({ x: wx, z: wz, r: 0.3, kind: 'person', ref: null });
+    }
+  }
+
   // player: { x, z, speed (m/s), controller } or null when the ride is paused.
   update(dt, player) {
     const o = this.tmp;

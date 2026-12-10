@@ -7,6 +7,12 @@
 import * as THREE from 'three';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
+import { pushOutOfStatic } from '../physics/SolidBodies.js';
+import { WORLD_BOUNDS } from '../city/ExplorationWorld.js';
+
+const FOOT_RADIUS = 0.42;
+const SCOOTER_RADIUS = 0.55;
+const CAR_RADIUS = 1.0;
 
 
 // Radians per second the walker turns while A or D is held.
@@ -933,6 +939,7 @@ export class TaiwanSandboxSystem {
     if (this.controller.mesh) this.controller.mesh.visible = true;
 
     this.drivenVehicleType = 'scooter';
+    this.controller.collisionRadius = SCOOTER_RADIUS;
     this.controller.maxSpeed = 20;
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
     this.activeTaxiFare = null;
@@ -990,7 +997,10 @@ export class TaiwanSandboxSystem {
       this.hijackedMesh.position.copy(this.controller.position);
       this.scene.add(this.hijackedMesh);
 
-      // Remove stolen vehicle from traffic
+      // Remove stolen vehicle from traffic, along with the parked-car wall it
+      // left behind, and give the player a car-sized body.
+      this.removeParkedCollider(veh.group.position);
+      this.controller.collisionRadius = CAR_RADIUS;
       veh.group.visible = false;
       veh.group.position.set(999, -100, 999);
 
@@ -1005,6 +1015,13 @@ export class TaiwanSandboxSystem {
 
     if (this.dom.btnHijack) this.dom.btnHijack.textContent = '🚶 下車 (F)';
     this.sound?.playDoorOpen?.();
+  }
+
+  removeParkedCollider(pos) {
+    const list = this.colliders;
+    if (!list) return;
+    const i = list.findIndex(c => c.type === 'car' && pos.x > c.minX && pos.x < c.maxX && pos.z > c.minZ && pos.z < c.maxZ);
+    if (i >= 0) list.splice(i, 1);
   }
 
   findNearbyVehicle() {
@@ -1145,27 +1162,19 @@ export class TaiwanSandboxSystem {
         this.animateWalkingCharacter(this.footRider, this.walkAnimPhase, false, false, dt);
       }
 
-      // Resolve solid obstacle & building wall collisions on foot
-      if (colliders && colliders.length > 0) {
-        const radius = 0.42;
-        for (const c of colliders) {
-          const closestX = Math.max(c.minX, Math.min(this.footPos.x, c.maxX));
-          const closestZ = Math.max(c.minZ, Math.min(this.footPos.z, c.maxZ));
-          const dx = this.footPos.x - closestX;
-          const dz = this.footPos.z - closestZ;
-          const distSq = dx * dx + dz * dz;
-          if (distSq < radius * radius && distSq > 1e-8) {
-            const dist = Math.sqrt(distSq);
-            const pen = radius - dist;
-            this.footPos.x += (dx / dist) * pen;
-            this.footPos.z += (dz / dist) * pen;
-          }
-        }
+      // Walls, buildings and parked cars, then moving traffic and people
+      // (this.solids, set by main), then walls again in case a car shoved us
+      // into one.
+      if (colliders) this.colliders = colliders;
+      if (colliders && colliders.length > 0) pushOutOfStatic(this.footPos, FOOT_RADIUS, colliders);
+      if (this.solids) {
+        this.solids.collect(this.footPos.x, this.footPos.z);
+        if (this.solids.resolve(this.footPos, FOOT_RADIUS) && colliders) pushOutOfStatic(this.footPos, FOOT_RADIUS, colliders);
       }
 
-      // Bound player within city road and sidewalk corridor
-      this.footPos.x = THREE.MathUtils.clamp(this.footPos.x, -75, 75);
-      this.footPos.z = THREE.MathUtils.clamp(this.footPos.z, -190, 190);
+      // Same world edge as the scooter.
+      this.footPos.x = THREE.MathUtils.clamp(this.footPos.x, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
+      this.footPos.z = THREE.MathUtils.clamp(this.footPos.z, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
 
       // Sync 3D Foot Mesh (retains y bounce from walking gait + jump height)
       this.footRider.position.x = this.footPos.x;

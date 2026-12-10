@@ -30,6 +30,7 @@ import { applyCountyPlaces, countyRoads } from './game/CountyPlaces.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
+import { SolidBodies } from './physics/SolidBodies.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
 class GameApp {
@@ -791,6 +792,9 @@ class GameApp {
       this.traffic,
       this.gameMode
     );
+    // Moving solids (traffic, pedestrians, the parked ride) for rider and walker.
+    this.solids = new SolidBodies({ traffic: this.traffic, outerTraffic: this.outerTraffic, sandbox: this.taiwanSandbox });
+    this.taiwanSandbox.solids = this.solids;
     this.tutorial = new TutorialGuide();
     this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
     // Riding into the curbside scooter row knocks it over like dominoes.
@@ -2573,6 +2577,10 @@ class GameApp {
       this.outerTraffic?.update(dt, isOnFoot
         ? { x: this.taiwanSandbox.footPos.x, z: this.taiwanSandbox.footPos.z, speed: 0, controller: null }
         : { x: this.controller.position.x, z: this.controller.position.z, speed: Math.abs(this.controller.speed), controller: this.controller });
+
+      // Traffic and people have moved: keep the rider out of them. (On foot,
+      // the sandbox does this for the walker.)
+      if (!isOnFoot) this.controller.collideBodies(this.solids);
 
       // Outer-map challenges: ring time trial and neighbourhood stamps.
       const ridePos = isOnFoot ? this.taiwanSandbox.footPos : this.controller.position;
