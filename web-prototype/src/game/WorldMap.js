@@ -1,4 +1,5 @@
 import { ExplorationProgress } from '../city/ExplorationWorld.js';
+import { countyPlaces, worldMapLabels } from './CountyPlaces.js';
 
 export class WorldMap {
   constructor(app) {
@@ -52,6 +53,8 @@ export class WorldMap {
   }
   render() {
     const { cityData, controller, gameMode } = this.app;
+    const county = this.app.countySystem?.currentCounty;
+    this.dialog.querySelector('#world-map-title').textContent = `${county?.name || '福爾摩沙'}・街區散策`;
     const visited = this.progress.visited;
     const totalLandmarks = cityData.landmarks.length;
     this.dialog.querySelector('#exploration-count').textContent = visited.size === totalLandmarks
@@ -90,7 +93,7 @@ export class WorldMap {
     ctx.fillStyle = 'rgba(128, 222, 234, 0.35)';
     ctx.font = '13px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('淡 水 河 藍 色 公 路', (riverX1 + riverX2) / 2, h / 2);
+    ctx.fillText([...`${countyPlaces(this.app.countySystem?.currentCounty?.id).river}藍色公路`].join(' '), (riverX1 + riverX2) / 2, h / 2);
     ctx.restore();
 
     // Parks and building footprints
@@ -118,18 +121,8 @@ export class WorldMap {
 
     // 4 District Badges & Region Labels (Expanded to 9 Major Districts)
     ctx.font = 'bold 12px sans-serif';
-    const districtLabels = [
-      { text: '【陽明山冷水坑景觀山道】', x: 0, z: -430, color: '#a5d6a7' },
-      { text: '【信義都會 101 商圈】', x: 40, z: 430, color: '#80deea' },
-      { text: '【大稻埕碼頭貨櫃市集】', x: -205, z: -70, color: '#ffe082' },
-      { text: '【松山慈祐宮饒河夜市】', x: 200, z: 70, color: '#ffab91' },
-      { text: '【中正大道 / 台北車站】', x: 0, z: 12, color: '#fff59d' },
-      { text: '【淡水漁人碼頭風景區】', x: -180, z: -560, color: '#4dd0e1' },
-      { text: '【士林夜市美食商圈】', x: 80, z: -490, color: '#ffb74d' },
-      { text: '【三重二重疏洪道親水園區】', x: -310, z: 30, color: '#81c784' },
-      { text: '【木柵貓空茶香景觀區】', x: 0, z: 560, color: '#aed581' },
-      { text: '【南港經貿流行音樂特區】', x: 310, z: -70, color: '#ba68c8' }
-    ];
+    const countyId = this.app.countySystem?.currentCounty?.id || 'TAIPEI';
+    const districtLabels = worldMapLabels(countyId);
     districtLabels.forEach(dl => {
       const [lx, ly] = point(dl.x, dl.z);
       ctx.fillStyle = dl.color;

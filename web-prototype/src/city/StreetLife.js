@@ -108,7 +108,7 @@ export function materialSignature(material, shared, atlas = null) {
 }
 
 function isStaticCandidate(o) {
-  if (!isMergeableMesh(o)) return false;
+  if (o.userData.noBatch || !isMergeableMesh(o)) return false;
   for (let p = o; p; p = p.parent) if (!p.visible) return false;
   return true;
 }
