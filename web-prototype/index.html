@@ -406,16 +406,20 @@
         <div class="retro-badge">FORMOSA · STREET STORIES</div>
         <h1 class="game-title">《違停大作戰》</h1>
         <h2 class="game-sub">福爾摩沙機車狂潮 ｜ SCOOTER MAYHEM</h2>
-        <button id="btn-quick-start" class="btn-quick-start" type="button">
-          <span class="quick-start-main">▶ 開始遊戲</span>
-          <span id="quick-start-sub" class="quick-start-sub">第一次玩從這裡開始：回到台北，找表哥阿明拿車</span>
-        </button>
-        <div id="career-strip" class="career-strip">
-          <div class="career-top"><span class="career-level">Lv.1 菜鳥外送猴</span><span class="career-xp"></span><span class="career-wallet"></span></div>
-          <div class="career-bar"><div class="career-bar-fill"></div></div>
-          <div class="career-next"></div>
+        <div class="start-header-row">
+          <button id="btn-quick-start" class="btn-quick-start" type="button">
+            <span class="quick-start-main">▶ 開始遊戲</span>
+            <span id="quick-start-sub" class="quick-start-sub">第一次玩從這裡開始：回到台北，找表哥阿明拿車</span>
+          </button>
+          <div class="start-header-side">
+            <div id="career-strip" class="career-strip">
+              <div class="career-top"><span class="career-level">Lv.1 菜鳥外送猴</span><span class="career-xp"></span><span class="career-wallet"></span></div>
+              <div class="career-bar"><div class="career-bar-fill"></div></div>
+              <div class="career-next"></div>
+            </div>
+            <div id="daily-challenge-line" class="daily-challenge-line"></div>
+          </div>
         </div>
-        <div id="daily-challenge-line" class="daily-challenge-line"></div>
         <div class="quick-start-or">或自訂出發 ↓</div>
       </div>
 
@@ -429,9 +433,9 @@
         </button>
       </nav>
 
-      <!-- Page 1: Left = Map Selector Window, Right = Scooter Selector Window -->
+      <!-- Page 1: three side-by-side windows: map | scooter | outfit -->
       <div id="start-page-1" class="start-page-section">
-        <div class="start-split-container">
+        <div class="start-split-container start-three-col">
           <!-- Left Window: Map Selector -->
           <section class="start-split-col start-col-left" aria-labelledby="map-selector-title">
             <div class="start-col-box">
@@ -450,7 +454,7 @@
                 <button class="county-btn" data-county="HUALIEN" aria-pressed="false">🌊 花蓮太魯閣<small>山海壯闊・彎道巡航</small></button>
               </div>
               <p id="selected-map-label" class="selected-map-label" aria-live="polite">已選：新北 / 台北</p>
-              <div class="start-col-footer" style="margin-top: 14px;">
+              <div class="start-col-footer start-col-footer-push">
                 <button id="btn-start-quit" class="return-menu-button btn-quit-danger" type="button" style="margin: 0; font-size: 15px; padding: 13px 18px;">🚪 離開遊戲 (關閉網頁)</button>
               </div>
             </div>
@@ -490,9 +494,13 @@
                   <div class="starter-card-desc">後座雙桶瓦斯 ｜ 氣閥噴射推進</div>
                 </div>
               </div>
+            </div>
+          </section>
 
-              <!-- Character Outfit Customization -->
-              <div class="start-col-header" style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed rgba(232, 223, 192, 0.2);">
+          <!-- Third Window: Character Outfit Customization -->
+          <section class="start-split-col start-col-right start-col-outfit" aria-labelledby="outfit-selector-title">
+            <div class="start-col-box">
+              <div class="start-col-header">
                 <div class="start-col-title" id="outfit-selector-title">👔 第三步：自訂外送員造型打扮</div>
                 <p class="map-selector-hint">隨時切換角色穿搭風格與專屬塗裝：</p>
               </div>
@@ -539,7 +547,7 @@
                 </div>
               </div>
 
-              <div class="start-col-footer" style="margin-top: 14px;">
+              <div class="start-col-footer start-col-footer-push">
                 <button id="btn-goto-page2" class="btn-primary-start" type="button" style="font-size: 18px; padding: 15px 24px; width: 100%;">下一步：選擇模式與出發 ➔</button>
               </div>
             </div>
