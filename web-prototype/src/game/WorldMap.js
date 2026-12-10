@@ -184,6 +184,22 @@ export class WorldMap {
       ctx.fillText(p.name, x + (p.x < 0 ? -9 : 9), y + 3);
     }
 
+    // 大台北外環挑戰 checkpoints
+    const race = this.app.ringRace;
+    if (race) {
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      (this.app.ringCheckpoints || []).forEach((cp, i, all) => {
+        if (i === all.length - 1) return; // finish = start
+        const [x, y] = point(cp.x, cp.z);
+        const next = race.active ? i === race.index : i === 0;
+        ctx.fillStyle = next ? '#ffb300' : '#8d6e3f';
+        ctx.beginPath(); ctx.arc(x, y, next ? 9 : 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1b1300';
+        ctx.fillText(i === 0 ? '🏁' : String(i), x, y + 4);
+      });
+    }
+
     // Player arrow
     const [px, py] = point(controller.position.x, controller.position.z);
     ctx.save();

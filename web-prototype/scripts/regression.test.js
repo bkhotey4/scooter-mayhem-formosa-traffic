@@ -3825,3 +3825,42 @@ test('outer traffic lanes split around landmarks built across the road', () => {
   const lanes = outerLanes([{ x1: -310, z1: 0, x2: 310, z2: 0, width: 16 }], [{ minX: -232, maxX: -225, minZ: -5, maxZ: 10, type: 'wall' }]);
   for (const l of lanes.filter(l => l.to < 0)) assert.ok(l.to <= -236 || l.from >= -221, `lane ${l.from}..${l.to} crosses the landmark`);
 });
+
+// --- Outer-map challenges ---
+import { RingRace, DistrictDiscovery, RING_CHECKPOINTS, formatLap } from '../src/game/OuterChallenges.js';
+
+function memoryStorage() { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; }
+
+test('ring time trial starts at the gate, needs every checkpoint in order, and saves the best lap', () => {
+  const prevCreate = document.createElement, prevBody = document.body;
+  document.createElement = () => ({ setAttribute() {}, classList: { toggle() {} }, textContent: '' });
+  document.body = { append() {} };
+  try {
+    const storage = memoryStorage();
+    const race = new RingRace(new THREE.Scene(), storage);
+    const combos = [];
+    race.onCombo = (t, p) => combos.push([t, p]);
+    const at = (cp) => ({ x: cp.x, z: cp.z });
+    race.update(0.1, at(RING_CHECKPOINTS[2]));
+    assert.equal(race.active, false, 'skipping ahead does not start the run');
+    race.update(0.1, at(RING_CHECKPOINTS[0]));
+    assert.equal(race.active, true);
+    race.update(10, at(RING_CHECKPOINTS[3]));
+    assert.equal(race.index, 1, 'checkpoints must be taken in order');
+    for (let i = 1; i < RING_CHECKPOINTS.length; i++) race.update(20, at(RING_CHECKPOINTS[i]));
+    assert.equal(race.active, false);
+    assert.ok(race.best > 100 && race.best < 200);
+    assert.equal(Number(storage.getItem('formosa.ringRace.best')), race.best);
+    assert.match(combos.at(-1)[0], /新紀錄/);
+    assert.equal(formatLap(83.456), '1:23.46');
+  } finally { document.createElement = prevCreate; document.body = prevBody; }
+});
+
+test('each outer district is stamped once and persists', () => {
+  const storage = memoryStorage();
+  const d = new DistrictDiscovery(storage);
+  assert.equal(d.update({ x: 0, z: 0 }), null);
+  assert.equal(d.update({ x: -300, z: 0 }).name, '三重蘆洲');
+  assert.equal(d.update({ x: -300, z: 10 }), null);
+  assert.equal(new DistrictDiscovery(storage).found.has('三重蘆洲'), true);
+});

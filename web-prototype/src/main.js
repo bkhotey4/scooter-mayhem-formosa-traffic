@@ -27,6 +27,7 @@ import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots } from './city/OuterDistricts.js';
 import { batchStaticStreet } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
+import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
 class GameApp {
   constructor() {
@@ -449,6 +450,16 @@ class GameApp {
     this.trimmedShadowCasters = trimmed;
   }
 
+  // Same toast the landmark stamps use.
+  showOuterToast(text) {
+    const toast = this.worldMap?.toast;
+    if (!toast) return;
+    toast.textContent = text;
+    toast.classList.add('visible');
+    clearTimeout(this.outerToastTimer);
+    this.outerToastTimer = setTimeout(() => toast.classList.remove('visible'), 4500);
+  }
+
   setupWorld() {
     // 1. City Generator
     this.city = new CityGenerator(this.scene, this.factory);
@@ -474,6 +485,14 @@ class GameApp {
     this.trimTinyShadowCasters();
     this.outerTraffic = new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
+    const outerCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
+    this.ringRace = new RingRace(this.scene);
+    this.ringCheckpoints = RING_CHECKPOINTS;
+    this.ringRace.onCombo = outerCombo;
+    this.ringRace.onMessage = (text) => this.showOuterToast(text);
+    this.districtDiscovery = new DistrictDiscovery();
+    this.districtDiscovery.onCombo = outerCombo;
+    this.districtDiscovery.onMessage = (text) => this.showOuterToast(text);
 
     // Connect combo callbacks
     this.traffic.onComboEvent = (title, pts) => {
@@ -2506,6 +2525,11 @@ class GameApp {
         ? { x: this.taiwanSandbox.footPos.x, z: this.taiwanSandbox.footPos.z, speed: 0, controller: null }
         : { x: this.controller.position.x, z: this.controller.position.z, speed: Math.abs(this.controller.speed), controller: this.controller });
 
+      // Outer-map challenges: ring time trial and neighbourhood stamps.
+      const ridePos = isOnFoot ? this.taiwanSandbox.footPos : this.controller.position;
+      this.ringRace?.update(dt, isOnFoot ? null : ridePos);
+      this.districtDiscovery?.update(ridePos);
+
       // A crash forfeits the unbanked stunt chain bonus.
       if (this.controller.isCrashed && !this.wasCrashed) this.gameMode.breakChain();
       this.wasCrashed = this.controller.isCrashed;
@@ -2549,6 +2573,8 @@ class GameApp {
 
     // 9. Update Multiplayer State and Synchronization
     this.network?.update(dt, this.controller);
+
+    if (this.ringRace) this.ringRace.hud.hidden = !this.running;
 
     // Pick up objects spawned after load (remote riders, events) every ~2 s.
     if (this.culler) {
