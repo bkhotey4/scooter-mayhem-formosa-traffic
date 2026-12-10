@@ -8,6 +8,20 @@ import * as THREE from 'three';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
 
+
+// Radians per second the walker turns while A or D is held.
+export const FOOT_TURN_RATE = 2.6;
+
+// On-foot input: turn > 0 turns left (A), move > 0 walks forward (W).
+export function footInput(keys) {
+  let turn = 0, move = 0;
+  if (keys['a'] || keys['arrowleft']) turn += 1;
+  if (keys['d'] || keys['arrowright']) turn -= 1;
+  if (keys['w'] || keys['arrowup']) move += 1;
+  if (keys['s'] || keys['arrowdown']) move -= 1;
+  return { turn, move };
+}
+
 export class TaiwanSandboxSystem {
   constructor(scene, factory, sound, controller, traffic, gameMode) {
     this.scene = scene;
@@ -856,6 +870,7 @@ export class TaiwanSandboxSystem {
     this.footHeading = this.controller.heading;
     this.footSpeed = 0;
     this.parkedScooterPos = this.controller.position.clone();
+    this.parkedScooterHeading = this.controller.heading;
 
     // Stop vehicle movement
     this.controller.speed = 0;
@@ -890,6 +905,11 @@ export class TaiwanSandboxSystem {
     if (this.parkedScooterPos) {
       this.controller.position.copy(this.parkedScooterPos);
       this.controller.mesh?.position.copy(this.parkedScooterPos);
+    }
+    // Walking steers the camera through controller.heading, so put the
+    // scooter back to the way it was parked.
+    if (Number.isFinite(this.parkedScooterHeading)) {
+      this.controller.heading = this.parkedScooterHeading;
     }
 
     // Restore rider on scooter
@@ -1074,12 +1094,11 @@ export class TaiwanSandboxSystem {
       // ScooterController records keys by lower-cased e.key ('w', 'arrowup', 'shift').
       const isSprint = keys['shift'];
       const speedMax = isSprint ? 7.6 : 4.2; // Snappier, responsive walking & sprinting
-      let moveX = 0, moveZ = 0;
-
-      if (keys['w'] || keys['arrowup']) moveZ += 1;
-      if (keys['s'] || keys['arrowdown']) moveZ -= 1;
-      if (keys['a'] || keys['arrowleft']) moveX -= 1;
-      if (keys['d'] || keys['arrowright']) moveX += 1;
+      // Tank-style walking, same as the scooter: A/D turn the body, W walks
+      // forward and S backs up along the way the player faces. The camera
+      // follows that heading, so screen left is always A.
+      const { turn, move } = footInput(keys);
+      if (turn !== 0) this.footHeading += turn * FOOT_TURN_RATE * dt;
 
       // On-Foot Jump (Spacebar)
       if (keys[' '] && this.isFootGrounded) {
@@ -1098,21 +1117,20 @@ export class TaiwanSandboxSystem {
         }
       }
 
-      if (moveX !== 0 || moveZ !== 0) {
-        const len = Math.hypot(moveX, moveZ);
-        const normX = moveX / len;
-        const normZ = moveZ / len;
-        const targetHeading = Math.atan2(normX, normZ);
-        const angleDiff = Math.atan2(Math.sin(targetHeading - this.footHeading), Math.cos(targetHeading - this.footHeading));
-        this.footHeading += angleDiff * Math.min(1, dt * 14);
-
-        this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, speedMax, dt * 12);
-        this.footPos.x += normX * this.footSpeed * dt;
-        this.footPos.z += normZ * this.footSpeed * dt;
+      if (move !== 0) {
+        const targetSpeed = move > 0 ? speedMax : speedMax * 0.55;
+        this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, targetSpeed, dt * 12);
+        const step = move * this.footSpeed * dt;
+        this.footPos.x += Math.sin(this.footHeading) * step;
+        this.footPos.z += Math.cos(this.footHeading) * step;
 
         // Walk Animation (Swing limbs)
-        this.walkAnimPhase += dt * (isSprint ? 16 : 10);
+        this.walkAnimPhase += dt * (isSprint ? 16 : 10) * move;
         this.animateWalkingCharacter(this.footRider, this.walkAnimPhase, true, isSprint, dt);
+      } else if (turn !== 0) {
+        this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, 0, dt * 14);
+        this.walkAnimPhase += dt * 6;
+        this.animateWalkingCharacter(this.footRider, this.walkAnimPhase, true, false, dt);
       } else {
         this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, 0, dt * 14);
         this.animateWalkingCharacter(this.footRider, this.walkAnimPhase, false, false, dt);
@@ -1153,10 +1171,7 @@ export class TaiwanSandboxSystem {
       // Sync controller position for minimap & camera without whipping camera 180° when backing up
       this.controller.position.copy(this.footPos);
       this.controller.speed = 0;
-      if (moveZ > 0) {
-        const camDiff = Math.atan2(Math.sin(this.footHeading * 0.25 - this.controller.heading), Math.cos(this.footHeading * 0.25 - this.controller.heading));
-        this.controller.heading += camDiff * Math.min(1, dt * 4);
-      }
+      this.controller.heading = this.footHeading;
 
       // Check nearby vehicle for hijack prompt
       const nearbyVeh = this.findNearbyVehicle();

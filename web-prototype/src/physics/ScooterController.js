@@ -3,6 +3,17 @@ import * as THREE from 'three';
 import { dampedSpring, isTypingTarget } from '../game/RideFeedback.js';
 import { modelLoader } from '../models/ModelLoader.js';
 
+
+// Steering sign used by the physics: positive steer yaws the scooter toward
+// screen right (heading goes down), negative toward screen left. So A (left)
+// gives -1 and D (right) gives +1.
+export function steerFromKeys(keys) {
+  let steer = 0;
+  if (keys['a'] || keys['arrowleft']) steer -= 1;
+  if (keys['d'] || keys['arrowright']) steer += 1;
+  return steer;
+}
+
 export class ScooterController {
   constructor(scooterMesh, soundManager) {
     this.mesh = scooterMesh;
@@ -438,9 +449,7 @@ export class ScooterController {
     if (this.keys['w'] || this.keys['arrowup']) throttle += 1;
     if (this.keys['s'] || this.keys['arrowdown']) throttle -= 1;
 
-    let rawSteer = 0;
-    if (this.keys['a'] || this.keys['arrowleft']) rawSteer += 1;
-    if (this.keys['d'] || this.keys['arrowright']) rawSteer -= 1;
+    const rawSteer = steerFromKeys(this.keys);
 
     const brake = !!this.keys[' '];
     const comfort = this.handlingMode === 'comfort';
@@ -643,7 +652,7 @@ export class ScooterController {
     // 3.5. Kaohsiung Left Turn (高雄式左轉) Maneuver Detection
     if (this.kaohsiungTurnEnabled && Math.abs(this.speed) > 8) {
       const nearIntersection = Math.abs(this.position.z - (-90)) < 15 || Math.abs(this.position.z - 0) < 15 || Math.abs(this.position.z - 90) < 15;
-      if (nearIntersection && steer > 0.7) { // cutting hard left!
+      if (nearIntersection && steer < -0.7) { // cutting hard left!
         this.kaohsiungTimer += dt;
         if (this.kaohsiungTimer > 0.6 && this.kaohsiungStep === 0) {
           this.kaohsiungStep = 1;

@@ -7,7 +7,7 @@ export const TUTORIAL_STEPS = [
     id: 'walk',
     title: '移動',
     keys: ['W', 'A', 'S', 'D'],
-    text: '走路，按住 Shift 衝刺。',
+    text: '走路（W 前進、S 後退、A/D 轉身），按住 Shift 衝刺。',
     when: c => c.prologueStage === 'find_ming',
     done: c => c.walked > 6
   },
