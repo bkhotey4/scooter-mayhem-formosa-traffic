@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { crowdPersonGeometry } from '../models/PeopleModels.js';
+import { bladeSignSlots } from '../models/BuildingModels.js';
 
 // Street density pass: stacked vertical blade signs, scooters parked in the
 // arcades (騎樓) and strolling pedestrians. Everything is batched — one merged
@@ -94,15 +96,7 @@ export function scooterGeometry() {
 
 // Pedestrian facing +z: shirt is tinted per instance, the rest via vertex colors.
 export function personGeometry() {
-  return {
-    shirt: colored(at(new THREE.BoxGeometry(0.42, 0.55, 0.24), 0, 1.18, 0), 0xffffff),
-    rest: mergeGeometries([
-      colored(at(new THREE.BoxGeometry(0.17, 0.82, 0.2), -0.11, 0.45, 0), 0x2b3440),
-      colored(at(new THREE.BoxGeometry(0.17, 0.82, 0.2), 0.11, 0.45, 0), 0x2b3440),
-      colored(at(new THREE.SphereGeometry(0.15, 10, 8), 0, 1.62, 0), 0xe0b48c),
-      colored(at(new THREE.SphereGeometry(0.155, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0, 1.66, -0.01), 0x1c1712)
-    ])
-  };
+  return crowdPersonGeometry();
 }
 
 // Additive ground streak: the cheap stand-in for a wet-asphalt reflection of the
@@ -164,10 +158,10 @@ export class CityDressing {
     const r = this.rng;
 
     // 2–3 blade signs at staggered heights, sticking out of the upper floors.
-    const slots = [-width / 2 + 1.3, -width / 6, width / 6, width / 2 - 1.3];
+    const slots = bladeSignSlots(width);
     const count = 2 + (r() < 0.5 ? 1 : 0);
     for (let i = 0; i < count; i++) {
-      const x = slots[Math.floor(r() * slots.length)] + (r() - 0.5) * 0.6;
+      const x = slots[Math.floor(r() * slots.length)] + (r() - 0.5) * 0.2;
       const h = 2.6 + r() * 2.4;
       const y = Math.min(height - h / 2 - 0.6, 5.4 + h / 2 + r() * Math.max(0, height - 11));
       const idx = Math.floor(r() * BLADE_SIGNS.length);

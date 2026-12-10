@@ -3130,17 +3130,26 @@ export class TrafficSystem {
         ud.leftLeg.rotation.x = Math.sin(ud.walkPhase) * 0.42;
         ud.rightLeg.rotation.x = -Math.sin(ud.walkPhase) * 0.42;
         if (p.waveTimer <= 0 && ud.leftArm && ud.rightArm) {
-          ud.leftArm.rotation.x = -Math.sin(ud.walkPhase) * 0.32;
-          ud.rightArm.rotation.x = Math.sin(ud.walkPhase) * 0.32;
+          const held = ud.heldArms || [];
+          if (!held.includes(ud.leftArm)) ud.leftArm.rotation.x = -Math.sin(ud.walkPhase) * 0.32;
+          if (!held.includes(ud.rightArm)) ud.rightArm.rotation.x = Math.sin(ud.walkPhase) * 0.32;
         }
       }
 
       // Waving animation when yielded to
       if (p.waveTimer > 0) {
         p.waveTimer -= dt;
-        if (ud && ud.rightArm) {
-          ud.rightArm.rotation.x = 0;
-          ud.rightArm.rotation.z = 1.1 + Math.sin(Date.now() * 0.015) * 0.25;
+        const arm = ud && (ud.waveArm || ud.rightArm);
+        if (arm) {
+          const side = arm === ud.leftArm ? -1 : 1;
+          if (!arm.userData.rest) arm.userData.rest = { x: arm.rotation.x, z: arm.rotation.z };
+          arm.rotation.x = 0;
+          arm.rotation.z = side * (1.1 + Math.sin(Date.now() * 0.015) * 0.25);
+          if (p.waveTimer <= 0) {
+            // Lower the arm back to where it was (holding the parasol, cart, etc.).
+            arm.rotation.x = arm.userData.rest.x;
+            arm.rotation.z = arm.userData.rest.z;
+          }
         }
       }
 
