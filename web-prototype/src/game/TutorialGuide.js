@@ -23,7 +23,7 @@ export const TUTORIAL_STEPS = [
     id: 'board',
     title: '上車',
     keys: ['F'],
-    text: '走到機車旁按 F 騎上車。',
+    text: '機車就在你面前，按 F 騎上車。',
     when: c => c.prologueStage === 'board_scooter',
     done: c => !c.prologueActive
   },
