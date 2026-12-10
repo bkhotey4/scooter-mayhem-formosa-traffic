@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OUTER_DISTRICTS, outerDistrictAt } from '../city/OuterDistricts.js';
 
-// 大台北外環挑戰: a free-route time trial through the outer districts. The
+// 外環挑戰 (named after the picked county): a free-route time trial through the outer districts. The
 // player picks their own way between checkpoints, so landmarks that sit across
 // some roads never block the run.
 export const RING_CHECKPOINTS = [
@@ -31,6 +31,7 @@ export class RingRace {
     this.index = 0;
     this.time = 0;
     this.best = Number(storage?.getItem(BEST_KEY)) || null;
+    this.region = '大台北';
     this.onCombo = null;
     this.onMessage = null;
 
@@ -88,7 +89,7 @@ export class RingRace {
       this.active = true;
       this.index = 1;
       this.time = 0;
-      this.onMessage?.(`大台北外環挑戰開始！依序通過 ${RING_CHECKPOINTS.length - 2} 個檢查點再回到士林`);
+      this.onMessage?.(`${this.region}外環挑戰開始！依序通過 ${RING_CHECKPOINTS.length - 2} 個檢查點再回到${RING_CHECKPOINTS[0].name}`);
     } else if (this.index < RING_CHECKPOINTS.length - 1) {
       const cp = RING_CHECKPOINTS[this.index];
       this.onCombo?.(`外環檢查點・${cp.name}`, 250);
@@ -114,7 +115,7 @@ export class RingRace {
     const best = this.best ? `最佳 ${formatLap(this.best)}` : '尚無紀錄';
     const text = this.active
       ? `🏁 外環挑戰 ${formatLap(this.time)}　下一站 ${t.name}${dist !== null ? ` ${dist} m` : ''}　${best}`
-      : `🏁 外環挑戰：到士林起點（綠色光柱）開始${dist !== null ? `　${dist} m` : ''}　${best}`;
+      : `🏁 外環挑戰：到${RING_CHECKPOINTS[0].name}（綠色光柱）開始${dist !== null ? `　${dist} m` : ''}　${best}`;
     if (text !== this.lastText) { this.hud.textContent = text; this.lastText = text; }
     this.hud.classList.toggle('racing', this.active);
   }
@@ -126,20 +127,23 @@ export class DistrictDiscovery {
     this.storage = storage;
     try {
       const saved = JSON.parse(storage?.getItem(DISTRICT_KEY) || '[]');
-      this.found = new Set(Array.isArray(saved) ? saved : []);
+      // Older saves stored the Taipei district names; keep them by key.
+      const keys = (Array.isArray(saved) ? saved : []).map(k => OUTER_DISTRICTS.find(d => d.key === k || (d.baseName ?? d.name) === k)?.key).filter(Boolean);
+      this.found = new Set(keys);
     } catch { this.found = new Set(); }
+    this.region = '大台北';
     this.onCombo = null;
     this.onMessage = null;
   }
   get total() { return OUTER_DISTRICTS.length; }
   update(pos) {
     const d = outerDistrictAt(pos.x, pos.z);
-    if (!d || this.found.has(d.name)) return null;
-    this.found.add(d.name);
+    if (!d || this.found.has(d.key)) return null;
+    this.found.add(d.key);
     try { this.storage?.setItem(DISTRICT_KEY, JSON.stringify([...this.found])); } catch { /* session only */ }
     const all = this.found.size === this.total;
-    this.onCombo?.(all ? '【大台北街區通・七區全制霸】' : `發現新街區・${d.name}`, all ? 1500 : 300);
-    this.onMessage?.(all ? `🎉 外圍七區全部發現！大台北街區通` : `發現新街區：${d.name}（${this.found.size}/${this.total}）・${d.sub}`);
+    this.onCombo?.(all ? `【${this.region}街區通・七區全制霸】` : `發現新街區・${d.name}`, all ? 1500 : 300);
+    this.onMessage?.(all ? `🎉 外圍七區全部發現！${this.region}街區通` : `發現新街區：${d.name}（${this.found.size}/${this.total}）・${d.sub}`);
     return d;
   }
 }

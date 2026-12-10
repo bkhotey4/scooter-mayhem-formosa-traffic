@@ -3863,7 +3863,10 @@ test('each outer district is stamped once and persists', () => {
   assert.equal(d.update({ x: 0, z: 0 }), null);
   assert.equal(d.update({ x: -300, z: 0 }).name, '三重蘆洲');
   assert.equal(d.update({ x: -300, z: 10 }), null);
-  assert.equal(new DistrictDiscovery(storage).found.has('三重蘆洲'), true);
+  assert.equal(new DistrictDiscovery(storage).found.has('farWest'), true);
+  // Saves from before districts had keys stored the Taipei name.
+  const old = memoryStorage(); old.setItem('formosa.districts.v1', JSON.stringify(['三重蘆洲']));
+  assert.equal(new DistrictDiscovery(old).found.has('farWest'), true);
 });
 
 // --- Adaptive resolution ---
@@ -3908,4 +3911,56 @@ test('walking uses the same turn keys and can turn all the way around', () => {
   assert.deepEqual(footInput({ arrowright: true, s: true }), { turn: -1, move: -1 });
   assert.deepEqual(footInput({ a: true, d: true }), { turn: 0, move: 0 });
   assert.ok(Math.PI / FOOT_TURN_RATE < 1.5, 'a U-turn on foot takes under 1.5 s');
+});
+
+import { applyCountyPlaces, countyPlaces, worldMapLabels, COUNTY_PLACE_IDS, LANDMARK_IDS } from '../src/game/CountyPlaces.js';
+import { COUNTIES } from '../src/game/CountySystem.js';
+import { LANDMARKS as WORLD_LANDMARKS } from '../src/city/ExplorationWorld.js';
+import { OUTER_DISTRICTS } from '../src/city/OuterDistricts.js';
+
+test('every county has a full set of local place names', () => {
+  assert.deepEqual([...COUNTY_PLACE_IDS].sort(), Object.keys(COUNTIES).sort());
+  assert.deepEqual([...LANDMARK_IDS].sort(), WORLD_LANDMARKS.map(l => l.id).sort());
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = countyPlaces(id);
+    assert.equal(worldMapLabels(id).length, 10, id);
+    assert.equal(p.ring.length, RING_CHECKPOINTS.length - 1, id);
+    if (id === 'TAIPEI') continue;
+    assert.equal(p.landmarks.length, LANDMARK_IDS.length, id);
+    assert.equal(new Set(p.landmarks).size, p.landmarks.length, `${id} landmark names are unique`);
+    assert.equal(p.outer.length, OUTER_DISTRICTS.length, id);
+    assert.ok(p.customers.length >= 8, id);
+  }
+});
+
+test('picking a county renames places, and picking Taipei restores them', () => {
+  const landmarks = WORLD_LANDMARKS.map(l => ({ ...l }));
+  const destinations = [{ name: '士林夜市 豪大大雞排排隊學生', pos: { x: 80, z: -480 } }];
+  const outer = OUTER_DISTRICTS.map(d => ({ ...d }));
+  const ring = RING_CHECKPOINTS.map(c => ({ ...c }));
+  const world = { landmarks, destinations, outerDistricts: outer, ringCheckpoints: ring };
+
+  applyCountyPlaces('HUALIEN', world);
+  assert.equal(landmarks.find(l => l.id === 'tamsui').name, '七星潭月牙灣');
+  assert.equal(destinations[0].name.startsWith('自強夜市 '), true);
+  assert.equal(outer[0].name, '吉安鄉');
+  assert.equal(ring[0].name, '新城起點');
+  assert.equal(ring.at(-1).name, '終點');
+  assert.match(worldMapLabels('HUALIEN')[4].text, /花蓮車站/);
+
+  applyCountyPlaces('TAIPEI', world);
+  assert.deepEqual(landmarks.map(l => l.name), WORLD_LANDMARKS.map(l => l.name));
+  assert.equal(destinations[0].name, '士林夜市 豪大大雞排排隊學生');
+  assert.deepEqual(outer.map(d => d.name), OUTER_DISTRICTS.map(d => d.name));
+  assert.deepEqual(ring.map(c => c.name), RING_CHECKPOINTS.map(c => c.name));
+});
+
+test('road signs use local street names outside Taipei', async () => {
+  const { countyRoads } = await import('../src/game/CountyPlaces.js');
+  assert.equal(countyRoads('TAIPEI'), null);
+  for (const id of COUNTY_PLACE_IDS.filter(id => id !== 'TAIPEI')) {
+    const r = countyRoads(id);
+    for (const k of ['northGate', 'crossN', 'crossC', 'crossS', 'westRing', 'eastRing', 'riverside', 'main']) assert.ok(r[k], `${id}.${k}`);
+    assert.ok(r.en, id);
+  }
 });

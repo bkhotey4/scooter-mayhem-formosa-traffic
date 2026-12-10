@@ -16,13 +16,13 @@ const WALL_INSET = 4;
 const GRID = 2;                      // occupancy grid resolution, metres
 
 export const OUTER_DISTRICTS = [
-  { name: '三重蘆洲', sub: '河對岸老街屋・機車行與自助餐', test: (x) => x < -262 },
-  { name: '大稻埕河岸', sub: '迪化街洋樓・南北貨乾貨行', test: (x) => x < -125 && x >= -262 },
-  { name: '南港軟體園區', sub: '玻璃帷幕・工程師宵夜街', test: (x, z) => x > 210 && z < 0 },
-  { name: '信義計畫區', sub: '摩天辦公樓・百貨天橋', test: (x, z) => x > 125 && z >= 230 },
-  { name: '松山民生社區', sub: '綠蔭巷弄・老公寓', test: (x) => x > 125 },
-  { name: '士林北投', sub: '陽明山腳・溫泉老社區', test: (x, z) => z < -420 },
-  { name: '木柵文山', sub: '茶山腳下・動物園生活圈', test: (x, z) => z > 420 }
+  { key: 'farWest', name: '三重蘆洲', sub: '河對岸老街屋・機車行與自助餐', test: (x) => x < -262 },
+  { key: 'westRiver', name: '大稻埕河岸', sub: '迪化街洋樓・南北貨乾貨行', test: (x) => x < -125 && x >= -262 },
+  { key: 'eastPark', name: '南港軟體園區', sub: '玻璃帷幕・工程師宵夜街', test: (x, z) => x > 210 && z < 0 },
+  { key: 'southEastCbd', name: '信義計畫區', sub: '摩天辦公樓・百貨天橋', test: (x, z) => x > 125 && z >= 230 },
+  { key: 'east', name: '松山民生社區', sub: '綠蔭巷弄・老公寓', test: (x) => x > 125 },
+  { key: 'north', name: '士林北投', sub: '陽明山腳・溫泉老社區', test: (x, z) => z < -420 },
+  { key: 'south', name: '木柵文山', sub: '茶山腳下・動物園生活圈', test: (x, z) => z > 420 }
 ];
 
 export function outerDistrictAt(x, z) {

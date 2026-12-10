@@ -25,7 +25,9 @@ import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
-import { Occupancy, buildOuterDistricts, reserveGameplaySpots } from './city/OuterDistricts.js';
+import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS } from './city/OuterDistricts.js';
+import { applyCountyPlaces, countyRoads } from './game/CountyPlaces.js';
+import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
@@ -740,6 +742,7 @@ class GameApp {
     this.countySystem.initWeather(this.scene);
     this.countySystem.onCountyChanged = (county) => {
       this.showCountyBanner(county);
+      this.applyCountyNames(county);
       // County physics and time-of-day art direction must not overwrite one another.
       if (this.timeWeather) this.timeWeather.setMode(this.timeWeather.currentMode.id);
     };
@@ -1700,6 +1703,21 @@ class GameApp {
     }, 3800);
   }
 
+  // The city is shared by every county; rename its places to the picked one.
+  applyCountyNames(county) {
+    if (!this.cityData) return;
+    const places = applyCountyPlaces(county.id, {
+      landmarks: this.cityData.landmarks,
+      destinations: this.cityData.destinations,
+      outerDistricts: OUTER_DISTRICTS,
+      ringCheckpoints: RING_CHECKPOINTS
+    });
+    if (this.ringRace) { this.ringRace.region = places.region; this.ringRace.lastText = null; }
+    if (this.districtDiscovery) this.districtDiscovery.region = places.region;
+    if (this.streetLife) this.streetLife.currentDistrict = null;
+    if (this.factory) relabelLandmarkSigns(this.factory, this.cityData.landmarks);
+  }
+
   updateCamera(dt) {
     const motion = cameraProfile(this.cameraMotion);
     const isOnFoot = this.taiwanSandbox?.playerMode === 'on_foot';
@@ -1931,56 +1949,64 @@ class GameApp {
   }
 
   getCurrentRoadName(x, z) {
+    const road = this.getTaipeiRoadName(x, z);
+    const local = countyRoads(this.countySystem?.currentCounty?.id);
+    if (!local || !road.key) return road;
+    const name = road.key.split('/').map(k => k.endsWith('Jct') ? `${local[k.slice(0, -3)]}路口` : local[k]).join(' / ');
+    return { name, sub: local.en };
+  }
+
+  getTaipeiRoadName(x, z) {
     // 1. Check near North Gate Roundabout (Z = -230)
     if (Math.abs(z - (-230)) < 26) {
       if (Math.hypot(x, z - (-230)) < 18) {
-        return { name: '北門圓環', sub: 'Beimen Roundabout' };
+        return { key: 'northGate', name: '北門圓環', sub: 'Beimen Roundabout' };
       }
-      return { name: '北門圓環大道', sub: 'North Ring Blvd.' };
+      return { key: 'northBlvd', name: '北門圓環大道', sub: 'North Ring Blvd.' };
     }
 
     // 2. East-West cross intersections / boulevards
     const isCrossZ = (cz) => Math.abs(z - cz) < 10;
     
     if (isCrossZ(-115)) {
-      if (x <= -100) return { name: '南京西路 / 環河路口', sub: 'Nanjing & Huanhe Jct.' };
-      if (x >= 100) return { name: '南京西路 / 東環路口', sub: 'Nanjing & East Ring Jct.' };
-      return { name: '南京西路', sub: 'Nanjing W. Rd.' };
+      if (x <= -100) return { key: 'crossN/westRingJct', name: '南京西路 / 環河路口', sub: 'Nanjing & Huanhe Jct.' };
+      if (x >= 100) return { key: 'crossN/eastRingJct', name: '南京西路 / 東環路口', sub: 'Nanjing & East Ring Jct.' };
+      return { key: 'crossN', name: '南京西路', sub: 'Nanjing W. Rd.' };
     }
     if (isCrossZ(0)) {
-      if (x <= -100) return { name: '中正大道 / 環河路口', sub: 'Zhongzheng & Huanhe Jct.' };
-      if (x >= 100) return { name: '中正大道 / 東環路口', sub: 'Zhongzheng & East Ring Jct.' };
-      return { name: '中正大道', sub: 'Zhongzheng Blvd.' };
+      if (x <= -100) return { key: 'crossC/westRingJct', name: '中正大道 / 環河路口', sub: 'Zhongzheng & Huanhe Jct.' };
+      if (x >= 100) return { key: 'crossC/eastRingJct', name: '中正大道 / 東環路口', sub: 'Zhongzheng & East Ring Jct.' };
+      return { key: 'crossC', name: '中正大道', sub: 'Zhongzheng Blvd.' };
     }
     if (isCrossZ(115)) {
-      if (x <= -100) return { name: '和平西路 / 環河路口', sub: 'Heping & Huanhe Jct.' };
-      if (x >= 100) return { name: '和平西路 / 東環路口', sub: 'Heping & East Ring Jct.' };
-      return { name: '和平西路', sub: 'Heping W. Rd.' };
+      if (x <= -100) return { key: 'crossS/westRingJct', name: '和平西路 / 環河路口', sub: 'Heping & Huanhe Jct.' };
+      if (x >= 100) return { key: 'crossS/eastRingJct', name: '和平西路 / 東環路口', sub: 'Heping & East Ring Jct.' };
+      return { key: 'crossS', name: '和平西路', sub: 'Heping W. Rd.' };
     }
     if (Math.abs(z - 230) < 18) {
-      return { name: '南環水岸大道', sub: 'South Ring Blvd.' };
+      return { key: 'southBlvd', name: '南環水岸大道', sub: 'South Ring Blvd.' };
     }
 
     // 3. North-South avenues / alleys
     if (x <= -100) {
-      return { name: '淡水河堤觀景道', sub: 'Tamsui Riverside Promenade' };
+      return { key: 'riverside', name: '淡水河堤觀景道', sub: 'Tamsui Riverside Promenade' };
     }
     if (x <= -48) {
-      return { name: '延平北路老街', sub: 'Yanping N. Rd.' };
+      return { key: 'oldStreet', name: '延平北路老街', sub: 'Yanping N. Rd.' };
     }
     if (x <= -16) {
       return { name: '文青老街防火巷', sub: 'Historic Culture Alley' };
     }
     if (x >= 100) {
-      return { name: '東環夜市大道', sub: 'East Ring Night Market Blvd.' };
+      return { key: 'market', name: '東環夜市大道', sub: 'East Ring Night Market Blvd.' };
     }
     if (x >= 48) {
-      return { name: '重慶南路金融街', sub: 'Chongqing S. Rd.' };
+      return { key: 'finance', name: '重慶南路金融街', sub: 'Chongqing S. Rd.' };
     }
     if (x >= 16) {
       return { name: '夜市美食宵夜巷', sub: 'Food Market Alley' };
     }
-    return { name: '忠孝大道', sub: 'Zhongxiao Blvd.' };
+    return { key: 'main', name: '忠孝大道', sub: 'Zhongxiao Blvd.' };
   }
 
   showFineToast(msg) {

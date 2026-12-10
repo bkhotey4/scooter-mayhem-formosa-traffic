@@ -86,6 +86,24 @@ export const LANDMARKS = [
   { id: 'nangang', name: '南港軟體經貿園區', x: 310, z: -200 }
 ];
 
+// Landmark id -> { material, name } of its pillar sign, for relabelLandmarkSigns.
+const landmarkSigns = new Map();
+
+// Repaint the pillar signs after the landmarks were renamed (county picker).
+export function relabelLandmarkSigns(factory, landmarks = LANDMARKS) {
+  for (const p of landmarks) {
+    const s = landmarkSigns.get(p.id);
+    if (!s || s.name === p.name) continue;
+    const old = s.material.map;
+    const texture = factory.createTextTexture(p.name, '#194f50', '#fff2d4', 34, '探索地標・集章打卡');
+    s.material.map = texture;
+    s.material.emissiveMap = texture;
+    s.material.needsUpdate = true;
+    old?.dispose();
+    s.name = p.name;
+  }
+}
+
 export function expandWorld(scene, factory, colliders) {
   // Broad green lawn / foundation ground (expanded to 760m x 1260m)
   box(scene, 760, 0.1, 1260, paint(0x849579), 0, -0.12, 0);
@@ -264,6 +282,9 @@ export function expandWorld(scene, factory, colliders) {
     const marker = new THREE.Group();
     box(marker, 0.2, 3.8, 0.2, paint(0x3f5d54), 0, 1.9, 0);
     const label = sign(marker, factory, p.name, '探索地標・集章打卡', 4.5, 1.2, 0, 3.5, 0);
+    // Kept out of static batching so the county picker can repaint the name.
+    label.userData.noBatch = true;
+    landmarkSigns.set(p.id, { material: label.material, name: p.name });
     const reverseLabel = label.clone(); reverseLabel.position.z = -0.081; reverseLabel.rotation.y = Math.PI; marker.add(reverseLabel);
     marker.position.set(p.x, 0, p.z); scene.add(marker);
     colliders.push({ minX: p.x - 0.3, maxX: p.x + 0.3, minZ: p.z - 0.3, maxZ: p.z + 0.3, type: 'box' });
