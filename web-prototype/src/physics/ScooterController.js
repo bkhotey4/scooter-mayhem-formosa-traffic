@@ -63,6 +63,7 @@ export class ScooterController {
     this.isCrashed = false;
     this.crashTimer = 0;
     this.collisionCooldown = 0;
+    this.collisionRadius = 0.55; // grows while driving a hijacked car
     this.divineWardCharges = 0;
     this.bumpJolt = 0; // Vertical jolt transferred to cargo
     this.lastBumpTail = 0;
@@ -775,8 +776,10 @@ export class ScooterController {
 
     // 5.5. Solid Obstacle & Building Wall Collision Resolution (防穿牆與擦撞滑牆救車物理)
     if (colliders && colliders.length > 0) {
-      const radius = 0.55; // Scooter collision radius
+      const radius = this.collisionRadius;
       for (const c of colliders) {
+        if (this.position.x < c.minX - radius || this.position.x > c.maxX + radius ||
+            this.position.z < c.minZ - radius || this.position.z > c.maxZ + radius) continue;
         const closestX = Math.max(c.minX, Math.min(this.position.x, c.maxX));
         const closestZ = Math.max(c.minZ, Math.min(this.position.z, c.maxZ));
         const dx = this.position.x - closestX;
@@ -805,45 +808,8 @@ export class ScooterController {
             else { nx = 0; nz = 1; pen = dtEdge + radius; }
           }
 
-          // Push player out
-          this.position.x += nx * pen;
-          this.position.z += nz * pen;
-
-          // Impact response: distinguish head-on crash vs glancing wall scrape
-          const normalDot = (forward.x * nx + forward.z * nz) * Math.sign(this.speed);
-          if (normalDot < -0.65 && Math.abs(this.speed) > 5) {
-            if (Math.abs(this.speed) > 13) {
-              this.triggerCrash(12);
-              this.sound?.playCrash();
-              this.sound?.speak('碰！撞牆啦！');
-            } else {
-              this.speed = 0;
-              this.sound?.playCrash();
-            }
-            this.bumpJolt = 0.45;
-          } else if (normalDot < -0.01 && Math.abs(this.speed) > 2) {
-            // Glancing blow / wall slide: deflect heading along wall tangent, emit sparks, keep momentum
-            const dot = forward.x * nx + forward.z * nz;
-            const tx = forward.x - dot * nx;
-            const tz = forward.z - dot * nz;
-            if (tx * tx + tz * tz > 0.0001) {
-              const tangentHeading = Math.atan2(tx, tz);
-              const diff = Math.atan2(Math.sin(tangentHeading - this.heading), Math.cos(tangentHeading - this.heading));
-              this.heading += Math.abs(diff) < 0.15 ? diff : diff * 0.78;
-              forward.set(Math.sin(this.heading), 0, Math.cos(this.heading));
-              deltaMove.copy(forward).multiplyScalar(distance / substeps);
-            }
-            this.emitGutterSparks(this.position);
-            if (normalDot < -0.12) {
-              this.bumpJolt = Math.max(this.bumpJolt, 0.16);
-              this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.14);
-              if (this.wallScrapeCooldown <= 0) {
-                this.speed *= 0.86;
-                this.wallScrapeCooldown = 0.25;
-                this.sound?.playWallScrape?.();
-                this.triggerHaptic([18]);
-              }
-            }
+          if (this.hitSolid(nx, nz, pen, forward)) {
+            deltaMove.copy(forward).multiplyScalar(distance / substeps);
           }
         }
       }
@@ -1223,6 +1189,68 @@ export class ScooterController {
     if (this.onComboCallback) {
       this.onComboCallback('【結冰水神力加持】氮氣爆衝！', 1000);
     }
+  }
+
+  // Push the scooter out of a solid and react like a rider would: a hard
+  // head-on hit crashes or stops dead, a glancing one slides along it.
+  // (nx, nz) points from the solid towards the scooter. Returns true when the
+  // heading was turned to slide along the surface.
+  hitSolid(nx, nz, pen, forward, { soft = false } = {}) {
+    this.position.x += nx * pen;
+    this.position.z += nz * pen;
+
+    const normalDot = (forward.x * nx + forward.z * nz) * Math.sign(this.speed);
+    if (normalDot < -0.65 && Math.abs(this.speed) > 5) {
+      if (Math.abs(this.speed) > 13 && !soft) {
+        this.triggerCrash(12);
+        this.sound?.playCrash();
+        this.sound?.speak('碰！撞牆啦！');
+      } else {
+        this.speed = 0;
+        this.sound?.playCrash();
+      }
+      this.bumpJolt = 0.45;
+    } else if (normalDot < -0.01 && Math.abs(this.speed) > 2) {
+      // Glancing blow / wall slide: deflect heading along wall tangent, emit sparks, keep momentum
+      const dot = forward.x * nx + forward.z * nz;
+      const tx = forward.x - dot * nx;
+      const tz = forward.z - dot * nz;
+      let turned = false;
+      if (tx * tx + tz * tz > 0.0001) {
+        const tangentHeading = Math.atan2(tx, tz);
+        const diff = Math.atan2(Math.sin(tangentHeading - this.heading), Math.cos(tangentHeading - this.heading));
+        this.heading += Math.abs(diff) < 0.15 ? diff : diff * 0.78;
+        forward.set(Math.sin(this.heading), 0, Math.cos(this.heading));
+        turned = true;
+      }
+      if (!soft) this.emitGutterSparks(this.position);
+      if (normalDot < -0.12) {
+        this.bumpJolt = Math.max(this.bumpJolt, 0.16);
+        this.cameraShakeImpulse = Math.max(this.cameraShakeImpulse, 0.14);
+        if (this.wallScrapeCooldown <= 0) {
+          this.speed *= 0.86;
+          this.wallScrapeCooldown = 0.25;
+          this.sound?.playWallScrape?.();
+          this.triggerHaptic([18]);
+        }
+      }
+      return turned;
+    }
+    return false;
+  }
+
+  // Moving solids (traffic, people) after they have moved this frame.
+  collideBodies(solids) {
+    if (!solids) return;
+    solids.collect(this.position.x, this.position.z);
+    const forward = new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading));
+    solids.resolve(this.position, this.collisionRadius, hit => {
+      // The resolver already moved us; hitSolid applies the push again, so undo it first.
+      this.position.x -= hit.nx * hit.pen;
+      this.position.z -= hit.nz * hit.pen;
+      this.hitSolid(hit.nx, hit.nz, hit.pen, forward, { soft: hit.body.kind === 'person' });
+    });
+    if (this.mesh) this.mesh.position.x = this.position.x, this.mesh.position.z = this.position.z;
   }
 
   triggerCrash(knockbackForce = 12) {

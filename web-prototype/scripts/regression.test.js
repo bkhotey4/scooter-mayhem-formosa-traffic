@@ -3964,3 +3964,57 @@ test('road signs use local street names outside Taipei', async () => {
     assert.ok(r.en, id);
   }
 });
+
+test('moving solids: a turned bus blocks along its length, people block on foot', async () => {
+  const { circleVsBox, SolidBodies, pushOutOfStatic } = await import('../src/physics/SolidBodies.js');
+  // A bus 2 m wide and 10 m long, turned to lie along X.
+  const bus = { x: 0, z: 0, hx: 1, hz: 5, rot: Math.PI / 2 };
+  assert.equal(circleVsBox(5.6, 0, 0.5, bus), null);
+  const end = circleVsBox(5.2, 0, 0.5, bus);
+  assert.ok(end && end.nx > 0.99 && Math.abs(end.pen - 0.3) < 1e-6);
+  const side = circleVsBox(3, 1.2, 0.5, bus);
+  assert.ok(side && side.nz > 0.99);
+  // Centre inside the box still gets pushed out the nearest side.
+  const inside = circleVsBox(0.2, 0.9, 0.5, bus);
+  assert.ok(inside && inside.nz > 0.99 && Math.abs(inside.pen - 0.6) < 1e-6);
+
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 10), new THREE.MeshBasicMaterial());
+  mesh.position.set(0, 1, 0);
+  const busGroup = new THREE.Group();
+  busGroup.add(mesh);
+  busGroup.rotation.y = Math.PI / 2;
+  const walker = new THREE.Group();
+  walker.position.set(0, 0, 20);
+  const solids = new SolidBodies({ traffic: { tourBuses: [{ mesh: busGroup }], pedestrians: [{ mesh: walker }] } });
+  const pos = new THREE.Vector3(4, 0, 0.5);
+  solids.collect(pos.x, pos.z);
+  solids.resolve(pos, 0.42);
+  assert.ok(Math.abs(pos.z - 1.42) < 1e-6, `pushed to the bus side, got z=${pos.z}`);
+  const nearWalker = new THREE.Vector3(0.1, 0, 20);
+  solids.collect(nearWalker.x, nearWalker.z);
+  solids.resolve(nearWalker, 0.42);
+  assert.ok(Math.hypot(nearWalker.x, nearWalker.z - 20) > 0.73);
+
+  // Static walls: no more slipping through when the centre is already inside.
+  const p = new THREE.Vector3(1, 0, 0.1);
+  pushOutOfStatic(p, 0.42, [{ minX: -2, maxX: 2, minZ: -0.3, maxZ: 0.3 }]);
+  assert.ok(Math.abs(p.z - 0.72) < 1e-6);
+});
+
+test('riding head-on into a moving solid stops or crashes, never passes', () => {
+  const c = controller();
+  c.reset(0, -10);
+  c.heading = 0;
+  c.speed = 15;
+  const truck = new THREE.Group();
+  truck.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 2, 6), new THREE.MeshBasicMaterial()));
+  truck.position.set(0, 0, 0);
+  return import('../src/physics/SolidBodies.js').then(({ SolidBodies }) => {
+    const solids = new SolidBodies({ traffic: { cementMixers: [{ mesh: truck }] } });
+    for (let i = 0; i < 60; i++) {
+      c.update(1 / 30, null, [], []);
+      c.collideBodies(solids);
+      assert.ok(c.position.z < -3 + 1e-6, `scooter entered the truck at z=${c.position.z}`);
+    }
+  });
+});
