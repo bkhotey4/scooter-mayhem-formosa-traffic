@@ -75,48 +75,6 @@ export function detailScooter(scooter, factory) {
   scooter.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 }
 
-export function detailBuilding(building, factory, width, height, depth, title, subtitle) {
-  const front = depth / 2;
-  const hash = [...title].reduce((sum, c) => sum + c.charCodeAt(0), 0);
-  const colors = [0x397d79, 0xb65240, 0xc6954b, 0x49657c];
-  const accent = paint(colors[hash % colors.length]);
-  const cream = paint(0xe6dcc6), dark = paint(0x314543), steel = paint(0xa6b6b0, 0.4, 0.6);
-  // Bring the shopfront into the arcade: the original shutter was buried in a wall.
-  sign(building, factory, title, subtitle, width - 1.8, 1.35, 0, 4.1, front + 0.18, `#${colors[hash % colors.length].toString(16)}`);
-  box(building, width - 1.6, 2.7, 0.18, dark, 0, 1.65, front - 2.1);
-  for (let i = -1; i <= 1; i++) {
-    box(building, 2.9, 2.3, 0.08, factory.materials.glassTinted, i * 3.4, 1.65, front - 1.96);
-    box(building, 0.09, 2.6, 0.12, cream, i * 3.4 + 1.5, 1.65, front - 1.85);
-    box(building, 2.4, 0.12, 0.12, factory.materials.windowWarm, i * 3.4, 2.7, front - 1.8);
-  }
-  // Broad fabric stripes make each storefront legible from the moving camera.
-  for (let i = 0; i < 12; i++) {
-    const awning = box(building, (width - 1) / 12, 0.12, 1.6, i % 2 ? cream : accent, -width / 2 + 0.5 + (i + 0.5) * (width - 1) / 12, 3.25, front - 0.45);
-    awning.rotation.x = 0.16;
-    box(building, (width - 1) / 12, 0.3, 0.08, i % 2 ? cream : accent, awning.position.x, 2.98, front + 0.34);
-  }
-  // Floor bands, projecting balconies, window mullions and drainpipes.
-  for (let y = 5.5; y < height; y += 3.8) {
-    box(building, width + 0.12, 0.17, 0.32, cream, 0, y, front);
-  }
-  for (const x of [-width * 0.25, width * 0.25]) {
-    box(building, 3, 0.2, 1.0, cream, x, 8.55, front + 0.45);
-    box(building, 3, 0.09, 0.08, dark, x, 9.4, front + 0.93);
-    for (let i = -2; i <= 2; i++) box(building, 0.06, 0.8, 0.06, dark, x + i * 0.65, 8.98, front + 0.93);
-    for (const y of [9.8, 13.6]) {
-      box(building, 0.08, 1.6, 0.07, cream, x, y, front + 0.15);
-      box(building, 2.2, 0.07, 0.07, cream, x, y, front + 0.15);
-    }
-  }
-  rod(building, [-width / 2 + 1, 0.4, front + 0.2], [-width / 2 + 1, height, front + 0.2], 0.07, steel);
-  const tank = part(building, new THREE.CylinderGeometry(1, 1, 2, 16), steel, width * 0.25, height + 4.6, 0);
-  for (const y of [-0.7, 0.7]) {
-    const band = part(tank, new THREE.TorusGeometry(1.01, 0.045, 6, 16), cream, 0, y);
-    band.rotation.x = Math.PI / 2;
-  }
-  building.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-}
-
 export function createFoodStall(factory, title, color = 0xb65240) {
   const g = new THREE.Group(), steel = paint(0xa1aaa4, 0.42, 0.55), cream = paint(0xf1dfb9);
   box(g, 2.5, 0.95, 1.2, paint(color), 0, 0.7, 0, 0.08);

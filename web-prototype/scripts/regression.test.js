@@ -4018,3 +4018,57 @@ test('riding head-on into a moving solid stops or crashes, never passes', () => 
     }
   });
 });
+
+// ---- Character and building models ----------------------------------------
+import { createStreetPedestrian, crowdPersonGeometry } from '../src/models/PeopleModels.js';
+import { createShophouse, bladeSignSlots } from '../src/models/BuildingModels.js';
+
+function stubFactory() {
+  const mat = () => new THREE.MeshStandardMaterial();
+  return {
+    materials: new Proxy({}, { get: (t, k) => (t[k] ||= mat()) }),
+    createTextTexture: () => null
+  };
+}
+const triangles = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+
+test('instanced crowd figure is a full body within its triangle budget', () => {
+  const { shirt, rest } = crowdPersonGeometry();
+  assert.ok(triangles(shirt) + triangles(rest) < 700, 'hundreds are drawn at once');
+  rest.computeBoundingBox();
+  assert.ok(rest.boundingBox.min.y >= -0.01 && rest.boundingBox.min.y < 0.05, 'feet on the ground');
+  assert.ok(rest.boundingBox.max.y > 1.6 && rest.boundingBox.max.y < 1.8, 'adult height');
+});
+
+test('crosswalk pedestrians keep their walk-cycle pivots and stand on the ground', () => {
+  for (const type of [0, 1, 2]) {
+    const ped = createStreetPedestrian(stubFactory(), type);
+    const ud = ped.userData;
+    for (const k of ['leftLeg', 'rightLeg', 'leftArm', 'rightArm']) assert.ok(ud[k]?.isObject3D, `${type}: ${k}`);
+    assert.ok(ud.waveArm && !ud.heldArms.includes(ud.waveArm) || type === 1, 'wave with a free hand');
+    const box = new THREE.Box3().setFromObject(ped);
+    assert.ok(Math.abs(box.min.y) < 0.06, `type ${type} feet at y=${box.min.y}`);
+  }
+});
+
+test('shophouse windows fill every floor and use no wireframe stand-ins', () => {
+  const panes = (b) => { let n = 0; b.traverse(o => { if (o.isMesh && o.userData.flat && o.geometry.parameters?.height === 1.75) n++; }); return n; };
+  const low = createShophouse(stubFactory(), 15, 12, 15, '測試', '');
+  const tall = createShophouse(stubFactory(), 15, 22, 15, '測試', '');
+  assert.ok(panes(tall) > panes(low), 'taller buildings get more rows of windows');
+  tall.traverse(o => { if (o.isMesh) assert.ok(!o.material.wireframe); });
+});
+
+test('blade sign slots stay clear of window cages and balconies', () => {
+  for (const width of [12, 14, 15, 20]) {
+    const cols = width >= 14 ? 3 : 2, colW = width / cols, ww = Math.min(2.5, colW - 1.1);
+    const half = (ww + 0.8) / 2; // balcony, the widest window feature
+    for (const slot of bladeSignSlots(width)) {
+      for (let c = 0; c < cols; c++) {
+        const x = -width / 2 + colW * (c + 0.5);
+        assert.ok(Math.abs(slot - x) > half + 0.11, `width ${width}: slot ${slot} hits window ${x}`);
+      }
+      assert.ok(Math.abs(slot) < width / 2 - 0.2, 'on the façade');
+    }
+  }
+});

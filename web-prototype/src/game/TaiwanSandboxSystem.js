@@ -536,9 +536,11 @@ export class TaiwanSandboxSystem {
   // ==========================================
 
   initPrologue() {
+    // The opening is just "hop on and ride": the scooter is already unlocked and
+    // parked right beside the player, so there is no key to fetch first.
     this.prologueActive = true;
-    this.prologueStage = 'find_ming';
-    this.scooterLocked = true;
+    this.prologueStage = 'board_scooter';
+    this.scooterLocked = false;
 
     // Park scooter at boba shop
     const scooterPos = new THREE.Vector3(0, 0, -138);
@@ -551,20 +553,27 @@ export class TaiwanSandboxSystem {
       this.controller.mesh.position.copy(this.parkedScooterPos);
       this.controller.mesh.visible = true;
     }
-    this.footPos.set(-4.5, 0, -135);
+    // Stand right beside the scooter, facing it, so [F] works straight away.
+    this.footPos.set(-1.5, 0, -135.5);
+    this.footHeading = Math.atan2(scooterPos.x - this.footPos.x, scooterPos.z - this.footPos.z);
     this.footRider.position.copy(this.footPos);
+    this.footRider.rotation.y = this.footHeading;
     this.controller.position.copy(this.footPos);
+    this.controller.heading = this.footHeading;
 
-    // Show Prologue Banner
+    // Ming left the key in the ignition and some pocket money.
+    if (this.gameMode) this.gameMode.totalEarnings = (this.gameMode.totalEarnings || 0) + 500;
+
     if (this.dom.prologueBanner) {
       this.dom.prologueBanner.classList.remove('hidden');
       if (this.dom.prologueDesc) {
-        this.dom.prologueDesc.textContent = '走到前方的【阿明改裝車行】找阿明表哥 [E] 拿車鑰匙！';
+        this.dom.prologueDesc.textContent = '🛵 表哥的勁戰就在你面前，鑰匙已經插好了！按 [F] 騎上車！';
       }
     }
 
-    this.showActionToast('🚶 初來乍到台北！先走到前方的改裝車行找表哥阿明 [E] 對話！');
-    this.speakVoice('初次抵達台北！先去前面找表哥阿明拿車！');
+    this.showActionToast('🔑 表哥阿明把車鑰匙和 $500 零用錢留給你了！按 [F] 騎上面前的機車！');
+    this.onSubtitle?.('表哥阿明（電話）', '表弟！車停在你旁邊，鑰匙插著，直接騎走！', 4.5);
+    this.speakVoice('車就在旁邊，直接騎上去出發！');
   }
 
   static hasCompletedPrologue() {
@@ -596,7 +605,7 @@ export class TaiwanSandboxSystem {
     }
 
     // 2. Check NPC Quest beacons
-    const nearQuest = this.quests.find(q => q.pos.distanceTo(pPos) < 4.0 && (!this.prologueActive || q.id === 'ming_tea'));
+    const nearQuest = this.quests.find(q => q.pos.distanceTo(pPos) < 4.0 && (!this.prologueActive || (this.prologueStage === 'find_ming' && q.id === 'ming_tea')));
     if (nearQuest) {
       this.openQuestModal(nearQuest);
       return;
