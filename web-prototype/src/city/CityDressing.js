@@ -79,7 +79,7 @@ function at(geometry, x, y, z, rx = 0, rz = 0) {
 }
 
 // Parked scooter, nose along +z. White body parts are tinted per instance.
-function scooterGeometry() {
+export function scooterGeometry() {
   const wheel = () => new THREE.CylinderGeometry(0.22, 0.22, 0.1, 10);
   return mergeGeometries([
     colored(at(new THREE.BoxGeometry(0.42, 0.42, 1.1), 0, 0.5, -0.1), 0xffffff),
@@ -93,7 +93,7 @@ function scooterGeometry() {
 }
 
 // Pedestrian facing +z: shirt is tinted per instance, the rest via vertex colors.
-function personGeometry() {
+export function personGeometry() {
   return {
     shirt: colored(at(new THREE.BoxGeometry(0.42, 0.55, 0.24), 0, 1.18, 0), 0xffffff),
     rest: mergeGeometries([
@@ -133,8 +133,8 @@ function brighter(a, b) {
 
 const DOMINO_DELAY = 0.09, FALL_TIME = 0.4, FALLEN_ROLL = 1.35, RECOVER_AFTER = 25;
 
-const SCOOTER_COLORS = [0xf2f2f2, 0x1f1f1f, 0xc8202a, 0x2563eb, 0x9ca3af, 0x0f766e, 0xf59e0b, 0xe5e7eb];
-const SHIRT_COLORS = [0xe11d48, 0x2563eb, 0xf8fafc, 0x16a34a, 0xfacc15, 0x7c3aed, 0x0f172a, 0xf97316, 0x94a3b8];
+export const SCOOTER_COLORS = [0xf2f2f2, 0x1f1f1f, 0xc8202a, 0x2563eb, 0x9ca3af, 0x0f766e, 0xf59e0b, 0xe5e7eb];
+export const SHIRT_COLORS = [0xe11d48, 0x2563eb, 0xf8fafc, 0x16a34a, 0xfacc15, 0x7c3aed, 0x0f172a, 0xf97316, 0x94a3b8];
 
 export class CityDressing {
   constructor(scene, factory, { rng = Math.random } = {}) {

@@ -83,6 +83,11 @@ export class PostFX {
     this.bloom.radius = night ? 0.45 : 0.3;
   }
 
+  // Follows the renderer when adaptive resolution changes it (capped like setLevel).
+  setPixelRatio(ratio) {
+    this.composer?.setPixelRatio(Math.min(ratio, 1.5));
+  }
+
   setSize(width, height) {
     this.composer?.setSize(width, height);
   }

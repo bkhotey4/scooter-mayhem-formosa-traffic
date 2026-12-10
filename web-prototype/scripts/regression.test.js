@@ -3808,3 +3808,83 @@ test('outer districts get their own names; the central grid keeps its own', () =
   assert.equal(outerDistrictAt(260, -200).name, '南港軟體園區');
   assert.equal(outerDistrictAt(0, 500).name, '木柵文山');
 });
+
+// --- Outer-ring ambient traffic ---
+import { outerLanes } from '../src/traffic/OuterTraffic.js';
+
+test('outer traffic keeps right and stays out of the central grid', () => {
+  const lanes = outerLanes([{ x1: 210, z1: -540, x2: 210, z2: 540, width: 14 }, { x1: -310, z1: 0, x2: 310, z2: 0, width: 16 }]);
+  const north = lanes.find(l => l.vertical && l.dir === 1);
+  assert.equal(north.fixed, 210 - 3.5, 'heading +z keeps to -x (right-hand side)');
+  const east = lanes.filter(l => !l.vertical && l.dir === 1);
+  assert.ok(east.every(l => l.fixed === 4), 'heading +x keeps to +z');
+  assert.ok(east.every(l => l.to <= -125 || l.from >= 125), 'no lane inside the central grid');
+});
+
+test('outer traffic lanes split around landmarks built across the road', () => {
+  const lanes = outerLanes([{ x1: -310, z1: 0, x2: 310, z2: 0, width: 16 }], [{ minX: -232, maxX: -225, minZ: -5, maxZ: 10, type: 'wall' }]);
+  for (const l of lanes.filter(l => l.to < 0)) assert.ok(l.to <= -236 || l.from >= -221, `lane ${l.from}..${l.to} crosses the landmark`);
+});
+
+// --- Outer-map challenges ---
+import { RingRace, DistrictDiscovery, RING_CHECKPOINTS, formatLap } from '../src/game/OuterChallenges.js';
+
+function memoryStorage() { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; }
+
+test('ring time trial starts at the gate, needs every checkpoint in order, and saves the best lap', () => {
+  const prevCreate = document.createElement, prevBody = document.body;
+  document.createElement = () => ({ setAttribute() {}, classList: { toggle() {} }, textContent: '' });
+  document.body = { append() {} };
+  try {
+    const storage = memoryStorage();
+    const race = new RingRace(new THREE.Scene(), storage);
+    const combos = [];
+    race.onCombo = (t, p) => combos.push([t, p]);
+    const at = (cp) => ({ x: cp.x, z: cp.z });
+    race.update(0.1, at(RING_CHECKPOINTS[2]));
+    assert.equal(race.active, false, 'skipping ahead does not start the run');
+    race.update(0.1, at(RING_CHECKPOINTS[0]));
+    assert.equal(race.active, true);
+    race.update(10, at(RING_CHECKPOINTS[3]));
+    assert.equal(race.index, 1, 'checkpoints must be taken in order');
+    for (let i = 1; i < RING_CHECKPOINTS.length; i++) race.update(20, at(RING_CHECKPOINTS[i]));
+    assert.equal(race.active, false);
+    assert.ok(race.best > 100 && race.best < 200);
+    assert.equal(Number(storage.getItem('formosa.ringRace.best')), race.best);
+    assert.match(combos.at(-1)[0], /新紀錄/);
+    assert.equal(formatLap(83.456), '1:23.46');
+  } finally { document.createElement = prevCreate; document.body = prevBody; }
+});
+
+test('each outer district is stamped once and persists', () => {
+  const storage = memoryStorage();
+  const d = new DistrictDiscovery(storage);
+  assert.equal(d.update({ x: 0, z: 0 }), null);
+  assert.equal(d.update({ x: -300, z: 0 }).name, '三重蘆洲');
+  assert.equal(d.update({ x: -300, z: 10 }), null);
+  assert.equal(new DistrictDiscovery(storage).found.has('三重蘆洲'), true);
+});
+
+// --- Adaptive resolution ---
+import { AdaptiveResolution, ratioSteps } from '../src/game/AdaptiveResolution.js';
+
+test('adaptive resolution drops on sustained slow frames, recovers with headroom, ignores hitches', () => {
+  assert.deepEqual(ratioSteps(3), [2, 1.5, 1.25, 1, 0.85, 0.75, 0.6]);
+  assert.deepEqual(ratioSteps(1), [1, 0.85, 0.75, 0.6]);
+  const ar = new AdaptiveResolution(2);
+  const run = (fps, seconds) => { let changed = null; for (let t = 0; t < seconds; t += 1 / fps) changed = ar.sample(1 / fps) ?? changed; return changed; };
+  run(60, 3);
+  assert.equal(ar.ratio, 2, 'smooth 60 fps keeps full resolution');
+  for (let i = 0; i < 20; i++) ar.sample(5); // tab switches
+  ar.sample(0.2); // one GC pause
+  run(60, 0.5);
+  assert.equal(ar.ratio, 2, 'tab switches and one-off hitches are ignored');
+  run(30, 4);
+  assert.ok(ar.ratio < 2, 'sustained 30 fps lowers the pixel ratio');
+  const low = ar.ratio;
+  run(60, 20);
+  assert.ok(ar.ratio > low, 'headroom raises it again');
+  ar.setEnabled(false);
+  assert.equal(ar.ratio, 2);
+  assert.equal(run(20, 5), null, 'disabled never changes resolution');
+});

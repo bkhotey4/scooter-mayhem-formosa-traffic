@@ -3964,3 +3964,8 @@ body:not(.hud-minimal) .hud-left-stack { top: 172px; }
   border-radius: 12px;
   box-shadow: 0 2px 6px rgba(16, 185, 129, 0.4);
 }
+
+/* 大台北外環挑戰 */
+#ring-race-hud { position:fixed; left:50%; top:86px; transform:translateX(-50%); padding:6px 14px; background:#14201fd9; color:#ffe1a1; border:1px solid #6b5a33; border-radius:8px; font-size:13px; pointer-events:none; z-index:40; white-space:nowrap; opacity:.85; }
+#ring-race-hud.racing { border-color:#ffb300; color:#fff3d6; opacity:1; font-weight:700; }
+@media (max-width: 720px) { #ring-race-hud { top:auto; bottom:150px; font-size:11px; white-space:normal; max-width:90vw; text-align:center; } }

@@ -23,9 +23,12 @@ import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
 import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
+import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots } from './city/OuterDistricts.js';
 import { batchStaticStreet } from './city/StreetLife.js';
+import { OuterTraffic } from './traffic/OuterTraffic.js';
+import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
 class GameApp {
   constructor() {
@@ -355,7 +358,10 @@ class GameApp {
     // 3. Renderer
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    let autoRes = true;
+    try { autoRes = localStorage.getItem('formosa.autoRes') !== 'off'; } catch (_) {}
+    this.adaptiveRes = new AdaptiveResolution(window.devicePixelRatio, { enabled: autoRes });
+    this.renderer.setPixelRatio(this.adaptiveRes.ratio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -448,6 +454,24 @@ class GameApp {
     this.trimmedShadowCasters = trimmed;
   }
 
+  applyPixelRatio(ratio) {
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.postFx?.setPixelRatio(ratio);
+    this.postFx?.setSize(window.innerWidth, window.innerHeight);
+    this.refreshPauseQuickButtons?.();
+  }
+
+  // Same toast the landmark stamps use.
+  showOuterToast(text) {
+    const toast = this.worldMap?.toast;
+    if (!toast) return;
+    toast.textContent = text;
+    toast.classList.add('visible');
+    clearTimeout(this.outerToastTimer);
+    this.outerToastTimer = setTimeout(() => toast.classList.remove('visible'), 4500);
+  }
+
   setupWorld() {
     // 1. City Generator
     this.city = new CityGenerator(this.scene, this.factory);
@@ -471,6 +495,16 @@ class GameApp {
     this.flattenTrafficModels();
     this.buildOuterDistricts();
     this.trimTinyShadowCasters();
+    this.outerTraffic = new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
+    this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
+    const outerCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
+    this.ringRace = new RingRace(this.scene);
+    this.ringCheckpoints = RING_CHECKPOINTS;
+    this.ringRace.onCombo = outerCombo;
+    this.ringRace.onMessage = (text) => this.showOuterToast(text);
+    this.districtDiscovery = new DistrictDiscovery();
+    this.districtDiscovery.onCombo = outerCombo;
+    this.districtDiscovery.onMessage = (text) => this.showOuterToast(text);
 
     // Connect combo callbacks
     this.traffic.onComboEvent = (title, pts) => {
@@ -795,6 +829,12 @@ class GameApp {
         source.click();
         this.refreshPauseQuickButtons();
       });
+    });
+    document.getElementById('btn-autores')?.addEventListener('click', () => {
+      const on = !this.adaptiveRes.enabled;
+      this.applyPixelRatio(this.adaptiveRes.setEnabled(on));
+      try { localStorage.setItem('formosa.autoRes', on ? 'on' : 'off'); } catch (_) {}
+      this.refreshPauseQuickButtons();
     });
     document.getElementById('btn-postfx')?.addEventListener('click', () => {
       const next = POSTFX_LEVELS[(POSTFX_LEVELS.indexOf(this.postFx.level) + 1) % POSTFX_LEVELS.length];
@@ -1226,6 +1266,10 @@ class GameApp {
     });
     const fxBtn = document.getElementById('btn-postfx');
     if (fxBtn && this.postFx) fxBtn.textContent = `🎨 畫質：${POSTFX_LABELS[this.postFx.level]}`;
+    const resBtn = document.getElementById('btn-autores');
+    if (resBtn && this.adaptiveRes) resBtn.textContent = this.adaptiveRes.enabled
+      ? `📐 自動解析度：開（目前 ${this.adaptiveRes.percent}%）`
+      : '📐 自動解析度：關（固定最高）';
     const hudBtn = document.getElementById('btn-hud-mode');
     if (hudBtn) hudBtn.textContent = this.hudMode === 'minimal' ? '🧩 介面：精簡 (I)' : '🧩 介面：完整 (I)';
   }
@@ -2415,7 +2459,8 @@ class GameApp {
     requestAnimationFrame(() => this.animate());
 
     const now = performance.now();
-    let dt = Math.min((now - this.lastFrameTime) / 1000, 0.05);
+    const rawDt = (now - this.lastFrameTime) / 1000;
+    let dt = Math.min(rawDt, 0.05);
     // Brief slow-motion beat on chain milestones.
     if (this.slowMoTimer > 0) {
       this.slowMoTimer -= dt;
@@ -2498,6 +2543,16 @@ class GameApp {
       // 4. Traffic System & AI (with Two-Stage Hook Turn Waiting Boxes)
       this.traffic.update(dt, this.controller, this.countySystem?.currentCounty?.id, this.cityData.hookTurnBoxes);
 
+      // Ambient cars and pedestrians on the outer roads.
+      this.outerTraffic?.update(dt, isOnFoot
+        ? { x: this.taiwanSandbox.footPos.x, z: this.taiwanSandbox.footPos.z, speed: 0, controller: null }
+        : { x: this.controller.position.x, z: this.controller.position.z, speed: Math.abs(this.controller.speed), controller: this.controller });
+
+      // Outer-map challenges: ring time trial and neighbourhood stamps.
+      const ridePos = isOnFoot ? this.taiwanSandbox.footPos : this.controller.position;
+      this.ringRace?.update(dt, isOnFoot ? null : ridePos);
+      this.districtDiscovery?.update(ridePos);
+
       // A crash forfeits the unbanked stunt chain bonus.
       if (this.controller.isCrashed && !this.wasCrashed) this.gameMode.breakChain();
       this.wasCrashed = this.controller.isCrashed;
@@ -2541,6 +2596,13 @@ class GameApp {
 
     // 9. Update Multiplayer State and Synchronization
     this.network?.update(dt, this.controller);
+
+    if (this.ringRace) this.ringRace.hud.hidden = !this.running;
+    // Judge frame rate only while riding; menus and the map idle at their own pace.
+    if (active) {
+      const ratio = this.adaptiveRes?.sample(rawDt);
+      if (ratio) this.applyPixelRatio(ratio);
+    }
 
     // Pick up objects spawned after load (remote riders, events) every ~2 s.
     if (this.culler) {
