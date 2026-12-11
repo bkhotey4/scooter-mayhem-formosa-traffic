@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { ScooterController } from '../src/physics/ScooterController.js';
 import { BobaPhysics } from '../src/cargo/BobaPhysics.js';
-import { GameMode, CARGO_TYPES } from '../src/game/GameMode.js';
+import { GameMode, CARGO_TYPES, firstOrderAhead } from '../src/game/GameMode.js';
 import { UpgradeShop } from '../src/game/UpgradeShop.js';
 import { CountySystem } from '../src/game/CountySystem.js';
 import { bodyShell, createDetailedCar } from '../src/models/VehicleModels.js';
@@ -223,6 +223,24 @@ test('delivery guidance distinguishes approach, braking, handoff and practice', 
   assert.match(game.getDeliveryGuidance(new THREE.Vector3(), Math.PI, 0), /後方/);
   assert.match(game.getDeliveryGuidance(target.clone().add(new THREE.Vector3(0, 0, -10)), 0, 0), /减速|減速/);
   game.startDelivery('practice'); assert.equal(game.getDeliveryGuidance(target, 0, 0), '');
+});
+
+test('delivery guidance names the side the target is on screen (+X is left facing +Z)', () => {
+  const { game } = missions(); game.startDelivery();
+  const t = game.currentTarget.pos;
+  // Facing +Z, a target 40 m ahead and 30 m toward +X sits on the rider's left.
+  assert.match(game.getDeliveryGuidance(new THREE.Vector3(t.x - 30, 0, t.z - 40), 0, 5), /左前方/);
+  assert.match(game.getDeliveryGuidance(new THREE.Vector3(t.x + 30, 0, t.z - 40), 0, 5), /右前方/);
+});
+
+test('a new shift opens with an order straight up the road, not behind the rider', () => {
+  const at = (x, z, name) => ({ pos: new THREE.Vector3(x, 0, z), name });
+  const drops = [at(0, -205, 'behind'), at(-65, -80, 'side'), at(0, 80, 'ahead'), at(0, 400, 'far ahead')];
+  assert.equal(firstOrderAhead(drops, { x: 0, z: -140, heading: 0 }), 2);
+  assert.equal(firstOrderAhead(drops, { x: 0, z: -140, heading: Math.PI / 2 }), 0, 'nothing ahead: falls back to the first order');
+  const game = new GameMode(null, new BobaPhysics(null));
+  game.initMissions(drops, { x: 0, z: -140, heading: 0 });
+  assert.equal(game.currentTarget.name, 'ahead');
 });
 
 test('left and right steering keys (A/D and Arrows) steer and lean accurately', () => {

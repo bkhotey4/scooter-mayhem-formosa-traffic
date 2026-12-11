@@ -163,11 +163,13 @@ export class GameMode {
     return CARGO_TYPES.find(c => c.id === this.forcedCargoId) || fallback;
   }
 
-  initMissions(destinations) {
+  // `from` ({ x, z, heading }) makes the first order one that lies straight up the road, so a new
+  // shift doesn't open with a U-turn. Without it, the first order is destinations[0].
+  initMissions(destinations, from = null) {
     this.orders = destinations;
-    this.currentOrderIdx = 0;
+    this.currentOrderIdx = from ? firstOrderAhead(destinations, from) : 0;
     this.streak = 0;
-    this.currentTarget = this.orders[0];
+    this.currentTarget = this.orders[this.currentOrderIdx];
     this.timeRemaining = 65;
     this.currentCargo = this.pickCargo(CARGO_TYPES[0]);
     this.boba.setCargoType(this.currentCargo.id);
@@ -551,8 +553,26 @@ export class GameMode {
     if (distance < 15) return '目的地就在附近 · 減速靠近光柱';
     const angle = Math.atan2(Math.sin(Math.atan2(dx, dz) - heading), Math.cos(Math.atan2(dx, dz) - heading));
     if (Math.abs(angle) > Math.PI * 0.72) return '目的地在後方 · 找安全路口迴轉';
-    if (angle > 0.35) return '目的地在右前方 · 留意可通行路口';
-    if (angle < -0.35) return '目的地在左前方 · 留意可通行路口';
+    // Heading rises when turning left (A), so a positive angle is on the rider's left.
+    if (angle > 0.35) return '目的地在左前方 · 留意可通行路口';
+    if (angle < -0.35) return '目的地在右前方 · 留意可通行路口';
     return '朝前方目的地前進 · 光柱旁停穩交貨';
   }
+}
+
+// Index of the nearest destination within ~11° of straight ahead and 60–300 m away, else 0.
+export function firstOrderAhead(destinations, { x, z, heading }) {
+  let best = 0;
+  let bestDist = Infinity;
+  destinations.forEach((d, i) => {
+    const dx = d.pos.x - x;
+    const dz = d.pos.z - z;
+    const dist = Math.hypot(dx, dz);
+    const off = Math.atan2(Math.sin(Math.atan2(dx, dz) - heading), Math.cos(Math.atan2(dx, dz) - heading));
+    if (dist >= 60 && dist <= 300 && Math.abs(off) < 0.2 && dist < bestDist) {
+      best = i;
+      bestDist = dist;
+    }
+  });
+  return best;
 }
