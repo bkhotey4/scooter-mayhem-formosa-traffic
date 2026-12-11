@@ -1009,7 +1009,7 @@ class GameApp {
       this.ui.startModal.classList.add('hidden');
       this.applyShiftRules(this.selectedMode !== 'practice');
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
-      this.gameMode.initMissions(this.cityData.destinations);
+      this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
       this.running = true;
       this.gameMode.startDelivery(this.selectedMode);
@@ -1048,7 +1048,7 @@ class GameApp {
       }
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
       this.boba.reset();
-      this.gameMode.initMissions(this.cityData.destinations);
+      this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
       this.gameMode.startDelivery();
       this.updateHUD();
@@ -1429,12 +1429,17 @@ class GameApp {
     if (isShift && ch.weather) this.timeWeather?.setMode(ch.weather);
   }
 
+  // Where every shift begins: at the tea shop, facing +Z up the main avenue.
+  shopStart() {
+    return { x: this.cityData.bobaShop.x, z: this.cityData.bobaShop.z, heading: 0 };
+  }
+
   startNextShift() {
     this.ui.shiftModal?.classList.add('hidden');
     this.applyShiftRules(true);
     this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
     this.boba.reset();
-    this.gameMode.initMissions(this.cityData.destinations);
+    this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
     this.streetLife.reset();
     this.gameMode.startDelivery('delivery');
     this.shift.start();
@@ -2165,7 +2170,9 @@ class GameApp {
     const sinH = Math.sin(-heading);
 
     const worldToRadar = (wx, wz) => {
-      const dx = wx - pPos.x;
+      // Mirrored in x: the chase camera shows world +X on the LEFT when facing +Z, and the
+      // radar must match the street ahead (same as the north-up world map, +Z down).
+      const dx = pPos.x - wx;
       const dz = wz - pPos.z;
       // Rotate by player heading so radar is always heading-up
       const rx = (dx * cosH - dz * sinH) * scale;

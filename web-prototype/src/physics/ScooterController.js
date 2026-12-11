@@ -1529,10 +1529,14 @@ export class ScooterController {
       if (distMeters < 12) {
         arrow = '📍';
         dirText = '即將抵達！';
-      } else if (diff > 0.6) {
+      } else if (Math.abs(diff) > Math.PI * 0.72) {
+        arrow = '↩';
+        dirText = '找路口迴轉';
+      } else if (diff < -0.6) {
+        // Heading rises when turning left (A), so a negative diff is on the rider's right.
         arrow = '↱';
         dirText = '前方右轉';
-      } else if (diff < -0.6) {
+      } else if (diff > 0.6) {
         arrow = '↰';
         dirText = '路口待轉';
       } else {
