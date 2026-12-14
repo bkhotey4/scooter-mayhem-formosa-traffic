@@ -815,9 +815,6 @@ class GameApp {
       };
     }
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound });
-    const startPlaces = storyPlaces(this.countySystem?.currentCounty?.id);
-    this.taiwanSandbox.setStoryPlaces(startPlaces);
-    this.story.places = startPlaces;
     if (this.story.dom?.objective) this.leftStack?.append(this.story.dom.objective);
 
     // Apply initial equipped visual upgrades & character outfit styling
@@ -825,6 +822,11 @@ class GameApp {
       this.controller.updateVisualUpgrades(this.shop.equipped, this.factory);
       this.taiwanSandbox.updateRiderOutfit(this.shop.equipped.outfit);
     }
+
+    // Story lines follow the county picked before the sandbox existed.
+    const startPlaces = storyPlaces(this.countySystem?.currentCounty?.id);
+    this.taiwanSandbox.setStoryPlaces(startPlaces);
+    this.story.places = startPlaces;
   }
 
   setupUIEvents() {
