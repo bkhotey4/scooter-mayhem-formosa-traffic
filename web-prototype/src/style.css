@@ -4056,3 +4056,6 @@ body:not(.hud-minimal) .hud-left-stack { top: 172px; }
   .start-step-btn { padding: 9px 10px; font-size: 13px; }
   .start-three-col .start-col-box { padding: 14px 12px !important; }
 }
+
+/* Story quest run: the clock turns red in the last 10 seconds. */
+.story-objective.urgent { border-left-color: #ff5a5a; color: #ffd6d6; }

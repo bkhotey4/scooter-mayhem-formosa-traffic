@@ -26,7 +26,8 @@ import { DistanceCuller } from './game/DistanceCuller.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS } from './city/OuterDistricts.js';
-import { applyCountyPlaces, countyRoads } from './game/CountyPlaces.js';
+import { applyCountyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
+import { RIVAL_SPEAKER } from './game/StoryScript.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
@@ -637,7 +638,7 @@ class GameApp {
       this.showComboPopup(`📍 第 ${n} 站送達！前往第 ${n + 1} / ${total} 站`, 0);
       this.sound?.speak(`第 ${n} 站送達，下一站！`);
     };
-    this.gameMode.onRivalTaunt = (text) => this.tutorial?.say('對手外送員', text.replace(/^對手外送員：/, ''), 3);
+    this.gameMode.onRivalTaunt = (text) => this.tutorial?.say(RIVAL_SPEAKER, `「${text}」`, 3);
     this.orderTypeEl = document.createElement('div');
     this.orderTypeEl.className = 'order-type-line hidden';
     this.orderTypeEl.innerHTML = '<span></span><div class="race-bars hidden"><div class="race-row"><span>你</span><div class="race-track"><div class="race-you"></div></div></div><div class="race-row"><span>對手</span><div class="race-track"><div class="race-rival"></div></div></div></div>';
@@ -814,6 +815,9 @@ class GameApp {
       };
     }
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound });
+    const startPlaces = storyPlaces(this.countySystem?.currentCounty?.id);
+    this.taiwanSandbox.setStoryPlaces(startPlaces);
+    this.story.places = startPlaces;
     if (this.story.dom?.objective) this.leftStack?.append(this.story.dom.objective);
 
     // Apply initial equipped visual upgrades & character outfit styling
@@ -1725,6 +1729,9 @@ class GameApp {
     if (this.districtDiscovery) this.districtDiscovery.region = places.region;
     if (this.streetLife) this.streetLife.currentDistrict = null;
     if (this.factory) relabelLandmarkSigns(this.factory, this.cityData.landmarks);
+    const story = storyPlaces(county.id);
+    this.taiwanSandbox?.setStoryPlaces(story);
+    if (this.story) this.story.places = story;
   }
 
   updateCamera(dt) {

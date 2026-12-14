@@ -5,6 +5,8 @@
 // 4. Meme Horn & Taiwanese Voice Shoutouts (台味迷因按喇叭與街頭喊話)
 
 import * as THREE from 'three';
+import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS } from './StoryScript.js';
+import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
 import { pushOutOfStatic } from '../physics/SolidBodies.js';
@@ -61,12 +63,9 @@ export class TaiwanSandboxSystem {
     this.quests = [
       {
         id: 'ming_tea',
-        npcName: '表哥阿明',
-        npcTitle: '西門町改裝車行老手',
         avatar: '👨‍🦱',
         // ~31 m straight up the start sidewalk, so the prologue walk stays short.
         pos: new THREE.Vector3(-5.5, 0, -104),
-        dialogue: '「欸！表弟！這裡啦！你那台車改得很秋喔！剛剛那台發財車在前面被三寶卡住了，快幫我去重慶南路送這箱特級茶葉！限時 65 秒，小費算你 $1200！」',
         rewardText: '現金 $1200 ＋ 滿格氮氣瓶',
         rewardMoney: 1200,
         timeLimit: 65,
@@ -77,14 +76,12 @@ export class TaiwanSandboxSystem {
       },
       {
         id: 'xiaomei_betelnut',
-        npcName: '檳榔西施小美',
-        npcTitle: '雙子星檳榔旗艦攤',
         avatar: '💃',
         pos: new THREE.Vector3(-6.8, 0, 15),
-        dialogue: '「帥哥～幫我送兩盒幼齒雙子星去給前方的修車廠阿國師！路上很多檢舉魔人，千萬別被測速拍到喔～小費算你雙倍啦！」',
         rewardText: '現金 $1500 ＋ 結冰水補給',
         rewardMoney: 1500,
         timeLimit: 75,
+        // Ming's shop: the betel nut is for his mechanic, 阿國師.
         targetPos: new THREE.Vector3(0, 0, -110),
         color: 0xec4899,
         symbol: '美',
@@ -92,20 +89,21 @@ export class TaiwanSandboxSystem {
       },
       {
         id: 'strong_race',
-        npcName: '北宜過彎王阿強',
-        npcTitle: '傳說中的山道車神',
         avatar: '🏍️',
         pos: new THREE.Vector3(6.5, 0, 110),
-        dialogue: '「少年欸！看你過彎都在壓車喔？敢不敢跟我比一場北門圓環到台北橋的極速衝刺？限時內飆過 4 個路口！輸的請吃大腸包小腸！」',
         rewardText: '現金 $2000 ＋ 傳奇白鐵管榮譽',
         rewardMoney: 2000,
-        timeLimit: 55,
-        targetPos: new THREE.Vector3(0, 0, 160),
+        // A real race: ~320 m north up the main road to the roundabout
+        // (it used to finish 50 m away). Stops short of the gate's island.
+        timeLimit: 50,
+        targetPos: new THREE.Vector3(0, 0, -212),
         color: 0x06b6d4,
         symbol: '強',
         completed: false
       }
     ];
+
+    this.setStoryPlaces(storyPlaces('TAIPEI'));
 
     this.activeQuest = null;
     this.questTimer = 0;
@@ -263,12 +261,7 @@ export class TaiwanSandboxSystem {
   setupTrafficRadioBroadcasts() {
     if (this.sound) {
       this.sound.onTrafficBroadcast = () => {
-        const alerts = [
-          '警廣即時路況：市民大道高架疑似有改裝排氣管炸街，警察巡邏中！',
-          '警廣插播：台北車站前車多擁擠，請駕駛人減速慢行！',
-          '警廣路況：重慶南路書店街前測速照相機運作中，請勿超速！',
-          '警廣插播：西門町徒步區有三寶逆向，請用路人特別注意！'
-        ];
+        const alerts = RADIO_ALERTS(this.storyPlaces);
         const alert = alerts[Math.floor(Math.random() * alerts.length)];
         this.speakVoice(alert);
       };
@@ -535,6 +528,23 @@ export class TaiwanSandboxSystem {
   // GTA TAIPEI PROLOGUE (序章：徒步領車與解鎖)
   // ==========================================
 
+  // Quest names, titles and lines follow the picked county (StoryScript.js).
+  setStoryPlaces(places) {
+    this.storyPlaces = places;
+    this.prologueText = PROLOGUE(places);
+    this.nameTaxiDestinations();
+    for (const q of this.quests) {
+      const t = QUEST_SCRIPT[q.id]?.(places);
+      if (!t) continue;
+      Object.assign(q, { npcName: t.npcName, npcTitle: t.npcTitle, dialogue: t.dialogue, cargo: t.cargo, voice: t.voice, winLine: t.win, failLine: t.fail, targetName: t.target });
+    }
+  }
+
+  nameTaxiDestinations() {
+    const names = TAXI_DESTINATIONS(this.storyPlaces);
+    this.taxiDestinations?.forEach((d, i) => { d.name = names[i]; });
+  }
+
   initPrologue() {
     // The opening is just "hop on and ride": the scooter is already unlocked and
     // parked right beside the player, so there is no key to fetch first.
@@ -567,13 +577,13 @@ export class TaiwanSandboxSystem {
     if (this.dom.prologueBanner) {
       this.dom.prologueBanner.classList.remove('hidden');
       if (this.dom.prologueDesc) {
-        this.dom.prologueDesc.textContent = '🛵 表哥的勁戰就在你面前，鑰匙已經插好了！按 [F] 騎上車！';
+        this.dom.prologueDesc.textContent = this.prologueText.banner;
       }
     }
 
-    this.showActionToast('🔑 表哥阿明把車鑰匙和 $500 零用錢留給你了！按 [F] 騎上面前的機車！');
-    this.onSubtitle?.('表哥阿明（電話）', '表弟！車停在你旁邊，鑰匙插著，直接騎走！', 4.5);
-    this.speakVoice('車就在旁邊，直接騎上去出發！');
+    this.showActionToast(this.prologueText.toast);
+    this.onSubtitle?.('表哥阿明（電話）', this.prologueText.phone, 4.5);
+    this.speakVoice(this.prologueText.phoneVoice);
   }
 
   static hasCompletedPrologue() {
@@ -632,18 +642,20 @@ export class TaiwanSandboxSystem {
 
   initTaxiPassengers() {
     this.taxiPassengerLocations = [
-      { pos: new THREE.Vector3(7.0, 0, -45), name: '趕高鐵上班族', dialogue: '「司機！麻煩衝去台北車站西三門，我趕高鐵，快快快！」' },
-      { pos: new THREE.Vector3(-7.0, 0, 35), name: '逛街大包小包阿姨', dialogue: '「少年仔！送我去西門町阿宗麵線，開穩一點喔！」' },
-      { pos: new THREE.Vector3(7.0, 0, 115), name: '求姻緣熱血文青', dialogue: '「請問有跳錶嗎？去迪化街霞海城隍廟，趕著拜月老！」' }
+      { pos: new THREE.Vector3(7.0, 0, -45), ...TAXI_PASSENGERS[0] },
+      { pos: new THREE.Vector3(-7.0, 0, 35), ...TAXI_PASSENGERS[1] },
+      { pos: new THREE.Vector3(7.0, 0, 115), ...TAXI_PASSENGERS[2] }
     ];
     this.taxiPassengers = [];
     this.activeTaxiFare = null;
+    // Names come from the county (setStoryPlaces); only the spots are fixed.
     this.taxiDestinations = [
-      { name: '台北車站 (西三門)', pos: new THREE.Vector3(-14, 0, 150) },
-      { name: '西門町 (漢中徒步區)', pos: new THREE.Vector3(16, 0, -130) },
-      { name: '迪化街 (霞海城隍廟)', pos: new THREE.Vector3(-18, 0, -50) },
-      { name: '雙子星大樓 (門口迴車道)', pos: new THREE.Vector3(14, 0, 70) }
+      { pos: new THREE.Vector3(-14, 0, 150) },
+      { pos: new THREE.Vector3(16, 0, -130) },
+      { pos: new THREE.Vector3(-18, 0, -50) },
+      { pos: new THREE.Vector3(14, 0, 70) }
     ];
+    this.nameTaxiDestinations();
 
     this.taxiPassengerLocations.forEach((loc) => {
       const pGroup = new THREE.Group();
@@ -687,7 +699,7 @@ export class TaiwanSandboxSystem {
         halo,
         pos: loc.pos,
         name: loc.name,
-        dialogue: loc.dialogue,
+        line: loc.line,
         active: true
       });
     });
@@ -744,9 +756,10 @@ export class TaiwanSandboxSystem {
     // Show Taxi Meter HUD
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.remove('hidden');
     if (this.dom.taxiDestName) this.dom.taxiDestName.textContent = dest.name;
-    if (this.dom.taxiNote) this.dom.taxiNote.textContent = p.dialogue;
+    const said = p.line(dest.name);
+    if (this.dom.taxiNote) this.dom.taxiNote.textContent = said;
 
-    this.showSpeechBubble(p.dialogue);
+    this.showSpeechBubble(said);
     this.speakVoice(`運將！去${dest.name}！拜託開快一點！`);
     this.showActionToast(`🚕 乘客上車！前往【${dest.name}】，限時跳錶計費中！`);
   }
@@ -792,9 +805,9 @@ export class TaiwanSandboxSystem {
     if (this.prologueActive && this.prologueStage === 'find_ming' && quest.id === 'ming_tea') {
       if (this.dom.questAvatar) this.dom.questAvatar.textContent = '👨‍🦱';
       if (this.dom.questNpcName) this.dom.questNpcName.textContent = '表哥阿明';
-      if (this.dom.questNpcTitle) this.dom.questNpcTitle.textContent = '阿明改裝車行 (西門總店)';
+      if (this.dom.questNpcTitle) this.dom.questNpcTitle.textContent = this.prologueText.keyTitle;
       if (this.dom.questDialogueText) {
-        this.dom.questDialogueText.textContent = '「欸！表弟！你終於搭國光客運到台北了喔！這台改好的勁戰四代鑰匙給你，還有這 $500 零用錢拿去買大冰奶跟結冰水！去把停在前面的機車騎過來，我們準備幹大事！」';
+        this.dom.questDialogueText.textContent = this.prologueText.keyDialogue;
       }
       if (this.dom.questRewardVal) this.dom.questRewardVal.textContent = '🔑 機車鑰匙 ＋ 現金 $500 零用錢';
       if (this.dom.btnAcceptQuest) this.dom.btnAcceptQuest.textContent = '拿鑰匙出發！';
@@ -812,7 +825,7 @@ export class TaiwanSandboxSystem {
     if (this.dom.questModal) this.dom.questModal.classList.remove('hidden');
 
     // Trigger voice dialogue via speech synth or chimes
-    this.speakVoice(`${quest.npcName}：${quest.dialogue.slice(1, 20)}`);
+    this.speakVoice(quest.voice || quest.npcName);
   }
 
   closeQuestModal() {
@@ -848,7 +861,7 @@ export class TaiwanSandboxSystem {
       this.gameMode.activeDelivery = {
         name: quest.npcName,
         customer: `${quest.npcName}的急件託運`,
-        cargo: '特級高山茶葉',
+        cargo: quest.cargo,
         destination: { x: quest.targetPos.x, z: quest.targetPos.z },
         payout: quest.rewardMoney,
         tip: 500,
@@ -952,8 +965,8 @@ export class TaiwanSandboxSystem {
       try { localStorage.setItem('formosa.prologueDone', '1'); } catch (_) {}
       if (this.dom.prologueBanner) this.dom.prologueBanner.classList.add('hidden');
       this.sound?.playEngineIgnition?.();
-      this.showActionToast('🔥 引擎發動！轟隆～解鎖台北開放世界自由狂飆！');
-      this.onSubtitle?.('表哥阿明', '以後在台北，表哥罩你！先去把第一單送掉！', 4.5);
+      this.showActionToast(this.prologueText.ignitionToast);
+      this.onSubtitle?.('表哥阿明（電話）', this.prologueText.ignitionLine, 4.5);
       this.speakVoice('引擎發動，出發啦！');
       setTimeout(() => {
         this.cycleRadio();
@@ -966,7 +979,7 @@ export class TaiwanSandboxSystem {
 
   mountVehicle(veh) {
     if (this.prologueActive && this.scooterLocked) {
-      this.showActionToast('🔒 初來乍到台北！先走路去找表哥阿明 [E] 拿車鑰匙，別急著搶車！');
+      this.showActionToast(this.prologueText.lockedToast);
       return;
     }
 
@@ -1276,7 +1289,9 @@ export class TaiwanSandboxSystem {
         this.completeQuest(this.activeQuest);
       } else if (this.questTimer <= 0) {
         // Quest Failed Timeout
-        this.showActionToast(`⏱️ 任務超時失敗！未能及時送達！`);
+        const failed = this.activeQuest;
+        this.showActionToast(`⏱️ 任務超時！回去找${failed.npcName}可以再挑戰一次`);
+        if (failed.failLine) this.onSubtitle?.(failed.npcName, failed.failLine, 4);
         this.activeQuest = null;
       }
     }
@@ -1364,6 +1379,7 @@ export class TaiwanSandboxSystem {
     if (this.gameMode) this.gameMode.totalEarnings += quest.rewardMoney;
 
     this.showActionToast(`🎉 任務完成！獲得小費 +$${quest.rewardMoney}！`);
+    if (quest.winLine) this.onSubtitle?.(quest.npcName, quest.winLine, 4);
     this.speakVoice('讚啦！任務完成了！');
     quest.completed = true;
     this.activeQuest = null;

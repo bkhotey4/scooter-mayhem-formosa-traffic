@@ -1,6 +1,7 @@
 // GameMode.js - Crazy Taxi Style Multi-Cargo Delivery Loop, Streak & Scoring
 import * as THREE from 'three';
 import { ORDER_TYPES, rollOrderType, rivalEta, RIVAL_TAUNTS } from './OrderTypes.js';
+import { RIVAL_LINES, pick } from './StoryScript.js';
 
 export const CARGO_TYPES = [
   { id: 'boba', name: '黑糖珍珠鮮奶兩杯', icon: '🧋', prep: '現煮珍珠波濤洶湧，小心封膜！' },
@@ -324,11 +325,11 @@ export class GameMode {
       const taunt = RIVAL_TAUNTS[this.rival.taunted];
       if (taunt && this.rivalProgress >= taunt[0]) {
         this.rival.taunted++;
-        this.onRivalTaunt?.(taunt[1]);
+        this.onRivalTaunt?.(pick(taunt[1]));
       }
       if (this.rivalProgress >= 1) {
         this.streak = 0;
-        this.gameOver('🏁 被對手外送員搶先送達！客人取消了你的單');
+        this.gameOver(RIVAL_LINES.lost);
         return;
       }
     }

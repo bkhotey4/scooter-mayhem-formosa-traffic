@@ -625,7 +625,41 @@ test('story director rings Ming after the first order and walks the quest chain,
   quests[0].completed = true;
   tick();
   assert.deepEqual(calls, ['ch1_tea', 'ch3_race'], 'skips the chapter whose quest is already done');
-  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch4_finale');
+  quests[2].completed = true;
+  tick();
+  assert.deepEqual(calls, ['ch1_tea', 'ch3_race', 'ch4_finale']);
+  gameMode.ordersCompleted = 2; tick();
+  assert.equal(calls.length, 3, 'epilogue waits for a couple more orders after the finale');
+  gameMode.ordersCompleted = 3; tick();
+  assert.deepEqual(calls.at(-1), 'ch5_ring');
+  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch5_ring');
+});
+
+test('story script speaks every county\'s own place names', async () => {
+  const { COUNTY_PLACE_IDS, storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { PROLOGUE, QUEST_SCRIPT, STORY_CALLS, RADIO_ALERTS, TAXI_DESTINATIONS } = await import('../src/game/StoryScript.js');
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = storyPlaces(id);
+    const text = JSON.stringify([
+      PROLOGUE(p),
+      Object.values(QUEST_SCRIPT).map(f => f(p)),
+      Object.values(STORY_CALLS).map(f => f(p)),
+      RADIO_ALERTS(p),
+      TAXI_DESTINATIONS(p)
+    ]);
+    assert.ok(!/undefined|null/.test(text), `${id}: every placeholder filled`);
+    if (id !== 'TAIPEI') assert.ok(!/西門町|台北|重慶南路|北門圓環/.test(text), `${id}: no Taipei names leak in`);
+    assert.ok(text.includes(p.town) && text.includes(p.city), `${id}: names its own town and city`);
+  }
+});
+
+test('rival courier taunts come from Ah-Qiang\'s crew and vary', async () => {
+  const { RIVAL_TAUNTS } = await import('../src/game/OrderTypes.js');
+  const { pick } = await import('../src/game/StoryScript.js');
+  for (const [at, lines] of RIVAL_TAUNTS) {
+    assert.ok(at > 0 && at < 1 && lines.length >= 2);
+    assert.equal(pick(lines, () => 0.99), lines.at(-1));
+  }
 });
 
 test('curbside scooter row topples like dominoes and reports the chain size', async () => {

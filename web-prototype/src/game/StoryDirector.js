@@ -1,46 +1,17 @@
+import { STORY_CALLS } from './StoryScript.js';
+import { storyPlaces } from './CountyPlaces.js';
+
 // Main story: Ming phones in between deliveries and points the player at the
 // existing NPC quests one after another, so they read as a storyline.
+// The words live in StoryScript.js and follow the picked county's place names.
 export const STORY_CHAPTERS = [
-  {
-    id: 'ch1_tea',
-    trigger: c => c.ordersDone >= 1,
-    questId: 'ming_tea',
-    objective: '回阿明改裝車行接急件',
-    call: [
-      '表弟！第一單送得不錯喔！',
-      '我這邊有一箱特級茶葉要急送，有空回車行找我！'
-    ]
-  },
-  {
-    id: 'ch2_xiaomei',
-    trigger: c => c.questDone('ming_tea'),
-    questId: 'xiaomei_betelnut',
-    objective: '去雙子星檳榔攤找小美',
-    call: [
-      '茶葉準時送到，客人超滿意！',
-      '對了，檳榔攤的小美在找可靠的外送員，去幫她一下啦。'
-    ]
-  },
-  {
-    id: 'ch3_race',
-    trigger: c => c.questDone('xiaomei_betelnut'),
-    questId: 'strong_race',
-    objective: '去北邊找過彎王阿強單挑',
-    call: [
-      '欸，北宜過彎王阿強聽說你很會騎……',
-      '他在北邊等你，說要跟你單挑。別給表哥漏氣啊！'
-    ]
-  },
-  {
-    id: 'ch4_finale',
-    trigger: c => c.questDone('strong_race'),
-    objective: '',
-    reward: 1000,
-    call: [
-      '你贏了阿強？！整個西門町都在傳！',
-      '表弟，你現在就是西門町車神！這 $1000 是表哥請你的！'
-    ]
-  }
+  { id: 'ch1_tea', trigger: c => c.ordersDone >= 1, questId: 'ming_tea' },
+  { id: 'ch2_xiaomei', trigger: c => c.questDone('ming_tea'), questId: 'xiaomei_betelnut' },
+  { id: 'ch3_race', trigger: c => c.questDone('xiaomei_betelnut'), questId: 'strong_race' },
+  { id: 'ch4_finale', trigger: c => c.questDone('strong_race'), reward: 1000 },
+  // Epilogue: after a couple more orders as the town's champion, Ming points
+  // at the outer ring time trial so the story hands over to the open world.
+  { id: 'ch5_ring', trigger: c => c.ordersSinceFinale >= 2, goal: { x: 0, z: -540, radius: 40 } }
 ];
 
 export class StoryDirector {
@@ -67,14 +38,30 @@ export class StoryDirector {
     this.dom = { call, objective };
   }
 
+  // Place names for the picked county; main.js sets this on county change.
+  get places() {
+    return this._places || storyPlaces('TAIPEI');
+  }
+
+  set places(p) {
+    this._places = p;
+  }
+
+  // A chapter's call lines and objective, in the current county's names.
+  script(chapter) {
+    return STORY_CALLS[chapter.id](this.places);
+  }
+
   get chapter() {
     return STORY_CHAPTERS[this.chapterIdx] || null;
   }
 
   context() {
     const quests = this.sandbox?.quests || [];
+    const ordersDone = this.gameMode.ordersCompleted || 0;
     return {
-      ordersDone: this.gameMode.ordersCompleted || 0,
+      ordersDone,
+      ordersSinceFinale: this.ordersAtFinale === undefined ? -1 : ordersDone - this.ordersAtFinale,
       questDone: id => !!quests.find(q => q.id === id)?.completed
     };
   }
@@ -86,7 +73,7 @@ export class StoryDirector {
     this.sound?.playAppNotification?.();
     await this.wait(1200);
     this.dom?.call.classList.add('answered');
-    for (const line of chapter.call) {
+    for (const line of this.script(chapter).call) {
       this.tutorial?.say('表哥阿明', line, 3.2);
       await this.wait(3300);
     }
@@ -96,7 +83,7 @@ export class StoryDirector {
       this.gameMode.totalEarnings += chapter.reward;
       this.sound?.playCelebrationChime?.();
     }
-    this.activeObjective = chapter.questId ? chapter : null;
+    this.activeObjective = chapter.questId || chapter.goal ? chapter : null;
     this.calling = false;
     this.callCooldown = 6;
   }
@@ -110,7 +97,9 @@ export class StoryDirector {
     this.callCooldown = Math.max(0, this.callCooldown - dt);
 
     const quests = this.sandbox?.quests || [];
-    if (this.activeObjective && quests.find(q => q.id === this.activeObjective.questId)?.completed) {
+    const obj = this.activeObjective;
+    if (obj?.questId && quests.find(q => q.id === obj.questId)?.completed) this.activeObjective = null;
+    if (obj?.goal && playerPos && Math.hypot(playerPos.x - obj.goal.x, playerPos.z - obj.goal.z) < obj.goal.radius) {
       this.activeObjective = null;
     }
 
@@ -122,6 +111,7 @@ export class StoryDirector {
       && !(typeof document !== 'undefined' && document.body?.classList?.contains('order-popup-open'));
     if (ch && canRing && ch.trigger(this.context())) {
       this.chapterIdx++;
+      if (ch.id === 'ch4_finale') this.ordersAtFinale = this.context().ordersDone;
       this.startCall(ch);
     }
     this.renderObjective(playerPos);
@@ -129,13 +119,26 @@ export class StoryDirector {
 
   renderObjective(playerPos) {
     if (!this.dom) return;
+    const delivering = this.gameMode.state === 'DELIVERING';
+    const dist = to => (playerPos && to ? Math.round(Math.hypot(playerPos.x - to.x, playerPos.z - to.z)) : 0);
+
+    // A quest run in progress: who it's for, where to, and the clock.
+    const run = this.sandbox?.activeQuest;
+    if (run && this.gameMode.state !== 'START' && this.gameMode.state !== 'GAME_OVER') {
+      const secs = Math.max(0, Math.ceil(this.sandbox.questTimer || 0));
+      this.dom.objective.classList.remove('hidden');
+      this.dom.objective.classList.toggle('urgent', secs <= 10);
+      this.dom.objective.textContent = `🎯 ${run.npcName}：${run.targetName || '目的地'} · ${dist(run.targetPos)}m · ⏱ ${secs}s`;
+      return;
+    }
+    this.dom.objective.classList.remove('urgent');
+
     const obj = this.activeObjective;
-    const quest = obj && this.sandbox?.quests?.find(q => q.id === obj.questId);
-    const busy = !!this.sandbox?.activeQuest;
-    const show = !!quest && !busy && this.gameMode.state === 'DELIVERING';
+    const quest = obj?.questId && this.sandbox?.quests?.find(q => q.id === obj.questId);
+    const to = quest ? quest.pos : obj?.goal;
+    const show = !!to && delivering;
     this.dom.objective.classList.toggle('hidden', !show);
     if (!show) return;
-    const dist = playerPos ? Math.round(Math.hypot(playerPos.x - quest.pos.x, playerPos.z - quest.pos.z)) : 0;
-    this.dom.objective.textContent = `📖 主線：${obj.objective} · ${dist}m`;
+    this.dom.objective.textContent = `📖 主線：${this.script(obj).objective} · ${dist(to)}m`;
   }
 }
