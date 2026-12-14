@@ -4154,3 +4154,39 @@ body.menu-open .story-call { visibility: hidden; }
   .rotate-hint .return-menu-button { width: auto; padding: 10px 22px; margin-top: 8px; }
 }
 @keyframes rotateHint { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
+
+/* ===== Minimal HUD focus: core four stay, the rest appear when they matter ===== */
+.hud-minimal .score-card,
+.hud-minimal .bottom-left,
+.hud-minimal .shift-clock,
+.hud-minimal #ring-race-hud,
+.hud-minimal .minimal-hint { transition: opacity 0.45s ease, visibility 0.45s; }
+.hud-minimal .score-card:not(.hud-show),
+.hud-minimal .bottom-left:not(.hud-show),
+.hud-minimal .shift-clock:not(.hud-show),
+.hud-minimal #ring-race-hud:not(.hud-show),
+.hud-minimal .minimal-hint:not(.hud-show) { opacity: 0; visibility: hidden; pointer-events: none; }
+.hud-minimal .score-val { display: none; }
+@media (min-width: 721px) {
+  .hud-minimal:has(.shift-clock:not(.hud-show)) #ring-race-hud { top: 84px; }
+  .hud-minimal:has(.shift-clock:not(.hud-show)) :is(.radio-banner, .story-call) { top: 124px; }
+}
+
+/* Order card: destination, then distance and direction on one line. */
+.hud-minimal .mission-card .order-challenge,
+.hud-minimal .mission-card .target-sub-label { display: none; }
+.hud-minimal .mission-card .target-sub,
+.hud-minimal .mission-card .delivery-guidance { display: inline; }
+.hud-minimal .mission-card .target-sub::after { content: ' · '; color: #f6e7cb88; }
+/* Story objective lives inside the order card as its last line. */
+.mission-card .story-objective {
+  position: static; display: block; margin-top: 5px; padding: 3px 0 0 8px;
+  border-left: 3px solid #ff7aa8; border-radius: 0; background: none; font-size: 12.5px; z-index: auto;
+}
+.mission-card .story-objective.hidden { display: none; }
+
+/* Chain meter carries the latest trick instead of extra badges. */
+.chain-info { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled .achievement-toast { transform: scale(0.6); transform-origin: top right; }
+}

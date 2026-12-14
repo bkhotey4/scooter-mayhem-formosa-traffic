@@ -23,6 +23,7 @@ import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
 import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
+import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS } from './city/OuterDistricts.js';
@@ -78,6 +79,7 @@ class GameApp {
     this.selectedMode = 'delivery';
 
     // UI elements
+    this.notices = new NoticeLane();
     this.ui = {
       targetName: document.getElementById('target-name'),
       targetDist: document.getElementById('target-dist'),
@@ -469,10 +471,11 @@ class GameApp {
   showOuterToast(text) {
     const toast = this.worldMap?.toast;
     if (!toast) return;
-    toast.textContent = text;
-    toast.classList.add('visible');
-    clearTimeout(this.outerToastTimer);
-    this.outerToastTimer = setTimeout(() => toast.classList.remove('visible'), 4500);
+    this.notices.push({
+      show: () => { toast.textContent = text; toast.classList.add('visible'); },
+      hide: () => toast.classList.remove('visible'),
+      seconds: 4
+    });
   }
 
   setupWorld() {
@@ -813,8 +816,10 @@ class GameApp {
         if (count >= 5) this.sound?.speak('哇靠！整排都倒了！');
       };
     }
+    this.hudFocus = new HudFocus();
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
-    if (this.story.dom?.objective) this.leftStack?.append(this.story.dom.objective);
+    // The story objective is one more line of the order card, not a separate panel.
+    if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {
@@ -1250,6 +1255,32 @@ class GameApp {
     }, 3800);
   }
 
+  // Minimal HUD: optional panels show only while they matter (see HudFocus).
+  updateHudFocus(dt, active) {
+    if (!this.hudFocusEls) {
+      this.hudFocusEls = {
+        money: document.querySelector('.score-card'),
+        cargo: document.querySelector('.bottom-left'),
+        keyHint: document.querySelector('.minimal-hint')
+      };
+    }
+    const ring = this.ringRace;
+    const start = this.ringCheckpoints?.[0];
+    const pos = this.controller.position;
+    const show = this.hudFocus.update(dt, {
+      riding: active,
+      earnings: this.gameMode.totalEarnings,
+      cargoPct: Math.min(this.boba.getStat1Pct() ?? 100, this.boba.getStat2Pct() ?? 100),
+      shiftActive: !!this.shift?.active,
+      shiftRemaining: this.shift?.remaining ?? Infinity,
+      shiftGoal: this.shift?.active ? `${this.shift.challengeProgress}/${this.shift.challengeDone}` : '',
+      ringActive: !!ring?.active,
+      ringDist: start ? Math.hypot(pos.x - start.x, pos.z - start.z) : Infinity
+    });
+    const els = { ...this.hudFocusEls, shift: this.shiftClock, ring: ring?.hud };
+    for (const key of Object.keys(show)) els[key]?.classList.toggle('hud-show', show[key]);
+  }
+
   // Primary button of the order summary, failed order or shift report, if one is open.
   resultDialogAction() {
     const open = (el) => el && !el.classList.contains('hidden');
@@ -1383,17 +1414,24 @@ class GameApp {
   }
 
   showComboPopup(title, pts, mult = 1) {
+    if (this.suppressComboBadge) return;
+    // Once a chain is running its tricks show on the chain meter, not as badges.
+    if (mult !== undefined && this.gameMode?.chainCount >= 2) {
+      this.lastTrick = comboBadgeText(title, pts);
+      return;
+    }
+    const box = this.ui.comboContainer;
     const badge = document.createElement('div');
     badge.className = 'combo-badge';
     badge.innerText = comboBadgeText(title, pts, mult);
-    // Keep the road visible: at most three badges, newest at the bottom.
-    const box = this.ui.comboContainer;
-    while (box.childElementCount >= MAX_COMBO_BADGES) box.firstElementChild.remove();
-    box.appendChild(badge);
-
-    setTimeout(() => {
-      if (badge.parentNode) badge.parentNode.removeChild(badge);
-    }, 1200);
+    this.notices.push({
+      show: () => {
+        while (box.childElementCount >= MAX_COMBO_BADGES) box.firstElementChild.remove();
+        box.appendChild(badge);
+      },
+      hide: () => badge.remove(),
+      seconds: 1.2
+    });
   }
 
   onChainBeat(mult) {
@@ -1626,7 +1664,7 @@ class GameApp {
     meter.classList.toggle('hidden', !show);
     if (!show) return;
     this.ui.chainMult.textContent = `×${gm.comboMultiplier}`;
-    this.ui.chainInfo.textContent = `${gm.chainCount} 連段 · 待入袋 +${gm.chainBank}`;
+    this.ui.chainInfo.textContent = `${gm.chainCount} 連段 · 待入袋 +${gm.chainBank}` + (this.lastTrick ? `　${this.lastTrick}` : '');
     this.ui.chainBar.style.width = `${Math.max(0, gm.chainTimer / gm.chainWindow) * 100}%`;
     meter.classList.toggle('chain-hot', gm.comboMultiplier >= 3);
   }
@@ -1722,13 +1760,15 @@ class GameApp {
     if (this.ui.achPts) this.ui.achPts.innerText = `+${ach.points} PTS`;
     if (this.ui.achIcon) this.ui.achIcon.innerText = ach.icon || '🏆';
 
-    this.ui.achievementToast.classList.remove('hidden');
+    // The toast already names the achievement: bank the points without a second badge.
+    this.suppressComboBadge = true;
     this.gameMode?.addCombo(ach.title, ach.points);
-
-    if (this.achTimer) clearTimeout(this.achTimer);
-    this.achTimer = setTimeout(() => {
-      this.ui.achievementToast.classList.add('hidden');
-    }, 3800);
+    this.suppressComboBadge = false;
+    this.notices.push({
+      show: () => this.ui.achievementToast.classList.remove('hidden'),
+      hide: () => this.ui.achievementToast.classList.add('hidden'),
+      seconds: 3.5
+    });
   }
 
   // The city is shared by every county; rename its places to the picked one.
@@ -2038,11 +2078,11 @@ class GameApp {
   }
 
   showFineToast(msg) {
-    this.ui.fineMsg.innerText = msg;
-    this.ui.fineToast.classList.remove('hidden');
-    setTimeout(() => {
-      this.ui.fineToast.classList.add('hidden');
-    }, 2500);
+    this.notices.push({
+      show: () => { this.ui.fineMsg.innerText = msg; this.ui.fineToast.classList.remove('hidden'); },
+      hide: () => this.ui.fineToast.classList.add('hidden'),
+      seconds: 2.5
+    });
   }
 
   triggerScreenFlash() {
@@ -2534,6 +2574,7 @@ class GameApp {
       this.inRide = this.running;
       document.body.classList.toggle('in-ride', this.running);
     }
+    if (this.running) this.updateHudFocus(dt, active);
     this.artDirection.update(dt, this.controller.position);
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);

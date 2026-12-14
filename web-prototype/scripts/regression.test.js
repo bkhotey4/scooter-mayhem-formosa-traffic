@@ -4136,3 +4136,38 @@ test('phone landscape layout and rotate hint are styled', () => {
   assert.match(html, /id="rotate-hint"/);
   assert.match(html, /id="btn-rotate-dismiss"/);
 });
+
+test('minimal HUD shows money, cargo, shift and ring panels only when they matter', async () => {
+  const { HudFocus, FOCUS_SECONDS } = await import('../src/game/HudFocus.js');
+  const f = new HudFocus();
+  const base = { riding: true, earnings: 500, cargoPct: 100, shiftActive: true, shiftRemaining: 300, shiftGoal: '0/false', ringActive: false, ringDist: 400 };
+  let v = f.update(0.1, base);
+  assert.equal(v.money, false); assert.equal(v.cargo, false); assert.equal(v.ring, false);
+  assert.equal(v.shift, true, 'shift clock shows when the shift starts');
+  assert.equal(v.keyHint, true);
+  for (let i = 0; i < 110; i++) v = f.update(0.1, base);
+  assert.equal(v.shift, false, 'then fades'); assert.equal(v.keyHint, false);
+  v = f.update(0.1, { ...base, earnings: 900 });
+  assert.equal(v.money, true, 'money shows when it changes');
+  v = f.update(0.1, { ...base, earnings: 900, cargoPct: 90 });
+  assert.equal(v.cargo, true, 'cargo shows after damage');
+  for (let i = 0; i < 60; i++) v = f.update(0.1, { ...base, earnings: 900, cargoPct: 90 });
+  assert.equal(v.money, false); assert.equal(v.cargo, false);
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 40 }).cargo, true, 'badly damaged cargo stays up');
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 90, shiftRemaining: 50 }).shift, true, 'last minute of the shift');
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 90, ringDist: 100 }).ring, true, 'near the ring start');
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 90, ringActive: true }).ring, true, 'while racing');
+  assert.ok(FOCUS_SECONDS.money > 0);
+});
+
+test('notice lane shows one centre notice at a time, in order', async () => {
+  const { NoticeLane } = await import('../src/game/HudFocus.js');
+  const pending = [];
+  const lane = new NoticeLane({ schedule: (fn) => pending.push(fn), maxQueue: 2 });
+  const log = [];
+  const mk = (id) => ({ show: () => log.push(`+${id}`), hide: () => log.push(`-${id}`), seconds: 1 });
+  lane.push(mk('a')); lane.push(mk('b')); lane.push(mk('c')); lane.push(mk('d'));
+  assert.deepEqual(log, ['+a'], 'only the first is up');
+  while (pending.length) pending.shift()();
+  assert.deepEqual(log, ['+a', '-a', '+c', '-c', '+d', '-d'], 'never two at once; backlog drops the oldest waiting');
+});
