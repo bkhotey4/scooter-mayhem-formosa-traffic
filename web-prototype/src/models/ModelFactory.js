@@ -4,7 +4,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { detailScooter } from './StreetArt.js';
 import { createShophouse } from './BuildingModels.js';
 import { createStreetPedestrian } from './PeopleModels.js';
-import { bodyShell, createDetailedCar, createDetailedRider, polishScooter, polishTruck } from './VehicleModels.js';
+import { bodyShell, createDetailedCar, createDetailedRider, polishScooter } from './VehicleModels.js';
+import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
 export class ModelFactory {
@@ -1090,137 +1091,7 @@ export class ModelFactory {
 
   // 1.5. Ghost-Cutting Vegetable Market Grandma (菜市場三寶阿嬤 50cc)
   createGrandmaScooter() {
-    const scooter = new THREE.Group();
-    scooter.userData = {
-      type: 'grandma',
-      speed: 5.5,
-      blinkerOn: true,
-      blinkerTimer: 0,
-      ghostCutTriggered: false,
-      ghostCutProgress: 0,
-      laneX: 4.8,
-      targetX: -3.5,
-      dodgeAwarded: false
-    };
-
-    // Body (Old-school mint green/pastel 50cc)
-    const cowlMat = new THREE.MeshStandardMaterial({ color: 0x80cbc4, roughness: 0.4 });
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.1, 1.0), this.materials.blackPlastic);
-    deck.position.set(0, 0.3, 0);
-    scooter.add(deck);
-
-    const cowl = new THREE.Mesh(new RoundedBoxGeometry(0.44, 0.58, 0.38, 2, 0.1), cowlMat);
-    cowl.position.set(0, 0.65, 0.42);
-    scooter.add(cowl);
-
-    const seat = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.28, 0.72, 2, 0.1), cowlMat);
-    seat.position.set(0, 0.55, -0.22);
-    const cushion = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.1, 0.66, 2, 0.05), this.materials.blackPlastic);
-    cushion.position.set(0, 0.72, -0.22);
-    scooter.add(seat, cushion);
-
-    // Front Wheel & Rear Wheel
-    const wheelGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.1, 12);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const fw = new THREE.Mesh(wheelGeo, this.materials.tireRubber);
-    fw.position.set(0, 0.2, 0.58);
-    const rw = new THREE.Mesh(wheelGeo, this.materials.tireRubber);
-    rw.position.set(0, 0.2, -0.5);
-    scooter.add(fw, rw);
-
-    // Front Vegetable Wire Basket (大菜籃)
-    const basketGroup = new THREE.Group();
-    basketGroup.position.set(0, 0.65, 0.65);
-    const basketMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.22), new THREE.MeshStandardMaterial({
-      color: 0x222222,
-      wireframe: true
-    }));
-    basketGroup.add(basketMesh);
-
-    // Green Leeks / Scallions (青蔥)
-    const leekMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.6 });
-    const leek1 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.35), leekMat);
-    leek1.position.set(-0.06, 0.12, 0.02);
-    leek1.rotation.z = 0.25;
-    const leek2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.32), leekMat);
-    leek2.position.set(0.04, 0.12, -0.02);
-    leek2.rotation.z = -0.2;
-    basketGroup.add(leek1, leek2);
-
-    // Orange Carrot (紅蘿蔔)
-    const carrot = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xff6d00 }));
-    carrot.position.set(0.08, 0.08, 0.04);
-    carrot.rotation.x = -0.3;
-    basketGroup.add(carrot);
-    scooter.add(basketGroup);
-
-    // Blinking Right Turn Signal (右轉燈恆閃)
-    const blinkerGeo = new THREE.SphereGeometry(0.04, 8, 8);
-    const blinkerR = new THREE.Mesh(blinkerGeo, this.materials.turnSignal);
-    blinkerR.position.set(0.18, 0.62, 0.62);
-    scooter.add(blinkerR);
-    scooter.userData.blinkerR = blinkerR;
-    blinkerR.name = 'blinker';
-
-    // Grandma Rider
-    const grandma = new THREE.Group();
-    grandma.position.set(0, 0.72, -0.08);
-
-    // Floral purple cardigan
-    const torso = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.44, 0.22, 2, 0.06), new THREE.MeshStandardMaterial({
-      color: 0x7b1fa2,
-      roughness: 0.8
-    }));
-    torso.position.set(0, 0.22, 0);
-    grandma.add(torso);
-
-    // Head
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), this.materials.skin);
-    head.position.set(0, 0.52, 0.06);
-    grandma.add(head);
-
-    // Watermelon green helmet + Tinted Anti-UV Sun Visor Shield (阿嬤防曬遮陽大面罩)
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), this.materials.helmetGreen);
-    helmet.position.set(0, 0.54, 0.06);
-    grandma.add(helmet);
-
-    const sunVisor = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.138, 0.148, 0.14, 12, 1, true, -Math.PI * 0.42, Math.PI * 0.84),
-      this.materials.glassTinted
-    );
-    sunVisor.position.set(0, 0.50, 0.09);
-    sunVisor.name = 'grandmaSunVisor';
-    grandma.add(sunVisor);
-
-    // Grey hair bun peeking out behind
-    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: 0xcccccc }));
-    bun.position.set(0, 0.48, -0.06);
-    grandma.add(bun);
-
-    // Floral Pink Handlebar Sun-Protection Mitts (阿嬤花布防曬手把套)
-    const mittMat = new THREE.MeshStandardMaterial({ color: 0xec407a, roughness: 0.7 });
-    [-0.22, 0.22].forEach(mx => {
-      const mitt = new THREE.Mesh(new RoundedBoxGeometry(0.11, 0.10, 0.18, 2, 0.03), mittMat);
-      mitt.position.set(mx, 0.88, 0.36);
-      scooter.add(mitt);
-    });
-
-    // Rear Red Plastic Market Crate with Pineapple (後座紅塑膠菜籃與旺來鳳梨)
-    const rearCrate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.18, 0.32),
-      new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.6 })
-    );
-    rearCrate.position.set(0, 0.82, -0.46);
-    const pineapple = new THREE.Mesh(
-      new THREE.SphereGeometry(0.085, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.5 })
-    );
-    pineapple.scale.set(1, 1.35, 1);
-    pineapple.position.set(0, 0.94, -0.46);
-    scooter.add(rearCrate, pineapple);
-
-    scooter.add(grandma);
-    return scooter;
+    return createGrandmaScooterModel(this);
   }
 
   // 1.6. Giant Road Puddle (暴雨深水坑 - 乘風破浪水花秀)
@@ -1265,54 +1136,8 @@ export class ModelFactory {
   }
 
   // 4. Blue Small Truck (中華菱利小藍卡車 - 發財車)
-  createBlueTruck() {
-    const truck = new THREE.Group();
-    truck.userData = { type: 'truck' };
-
-    // Blue Cab
-    const cabGeo = new RoundedBoxGeometry(1.65, 1.3, 1.4, 3, 0.15);
-    const cab = new THREE.Mesh(cabGeo, this.materials.blueTruck);
-    cab.position.set(0, 0.95, 1.1);
-    truck.add(cab);
-
-    // Windshield
-    const wsGeo = new THREE.BoxGeometry(1.5, 0.55, 0.05);
-    const ws = new THREE.Mesh(wsGeo, this.materials.glassTinted);
-    ws.position.set(0, 1.1, 1.81);
-    truck.add(ws);
-
-    // Flatbed (Wooden / Galvanized)
-    const bedGeo = new THREE.BoxGeometry(1.75, 0.35, 2.6);
-    const bedMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.8 });
-    const bed = new THREE.Mesh(bedGeo, bedMat);
-    bed.position.set(0, 0.6, -0.8);
-    truck.add(bed);
-
-    // Cargo on truck: Gas cylinders (瓦斯桶)
-    [-0.45, 0.45].forEach((x, i) => {
-      [-0.8, -0.2, 0.4].forEach((z, j) => {
-        const gasGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.65, 10);
-        const gasMat = new THREE.MeshStandardMaterial({ color: (i + j) % 2 === 0 ? 0x90a4ae : 0xd32f2f, roughness: 0.5 });
-        const gas = new THREE.Mesh(gasGeo, gasMat);
-        gas.position.set(x, 1.1, z);
-        truck.add(gas);
-      });
-    });
-
-    // Wheels
-    const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.24, 16);
-    wheelGeo.rotateZ(Math.PI / 2);
-    [
-      [-0.85, 0.35, 1.1], [0.85, 0.35, 1.1],
-      [-0.88, 0.35, -1.0], [0.88, 0.35, -1.0]
-    ].forEach(pos => {
-      const w = new THREE.Mesh(wheelGeo, this.materials.tireRubber);
-      w.position.set(...pos);
-      truck.add(w);
-    });
-
-    polishTruck(truck, this);
-    return truck;
+  createBlueTruck({ cargo = true } = {}) {
+    return createBlueTruckModel(this, { cargo });
   }
 
   // 6. Taiwanese Black Dog (正宗台灣土狗/小黑狗 - 胸前白毛與鐮刀尾)
@@ -2114,7 +1939,7 @@ export class ModelFactory {
     truck.userData = { type: 'soundTruck' };
 
     // Standard blue truck body
-    const baseTruck = this.createBlueTruck();
+    const baseTruck = this.createBlueTruck({ cargo: false });
     truck.add(baseTruck);
 
     // Megaphone Speaker on Cab Roof (大聲公高音喇叭)
@@ -2784,132 +2609,7 @@ export class ModelFactory {
 
   // 23. Taiwanese Yellow Compactor Garbage Truck (清潔隊黃色垃圾車)
   createGarbageTruck() {
-    const truck = new THREE.Group();
-    truck.name = 'garbageTruck';
-    truck.userData = { type: 'garbageTruck' };
-
-    // Yellow Truck Cab & Cabin
-    const cabGeo = new THREE.BoxGeometry(2.3, 2.2, 2.4);
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffd600, roughness: 0.4 });
-    const cab = new THREE.Mesh(cabGeo, yellowMat);
-    cab.position.set(0, 1.4, 2.4);
-    cab.castShadow = true;
-    truck.add(cab);
-
-    // Cab Windshield
-    const glassGeo = new THREE.BoxGeometry(2.0, 1.0, 0.05);
-    const windshield = new THREE.Mesh(glassGeo, this.materials.alphardGlass);
-    windshield.position.set(0, 1.7, 3.62);
-    truck.add(windshield);
-
-    // Front Bumper with green/white diagonal stripes
-    const bumper = new THREE.Mesh(
-      new THREE.BoxGeometry(2.35, 0.4, 0.35),
-      new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.5 })
-    );
-    bumper.position.set(0, 0.55, 3.65);
-    truck.add(bumper);
-
-    // Large Compactor Cargo Body (Rear)
-    const compactorGeo = new THREE.BoxGeometry(2.4, 2.5, 4.6);
-    const compactor = new THREE.Mesh(compactorGeo, yellowMat);
-    compactor.position.set(0, 1.7, -1.1);
-    compactor.castShadow = true;
-    truck.add(compactor);
-
-    // EPA Emblem Banner ("環境保護局 資源回收")
-    const epaTex = this.createTextTexture('環境保護局', '#ffd600', '#1b5e20', 36, '資源回收 清潔隊');
-    const epaSignL = new THREE.Mesh(
-      new THREE.BoxGeometry(0.04, 0.85, 3.4),
-      new THREE.MeshStandardMaterial({ map: epaTex, roughness: 0.4 })
-    );
-    epaSignL.position.set(-1.22, 1.8, -1.0);
-    epaSignL.rotation.y = Math.PI / 2;
-    truck.add(epaSignL);
-
-    const epaSignR = new THREE.Mesh(
-      new THREE.BoxGeometry(0.04, 0.85, 3.4),
-      new THREE.MeshStandardMaterial({ map: epaTex, roughness: 0.4 })
-    );
-    epaSignR.position.set(1.22, 1.8, -1.0);
-    epaSignR.rotation.y = -Math.PI / 2;
-    truck.add(epaSignR);
-
-    // Rear Hopper Door (後斗壓縮進料口 + 壓縮油壓桿 + 資源回收籃 + 拋投瞄準光圈)
-    const hopper = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 1.4, 0.8),
-      new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.65, metalness: 0.35 })
-    );
-    hopper.position.set(0, 1.1, -3.5);
-    hopper.name = 'garbageHopper';
-    truck.add(hopper);
-
-    // Side Hydraulic Compactor Cylinders (雙側油壓壓縮機械臂)
-    const pistonMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.85, roughness: 0.2 });
-    [-1.24, 1.24].forEach(px => {
-      const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 10), pistonMat);
-      piston.position.set(px, 1.75, -3.15);
-      piston.rotation.x = 0.42;
-      truck.add(piston);
-    });
-
-    // Hanging Green Recycling Basket at Rear (後掛式資源回收鐵籃)
-    const recycleBasket = new THREE.Mesh(
-      new THREE.BoxGeometry(1.8, 0.55, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.55 })
-    );
-    recycleBasket.position.set(0, 0.55, -3.95);
-    truck.add(recycleBasket);
-
-    // Glowing Emerald Trash-Toss Target Hoop above Hopper (追垃圾車拋投瞄準光環)
-    const targetRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.55, 0.045, 8, 24),
-      new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 1.8 })
-    );
-    targetRing.rotation.x = Math.PI / 2.4;
-    targetRing.position.set(0, 1.85, -3.65);
-    targetRing.name = 'trashTargetRing';
-    truck.add(targetRing);
-
-    // Piled Blue Trash Bags inside hopper
-    const bagMat = new THREE.MeshStandardMaterial({ color: 0x1976d2, roughness: 0.3 });
-    [-0.5, 0, 0.5].forEach(bx => {
-      const bag = new THREE.Mesh(new THREE.DodecahedronGeometry(0.3, 1), bagMat);
-      bag.position.set(bx, 1.1, -3.5);
-      truck.add(bag);
-    });
-
-    // Roof Amber Emergency Rotating Beacons (黃色旋轉警示燈)
-    const beaconL = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.14, 0.18, 10),
-      new THREE.MeshStandardMaterial({ color: 0xff9100, emissive: 0xff9100, emissiveIntensity: 2.0 })
-    );
-    beaconL.position.set(-0.7, 2.6, 2.4);
-    beaconL.name = 'garbageBeaconL';
-    const beaconR = beaconL.clone();
-    beaconR.position.x = 0.7;
-    beaconR.name = 'garbageBeaconR';
-
-    const strobeL = beaconL.clone();
-    strobeL.name = 'garbageStrobeL';
-    const strobeR = beaconR.clone();
-    strobeR.name = 'garbageStrobeR';
-    truck.add(beaconL, beaconR, strobeL, strobeR);
-
-    // 6 Big Truck Wheels
-    [-1.8, 0, 1.8].forEach(wz => {
-      [-1.15, 1.15].forEach(wx => {
-        const wheel = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.44, 0.44, 0.3, 16),
-          this.materials.tireRubber
-        );
-        wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(wx, 0.44, wz);
-        truck.add(wheel);
-      });
-    });
-
-    return truck;
+    return createGarbageTruckModel(this);
   }
 
   // 24. Taiwanese Taoist Temple Parade Sedan Chair & Firecrackers (宮廟迎神金轎 ＆ 滿地鞭炮)

@@ -38,12 +38,13 @@ export function bodyShell(sections, segments = 24) {
   return geometry;
 }
 
-function plate(parent, factory, label, z, y, rear = false) {
+export function plate(parent, factory, label, z, y, rear = false) {
   const g = new THREE.Group();
   const texture = factory.createTextTexture(label, '#e9e5d7', '#233234', 27);
   box(g, 0.49, 0.19, 0.025, new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55 }));
   g.position.set(0, y, z); g.rotation.y = rear ? Math.PI : 0;
   parent.add(g);
+  return g;
 }
 
 function wheel(parent, x, z, radius, factory) {
@@ -278,27 +279,4 @@ export function polishScooter(scooter, factory) {
     new THREE.Vector3(0.19, 0.82, -0.57), new THREE.Vector3(0.2, 0.82, 0.03)
   ], true);
   part(scooter, new THREE.TubeGeometry(piping, 24, 0.007, 4, true), paint(0x80928a));
-}
-
-export function polishTruck(truck, factory) {
-  const m = factory.materials, trim = paint(0x9ba9a7, 0.45, 0.65);
-  for (const side of [-1, 1]) {
-    box(truck, 0.055, 0.5, 2.6, m.blueTruck, side * 0.87, 0.96, -0.8, 0.022);
-    for (let i = 0; i < 4; i++) box(truck, 0.065, 0.48, 0.055, trim, side * 0.9, 0.96, -1.9 + i * 0.72);
-    box(truck, 0.03, 0.5, 0.85, paint(0x294047, 0.2, 0.45), side * 0.833, 1.25, 1.05, 0.05);
-    box(truck, 0.045, 0.05, 0.18, m.chrome, side * 0.86, 0.92, 0.95, 0.02);
-    box(truck, 0.18, 0.21, 0.12, m.blackPlastic, side * 1.03, 1.24, 1.57, 0.04);
-    rod(truck, [side * 0.8, 1.1, 1.55], [side * 1.03, 1.1, 1.55], 0.025, trim);
-    box(truck, 0.32, 0.15, 0.05, m.headlight, side * 0.57, 0.66, 1.82, 0.03);
-    box(truck, 0.23, 0.1, 0.05, m.taillight, side * 0.64, 0.58, -2.13, 0.025);
-    for (const z of [-1, 1.1]) {
-      const hub = part(truck, new THREE.CylinderGeometry(0.2, 0.2, 0.022, 20), trim, side * 1.005, 0.35, z);
-      hub.rotation.z = Math.PI / 2;
-    }
-  }
-  box(truck, 1.8, 0.15, 0.16, paint(0x263337), 0, 0.44, 1.82, 0.055);
-  box(truck, 1.7, 0.5, 0.07, m.blueTruck, 0, 0.96, -2.1, 0.02);
-  plate(truck, factory, 'FMS-168', 1.91, 0.44);
-  plate(truck, factory, 'FMS-168', -2.16, 0.54, true);
-  truck.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 }
