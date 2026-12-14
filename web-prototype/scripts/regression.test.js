@@ -4118,3 +4118,21 @@ test('HUD cargo gauge labels and next-order button exist in the page', () => {
   for (const id of ['cargo-title', 'cargo-stat1-label', 'cargo-stat2-label']) assert.match(html, new RegExp(`id="${id}"`));
   assert.doesNotMatch(html, /時間加成 \+35秒/, 'button must not promise a time bonus the game does not give');
 });
+
+test('riding tutorial steps have touch wording without keyboard keys', async () => {
+  const { TUTORIAL_STEPS } = await import('../src/game/TutorialGuide.js');
+  for (const id of ['throttle', 'steer', 'brake', 'chain']) {
+    const step = TUTORIAL_STEPS.find(s => s.id === id);
+    assert.ok(step.touch, `${id} has a touch variant`);
+    assert.doesNotMatch(step.touch.text, /\b[WASD]\b|空白鍵|Shift/, `${id} touch text names no keyboard key`);
+  }
+});
+
+test('phone landscape layout and rotate hint are styled', () => {
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /orientation: landscape\) and \(max-height: 500px\)/);
+  assert.match(css, /\.summary-box \{ display: grid; grid-template-columns: 1fr 1fr/);
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="rotate-hint"/);
+  assert.match(html, /id="btn-rotate-dismiss"/);
+});

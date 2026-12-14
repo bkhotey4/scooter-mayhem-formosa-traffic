@@ -102,6 +102,12 @@
   <div id="chain-vignette" class="chain-vignette" data-tier="0"></div>
 
   <!-- HUD Interface -->
+  <div id="rotate-hint" class="rotate-hint" role="dialog" aria-label="建議橫放手機">
+    <div class="rotate-hint-icon">📱↻</div>
+    <div class="rotate-hint-title">把手機橫過來騎</div>
+    <div class="rotate-hint-text">橫向畫面看得到更多路，觸控按鍵也不會擋住儀表。</div>
+    <button id="btn-rotate-dismiss" class="return-menu-button">先用直式玩</button>
+  </div>
   <div id="hud-container">
     <!-- Top Bar: Mission, Timer, Distance -->
     <div class="top-bar">
@@ -625,6 +631,7 @@
   <!-- Order Complete Modal Overlay -->
   <div id="summary-modal" class="modal-overlay hidden">
     <div class="modal-box summary-box">
+      <div class="summary-col summary-col-main">
       <div class="modal-title">📦 外送結算單</div>
       <div id="summary-rank" class="rank-stamp">SSS</div>
       <div class="rank-badge-row">
@@ -655,6 +662,8 @@
         </div>
       </div>
 
+      </div>
+      <div class="summary-col summary-col-side">
       <p id="summary-payout" class="payout-breakdown"></p>
       <div class="order-note-archive-box">
         <div class="archive-header">📋 原訂單顧客備註：</div>
@@ -668,6 +677,7 @@
 
       <button id="btn-next-order" class="btn-primary-start">📦 接下一單！<span class="key-hint">Enter</span></button>
       <button id="btn-summary-quit" class="return-menu-button" style="margin-top: 8px;">🏠 結束今日外送，返回主畫面</button>
+      </div>
     </div>
   </div>
 

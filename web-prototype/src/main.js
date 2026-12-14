@@ -861,6 +861,7 @@ class GameApp {
       });
     });
     document.getElementById('btn-pause')?.addEventListener('click', () => this.setPaused(true));
+    document.getElementById('btn-rotate-dismiss')?.addEventListener('click', () => document.body.classList.add('rotate-dismissed'));
     document.getElementById('btn-resume')?.addEventListener('click', () => this.setPaused(false));
     this.ui.btnHudQuit?.addEventListener('click', () => this.setPaused(true));
     this.ui.btnReturnMenu?.addEventListener('click', () => this.returnToMainMenu());
@@ -2528,6 +2529,10 @@ class GameApp {
     if (menuUp !== this.menuUp) {
       this.menuUp = menuUp;
       document.body.classList.toggle('menu-open', menuUp);
+    }
+    if (this.running !== this.inRide) {
+      this.inRide = this.running;
+      document.body.classList.toggle('in-ride', this.running);
     }
     this.artDirection.update(dt, this.controller.position);
     if (!this.paused) this.city?.dressing?.update(dt);

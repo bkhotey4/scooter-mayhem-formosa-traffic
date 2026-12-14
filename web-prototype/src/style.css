@@ -4089,3 +4089,68 @@ body.menu-open .story-call { visibility: hidden; }
   .summary-box .customer-quote-box { margin: 0 0 8px; padding-top: 6px; padding-bottom: 6px; }
   .summary-box .btn-primary-start { padding-top: 10px; padding-bottom: 10px; margin-top: 4px; }
 }
+
+/* ===== Phone landscape (touch, short screens): HUD around the touch pads ===== */
+.summary-col { display: block; }
+.rotate-hint { display: none; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled #hud-container { padding: 6px 8px; }
+  body.touch-enabled .top-bar { gap: 6px; }
+  body.touch-enabled .top-bar .hud-card { padding: 5px 9px; border-radius: 6px; }
+  body.touch-enabled .mission-card { max-width: 40vw; }
+  body.touch-enabled .mission-card .target-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.touch-enabled .mission-card .target-sub,
+  body.touch-enabled .mission-card .order-challenge,
+  body.touch-enabled .mission-card .delivery-guidance { font-size: 10.5px; line-height: 1.35; }
+  body.touch-enabled .timer-card .timer-display { font-size: 24px; line-height: 1.1; }
+  body.touch-enabled .score-card .earnings-val { font-size: 17px; }
+  body.touch-enabled .score-card .score-val { font-size: 10px; }
+  body.touch-enabled .radar-card canvas { width: 62px; height: 62px; }
+
+  /* Shift clock and ring-race line: one small row each, centred under the timer. */
+  body.touch-enabled .shift-clock { top: 50px; font-size: 10.5px; padding: 2px 8px; }
+  body.touch-enabled #ring-race-hud { top: 72px; bottom: auto; font-size: 10px; padding: 2px 8px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Cargo monitor sits above the steering pads; speedo sits between the pads. */
+  body.touch-enabled .bottom-left { top: auto; bottom: 132px; left: 10px; }
+  body.touch-enabled .boba-monitor-card { transform: scale(0.62); transform-origin: bottom left; }
+  body.touch-enabled .bottom-right { top: auto; bottom: 8px; right: auto; left: 50%; transform: translateX(-50%); width: auto; align-items: center; }
+  body.touch-enabled .speedo-card { padding: 4px 12px; transform: scale(0.72); transform-origin: bottom center; }
+  body.touch-enabled .road-sign-plate,
+  body.touch-enabled .street-card,
+  body.touch-enabled .current-county,
+  body.touch-enabled .minimal-hint { display: none !important; }
+
+  /* Tips and the new-order card stay clear of the pads. */
+  body.touch-enabled .tut-tip { top: auto; bottom: 132px; left: auto; right: 10px; width: min(260px, 36vw); padding: 7px 10px; font-size: 11.5px; }
+  body.touch-enabled .tut-subtitle { bottom: 132px; font-size: 13px; }
+  body.touch-enabled .order-card-popup { top: 6px; left: 8px; width: min(320px, 44vw); transform: scale(0.82); transform-origin: top left; }
+  body.touch-enabled .combo-container { top: 42%; transform: translate(-50%, -50%) scale(0.75); }
+
+  /* Touch pads: a little shorter so more road shows. */
+  body.touch-enabled .touch-controls { bottom: 8px; left: 10px; right: 10px; }
+  body.touch-enabled .touch-steer { height: 50px; }
+  body.touch-enabled .touch-brake, body.touch-enabled .touch-gas { height: 52px; }
+  body.touch-enabled .touch-reverse { height: 34px; }
+  body.touch-enabled .touch-action-mini { height: 34px; }
+
+  /* Order summary: two columns so both buttons fit on screen. */
+  .summary-box { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; max-width: 760px; width: 94vw; padding: 10px 16px; align-items: start; }
+  .summary-box .rank-stamp { font-size: 30px; }
+  .summary-box .detail-row { font-size: 12px; }
+  .summary-box .payout-breakdown, .summary-box .archive-content, .summary-box .quote-content { font-size: 11px; }
+}
+
+/* Phone held upright while riding: suggest landscape, but let them carry on. */
+@media (orientation: portrait) and (max-width: 600px) {
+  body.touch-enabled.in-ride:not(.rotate-dismissed):not(.menu-open) .rotate-hint {
+    display: flex; position: fixed; inset: 0; z-index: 300; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 32px; text-align: center; background: #10262aee; color: #f6e7cb; z-index: 20000;
+  }
+  .rotate-hint-icon { font-size: 54px; animation: rotateHint 1.8s ease-in-out infinite; }
+  .rotate-hint-title { font-size: 22px; font-weight: 900; color: var(--amber, #efc786); }
+  .rotate-hint-text { font-size: 14px; line-height: 1.6; max-width: 280px; }
+  .rotate-hint .return-menu-button { width: auto; padding: 10px 22px; margin-top: 8px; }
+}
+@keyframes rotateHint { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }

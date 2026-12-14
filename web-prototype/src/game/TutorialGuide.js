@@ -32,6 +32,7 @@ export const TUTORIAL_STEPS = [
     title: '催油門',
     keys: ['W'],
     text: '按住 W 加速，放開會慢慢滑行。',
+    touch: { keys: ['催油門'], text: '按住右下角「催油門」加速，放開會慢慢滑行。' },
     when: c => c.riding,
     done: c => c.kmh > 25
   },
@@ -40,6 +41,7 @@ export const TUTORIAL_STEPS = [
     title: '轉彎',
     keys: ['A', 'D'],
     text: '左右轉向。速度越快，車身壓得越低。',
+    touch: { keys: ['左轉', '右轉'], text: '左下角的按鍵轉向。速度越快，車身壓得越低。' },
     when: c => c.riding,
     done: c => c.steered > 1.2
   },
@@ -48,6 +50,7 @@ export const TUTORIAL_STEPS = [
     title: '煞車',
     keys: ['S', '空白鍵'],
     text: 'S 減速，空白鍵是手煞車，可以甩尾。',
+    touch: { keys: ['減速', '煞車'], text: '「減速／倒車」慢慢減速，「煞車／甩尾」可以急煞甩尾。' },
     when: c => c.riding && c.kmh > 20,
     done: c => c.braked
   },
@@ -64,6 +67,7 @@ export const TUTORIAL_STEPS = [
     title: '炸街連段',
     keys: ['Shift'],
     text: '連續做特技（翹孤輪、鑽車縫、擦身而過）會疊倍率。連段結束才入袋，摔車就全部泡湯！',
+    touch: { keys: ['翹孤輪'], text: '連續做特技（翹孤輪、鑽車縫、擦身而過）會疊倍率。連段結束才入袋，摔車就全部泡湯！' },
     when: c => c.chainCount >= 1,
     done: c => c.chainCount === 0 && c.tipAge > 3,
     sticky: true
@@ -144,15 +148,18 @@ export class TutorialGuide {
     this.current = step;
     this.tipAge = 0;
     if (!this.dom) return;
+    // Touch players see the on-screen button names instead of keyboard keys.
+    const touch = step.touch && typeof document !== 'undefined' && document.body?.classList?.contains('touch-enabled');
+    const view = touch ? step.touch : step;
     this.dom.tip.querySelector('.tut-tip-title').textContent = step.title;
     const keys = this.dom.tip.querySelector('.tut-keys');
     keys.innerHTML = '';
-    step.keys.forEach(k => {
+    view.keys.forEach(k => {
       const kbd = document.createElement('kbd');
       kbd.textContent = k;
       keys.append(kbd);
     });
-    this.dom.tip.querySelector('.tut-text').textContent = step.text;
+    this.dom.tip.querySelector('.tut-text').textContent = view.text;
     this.dom.tip.classList.remove('hidden');
   }
 
