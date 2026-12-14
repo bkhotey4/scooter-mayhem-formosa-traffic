@@ -30,7 +30,9 @@ import { applyCountyPlaces, countyRoads } from './game/CountyPlaces.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
-import { SolidBodies } from './physics/SolidBodies.js';
+import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
+import { nearestVehicle } from './audio/Ambience.js';
+import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
 class GameApp {
@@ -1207,6 +1209,8 @@ class GameApp {
       const isMuted = this.sound.toggleMute();
       this.ui.btnMute.innerText = isMuted ? '🔇 靜音中' : '🔊 聲音開';
     });
+    if (this.sound.muted) this.ui.btnMute.innerText = '🔇 靜音中';
+    this.buildVolumeControls();
 
     this.ui.btnReset.addEventListener('click', () => {
       this.controller.reset(0, this.controller.position.z, Math.cos(this.controller.heading) >= 0 ? 0 : Math.PI);
@@ -2492,6 +2496,56 @@ class GameApp {
     ctx.fill();
   }
 
+  // Pause-menu volume sliders (saved in localStorage by SoundManager).
+  buildVolumeControls() {
+    const box = document.getElementById('pause-audio');
+    if (!box || box.childElementCount) return;
+    const vols = this.sound.getVolumes();
+    for (const { key, label } of VOLUME_CHANNELS) {
+      const row = document.createElement('label');
+      const name = document.createElement('span');
+      name.textContent = label;
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = '0';
+      input.max = '100';
+      input.step = '5';
+      input.value = String(Math.round(vols[key] * 100));
+      input.dataset.channel = key;
+      const out = document.createElement('output');
+      out.textContent = input.value;
+      input.addEventListener('input', () => {
+        out.textContent = input.value;
+        this.sound.setVolume(key, Number(input.value) / 100);
+      });
+      // Short preview so the level can be judged while the game is paused.
+      input.addEventListener('change', () => {
+        if (key === 'voice') this.sound.speak('語音音量', { priority: 3 });
+        else if (key !== 'music') this.sound.playCoinPickup?.();
+      });
+      row.append(name, input, out);
+      box.append(row);
+    }
+  }
+
+  // Street ambience, passing traffic and menu ducking follow the rider every frame;
+  // the nearest-vehicle scan only runs every few frames.
+  updateAudioListener(dt, active) {
+    if (!this.sound?.initialized) return;
+    this.audioScanFrame = ((this.audioScanFrame || 0) + 1) % 4;
+    if (this.audioScanFrame === 0) {
+      this.audioNearest = active
+        ? nearestVehicle(this.traffic, this.controller.position, this.controller.heading, VEHICLE_LISTS)
+        : null;
+    }
+    this.sound.tick(dt, {
+      active,
+      speedKmH: active ? (this.controller.getSpeedKmH?.() ?? 0) : 0,
+      onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
+      nearest: this.audioNearest
+    });
+  }
+
   animate() {
     requestAnimationFrame(() => this.animate());
 
@@ -2505,6 +2559,7 @@ class GameApp {
     }
     this.lastFrameTime = now;
     const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    this.updateAudioListener(dt, active);
     this.artDirection.update(dt, this.controller.position);
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);

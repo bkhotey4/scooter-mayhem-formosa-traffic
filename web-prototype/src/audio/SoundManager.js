@@ -1,9 +1,51 @@
 // SoundManager.js - Procedural Web Audio API sound engine & voice generator
+//
+// Mixer layout (all synthesised, no audio files):
+//   one-shot sfx ─────────────────────────────┐
+//   engine + skid ─┐                          ├─ sfxBus ─┐
+//   street ambience┴─ worldBus (ducks in menus)┘          ├─ master ─ limiter ─ speakers / recorder
+//   BGM + radio ───── musicDuck (ducks under voice) ─ musicBus ┘
+import { loadAudioSettings, saveAudioSettings, normalizeAudioSettings, faderToGain } from './AudioSettings.js';
+import { StreetAmbience } from './Ambience.js';
+import { CityPopBGM } from './CityPopBGM.js';
+
+// Per-vehicle engine character: AM pulse ratio (4-stroke thump = 0.5, 2-stroke = 1),
+// pulse depth, CVT belt whine and how hard the waveshaper drives.
+export const ENGINE_PROFILES = {
+  cygnus: { am: 0.5, depth: 0.45, whine: 0.010, drive: 2.2 },
+  wolf125: { am: 0.5, depth: 0.7, whine: 0.0, drive: 3.2 },
+  breeze50: { am: 1, depth: 0.35, whine: 0.006, drive: 4.0 },
+  gas_tank: { am: 0.5, depth: 0.75, whine: 0.004, drive: 2.8 },
+  default: { am: 0.5, depth: 0.45, whine: 0.009, drive: 2.2 }
+};
+
+// Minimum spacing between repeats of the same one-shot, in seconds.
+const SFX_MIN_GAP = {
+  default: 0.06,
+  playSuspensionThud: 0.12,
+  playCrash: 0.25,
+  playCrashThud: 0.2,
+  playWallScrape: 0.18,
+  playGutterSparks: 0.1,
+  playWaterSplash: 0.25,
+  playDogBark: 0.6,
+  playBackfire: 0.3,
+  playCelebrationChime: 0.4,
+  playCameraShutter: 0.3,
+  playHorn: 0.12,
+  playTone: 0.03
+};
+// Never re-wrap these: they manage their own state or are continuous voices.
+const SFX_UNTHROTTLED = new Set(['playBrakeSqueal', 'playRadioTuningChirp']);
+const SFX_BURST_WINDOW = 0.25;
+const SFX_BURST_MAX = 14;
+
 export class SoundManager {
   constructor() {
     this.ctx = null;
     this.initialized = false;
-    this.muted = false;
+    this.settings = loadAudioSettings();
+    this.muted = this.settings.muted;
 
     // Engine sound nodes
     this.engineOsc1 = null;
@@ -16,6 +58,7 @@ export class SoundManager {
     // Music
     this.bgmPlaying = false;
     this.bgmTimer = null;
+    this.bgm = null;
 
     // GTA Taipei Radio Stations System
     this.radioStations = [
@@ -32,10 +75,51 @@ export class SoundManager {
     // Master bus & recording stream destination
     this.masterOut = null;
     this.streamDest = null;
+    this.sfxBus = null;
+    this.musicBus = null;
+    this.worldBus = null;
+
+    this.ambience = null;
+    this.weatherId = 'DUSK';
+    this.skidUntil = 0;
+    this.worldActive = true;
+    this.lastSpeech = { text: '', at: -10, priority: 0 };
+    this.sfxLast = new Map();
+    this.sfxBurst = [];
+    this.wrapOneShots();
+  }
+
+  // Wrap every play* one-shot with a repeat guard and a burst cap so per-frame
+  // callers can't stack dozens of identical voices (which used to clip and smear).
+  wrapOneShots() {
+    const proto = Object.getPrototypeOf(this);
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      if (!name.startsWith('play') || SFX_UNTHROTTLED.has(name)) continue;
+      const fn = proto[name];
+      if (typeof fn !== 'function') continue;
+      const gap = SFX_MIN_GAP[name] ?? SFX_MIN_GAP.default;
+      this[name] = (...args) => {
+        if (!this.ctx) return fn.apply(this, args);
+        const now = this.ctx.currentTime;
+        // Tones of different pitch are different sounds (combo ladders, UI ticks).
+        const key = name === 'playTone' ? `${name}:${args[0]}` : name;
+        const last = this.sfxLast.get(key);
+        if (last !== undefined && now - last < gap) return undefined;
+        while (this.sfxBurst.length && now - this.sfxBurst[0] > SFX_BURST_WINDOW) this.sfxBurst.shift();
+        if (this.sfxBurst.length >= SFX_BURST_MAX) return undefined;
+        this.sfxLast.set(key, now);
+        this.sfxBurst.push(now);
+        return fn.apply(this, args);
+      };
+    }
   }
 
   get out() {
-    return this.masterOut || (this.ctx ? this.ctx.destination : null);
+    return this.sfxBus || this.masterOut || (this.ctx ? this.ctx.destination : null);
+  }
+
+  get musicOut() {
+    return this.musicDuck || this.out;
   }
 
   init() {
@@ -47,82 +131,246 @@ export class SoundManager {
     }
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AudioCtx();
+      this.ctx = new AudioCtx({ latencyHint: 'interactive' });
       if (this.ctx.state === 'suspended') {
         this.ctx.resume();
       }
-      this.masterOut = this.ctx.createGain();
-      this.masterOut.gain.value = 1.0;
-      this.masterOut.connect(this.ctx.destination);
-      if (this.ctx.createMediaStreamDestination) {
-        this.streamDest = this.ctx.createMediaStreamDestination();
-        this.masterOut.connect(this.streamDest);
+      const ctx = this.ctx;
+
+      // Gentle bus compression then a brick-wall-ish limiter keeps stacked effects from clipping.
+      this.limiter = ctx.createDynamicsCompressor();
+      this.limiter.threshold.value = -10;
+      this.limiter.knee.value = 6;
+      this.limiter.ratio.value = 12;
+      this.limiter.attack.value = 0.003;
+      this.limiter.release.value = 0.18;
+      this.limiter.connect(ctx.destination);
+
+      this.masterOut = ctx.createGain();
+      this.masterOut.connect(this.limiter);
+
+      this.sfxBus = ctx.createGain();
+      this.sfxBus.connect(this.masterOut);
+      this.worldBus = ctx.createGain();
+      this.worldBus.connect(this.sfxBus);
+      this.musicBus = ctx.createGain();
+      this.musicBus.connect(this.masterOut);
+      this.musicDuck = ctx.createGain();
+      this.musicDuck.connect(this.musicBus);
+
+      if (ctx.createMediaStreamDestination) {
+        this.streamDest = ctx.createMediaStreamDestination();
+        this.limiter.connect(this.streamDest);
       }
+      this.applyVolumes(true);
       this.initEngineAudio();
+      try {
+        this.ambience = new StreetAmbience(ctx, this.worldBus);
+        this.ambience.setWeather(this.weatherId);
+      } catch (e) {
+        console.warn('Ambience unavailable', e);
+      }
+      this.bgm = new CityPopBGM(ctx, this.musicOut, this.whiteNoiseBuffer());
+      if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('visibilitychange', () => {
+          if (!this.ctx) return;
+          if (document.hidden) this.ctx.suspend?.();
+          else this.ctx.resume?.();
+        });
+      }
       this.initialized = true;
     } catch (e) {
       console.warn("Web Audio not supported or blocked", e);
     }
   }
 
+  whiteNoiseBuffer() {
+    if (this._whiteNoise || !this.ctx) return this._whiteNoise;
+    const len = Math.floor(this.ctx.sampleRate * 1.5);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this._whiteNoise = buf;
+    return buf;
+  }
+
+  // ---- Volume settings -------------------------------------------------
+  getVolumes() {
+    return { ...this.settings, muted: this.muted };
+  }
+
+  setVolume(channel, value) {
+    this.settings = normalizeAudioSettings({ ...this.settings, [channel]: value, muted: this.muted });
+    this.applyVolumes();
+    saveAudioSettings({ ...this.settings, muted: this.muted });
+    return this.settings[channel];
+  }
+
+  applyVolumes(immediate = false) {
+    if (!this.ctx || !this.masterOut) return;
+    const now = this.ctx.currentTime;
+    const set = (node, v) => {
+      if (!node) return;
+      if (immediate) node.gain.setValueAtTime(v, now);
+      else node.gain.setTargetAtTime(v, now, 0.05);
+    };
+    // Makeup gain: the limiter catches the rare peaks, so the mix can sit louder.
+    set(this.masterOut, this.muted ? 0 : faderToGain(this.settings.master) * 1.5);
+    set(this.sfxBus, faderToGain(this.settings.sfx) * 1.1);
+    set(this.musicBus, faderToGain(this.settings.music) * 3.0);
+    set(this.worldBus, this.worldActive ? 1 : 0.0);
+  }
+
+  // Engine, skid and street ambience fade out under pause/shop/map screens.
+  setWorldActive(active) {
+    if (this.worldActive === !!active) return;
+    this.worldActive = !!active;
+    if (!this.ctx || !this.worldBus) return;
+    this.worldBus.gain.setTargetAtTime(this.worldActive ? 1 : 0, this.ctx.currentTime, this.worldActive ? 0.12 : 0.06);
+  }
+
+  setWeather(modeId) {
+    this.weatherId = modeId || 'DUSK';
+    this.ambience?.setWeather(this.weatherId);
+  }
+
+  // Called once per frame from the game loop.
+  tick(dt, listener = {}) {
+    if (!this.initialized || !this.ctx) return;
+    this.setWorldActive(listener.active !== false);
+    const now = this.ctx.currentTime;
+    if (this.skidGain) {
+      const skidding = now < this.skidUntil;
+      this.skidGain.gain.setTargetAtTime(skidding ? this.skidLevel : 0, now, skidding ? 0.03 : 0.08);
+    }
+    if (this.ambience && !this.muted) this.ambience.update(dt, listener);
+  }
+
   getAudioStream() {
     if (!this.initialized) this.init();
     if (!this.streamDest && this.ctx && this.ctx.createMediaStreamDestination) {
       this.streamDest = this.ctx.createMediaStreamDestination();
-      if (this.masterOut) this.masterOut.connect(this.streamDest);
+      if (this.limiter) this.limiter.connect(this.streamDest);
+      else if (this.masterOut) this.masterOut.connect(this.streamDest);
     }
     return this.streamDest ? this.streamDest.stream : null;
   }
 
   initEngineAudio() {
     if (!this.ctx) return;
-    // 2-Stroke Scooter Engine Synthesizer
-    this.engineOsc1 = this.ctx.createOscillator();
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const engineOut = this.worldBus || this.out;
+
+    // Firing fundamental + harmonic.
+    this.engineOsc1 = ctx.createOscillator();
     this.engineOsc1.type = 'sawtooth';
-    this.engineOsc1.frequency.setValueAtTime(45, this.ctx.currentTime);
+    this.engineOsc1.frequency.setValueAtTime(45, now);
 
-    this.engineOsc2 = this.ctx.createOscillator();
+    this.engineOsc2 = ctx.createOscillator();
     this.engineOsc2.type = 'triangle';
-    this.engineOsc2.frequency.setValueAtTime(90, this.ctx.currentTime);
+    this.engineOsc2.frequency.setValueAtTime(90, now);
 
-    this.engineFilter = this.ctx.createBiquadFilter();
+    // Soft-clip for exhaust grit.
+    this.engineShaper = ctx.createWaveShaper();
+    this.setEngineDrive(ENGINE_PROFILES.default.drive);
+
+    this.engineFilter = ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.setValueAtTime(400, this.ctx.currentTime);
+    this.engineFilter.frequency.setValueAtTime(400, now);
+    this.engineFilter.Q.setValueAtTime(1.4, now);
 
-    this.engineGain = this.ctx.createGain();
-    this.engineGain.gain.setValueAtTime(0.001, this.ctx.currentTime);
+    // Combustion pulse: amplitude modulation at the firing rate gives the
+    // "putt-putt" of a single-cylinder engine instead of a flat buzz.
+    this.engineAm = ctx.createGain();
+    this.engineAm.gain.setValueAtTime(0.6, now);
+    this.engineLfo = ctx.createOscillator();
+    this.engineLfo.type = 'sine';
+    this.engineLfo.frequency.setValueAtTime(22, now);
+    this.engineLfoDepth = ctx.createGain();
+    this.engineLfoDepth.gain.setValueAtTime(0.4, now);
+    this.engineLfo.connect(this.engineLfoDepth);
+    this.engineLfoDepth.connect(this.engineAm.gain);
 
-    // Subtle exhaust noise
-    const bufferSize = this.ctx.sampleRate * 2;
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = Math.random() * 2 - 1;
-    }
-    this.noiseNode = this.ctx.createBufferSource();
-    this.noiseNode.buffer = noiseBuffer;
+    this.engineGain = ctx.createGain();
+    this.engineGain.gain.setValueAtTime(0.001, now);
+
+    // CVT belt whine rides above the engine on twist-and-go scooters.
+    this.whineOsc = ctx.createOscillator();
+    this.whineOsc.type = 'sine';
+    this.whineOsc.frequency.setValueAtTime(600, now);
+    this.whineGain = ctx.createGain();
+    this.whineGain.gain.setValueAtTime(0, now);
+    this.whineOsc.connect(this.whineGain);
+    this.whineGain.connect(engineOut);
+
+    // Exhaust/intake noise.
+    this.noiseNode = ctx.createBufferSource();
+    this.noiseNode.buffer = this.whiteNoiseBuffer();
     this.noiseNode.loop = true;
 
-    const noiseFilter = this.ctx.createBiquadFilter();
+    const noiseFilter = ctx.createBiquadFilter();
     noiseFilter.type = 'bandpass';
-    noiseFilter.frequency.setValueAtTime(800, this.ctx.currentTime);
-    noiseFilter.Q.setValueAtTime(3, this.ctx.currentTime);
+    noiseFilter.frequency.setValueAtTime(800, now);
+    noiseFilter.Q.setValueAtTime(1.2, now);
+    this.engineNoiseFilter = noiseFilter;
 
-    this.noiseGain = this.ctx.createGain();
-    this.noiseGain.gain.setValueAtTime(0.0005, this.ctx.currentTime);
+    this.noiseGain = ctx.createGain();
+    this.noiseGain.gain.setValueAtTime(0.0005, now);
 
     this.noiseNode.connect(noiseFilter);
     noiseFilter.connect(this.noiseGain);
-    this.noiseGain.connect(this.out);
+    this.noiseGain.connect(this.engineAm);
 
-    this.engineOsc1.connect(this.engineFilter);
-    this.engineOsc2.connect(this.engineFilter);
-    this.engineFilter.connect(this.engineGain);
-    this.engineGain.connect(this.out);
+    this.engineOsc1.connect(this.engineShaper);
+    this.engineOsc2.connect(this.engineShaper);
+    this.engineShaper.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineAm);
+    this.engineAm.connect(this.engineGain);
+    this.engineGain.connect(engineOut);
 
-    this.engineOsc1.start();
-    this.engineOsc2.start();
-    this.noiseNode.start();
+    // Continuous tyre skid / brake squeal voice, driven by playBrakeSqueal().
+    const skidSrc = ctx.createBufferSource();
+    skidSrc.buffer = this.whiteNoiseBuffer();
+    skidSrc.loop = true;
+    const skidBand = ctx.createBiquadFilter();
+    skidBand.type = 'bandpass';
+    skidBand.frequency.setValueAtTime(2300, now);
+    skidBand.Q.setValueAtTime(6, now);
+    this.skidSqueal = ctx.createOscillator();
+    this.skidSqueal.type = 'triangle';
+    this.skidSqueal.frequency.setValueAtTime(2450, now);
+    const squealGain = ctx.createGain();
+    squealGain.gain.setValueAtTime(0.25, now);
+    this.skidGain = ctx.createGain();
+    this.skidGain.gain.setValueAtTime(0, now);
+    this.skidLevel = 0.05;
+    skidSrc.connect(skidBand);
+    skidBand.connect(this.skidGain);
+    this.skidSqueal.connect(squealGain);
+    squealGain.connect(this.skidGain);
+    this.skidGain.connect(engineOut);
+
+    this.engineOsc1.start(now);
+    this.engineOsc2.start(now);
+    this.engineLfo.start(now);
+    this.whineOsc.start(now);
+    this.noiseNode.start(now);
+    skidSrc.start(now);
+    this.skidSqueal.start(now);
+  }
+
+  setEngineDrive(drive) {
+    if (!this.engineShaper || this._engineDrive === drive) return;
+    this._engineDrive = drive;
+    const n = 1024;
+    const curve = new Float32Array(n);
+    const norm = Math.tanh(drive);
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1;
+      curve[i] = Math.tanh(x * drive) / norm;
+    }
+    this.engineShaper.curve = curve;
   }
 
   updateEngine(speedKmH, throttle, isSliding = false, isBoosted = false, vehicleType = 'cygnus') {
@@ -162,15 +410,37 @@ export class SoundManager {
       baseFreq = 42 + normSpeed * 128 + (throttle ? 38 : 0) + cvtBite + slideRev + boostRev;
     }
 
+    // Idle wobble so a stopped scooter doesn't sound like a test tone.
+    const idle = speedKmH < 3 && !throttle;
+    if (idle) baseFreq *= 1 + Math.sin(now * 7.3) * 0.025 + Math.sin(now * 2.1) * 0.015;
+
     this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.06);
     this.engineOsc2.frequency.setTargetAtTime(baseFreq * (isBoosted ? 2.15 : 2.02), now, 0.06);
 
     const filterFreq = 320 + normSpeed * 1950 + (throttle ? 580 : 0) + (isBoosted ? 800 : 0);
     this.engineFilter.frequency.setTargetAtTime(filterFreq, now, 0.06);
 
-    const gain = Math.min(0.08 + normSpeed * 0.12 + (throttle ? 0.055 : 0) + (isBoosted ? 0.04 : 0), 0.27);
+    const gain = Math.min((idle ? 0.06 : 0.08) + normSpeed * 0.11 + (throttle ? 0.05 : 0) + (isBoosted ? 0.04 : 0), 0.25);
     this.engineGain.gain.setTargetAtTime(gain, now, 0.045);
-    this.noiseGain.gain.setTargetAtTime(0.01 + normSpeed * 0.035 + (isBoosted ? 0.015 : 0), now, 0.045);
+    this.noiseGain.gain.setTargetAtTime(0.02 + normSpeed * 0.05 + (throttle ? 0.02 : 0) + (isBoosted ? 0.02 : 0), now, 0.045);
+
+    const profile = ENGINE_PROFILES[vehicleType] || ENGINE_PROFILES.default;
+    this.setEngineDrive(profile.drive + (throttle ? 0.8 : 0));
+    if (this.engineLfo) {
+      this.engineLfo.frequency.setTargetAtTime(baseFreq * profile.am, now, 0.06);
+      // Pulses are most audible at low revs and blur together as revs climb.
+      const depth = profile.depth * (1 - Math.min(0.6, normSpeed * 0.5));
+      this.engineLfoDepth.gain.setTargetAtTime(depth * 0.5, now, 0.08);
+      this.engineAm.gain.setTargetAtTime(1 - depth * 0.5, now, 0.08);
+    }
+    if (this.whineOsc) {
+      this.whineOsc.frequency.setTargetAtTime(380 + normSpeed * 1350, now, 0.1);
+      const whine = speedKmH > 4 ? profile.whine * Math.min(1, normSpeed * 1.4) * (throttle ? 1 : 0.55) : 0;
+      this.whineGain.gain.setTargetAtTime(whine, now, 0.12);
+    }
+    if (this.engineNoiseFilter) {
+      this.engineNoiseFilter.frequency.setTargetAtTime(600 + normSpeed * 1400, now, 0.08);
+    }
   }
 
   playFerryHorn() {
@@ -216,44 +486,41 @@ export class SoundManager {
     if (!this.initialized || this.muted) return;
     const now = this.ctx.currentTime;
 
-    // Classic Taiwanese Scooter dual-tone beep "叭叭！"
-    [440, 520].forEach((freq, i) => {
+    // Classic Taiwanese scooter electric horn "叭叭！": a buzzy two-note
+    // square pair through a small-speaker band-pass, with a slight pitch sag.
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(1300, now);
+    band.Q.setValueAtTime(0.9, now);
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    [[0, 0.16, 0.22], [0.22, 0.42, 0.26]].forEach(([t0, t1, peak]) => {
+      env.gain.setValueAtTime(0.0001, now + t0);
+      env.gain.linearRampToValueAtTime(peak, now + t0 + 0.012);
+      env.gain.setValueAtTime(peak * 0.9, now + t1 - 0.03);
+      env.gain.linearRampToValueAtTime(0.0001, now + t1);
+    });
+    band.connect(env);
+    env.connect(this.out);
+    [440, 554].forEach((freq) => {
       const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
+      osc.type = 'square';
       osc.frequency.setValueAtTime(freq, now);
-
-      gain.gain.setValueAtTime(0.2, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
-
-      // Second beep
-      gain.gain.setValueAtTime(0.25, now + 0.22);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-
-      osc.connect(gain);
-      gain.connect(this.out);
-
+      osc.frequency.linearRampToValueAtTime(freq * 0.985, now + 0.42);
+      osc.connect(band);
       osc.start(now);
       osc.stop(now + 0.45);
     });
   }
 
-  playBrakeSqueal() {
-    if (!this.initialized || this.muted) return;
+  // Continuous: callers fire this every frame while braking hard; the skid voice
+  // swells while calls keep coming and releases shortly after they stop.
+  playBrakeSqueal(intensity = 1) {
+    if (!this.initialized || this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(2600 + Math.random() * 400, now);
-    osc.frequency.linearRampToValueAtTime(2100, now + 0.25);
-
-    gain.gain.setValueAtTime(0.05, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-
-    osc.connect(gain);
-    gain.connect(this.out);
-    osc.start(now);
-    osc.stop(now + 0.26);
+    this.skidUntil = now + 0.09;
+    this.skidLevel = 0.035 + 0.03 * Math.max(0, Math.min(1, intensity));
+    this.skidSqueal?.frequency.setTargetAtTime(2200 + Math.random() * 500, now, 0.08);
   }
 
   playDoorOpen() {
@@ -477,24 +744,46 @@ export class SoundManager {
     osc.stop(now + 1.85);
   }
 
-  playThunderRumble() {
-    if (!this.initialized || this.muted) return;
-    const now = this.ctx.currentTime;
-    [42, 54].forEach((freq, idx) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.05);
-      osc.frequency.exponentialRampToValueAtTime(28, now + 1.4);
+  playThunderRumble(distance = Math.random()) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const far = Math.max(0, Math.min(1, distance));
+    // Crack (close strikes only) then a long rolling low-passed rumble with a few swells.
+    const src = ctx.createBufferSource();
+    src.buffer = this.whiteNoiseBuffer();
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(far > 0.5 ? 260 : 900, now);
+    lp.frequency.exponentialRampToValueAtTime(90, now + 3.2);
+    const g = ctx.createGain();
+    const peak = 0.5 - far * 0.25;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.05 + far * 0.3);
+    for (let i = 1; i <= 3; i++) {
+      const t = now + 0.4 + i * (0.45 + Math.random() * 0.35);
+      g.gain.linearRampToValueAtTime(peak * (0.35 + Math.random() * 0.35), t);
+    }
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 4.2);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.out);
+    src.start(now, Math.random());
+    src.stop(now + 4.3);
 
-      gain.gain.setValueAtTime(0.25, now + idx * 0.05);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
-
-      osc.connect(gain);
-      gain.connect(this.out);
-      osc.start(now + idx * 0.05);
-      osc.stop(now + 1.52);
-    });
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(48, now);
+    sub.frequency.exponentialRampToValueAtTime(30, now + 2.5);
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(0.18, now + 0.1);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 2.6);
+    sub.connect(sg);
+    sg.connect(this.out);
+    sub.start(now);
+    sub.stop(now + 2.7);
   }
 
   playDogBark() {
@@ -679,32 +968,6 @@ export class SoundManager {
     osc.stop(now + 0.34);
   }
 
-  playDrinkSlurp() {
-    if (!this.initialized || this.muted) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const filter = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(450, now);
-    osc.frequency.linearRampToValueAtTime(780, now + 0.22);
-    osc.frequency.exponentialRampToValueAtTime(320, now + 0.38);
-
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(800, now);
-    filter.Q.setValueAtTime(4.0, now);
-
-    gain.gain.setValueAtTime(0.01, now);
-    gain.gain.linearRampToValueAtTime(0.25, now + 0.15);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.out);
-    osc.start(now);
-    osc.stop(now + 0.42);
-  }
 
   playPinballJackpot() {
     if (!this.initialized || this.muted) return;
@@ -1124,19 +1387,56 @@ export class SoundManager {
     this.playTone(freq, 0.25, 'triangle', 0.25);
   }
 
-  speak(text) {
-    if (!('speechSynthesis' in window) || this.muted) return;
+  // Spoken lines via the browser's speech engine. Lines that arrive while another
+  // is still playing are dropped unless they are more important, so rapid-fire
+  // reactions no longer cut each other off mid-word.
+  speak(text, opts = {}) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || this.muted || !text) return;
+    const priority = opts.priority ?? 1;
+    const synth = window.speechSynthesis;
+    const nowMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    const busy = synth.speaking && nowMs - this.lastSpeech.at < 4;
+    if (busy) {
+      if (text === this.lastSpeech.text) return;
+      if (priority <= this.lastSpeech.priority && nowMs - this.lastSpeech.at < 1.6) return;
+    }
+    const voiceVol = faderToGain(this.settings.voice) * faderToGain(this.settings.master);
+    if (voiceVol <= 0.001) return;
     try {
-      window.speechSynthesis.cancel();
+      synth.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'zh-TW';
-      utter.rate = 1.35;
-      utter.pitch = 1.15;
-      utter.volume = 0.85;
-      window.speechSynthesis.speak(utter);
+      const voice = this.pickVoice();
+      if (voice) utter.voice = voice;
+      utter.rate = opts.rate ?? 1.3;
+      utter.pitch = opts.pitch ?? 1.1;
+      utter.volume = Math.min(1, Math.sqrt(voiceVol));
+      utter.onstart = () => this.duckMusic(true);
+      utter.onend = utter.onerror = () => this.duckMusic(false);
+      this.lastSpeech = { text, at: nowMs, priority };
+      synth.speak(utter);
     } catch (e) {
       console.warn("Speech synthesis error", e);
     }
+  }
+
+  pickVoice() {
+    const synth = window.speechSynthesis;
+    if (this._voice !== undefined && this._voiceCount === synth.getVoices?.().length) return this._voice;
+    const voices = synth.getVoices?.() || [];
+    this._voiceCount = voices.length;
+    const norm = v => (v.lang || '').toLowerCase().replace('_', '-');
+    this._voice = voices.find(v => norm(v) === 'zh-tw')
+      || voices.find(v => norm(v).startsWith('zh-hant'))
+      || voices.find(v => norm(v) === 'zh-hk')
+      || voices.find(v => norm(v).startsWith('zh'))
+      || null;
+    return this._voice;
+  }
+
+  duckMusic(on) {
+    if (!this.ctx || !this.musicDuck) return;
+    this.musicDuck.gain.setTargetAtTime(on ? 0.45 : 1, this.ctx.currentTime, on ? 0.08 : 0.4);
   }
 
   playEggCrack() {
@@ -1252,59 +1552,13 @@ export class SoundManager {
     }
     if (this.bgmPlaying || this.muted || !this.initialized) return;
     this.bgmPlaying = true;
-
-    // Retro Taiwanese 80s City-Pop / Arcade Funky Bass loop
-    const chords = [
-      [261.63, 329.63, 392.00], // C
-      [220.00, 261.63, 329.63], // Am
-      [174.61, 220.00, 261.63], // F
-      [196.00, 246.94, 293.66], // G
-    ];
-
-    const bassNotes = [130.81, 110.00, 87.31, 98.00];
-    let step = 0;
-
-    const playBeat = () => {
-      if (!this.bgmPlaying || this.muted) return;
-      const now = this.ctx.currentTime;
-      const chordIdx = Math.floor(step / 4) % chords.length;
-      const beatInChord = step % 4;
-
-      // Bass note on each beat
-      const bassOsc = this.ctx.createOscillator();
-      const bassGain = this.ctx.createGain();
-      bassOsc.type = 'triangle';
-      bassOsc.frequency.setValueAtTime(bassNotes[chordIdx] * (beatInChord === 2 ? 1.5 : 1), now);
-      bassGain.gain.setValueAtTime(0.09, now);
-      bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-      bassOsc.connect(bassGain);
-      bassGain.connect(this.out);
-      bassOsc.start(now);
-      bassOsc.stop(now + 0.26);
-
-      // Hi-hat noise on every 8th
-      if (step % 2 === 1) {
-        const hhOsc = this.ctx.createOscillator();
-        const hhGain = this.ctx.createGain();
-        hhOsc.type = 'square';
-        hhOsc.frequency.setValueAtTime(8000, now);
-        hhGain.gain.setValueAtTime(0.02, now);
-        hhGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
-        hhOsc.connect(hhGain);
-        hhGain.connect(this.out);
-        hhOsc.start(now);
-        hhOsc.stop(now + 0.06);
-      }
-
-      step++;
-      this.bgmTimer = setTimeout(playBeat, 260); // ~115 BPM
-    };
-
-    playBeat();
+    // The radio replaces the soundtrack while a station is on.
+    if (this.currentRadioStationIndex === 0) this.bgm?.start();
   }
 
   stopBGM() {
     this.bgmPlaying = false;
+    this.bgm?.stop();
     if (this.bgmTimer) {
       clearTimeout(this.bgmTimer);
       this.bgmTimer = null;
@@ -1314,12 +1568,99 @@ export class SoundManager {
   toggleMute() {
     this.muted = !this.muted;
     if (this.muted) {
-      if (this.engineGain) this.engineGain.gain.setValueAtTime(0, this.ctx.currentTime);
+      if (this.engineGain && this.ctx) this.engineGain.gain.setValueAtTime(0, this.ctx.currentTime);
+      if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
       this.stopBGM();
+      this.stopRadioStation();
     } else {
       this.startBGM();
+      if (this.currentRadioStationIndex !== 0) this.startRadioPlayback(this.radioStations[this.currentRadioStationIndex]);
     }
+    this.applyVolumes();
+    saveAudioSettings({ ...this.settings, muted: this.muted });
     return this.muted;
+  }
+
+  // Coin / UI pickup blip (two bright rising notes).
+  playCoinPickup() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [[987.77, 0], [1318.51, 0.07]].forEach(([f, d]) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(f, now + d);
+      gain.gain.setValueAtTime(0.0001, now + d);
+      gain.gain.linearRampToValueAtTime(0.07, now + d + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + d + (d ? 0.22 : 0.08));
+      osc.connect(gain);
+      gain.connect(this.out);
+      osc.start(now + d);
+      osc.stop(now + d + 0.24);
+    });
+  }
+
+  // Cash register "ka-ching": drawer clack + two bell strikes.
+  playCash() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const click = this.ctx.createBufferSource();
+    click.buffer = this.whiteNoiseBuffer();
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.value = 2500;
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.18, now);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    click.connect(hp);
+    hp.connect(cg);
+    cg.connect(this.out);
+    click.start(now, Math.random());
+    click.stop(now + 0.06);
+    [[2093, 0.06], [2637, 0.13]].forEach(([f, d]) => {
+      [1, 2.76].forEach((ratio, k) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f * ratio, now + d);
+        gain.gain.setValueAtTime(k ? 0.03 : 0.12, now + d);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + d + (k ? 0.15 : 0.5));
+        osc.connect(gain);
+        gain.connect(this.out);
+        osc.start(now + d);
+        osc.stop(now + d + 0.52);
+      });
+    });
+  }
+
+  // Soft body/cargo thud (boba cup hitting the rack, pedestrians bumping).
+  playCrashThud() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(150, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.14);
+    gain.gain.setValueAtTime(0.3, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(this.out);
+    osc.start(now);
+    osc.stop(now + 0.2);
+    const n = this.ctx.createBufferSource();
+    n.buffer = this.whiteNoiseBuffer();
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 700;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.12, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    n.connect(lp);
+    lp.connect(ng);
+    ng.connect(this.out);
+    n.start(now, Math.random());
+    n.stop(now + 0.12);
   }
 
   // Police whistle for pedestrian enforcement (嗶——！嗶！)
@@ -1681,7 +2022,10 @@ export class SoundManager {
     const station = this.radioStations[idx];
 
     if (idx !== 0 && !this.muted) {
+      this.bgm?.stop();
       this.startRadioPlayback(station);
+    } else if (idx === 0 && this.bgmPlaying && !this.muted) {
+      this.bgm?.start();
     }
     return station;
   }
@@ -1737,7 +2081,7 @@ export class SoundManager {
 
     this.radioNoiseNode.connect(filter);
     filter.connect(this.radioNoiseGain);
-    this.radioNoiseGain.connect(this.out);
+    this.radioNoiseGain.connect(this.musicOut);
     this.radioNoiseNode.start();
 
     // 2. Initial radio alert beeps
@@ -1752,7 +2096,7 @@ export class SoundManager {
         g.gain.setValueAtTime(0.12, now + idx * 0.12);
         g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.1);
         osc.connect(g);
-        g.connect(this.out);
+        g.connect(this.musicOut);
         osc.start(now + idx * 0.12);
         osc.stop(now + idx * 0.12 + 0.12);
       });
@@ -1783,7 +2127,7 @@ export class SoundManager {
         kickGain.gain.setValueAtTime(0.28, now);
         kickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
         kickOsc.connect(kickGain);
-        kickGain.connect(this.out);
+        kickGain.connect(this.musicOut);
         kickOsc.start(now);
         kickOsc.stop(now + 0.11);
       } else {
@@ -1795,7 +2139,7 @@ export class SoundManager {
         hhGain.gain.setValueAtTime(0.03, now);
         hhGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
         hhOsc.connect(hhGain);
-        hhGain.connect(this.out);
+        hhGain.connect(this.musicOut);
         hhOsc.start(now);
         hhOsc.stop(now + 0.06);
       }
@@ -1818,7 +2162,7 @@ export class SoundManager {
 
       bOsc.connect(bFilter);
       bFilter.connect(bGain);
-      bGain.connect(this.out);
+      bGain.connect(this.musicOut);
       bOsc.start(now);
       bOsc.stop(now + 0.21);
 
@@ -1860,7 +2204,7 @@ export class SoundManager {
 
         osc.connect(filter);
         filter.connect(gain);
-        gain.connect(this.out);
+        gain.connect(this.musicOut);
         osc.start(now + i * 0.02);
         osc.stop(now + 1.4);
       });
@@ -1874,7 +2218,7 @@ export class SoundManager {
       kGain.gain.setValueAtTime(0.18, now);
       kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       kick.connect(kGain);
-      kGain.connect(this.out);
+      kGain.connect(this.musicOut);
       kick.start(now);
       kick.stop(now + 0.17);
 

@@ -1096,6 +1096,10 @@ export class TaiwanSandboxSystem {
   }
 
   speakVoice(text) {
+    if (this.sound?.speak) {
+      this.sound.speak(text, { rate: 1.25, pitch: 1.15 });
+      return;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();

@@ -4090,3 +4090,51 @@ test('blade sign slots stay clear of window cages and balconies', () => {
     }
   }
 });
+
+test('Audio polish: mixer settings, ambience helpers and sfx repeat guard', async () => {
+  const { normalizeAudioSettings, faderToGain, DEFAULT_AUDIO_SETTINGS } = await import('../src/audio/AudioSettings.js');
+  const { passByGain, dopplerRatio, weatherAmbience, nearestVehicle } = await import('../src/audio/Ambience.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+
+  // Settings are clamped and fall back to defaults.
+  const s = normalizeAudioSettings({ master: 2, music: -1, sfx: 'x', voice: 0.3, muted: 1 });
+  assert.equal(s.master, 1);
+  assert.equal(s.music, 0);
+  assert.equal(s.sfx, DEFAULT_AUDIO_SETTINGS.sfx);
+  assert.equal(s.voice, 0.3);
+  assert.equal(s.muted, true);
+  assert.ok(faderToGain(0.5) < 0.5 && faderToGain(1) === 1 && faderToGain(0) === 0, 'fader curve is perceptual');
+
+  // Passing vehicles get louder as they close in, silent far away; Doppler raises pitch on approach.
+  assert.equal(passByGain(30), 0);
+  assert.ok(passByGain(4) > passByGain(12));
+  assert.ok(dopplerRatio(15) > 1 && dopplerRatio(-15) < 1);
+  assert.ok(weatherAmbience('TYPHOON').rain > weatherAmbience('RAIN_NIGHT').rain);
+  assert.equal(weatherAmbience('UNKNOWN').rain, 0);
+
+  // Nearest vehicle: at heading 0 a car at world +X is on the rider's screen-left (negative pan).
+  const traffic = { tourBuses: [{ mesh: { position: { x: 5, z: 0 }, visible: true } }], grandmas: [{ mesh: { position: { x: 0, z: 40 }, visible: true } }] };
+  const near = nearestVehicle(traffic, { x: 0, z: 0 }, 0, ['tourBuses', 'grandmas']);
+  assert.ok(near && Math.abs(near.dist - 5) < 1e-6, 'finds the bus 5 m away');
+  assert.ok(near.side < -0.9, 'bus at +X pans left');
+  assert.equal(near.heavy, true);
+  assert.equal(nearestVehicle(traffic, { x: 100, z: 100 }, 0, ['tourBuses']), null);
+
+  // Methods the game calls exist, and same-sound repeats within the guard window are dropped.
+  const sound = new SoundManager();
+  for (const m of ['playCoinPickup', 'playCash', 'playCrashThud', 'playThunderRumble', 'setVolume', 'tick', 'setWeather']) {
+    assert.equal(typeof sound[m], 'function', `SoundManager has ${m}`);
+  }
+  let calls = 0;
+  const proto = Object.getPrototypeOf(sound);
+  const original = proto.playDogBark;
+  proto.playDogBark = function () { calls++; };
+  const fresh = new SoundManager();
+  fresh.ctx = { currentTime: 0 };
+  fresh.playDogBark();
+  fresh.playDogBark();
+  fresh.ctx.currentTime = 1;
+  fresh.playDogBark();
+  proto.playDogBark = original;
+  assert.equal(calls, 2, 'second bark within 0.6 s is dropped, later bark plays');
+});

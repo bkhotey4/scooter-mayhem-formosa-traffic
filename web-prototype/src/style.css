@@ -3634,6 +3634,11 @@ body.touch-enabled .touch-controls,
   text-align: left;
 }
 .pause-quick-btn:hover { background: #ffffff22; border-color: var(--amber); }
+.pause-audio { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 12px; margin: 0 0 10px; }
+.pause-audio label { display: grid; grid-template-columns: 6.5em 1fr 2.6em; align-items: center; gap: 6px; font-size: 12px; color: #f6e7cb; text-align: left; }
+.pause-audio input[type="range"] { width: 100%; accent-color: var(--amber); }
+.pause-audio output { font-variant-numeric: tabular-nums; color: #bacfc5; text-align: right; }
+@media (max-width: 520px) { .pause-audio { grid-template-columns: 1fr; } }
 @media (max-width: 600px) {
   .hud-minimal .minimal-hint { display: none; }
 }
