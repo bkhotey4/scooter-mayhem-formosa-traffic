@@ -16,3 +16,14 @@ export function cameraProfile(mode) {
 export function isTypingTarget(target) {
   return !!target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
+
+export const MAX_COMBO_BADGES = 3;
+
+// Text for a stunt/combo badge. Titles that already carry 【】 are not wrapped
+// again, and zero-point notices (stop reached, HUD toggles) show no "+0".
+export function comboBadgeText(title, pts = 0, mult = 1) {
+  const t = String(title).trim();
+  const label = /^【[^【】]*】/.test(t) ? t : `【${t}】`;
+  if (!(pts > 0)) return label;
+  return mult > 1 ? `${label} +${pts} ×${mult}` : `${label} +${pts}`;
+}

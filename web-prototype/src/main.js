@@ -21,7 +21,7 @@ import { StoryDirector } from './game/StoryDirector.js';
 import { ShiftManager } from './game/ShiftManager.js';
 import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
-import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
+import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
@@ -813,7 +813,7 @@ class GameApp {
         if (count >= 5) this.sound?.speak('哇靠！整排都倒了！');
       };
     }
-    this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound });
+    this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
     if (this.story.dom?.objective) this.leftStack?.append(this.story.dom.objective);
 
     // Apply initial equipped visual upgrades & character outfit styling
@@ -1126,6 +1126,12 @@ class GameApp {
     window.addEventListener('keydown', (e) => {
       if (isTypingTarget(e.target)) return;
       if (e.repeat) return;
+      // Enter/Space takes the main action of an open result dialog, so riders
+      // can chain orders without reaching for the mouse.
+      if (e.key === 'Enter' || e.key === ' ') {
+        const btn = this.resultDialogAction();
+        if (btn) { e.preventDefault(); btn.click(); return; }
+      }
       if (e.key.toLowerCase() === 'm') { e.preventDefault(); this.worldMap.toggle(); return; }
       if (this.mapOpen) {
         if (e.key === 'Escape') { e.preventDefault(); this.worldMap.close(); }
@@ -1241,6 +1247,15 @@ class GameApp {
     this.bannerTimer = setTimeout(() => {
       this.ui.countyBanner.classList.add('hidden');
     }, 3800);
+  }
+
+  // Primary button of the order summary, failed order or shift report, if one is open.
+  resultDialogAction() {
+    const open = (el) => el && !el.classList.contains('hidden');
+    if (open(this.ui.summaryModal)) return this.ui.btnNext;
+    if (open(this.ui.gameoverModal)) return this.ui.btnRetry;
+    if (open(this.ui.shiftModal)) return document.getElementById('btn-shift-again');
+    return null;
   }
 
   setPaused(paused) {
@@ -1369,8 +1384,11 @@ class GameApp {
   showComboPopup(title, pts, mult = 1) {
     const badge = document.createElement('div');
     badge.className = 'combo-badge';
-    badge.innerText = mult > 1 ? `【${title}】 +${pts} ×${mult}` : `【${title}】 +${pts}`;
-    this.ui.comboContainer.appendChild(badge);
+    badge.innerText = comboBadgeText(title, pts, mult);
+    // Keep the road visible: at most three badges, newest at the bottom.
+    const box = this.ui.comboContainer;
+    while (box.childElementCount >= MAX_COMBO_BADGES) box.firstElementChild.remove();
+    box.appendChild(badge);
 
     setTimeout(() => {
       if (badge.parentNode) badge.parentNode.removeChild(badge);
@@ -1690,7 +1708,7 @@ class GameApp {
       if (this.ui.goScore) this.ui.goScore.innerText = data?.score ?? 0;
       if (this.ui.goEarnings) this.ui.goEarnings.innerText = `$ ${data?.earnings ?? 0}`;
       this.shift.recordFail();
-      this.ui.btnRetry.textContent = this.shift.active ? '📦 接下一單（班表繼續）' : '🔄 重新挑戰！';
+      this.ui.btnRetry.innerHTML = (this.shift.active ? '📦 接下一單（班表繼續）' : '🔄 重新挑戰！') + '<span class="key-hint">Enter</span>';
       if (this.ui.gameoverModal) this.ui.gameoverModal.classList.remove('hidden');
       this.sound?.updateEngine(0, false);
     }
@@ -2505,6 +2523,12 @@ class GameApp {
     }
     this.lastFrameTime = now;
     const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
+    const menuUp = this.running && !active;
+    if (menuUp !== this.menuUp) {
+      this.menuUp = menuUp;
+      document.body.classList.toggle('menu-open', menuUp);
+    }
     this.artDirection.update(dt, this.controller.position);
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);

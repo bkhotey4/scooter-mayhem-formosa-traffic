@@ -4056,3 +4056,36 @@ body:not(.hud-minimal) .hud-left-stack { top: 172px; }
   .start-step-btn { padding: 9px 10px; font-size: 13px; }
   .start-three-col .start-col-box { padding: 14px 12px !important; }
 }
+
+/* Menus and result dialogs: tips, subtitles and phone calls wait behind them. */
+body.menu-open .tut-tip,
+body.menu-open .tut-subtitle,
+body.menu-open .story-call { visibility: hidden; }
+
+/* Keyboard shortcut chip on dialog buttons. */
+.key-hint {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 1px 7px;
+  font-size: 0.62em;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  vertical-align: middle;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  opacity: 0.7;
+}
+
+/* Laptop-height screens: the order summary fits without scrolling. */
+@media (max-height: 820px) {
+  .summary-box { padding: 16px 28px; }
+  .summary-box .modal-title { margin-bottom: 4px; }
+  .summary-box .rank-stamp { font-size: 40px; padding: 0 22px; margin-bottom: 6px; }
+  .summary-box .rank-badge-row { margin-bottom: 8px; }
+  .summary-box .summary-details { padding-top: 10px; padding-bottom: 10px; margin-bottom: 8px; }
+  .summary-box .detail-row { margin-bottom: 4px; }
+  .summary-box .payout-breakdown { margin: 0 0 8px; padding: 6px 12px; line-height: 1.5; }
+  .summary-box .order-note-archive-box,
+  .summary-box .customer-quote-box { margin: 0 0 8px; padding-top: 6px; padding-bottom: 6px; }
+  .summary-box .btn-primary-start { padding-top: 10px; padding-bottom: 10px; margin-top: 4px; }
+}

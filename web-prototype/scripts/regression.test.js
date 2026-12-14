@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -7,7 +8,7 @@ import { GameMode, CARGO_TYPES, firstOrderAhead } from '../src/game/GameMode.js'
 import { UpgradeShop } from '../src/game/UpgradeShop.js';
 import { CountySystem } from '../src/game/CountySystem.js';
 import { bodyShell, createDetailedCar } from '../src/models/VehicleModels.js';
-import { dampedSpring, cameraProfile, isTypingTarget } from '../src/game/RideFeedback.js';
+import { dampedSpring, cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from '../src/game/RideFeedback.js';
 import { CHARACTER_OUTFITS, getOutfit } from '../src/game/CharacterOutfits.js';
 
 // These tests simulate physics/state directly, with no browser or audio device.
@@ -4089,4 +4090,31 @@ test('blade sign slots stay clear of window cages and balconies', () => {
       assert.ok(Math.abs(slot) < width / 2 - 0.2, 'on the façade');
     }
   }
+});
+
+test('combo badges never double the 【】 brackets or show +0', () => {
+  assert.equal(comboBadgeText('【粉紅超跑神力加持】媽祖保庇大吉！', 1500, 2.5), '【粉紅超跑神力加持】媽祖保庇大吉！ +1500 ×2.5');
+  assert.equal(comboBadgeText('【粉紅超跑大吉大利】', 5400, 3), '【粉紅超跑大吉大利】 +5400 ×3');
+  assert.equal(comboBadgeText('水溝蓋跑法', 300), '【水溝蓋跑法】 +300');
+  assert.equal(comboBadgeText('📍 第 1 站送達！', 0), '【📍 第 1 站送達！】');
+  assert.ok(MAX_COMBO_BADGES >= 2 && MAX_COMBO_BADGES <= 4);
+});
+
+test('story call lines hold while a menu is open', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  let held = true;
+  const story = new StoryDirector({ sandbox: { quests: [], prologueActive: false }, gameMode: { state: 'DELIVERING' }, tutorial: null, sound: null, isHeld: () => held });
+  let done = false;
+  story.wait(200).then(() => { done = true; });
+  await new Promise(r => setTimeout(r, 450));
+  assert.equal(done, false, 'no time passes while held');
+  held = false;
+  await new Promise(r => setTimeout(r, 450));
+  assert.equal(done, true);
+});
+
+test('HUD cargo gauge labels and next-order button exist in the page', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const id of ['cargo-title', 'cargo-stat1-label', 'cargo-stat2-label']) assert.match(html, new RegExp(`id="${id}"`));
+  assert.doesNotMatch(html, /時間加成 \+35秒/, 'button must not promise a time bonus the game does not give');
 });
