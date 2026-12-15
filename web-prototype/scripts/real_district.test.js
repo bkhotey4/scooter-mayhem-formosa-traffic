@@ -390,7 +390,10 @@ test('story: the racer keeps to the right of the street route and finishes on ti
 
 test('movers: every moving actor gets a spawn record at the start', () => {
   const segs = movingActorSegments({ x: 12, z: -7 });
-  assert.equal(segs.length, Object.values(MOVING_ACTORS).reduce((a, b) => a + b, 0));
+  // One record each, except the commuter pack, which is a single record with a head count.
+  assert.equal(segs.length, Object.values(MOVING_ACTORS).reduce((a, b) => a + b, 0) - MOVING_ACTORS.commuter + 1);
+  assert.equal(segs.filter(s => s.commuters).length, 1);
+  assert.equal(segs.find(s => s.commuters).commuters, MOVING_ACTORS.commuter);
   assert.equal(segs.filter(s => s.hasGrandma).length, MOVING_ACTORS.grandma);
   assert.ok(segs.filter(s => s.hasGarbageTruck).every(s => s.garbageX === 12 && s.garbageZ === -7));
   assert.equal(new Set(segs).size, segs.length, 'records are separate objects');

@@ -371,7 +371,8 @@ export const STREET_EVENTS = [
   // Things lying on or standing in the carriageway, turned to the street they are on.
   { type: 'steelPlate', count: 5, where: 'kerb', inset: 2.7, kinds: ['secondary', 'tertiary'], minWidth: 9 },
   { type: 'firecrackers', count: 2, where: 'centre', kinds: ['tertiary', 'residential'], minWidth: 6 },
-  { type: 'templeParade', count: 1, where: 'kerb', inset: 2.6, kinds: ['secondary', 'tertiary'], minWidth: 10 }
+  { type: 'templeParade', count: 1, where: 'kerb', inset: 2.6, kinds: ['secondary', 'tertiary'], minWidth: 10 },
+  { type: 'checkpoint', count: 1, where: 'kerb', inset: 1.5, kinds: ['secondary'], minWidth: 10, solid: [1.1, 1.1] }
 ];
 
 // options: isRoad(x, z), isBuilding(x, z), blocked(x, z), avoid [{x, z}] (start, drop-offs, stop lines),
@@ -448,13 +449,14 @@ export function eventSegment(e) {
     case 'firecrackers': return { hasFirecrackers: true, firecrackerX: x, firecrackerZ: z, face: rot };
     // The palanquin takes the kerb lane and sways a little; traffic eases round it.
     case 'templeParade': return { hasTempleParade: true, templeX: x, templeZ: z, face: rot, templeSway: 1.3 };
+    case 'checkpoint': return { hasPoliceCheckpoint: true, policeX: x, policeZ: z, face: rot };
     default: return null;
   }
 }
 
 // Segment records for the actors that ride the streets rather than stand on
 // them. They all start at `at`; TrafficSystem.putOnRails gives each its lane.
-export const MOVING_ACTORS = { grandma: 4, garbageTruck: 2, rivalMonkey: 2, gasScooter: 3, tricycle: 3, pinkSupercar: 1 };
+export const MOVING_ACTORS = { grandma: 4, garbageTruck: 2, rivalMonkey: 2, gasScooter: 3, tricycle: 3, pinkSupercar: 1, commuter: 5 };
 
 export function movingActorSegments(at, counts = MOVING_ACTORS) {
   const { x, z } = at, out = [];
@@ -465,6 +467,7 @@ export function movingActorSegments(at, counts = MOVING_ACTORS) {
   add(counts.gasScooter, { hasGasScooter: true, gasX: x, gasZ: z });
   add(counts.tricycle, { hasTricycle: true, tricycleX: x, tricycleZ: z });
   add(counts.pinkSupercar, { hasPinkSupercar: true, mazuX: x, mazuZ: z });
+  if (counts.commuter) out.push({ commuters: counts.commuter, commuterX: x, commuterZ: z }); // one pack, riding together
   return out;
 }
 
