@@ -196,6 +196,13 @@ export class TrafficSystem {
       [this.pinkSupercars, ['primary'], 12, 0]
     ];
     const rails = [];
+    const avenue = pick(['primary', 'secondary'], 10, 5);
+    this.commuterScooters.forEach((e, i) => {
+      if (!avenue) return;
+      e.rail = { lane: avenue, s: Math.min(avenue.len - 1, avenue.len * 0.2 + i * 7), side: [0.4, 1.9, -0.5, 1.2, 2.4][i % 5], minWidth: 10, speed: 0, length: 2 };
+      const heading = this.rideAlong(e, e.pos, 0);
+      e.mesh.rotation.y = heading;
+    });
     plans.forEach(([list, kinds, minWidth, side], k) => list.forEach((e, i) => {
       const lane = pick(kinds, minWidth, i * 3 + k);
       if (!lane) return;
@@ -246,6 +253,9 @@ export class TrafficSystem {
   // The events described by street-segment records (positions come from the records).
   spawnSegmentEvents(streetSegments = []) {
     streetSegments.forEach(seg => {
+      // The rush-hour scooter pack, when a record asks for it (real districts;
+      // the original avenue places its own in spawnAvenueEvents).
+      for (let c = 0; c < (seg.commuters || 0); c++) this.spawnCommuter(c, seg.commuterX, seg.commuterZ);
       // 1. Double-Parked Alphard / Van with dynamic opening doors
       if (seg.hasAlphard) {
         const van = this.factory.createAlphardVan();
@@ -745,27 +755,29 @@ export class TrafficSystem {
     });
   }
 
+  spawnCommuter(c, spawnX, spawnZ) {
+    const commuter = this.factory.createPlayerScooter({ lights: false });
+    // A mixed pack of everyday scooters rather than five copies of the player's.
+    commuter.userData.setVehicle?.(['haomai', 'many', 'cygnus', 'breeze50', 'vespa'][c % 5]);
+    commuter.position.set(spawnX, 0, spawnZ);
+    commuter.scale.set(0.92, 0.92, 0.92);
+    this.scene.add(commuter);
+
+    this.commuterScooters.push({
+      mesh: commuter,
+      pos: commuter.position,
+      speed: 9.0 + Math.random() * 3.5, // 32 - 45 km/h
+      laneX: spawnX,
+      swayTimer: Math.random() * 5,
+      dodgeAwarded: false
+    });
+  }
+
   // Events hand-placed on the original city's avenue.
   spawnAvenueEvents() {
     // 18. Commuter Scooter Swarm (台北橋機車瀑布通勤大潮)
     for (let c = 0; c < 5; c++) {
-      const commuter = this.factory.createPlayerScooter({ lights: false });
-      // A mixed pack of everyday scooters rather than five copies of the player's.
-      commuter.userData.setVehicle?.(['haomai', 'many', 'cygnus', 'breeze50', 'vespa'][c % 5]);
-      const spawnX = (c % 2 === 0 ? -2.6 : 2.6) + (Math.random() - 0.5) * 1.6;
-      const spawnZ = -120 + c * 50;
-      commuter.position.set(spawnX, 0, spawnZ);
-      commuter.scale.set(0.92, 0.92, 0.92);
-      this.scene.add(commuter);
-
-      this.commuterScooters.push({
-        mesh: commuter,
-        pos: commuter.position,
-        speed: 9.0 + Math.random() * 3.5, // 32 - 45 km/h
-        laneX: spawnX,
-        swayTimer: Math.random() * 5,
-        dodgeAwarded: false
-      });
+      this.spawnCommuter(c, (c % 2 === 0 ? -2.6 : 2.6) + (Math.random() - 0.5) * 1.6, -120 + c * 50);
     }
 
     // 25. Ghost-Cutting Vegetable Market Grandmas (菜市場三寶阿嬤 50cc)
@@ -2523,12 +2535,12 @@ export class TrafficSystem {
       cs.speed = cs.speed || 0;
       cs.laneX = cs.laneX ?? cs.pos.x;
       // Commuters ride steadily forward
-      cs.pos.z += cs.speed * dt;
-      cs.pos.x = cs.laneX + Math.sin(cs.swayTimer * 1.5) * 0.4;
+      const commuterHeading = this.rideAlong(cs, cs.pos, cs.speed * dt, { base: cs.laneX, offset: Math.sin(cs.swayTimer * 1.5) * 0.4 }, false);
       if (cs.mesh) cs.mesh.position.copy(cs.pos);
+      if (cs.rail && cs.mesh) cs.mesh.rotation.y = commuterHeading;
 
       // Wrap around world
-      if (cs.pos.z > 175) {
+      if (!cs.rail && cs.pos.z > 175) {
         cs.pos.z = -175;
       }
 
@@ -3798,6 +3810,9 @@ export class TrafficSystem {
 
     // 37. Update Taiwanese Yellow Garbage Trucks (黃色垃圾壓縮車巡迴與少女的祈禱)
     this.garbageTrucks.forEach(truck => {
+      // Trucks from street records (and those on real-street rails) are driven by
+      // the update further up; without a dirZ this loop turned their z into NaN.
+      if (truck.dirZ === undefined) return;
       // Advance along lane
       truck.pos.z += truck.dirZ * truck.speed * dt;
       if (truck.dirZ < 0 && truck.pos.z < truck.minZ) {

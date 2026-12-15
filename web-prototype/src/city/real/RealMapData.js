@@ -371,7 +371,8 @@ export const STREET_EVENTS = [
   // Things lying on or standing in the carriageway, turned to the street they are on.
   { type: 'steelPlate', count: 5, where: 'kerb', inset: 2.7, kinds: ['secondary', 'tertiary'], minWidth: 9 },
   { type: 'firecrackers', count: 2, where: 'centre', kinds: ['tertiary', 'residential'], minWidth: 6 },
-  { type: 'templeParade', count: 1, where: 'kerb', inset: 2.6, kinds: ['secondary', 'tertiary'], minWidth: 10 }
+  { type: 'templeParade', count: 1, where: 'kerb', inset: 2.6, kinds: ['secondary', 'tertiary'], minWidth: 10 },
+  { type: 'checkpoint', count: 1, where: 'kerb', inset: 1.5, kinds: ['secondary'], minWidth: 10, solid: [1.1, 1.1] }
 ];
 
 // options: isRoad(x, z), isBuilding(x, z), blocked(x, z), avoid [{x, z}] (start, drop-offs, stop lines),
@@ -448,13 +449,14 @@ export function eventSegment(e) {
     case 'firecrackers': return { hasFirecrackers: true, firecrackerX: x, firecrackerZ: z, face: rot };
     // The palanquin takes the kerb lane and sways a little; traffic eases round it.
     case 'templeParade': return { hasTempleParade: true, templeX: x, templeZ: z, face: rot, templeSway: 1.3 };
+    case 'checkpoint': return { hasPoliceCheckpoint: true, policeX: x, policeZ: z, face: rot };
     default: return null;
   }
 }
 
 // Segment records for the actors that ride the streets rather than stand on
 // them. They all start at `at`; TrafficSystem.putOnRails gives each its lane.
-export const MOVING_ACTORS = { grandma: 4, garbageTruck: 2, rivalMonkey: 2, gasScooter: 3, tricycle: 3, pinkSupercar: 1 };
+export const MOVING_ACTORS = { grandma: 4, garbageTruck: 2, rivalMonkey: 2, gasScooter: 3, tricycle: 3, pinkSupercar: 1, commuter: 5 };
 
 export function movingActorSegments(at, counts = MOVING_ACTORS) {
   const { x, z } = at, out = [];
@@ -465,5 +467,30 @@ export function movingActorSegments(at, counts = MOVING_ACTORS) {
   add(counts.gasScooter, { hasGasScooter: true, gasX: x, gasZ: z });
   add(counts.tricycle, { hasTricycle: true, tricycleX: x, tricycleZ: z });
   add(counts.pinkSupercar, { hasPinkSupercar: true, mazuX: x, mazuZ: z });
+  if (counts.commuter) out.push({ commuters: counts.commuter, commuterX: x, commuterZ: z }); // one pack, riding together
+  return out;
+}
+
+// Two-stage left turn waiting boxes (待轉區): one in front of each signalled
+// approach of a wide street, just past its crossing on the kerb side. A rider
+// turning left off the other street pulls in here and leaves with this
+// approach's green. stops: [{ x, z, dx, dz, half, road }] (see signal posts).
+// Returns [{ x, z, heading, radius }]; heading is the way the rider leaves.
+export const HOOK_TURN_KINDS = ['primary', 'secondary', 'tertiary'];
+
+export function hookTurnBoxSpots(stops, { isRoad, bounds = null, minHalf = 4.5, ahead = 6.4, kinds = HOOK_TURN_KINDS } = {}) {
+  const out = [];
+  for (const stop of stops) {
+    if (stop.half < minHalf || !kinds.includes(stop.road?.kind)) continue;
+    if (/圓環/.test(stop.road?.name || '')) continue; // nobody waits to turn left on a roundabout
+    const lat = stop.half - 1.8; // right of travel is (-dz, dx)
+    const x = stop.x + stop.dx * ahead - stop.dz * lat, z = stop.z + stop.dz * ahead + stop.dx * lat;
+    // The whole painted box (3.0 m across, 2.4 m deep) has to lie on the carriageway.
+    const corners = [[0, 0], [1.4, 1.1], [-1.4, 1.1], [1.4, -1.1], [-1.4, -1.1]];
+    if (isRoad && !corners.every(([a, f]) => isRoad(x + stop.dx * f - stop.dz * a, z + stop.dz * f + stop.dx * a))) continue;
+    if (bounds && (x < bounds.minX + 8 || x > bounds.maxX - 8 || z < bounds.minZ + 8 || z > bounds.maxZ - 8)) continue; // the rider cannot reach the margin
+    if (out.some(b => Math.hypot(b.x - x, b.z - z) < 6)) continue;
+    out.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, heading: Math.atan2(stop.dx, stop.dz), radius: 2.2 });
+  }
   return out;
 }
