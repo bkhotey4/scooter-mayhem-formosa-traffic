@@ -6692,3 +6692,25 @@ test('gas station, shrine, repair shop and tea shop stand off the road and still
   for (let z = 272; z > 252; z -= 0.4) { rider.position.set(68, 0, z); traffic.update(0.05, rider); }
   assert.ok(items.tea.cooldown > 0, 'tea shop serves a passing rider');
 });
+
+test('the music centre stands beside its road, with the landmark point and bonus still on it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS, LANDMARKS, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const scene = new THREE.Scene(), factory = new ModelFactory(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const road = ROADS.find(r => r.x1 === 310 && r.x2 === 310);
+  const edge = 310 + road.width / 2;
+  assert.deepEqual(LANDMARKS.find(l => l.id === 'tmc'), { id: 'tmc', name: LANDMARKS.find(l => l.id === 'tmc').name, x: 310, z: 60 });
+  // (The landmark's own sign post, 0.6 m wide, still stands at the point.)
+  const blocking = colliders.filter(c => c.maxX - c.minX > 2 && c.maxX > 310 - road.width / 2 && c.minX < edge && c.maxZ > 40 && c.minZ < 80);
+  assert.deepEqual(blocking, [], 'no building on the carriageway at the landmark');
+  const hall = scene.getObjectByName('taipeiMusicCenter');
+  assert.ok(new THREE.Box3().setFromObject(hall).min.x > edge + 2.6, 'hall and stage are behind the pavement');
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.equal(traffic.musicCenters[0].mesh, hall);
+  const rider = { position: new THREE.Vector3(306.5, 0, 60), getSpeedKmH: () => 40, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  traffic.update(0.05, rider);
+  assert.ok(traffic.musicCenters[0].cooldown > 0, 'riding through the landmark point still starts the rock festival');
+});
