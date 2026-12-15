@@ -301,3 +301,33 @@ test('Audio pass 16: radio stations play arranged patterns', async () => {
   s.radioEvent({ type: 'kick' }, 0, 0.2);
   s.radioEvent({ type: 'nope' }, 0, 0.2);
 });
+
+test('Audio pass 17: train ride sound and positional sounds that coincide', async () => {
+  const { SoundManager, railJointTimes } = await import('../src/audio/SoundManager.js');
+  const { TRAIN_RIDE_SECONDS } = await import('../src/game/TrainRide.js');
+  // Rail joints fit inside the ride, in order, closest together in the middle.
+  const joints = railJointTimes(TRAIN_RIDE_SECONDS);
+  assert.ok(joints.length >= 4 && joints.length <= 9, `joints in a ${TRAIN_RIDE_SECONDS}s ride: ${joints.length}`);
+  assert.ok(joints[0] >= 0.5 && joints[joints.length - 1] < TRAIN_RIDE_SECONDS - 0.4);
+  const gaps = joints.slice(1).map((t, i) => t - joints[i]);
+  assert.ok(gaps.every(g => g > 0.25 && g < 0.7));
+  assert.ok(Math.min(...gaps) < gaps[0], 'faster in the middle than pulling away');
+  assert.ok(railJointTimes(10).length > joints.length);
+  assert.deepEqual(railJointTimes(0.5), []);
+
+  const s = new SoundManager();
+  s.playTrainRide(3); // safe before audio starts
+  // Two different positional sounds in the same instant both play; the same one twice does not.
+  const played = [];
+  const proto = Object.getPrototypeOf(s);
+  const bark = proto.playDogBark, meow = proto.playCatMeow;
+  proto.playDogBark = function () { played.push('bark'); };
+  proto.playCatMeow = function () { played.push('meow'); };
+  const fresh = new SoundManager();
+  fresh.ctx = { currentTime: 3 };
+  fresh.playAt({ x: 1, z: 1 }, 'playDogBark');
+  fresh.playAt({ x: 2, z: 2 }, 'playCatMeow');
+  fresh.playAt({ x: 3, z: 3 }, 'playDogBark');
+  proto.playDogBark = bark; proto.playCatMeow = meow;
+  assert.deepEqual(played, ['bark', 'meow']);
+});
