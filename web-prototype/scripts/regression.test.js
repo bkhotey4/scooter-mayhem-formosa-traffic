@@ -6396,3 +6396,28 @@ test('night-market food carts: four kinds on the shared push cart, steam and nam
   assert.ok(factory.createNightMarketStall(3).getObjectByName('danzaiLantern'));
   assert.equal(factory.createNightMarketStall(7).userData.stallType, 3, 'out-of-range types wrap');
 });
+
+test('a one-off tip points to the full-power handling mode after riding flat out in comfort mode', async () => {
+  const { TutorialGuide, TUTORIAL_STEPS } = await import('../src/game/TutorialGuide.js');
+  const guide = new TutorialGuide();
+  for (const s of TUTORIAL_STEPS) if (s.id !== 'fullpower') guide.completed.add(s.id);
+  const sandbox = { playerMode: 'driving', quests: [], prologueActive: false };
+  const ctrl = { position: new THREE.Vector3(), yawRate: 0, speed: 10, maxSpeed: 36, handlingMode: 'comfort', comfortTopSpeed: () => 24, getSpeedKmH() { return this.speed * 3.6; } };
+  const gameMode = { state: 'DELIVERING', streak: 1, chainCount: 0 };
+  const ride = (sec) => { for (let i = 0; i < sec * 10; i++) guide.update(0.1, { sandbox, controller: ctrl, gameMode }); };
+  ride(6);
+  assert.equal(guide.current, null, 'cruising below the limit shows nothing');
+  ctrl.speed = 24; ride(6);
+  assert.equal(guide.current, null, 'a short burst is not enough');
+  ride(2.5);
+  assert.equal(guide.current?.id, 'fullpower');
+  ctrl.handlingMode = 'sport'; ride(0.2);
+  assert.equal(guide.completed.has('fullpower'), true, 'switching mode dismisses it for good');
+  // a ride with nothing held back never triggers it
+  const g2 = new TutorialGuide();
+  for (const s of TUTORIAL_STEPS) if (s.id !== 'fullpower') g2.completed.add(s.id);
+  g2.completed.delete('fullpower');
+  const slow = { ...ctrl, handlingMode: 'comfort', maxSpeed: 14, comfortTopSpeed: () => 14, speed: 14, getSpeedKmH() { return 50; } };
+  for (let i = 0; i < 150; i++) g2.update(0.1, { sandbox, controller: slow, gameMode });
+  assert.equal(g2.current, null);
+});
