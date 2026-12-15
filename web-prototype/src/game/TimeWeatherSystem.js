@@ -94,6 +94,7 @@ export class TimeWeatherSystem {
     this.isLightning = false;
     this.flashDuration = 0;
     this.currentMode = TIME_MODES[modeKey];
+    this.sound?.setWeather?.(this.currentMode.id);
 
     const m = this.currentMode;
     // Apply Scene Fog & Background
@@ -173,7 +174,8 @@ export class TimeWeatherSystem {
 
     // Thunder rumble sound
     setTimeout(() => {
-      this.sound?.playCrash(8); // deep low rumble
+      if (this.sound?.playThunderRumble) this.sound.playThunderRumble(Math.random());
+      else this.sound?.playCrash?.();
     }, 180);
   }
 }

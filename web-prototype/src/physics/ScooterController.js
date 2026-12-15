@@ -206,7 +206,7 @@ export class ScooterController {
   }
 
   setupInputs() {
-    window.addEventListener('blur', () => { this.keys = {}; this.hornPressed = false; });
+    window.addEventListener('blur', () => { this.keys = {}; this.hornPressed = false; this.sound?.hornUp?.(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.keys = {}; });
     window.addEventListener('keydown', (e) => {
       if (isTypingTarget(e.target)) return;
@@ -215,7 +215,8 @@ export class ScooterController {
         e.preventDefault();
       }
       if (e.key.toLowerCase() === 'h' && !this.hornPressed) {
-        this.sound?.playHorn();
+        if (this.sound?.hornDown) this.sound.hornDown();
+        else this.sound?.playHorn();
         this.hornPressed = true;
       }
     });
@@ -224,6 +225,7 @@ export class ScooterController {
       this.keys[e.key.toLowerCase()] = false;
       if (e.key.toLowerCase() === 'h') {
         this.hornPressed = false;
+        this.sound?.hornUp?.();
       }
     });
   }

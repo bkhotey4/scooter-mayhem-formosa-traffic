@@ -8,7 +8,7 @@ import * as THREE from 'three';
 // TrafficSystem lists whose entries drive around. Hazards meant to be knocked
 // over (stalls, cones, bins), flat things (puddles, plates) and ramps the player
 // rides onto (the Taipower bucket truck) are left out on purpose.
-const VEHICLE_LISTS = [
+export const VEHICLE_LISTS = [
   'grandmas', 'commuterScooters', 'postalScooters', 'tricycles', 'bapuTricycles',
   'garbageTrucks', 'pinkSupercars', 'towTrucks', 'weddingCars', 'tourBuses', 'cementMixers'
 ];

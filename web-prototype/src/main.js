@@ -32,7 +32,9 @@ import { RIVAL_SPEAKER } from './game/StoryScript.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
-import { SolidBodies } from './physics/SolidBodies.js';
+import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
+import { nearestVehicle } from './audio/Ambience.js';
+import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
 class GameApp {
@@ -1008,7 +1010,7 @@ class GameApp {
         if (e) e.preventDefault();
         button.classList.add('active');
         if (act === 'horn') {
-          this.sound?.playHorn();
+          this.sound?.hornDown?.();
           this.controller.hornPressed = true;
           this.network?.broadcastHorn();
         } else if (act === 'vehicle') {
@@ -1022,8 +1024,8 @@ class GameApp {
       };
 
       button.addEventListener('pointerdown', trigger);
-      button.addEventListener('pointerup', () => { if (act === 'horn') this.controller.hornPressed = false; });
-      button.addEventListener('pointercancel', () => { if (act === 'horn') this.controller.hornPressed = false; });
+      button.addEventListener('pointerup', () => { if (act === 'horn') { this.controller.hornPressed = false; this.sound?.hornUp?.(); } });
+      button.addEventListener('pointercancel', () => { if (act === 'horn') { this.controller.hornPressed = false; this.sound?.hornUp?.(); } });
       button.addEventListener('contextmenu', (e) => e.preventDefault());
     });
     this.ui.btnStart.addEventListener('click', () => {
@@ -1236,6 +1238,15 @@ class GameApp {
       const isMuted = this.sound.toggleMute();
       this.ui.btnMute.innerText = isMuted ? '🔇 靜音中' : '🔊 聲音開';
     });
+    if (this.sound.muted) this.ui.btnMute.innerText = '🔇 靜音中';
+    // Menu buttons click softly; the first click also unlocks audio on the start screen.
+    document.addEventListener('pointerdown', (e) => {
+      const btn = e.target?.closest?.('button, .pause-quick-btn, [role="tab"]');
+      if (!btn || btn.closest('.touch-btn, [data-action]') || btn.disabled) return;
+      if (!this.sound.initialized) this.sound.init();
+      this.sound.playUiClick?.();
+    }, true);
+    this.buildVolumeControls();
 
     this.ui.btnReset.addEventListener('click', () => {
       this.controller.reset(0, this.controller.position.z, Math.cos(this.controller.heading) >= 0 ? 0 : Math.PI);
@@ -1319,6 +1330,7 @@ class GameApp {
     this.paused = paused;
     this.controller.keys = {};
     this.controller.hornPressed = false;
+    this.sound?.hornUp?.();
     document.querySelectorAll('.touch-btn.active').forEach(b => b.classList.remove('active'));
     document.getElementById('pause-modal').classList.toggle('hidden', !paused);
     if (paused) {
@@ -2575,6 +2587,82 @@ class GameApp {
     ctx.fill();
   }
 
+  // Pause-menu volume sliders (saved in localStorage by SoundManager).
+  buildVolumeControls() {
+    const box = document.getElementById('pause-audio');
+    if (!box || box.childElementCount) return;
+    const vols = this.sound.getVolumes();
+    for (const { key, label } of VOLUME_CHANNELS) {
+      const row = document.createElement('label');
+      const name = document.createElement('span');
+      name.textContent = label;
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = '0';
+      input.max = '100';
+      input.step = '5';
+      input.value = String(Math.round(vols[key] * 100));
+      input.dataset.channel = key;
+      const out = document.createElement('output');
+      out.textContent = input.value;
+      input.addEventListener('input', () => {
+        out.textContent = input.value;
+        this.sound.setVolume(key, Number(input.value) / 100);
+      });
+      // Short preview so the level can be judged while the game is paused.
+      input.addEventListener('change', () => {
+        if (key === 'voice') this.sound.speak('語音音量', { priority: 3 });
+        else if (key !== 'music') this.sound.playCoinPickup?.();
+      });
+      row.append(name, input, out);
+      box.append(row);
+    }
+  }
+
+  // How hard the tea is swinging in the cup (0..1), for the slosh sound.
+  sloshAmount() {
+    const b = this.boba;
+    if (this.gameMode?.state !== 'DELIVERING' || b?.cargoType !== 'boba' || !(b.liquid > 0)) return 0;
+    return Math.min(1, Math.abs(b.liquidAngleVel || 0) * 0.6 + Math.abs(b.liquidAngle || 0) * 0.4) * Math.min(1, b.liquid / 40);
+  }
+
+  musicIntensity() {
+    if (this.traffic?.pursuitActive) return 3;
+    const gm = this.gameMode;
+    if (gm?.state !== 'DELIVERING') return 0;
+    return gm.timeRemaining < 15 ? 2 : 1;
+  }
+
+  // Street ambience, passing traffic and menu ducking follow the rider every frame;
+  // the nearest-vehicle scan only runs every few frames.
+  updateAudioListener(dt, active) {
+    if (!this.sound?.initialized) return;
+    if (!this.audioZonesSet && this.cityData?.landmarks) {
+      this.sound.setZones(this.cityData.landmarks);
+      this.audioZonesSet = true;
+    }
+    this.audioScanFrame = ((this.audioScanFrame || 0) + 1) % 4;
+    if (this.audioScanFrame === 0) {
+      this.audioNearest = active
+        ? nearestVehicle(this.traffic, this.controller.position, this.controller.heading, VEHICLE_LISTS)
+        : null;
+    }
+    const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+    const t = this.traffic;
+    this.sound.tick(dt, {
+      pos: onFoot ? this.taiwanSandbox.footPos : this.controller.position,
+      heading: onFoot ? this.taiwanSandbox.footHeading : this.controller.heading,
+      sirenPos: t?.pursuitActive ? t.pursuitPos : null,
+      musicIntensity: this.musicIntensity(),
+      slosh: this.sloshAmount(),
+      timeLeft: this.gameMode?.state === 'DELIVERING' ? this.gameMode.timeRemaining : null,
+      active,
+      speedKmH: active ? (this.controller.getSpeedKmH?.() ?? 0) : 0,
+      onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
+      nearest: this.audioNearest
+    });
+  }
+
   animate() {
     requestAnimationFrame(() => this.animate());
 
@@ -2588,6 +2676,7 @@ class GameApp {
     }
     this.lastFrameTime = now;
     const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    this.updateAudioListener(dt, active);
     // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
     const menuUp = this.running && !active;
     if (menuUp !== this.menuUp) {
