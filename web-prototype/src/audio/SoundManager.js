@@ -2301,6 +2301,110 @@ playGameOverSound() {
   }
 
   // Food delivery app chime (叮咚！有新訂單！)
+  // ---- Landmark lift and viewing deck ---------------------------------
+  // The ride is frozen up there (world sounds are faded out), so these go straight to
+  // the effects bus: lift motor on the way up, an arrival ding, then high-altitude wind.
+  startDeck(riseSeconds = 3) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    this.stopDeck(true);
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const rise = Math.max(0.5, riseSeconds);
+    const top = now + rise;
+    const out = ctx.createGain();
+    out.gain.value = 1;
+    out.connect(this.sfxBus || this.out);
+    const nodes = [];
+
+    // Lift motor: a low hum that climbs, with a faint cable whir.
+    const hum = ctx.createOscillator();
+    hum.type = 'sawtooth';
+    hum.frequency.setValueAtTime(52, now);
+    hum.frequency.linearRampToValueAtTime(88, now + rise * 0.5);
+    hum.frequency.linearRampToValueAtTime(60, top);
+    const humLp = ctx.createBiquadFilter();
+    humLp.type = 'lowpass';
+    humLp.frequency.value = 420;
+    const humG = ctx.createGain();
+    humG.gain.setValueAtTime(0.0001, now);
+    humG.gain.linearRampToValueAtTime(0.07, now + 0.25);
+    humG.gain.setValueAtTime(0.07, top - 0.3);
+    humG.gain.linearRampToValueAtTime(0.0001, top);
+    hum.connect(humLp); humLp.connect(humG); humG.connect(out);
+    hum.start(now); hum.stop(top + 0.05);
+    const whir = ctx.createOscillator();
+    whir.type = 'triangle';
+    whir.frequency.setValueAtTime(620, now);
+    whir.frequency.linearRampToValueAtTime(1050, now + rise * 0.5);
+    whir.frequency.linearRampToValueAtTime(700, top);
+    const whirG = ctx.createGain();
+    whirG.gain.setValueAtTime(0.0001, now);
+    whirG.gain.linearRampToValueAtTime(0.012, now + 0.3);
+    whirG.gain.linearRampToValueAtTime(0.0001, top);
+    whir.connect(whirG); whirG.connect(out);
+    whir.start(now); whir.stop(top + 0.05);
+    nodes.push(hum, whir);
+
+    // Arrival ding.
+    [[987.77, 0], [783.99, 0.22]].forEach(([f, at]) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, top + at);
+      g.gain.linearRampToValueAtTime(0.12, top + at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0004, top + at + 1.1);
+      o.connect(g); g.connect(out);
+      o.start(top + at); o.stop(top + at + 1.15);
+      nodes.push(o);
+    });
+
+    // Wind at the top, gusting slowly, and the city as a far-off murmur below.
+    const wind = ctx.createBufferSource();
+    wind.buffer = this.whiteNoiseBuffer();
+    wind.loop = true;
+    const windBand = ctx.createBiquadFilter();
+    windBand.type = 'bandpass';
+    windBand.frequency.value = 480;
+    windBand.Q.value = 0.9;
+    const gust = ctx.createOscillator();
+    gust.frequency.value = 0.11;
+    const gustDepth = ctx.createGain();
+    gustDepth.gain.value = 190;
+    gust.connect(gustDepth); gustDepth.connect(windBand.frequency);
+    const windG = ctx.createGain();
+    windG.gain.setValueAtTime(0.0001, now);
+    windG.gain.setValueAtTime(0.0001, top - 0.5);
+    windG.gain.linearRampToValueAtTime(0.11, top + 1.2);
+    wind.connect(windBand); windBand.connect(windG); windG.connect(out);
+    const city = ctx.createBufferSource();
+    city.buffer = this.whiteNoiseBuffer();
+    city.loop = true;
+    const cityLp = ctx.createBiquadFilter();
+    cityLp.type = 'lowpass';
+    cityLp.frequency.value = 170;
+    const cityG = ctx.createGain();
+    cityG.gain.setValueAtTime(0.0001, now);
+    cityG.gain.setValueAtTime(0.0001, top - 0.5);
+    cityG.gain.linearRampToValueAtTime(0.16, top + 1.5);
+    city.connect(cityLp); cityLp.connect(cityG); cityG.connect(out);
+    wind.start(now, Math.random()); city.start(now, Math.random()); gust.start(now);
+    nodes.push(wind, city, gust);
+    this.deckVoice = { out, nodes };
+  }
+
+  // Back down: the wind cuts off behind the closing doors.
+  stopDeck(silent = false) {
+    const v = this.deckVoice;
+    if (!v || !this.ctx) return;
+    this.deckVoice = null;
+    const now = this.ctx.currentTime;
+    v.out.gain.cancelScheduledValues(now);
+    v.out.gain.setTargetAtTime(0, now, 0.12);
+    v.nodes.forEach(n => { try { n.stop(now + 0.7); } catch (_) { /* already ended */ } });
+    if (!silent) this.playTone(783.99, 0.35, 'sine', 0.1);
+  }
+
   // Police radio keying up: a click, a burst of static, a click. Dry, like a handset speaker.
   playRadioSquelch() {
     if (!this.initialized || this.muted || !this.ctx) return;

@@ -31,7 +31,7 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { ObservationDeck, DECK_FOG_DENSITY, deckCaption } from './game/ObservationDeck.js';
+import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
@@ -50,7 +50,7 @@ import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
-import { nearbyVehicles } from './audio/Ambience.js';
+import { nearbyVehicles, signalsForRider } from './audio/Ambience.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
@@ -527,6 +527,7 @@ class GameApp {
       if (!crossedStopLine(stop, last.x, last.z, p.x, p.z)) continue;
       this.redLightCooldown = 6;
       this.redLightsRun = (this.redLightsRun || 0) + 1;
+      this.sound?.playPoliceWhistle?.();
       if (this.redLightsRun === 1) this.showOuterToast(`🚦 闖紅燈！這次先警告，下次罰 $${RED_LIGHT_FINE}`);
       else { this.traffic.onFineEvent?.('【科技執法：闖紅燈】', RED_LIGHT_FINE); this.traffic.addWantedHeat(1); }
       break;
@@ -641,7 +642,8 @@ class GameApp {
     this.controller.keys = {};
     this.controller.speed = 0;
     this.sound?.updateEngine(0, false);
-    this.sound?.playAppNotification?.();
+    if (this.sound?.startDeck) this.sound.startDeck(DECK_RISE_SECONDS);
+    else this.sound?.playAppNotification?.();
     document.body.classList.add('deck-view');
     if (!this.deckCaptionEl && document.body?.append) {
       this.deckCaptionEl = document.createElement('div');
@@ -657,6 +659,7 @@ class GameApp {
   closeDeck() {
     if (!this.deck?.active) return;
     this.deck.stop();
+    this.sound?.stopDeck?.();
     this.controller.keys = {};
     document.body.classList.remove('deck-view');
     this.cameraHeading = this.controller.heading;
@@ -3071,9 +3074,12 @@ class GameApp {
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
       nearby: this.audioNearby || [],
       hour: this.timeWeather?.hour,
-      signals: t?.trafficSignals?.map(sig => ({
-        x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
-      }))
+      signals: this.cityData?.signalStops
+        ? signalsForRider(this.cityData.signalStops, this.controller.position, this.controller.heading,
+          stop => signalPhase(stop, this.city.signalTime))
+        : t?.trafficSignals?.map(sig => ({
+          x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
+        }))
     });
   }
 
@@ -3107,7 +3113,7 @@ class GameApp {
     this.timeWeather?.updateSky(dt, this.camera, this.artDirection);
     if (this.timeWeather && this.scooter) {
       this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads);
-      this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running);
+      this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running, this.traffic);
     }
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
