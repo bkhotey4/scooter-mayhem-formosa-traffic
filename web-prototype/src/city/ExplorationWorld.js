@@ -276,11 +276,14 @@ export function expandWorld(scene, factory, colliders) {
 
   if (factory.createTaipeiZooPlaza) {
     const zooModel = factory.createTaipeiZooPlaza();
-    zooModel.position.set(120, 0, 540);
+    // South of the z=540 road, bear and gate facing it. The landmark point stays on the road at
+    // (120, 540); the bear's pedestal used to stand on the centre line.
+    zooModel.position.set(120, 0, 553.5);
+    zooModel.rotation.y = Math.PI;
     scene.add(zooModel);
     // Formosan black bear monument pedestal & ticket gate
-    colliders.push({ minX: 118.0, maxX: 122.0, minZ: 538.0, maxZ: 542.0, type: 'box' });
-    colliders.push({ minX: 115.0, maxX: 125.0, minZ: 534.0, maxZ: 535.5, type: 'wall' });
+    colliders.push({ minX: 118.0, maxX: 122.0, minZ: 551.5, maxZ: 555.5, type: 'box' });
+    colliders.push({ minX: 115.0, maxX: 125.0, minZ: 558.0, maxZ: 559.5, type: 'wall' });
   }
 
   if (factory.createErchongFloodwayPark) {

@@ -6760,3 +6760,24 @@ test('the Sanchong flea market stands beside its road, with the landmark point a
   traffic.update(0.05, rider);
   assert.ok(traffic.sanchongMarkets[0].cooldown > 0, 'riding through the landmark point still finds the treasure');
 });
+
+test('the zoo plaza stands beside its road, with the landmark point and bonus still on it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS, LANDMARKS, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const scene = new THREE.Scene(), factory = new ModelFactory(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const road = ROADS.find(r => r.z1 === 540 && r.z2 === 540), edge = 540 + road.width / 2;
+  const point = LANDMARKS.find(l => l.id === 'zoo');
+  assert.deepEqual([point.x, point.z], [120, 540]);
+  const blocking = colliders.filter(c => c.maxX - c.minX > 2 && c.maxZ > 540 - road.width / 2 && c.minZ < edge && c.maxX > 105 && c.minX < 135);
+  assert.deepEqual(blocking, [], 'no monument on the carriageway at the landmark');
+  const plaza = scene.getObjectByName('taipeiZooPlaza');
+  assert.ok(new THREE.Box3().setFromObject(plaza).min.z > edge + 2.6, 'bear, train and gate are behind the pavement');
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.equal(traffic.zooPlazas[0].mesh, plaza);
+  const rider = { position: new THREE.Vector3(120, 0, 543.5), getSpeedKmH: () => 40, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  traffic.update(0.05, rider);
+  assert.ok(traffic.zooPlazas[0].cooldown > 0, 'riding through the landmark point still gets the bear blessing');
+});
