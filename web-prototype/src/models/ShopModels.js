@@ -1059,7 +1059,7 @@ export function createBetelNutKioskModel(factory) {
   // Floating pickup: a frosted bottle of iced water (TrafficSystem bobs and spins it).
   const bottle = new THREE.Group();
   bottle.name = 'nitroBottle';
-  bottle.position.set(2.4, 1.1, 0.5);
+  bottle.position.set(2.4, 1.1, 1.6);   // out over the kerb lane, where a passing rider can take it
   const ice = cached('shop-betel-ice', () => new THREE.MeshStandardMaterial({ color: 0x40c4ff, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.85, emissive: 0x00e5ff, emissiveIntensity: 0.6 }));
   part(bottle, cached('shop-betel-bottle', () => new THREE.LatheGeometry([[0, -0.4], [0.2, -0.4], [0.21, 0.12], [0.16, 0.26], [0.08, 0.34], [0.08, 0.42], [0, 0.42]].map(([x, y]) => new THREE.Vector2(x, y)), 12)), ice, 0, 0, 0);
   cyl(bottle, paint(0x0288d1, 0.5), 0.095, 0.095, 0.1, 0, 0.46, 0, 10);
@@ -1232,16 +1232,13 @@ function cone(g, x, z) {
   cyl(g, white(), 0.062, 0.082, 0.1, x, 0.36, z, 8);
 }
 
-// 酒測臨檢站: the patrol car with its lightbar running, an officer in a
-// reflective vest waving a baton, the checkpoint board and a line of cones.
-export function createPoliceCheckpointModel(factory) {
-  const g = new THREE.Group();
-  const cruiser = factory.createPolicePatrolCar();
-  g.add(cruiser);
-  // Officer: navy uniform, fluorescent vest with reflective bands, white-topped cap.
+// Traffic officer: navy uniform, fluorescent vest with reflective bands, white-topped cap.
+// The baton arm is its own group (`batonArmPivot`) so it can be waved.
+function policeOfficer(g, x, z, ry = 0) {
   const officer = new THREE.Group();
   officer.name = 'policeOfficer';
-  officer.position.set(-2.5, 0, 1.0);
+  officer.position.set(x, 0, z);
+  officer.rotation.y = ry;
   const navy = paint(0x1c2550, 0.7), vest = paint(0xd8f032, 0.6), skin = paint(0xe2b594, 0.7), band = paint(0xf3f3ee, 0.3);
   for (const s of [-1, 1]) { rod(officer, [s * 0.09, 0.86, 0], [s * 0.1, 0.08, 0], 0.07, navy); box(officer, 0.11, 0.08, 0.26, dark(), s * 0.1, 0.04, 0.04); }
   ball(officer, navy, 0, 0.9, 0, 0.19, 0.13, 0.13, 8, 5);
@@ -1271,6 +1268,16 @@ export function createPoliceCheckpointModel(factory) {
   officer.add(arm);
   bakePlain(officer, [arm]);
   g.add(officer);
+  return officer;
+}
+
+// 酒測臨檢站: the patrol car with its lightbar running, an officer in a
+// reflective vest waving a baton, the checkpoint board and a line of cones.
+export function createPoliceCheckpointModel(factory) {
+  const g = new THREE.Group();
+  const cruiser = factory.createPolicePatrolCar();
+  g.add(cruiser);
+  const officer = policeOfficer(g, -2.5, 1.0);
   // Checkpoint board on a folding stand, with a flashing-lamp housing on top.
   const post = steel();
   for (const s of [-1, 1]) { rod(g, [-2.5 + s * 0.55, 1.25, -1.0], [-2.5 + s * 0.6, 0, -0.78], 0.018, post); rod(g, [-2.5 + s * 0.55, 1.25, -1.0], [-2.5 + s * 0.6, 0, -1.22], 0.018, post); }
@@ -1289,3 +1296,30 @@ export function createPoliceCheckpointModel(factory) {
 }
 
 export { cyl as shopCyl, ball as shopBall, board as shopBoard, signMaterial as shopSign, steel, dark, white, wood };
+
+// 路口酒測站: a small roadside breath-test point. Board on a folding stand
+// with two beacon lamps, an officer, a table with the tester and cones.
+export function createSobrietyCheckpointModel(factory) {
+  const g = new THREE.Group(), post = steel();
+  for (const s of [-1, 1]) { rod(g, [s * 0.62, 1.2, 0], [s * 0.66, 0, 0.2], 0.018, post); rod(g, [s * 0.62, 1.2, 0], [s * 0.66, 0, -0.2], 0.018, post); }
+  box(g, 1.44, 0.74, 0.03, paint(0x0d3c78, 0.6), 0, 0.85, 0);
+  board(g, signMaterial(factory, 'sobriety', '酒測臨檢', '#1565c0', '#ffffff', 34, '停車受檢 POLICE'), 1.36, 0.66, 0, 0.85, 0.017);
+  box(g, 0.7, 0.07, 0.12, dark(), 0, 1.25, 0);
+  const lamp = cached('shop-sobriety-lamp', () => new THREE.SphereGeometry(0.07, 8, 6));
+  const redLed = part(g, lamp, new THREE.MeshBasicMaterial({ color: 0xff1744, toneMapped: false }), -0.25, 1.33, 0);
+  const blueLed = part(g, lamp, new THREE.MeshBasicMaterial({ color: 0x00e5ff, toneMapped: false }), 0.25, 1.33, 0);
+  redLed.castShadow = blueLed.castShadow = false;
+  const beaconLight = new THREE.PointLight(0x00e5ff, 2.5, 12);
+  beaconLight.position.set(0, 1.35, 0);
+  g.add(beaconLight);
+  const officer = policeOfficer(g, 1.35, 0.25, -0.3);
+  box(g, 0.7, 0.03, 0.45, white(), -1.35, 0.74, -0.1);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) rod(g, [-1.35 + sx * 0.3, 0.73, -0.1 + sz * 0.18], [-1.35 + sx * 0.26, 0, -0.1 - sz * 0.18], 0.012, post);
+  box(g, 0.16, 0.06, 0.1, dark(), -1.45, 0.785, -0.1);
+  box(g, 0.2, 0.02, 0.28, paint(0x1e63b5, 0.6), -1.2, 0.765, -0.1);
+  for (const x of [-1.8, -0.9, 0.9, 1.8]) cone(g, x, 0.75);
+  g.userData = { beaconLight, redLed, blueLed, timer: 0 };
+  bakePlain(g, [officer, redLed, blueLed]);
+  g.name = 'sobrietyCheckpoint';
+  return g;
+}

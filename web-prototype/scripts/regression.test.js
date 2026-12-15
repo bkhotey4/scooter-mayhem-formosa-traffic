@@ -6316,8 +6316,8 @@ test('betel-nut booths: rebuilt glass booths within budget, animated parts kept,
   assert.ok(k.meshes <= 16 && k.tris < 6000, `kiosk budget (${k.meshes} meshes, ${k.tris} tris)`);
   assert.equal(kiosk.userData.type, 'betelNutKiosk');
   const bottle = kiosk.getObjectByName('nitroBottle');
-  // TrafficSystem tests the pickup at this fixed local spot.
-  assert.deepEqual(bottle.position.toArray(), [2.4, 1.1, 0.5]);
+  // The pickup floats out over the kerb lane (the booth is 7.5 m from the avenue centre, the lane centre 5.25 m).
+  assert.ok(bottle.position.z >= 1.5 && bottle.position.z <= 2.4, `bottle reach ${bottle.position.z}`);
   const wheel = kiosk.getObjectByName('peacockNeon');
   assert.equal(count(wheel).meshes, 1, 'the neon wheel is one mesh');
   let unlit = 0;
@@ -6493,4 +6493,54 @@ test('map text is drawn larger when the canvas is shown smaller than its pixels'
   assert.equal(mapTextScale(760, 768), 1.25, 'capped so labels do not pile up');
   assert.equal(mapTextScale(760, 1440), 1, 'never smaller than designed');
   assert.ok(mapTextScale(760, 900) > 1.1 && mapTextScale(760, 900) < 1.25);
+});
+
+test('sedan chair and sobriety point: rebuilt with bearers and an officer, driven parts kept', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const meshes = root => { let n = 0; root.traverse(o => { if (o.isMesh) n++; }); return n; };
+  const sedan = factory.createTempleSedanChair();
+  assert.equal(sedan.name, 'templeParade');
+  assert.ok(meshes(sedan) <= 5, `sedan chair is ${meshes(sedan)} meshes`);
+  assert.ok(sedan.getObjectByName('sedanLeds'));
+  const size = new THREE.Box3().setFromObject(sedan).getSize(new THREE.Vector3());
+  // It travels along z and is hit-tested as a 2 m circle, so it must stay narrow.
+  assert.ok(size.x < 2 && size.z > 4 && size.y > 3.2, `sedan proportions ${size.toArray().map(v => v.toFixed(1))}`);
+  const point = factory.createSobrietyCheckpoint();
+  assert.equal(point.name, 'sobrietyCheckpoint');
+  assert.ok(meshes(point) <= 10);
+  const { beaconLight, redLed, blueLed } = point.userData;
+  assert.ok(beaconLight.isPointLight && redLed.isMesh && blueLed.isMesh);
+  assert.notEqual(redLed.material, blueLed.material);
+  assert.ok(point.getObjectByName('batonArmPivot'), 'the officer comes from the shared builder');
+});
+
+test('relocated stalls stay reachable from a normal lane position', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), new ModelFactory(), null);
+  traffic.spawnTrafficGrid([{ hasBetelNut: true, kioskX: -7.5, kioskZ: -256 }]);
+  const combos = [];
+  traffic.onComboEvent = title => combos.push(title);
+  let speed = 30;
+  const rider = { position: new THREE.Vector3(), getSpeedKmH: () => speed, isCrashed: false, keys: {}, triggerNitro() { rider.nitro = true; }, triggerCrash() {} };
+  const pass = (x, z0, z1, extra = {}) => {
+    Object.assign(rider, { isHonking: false, hornPressed: false, isWheelie: false, nitro: false }, extra);
+    for (let z = z0; z <= z1; z += 0.4) { rider.position.set(x, 0, z); traffic.update(0.05, rider); }
+  };
+  // Iced-water bottle: riding the centre of the avenue's kerb lane past the booth picks it up.
+  const kiosk = traffic.betelNutKiosks[0];
+  pass(-5.25, -270, -245);
+  assert.equal(kiosk.bottleActive, false, 'kerb-lane rider takes the bottle');
+  assert.ok(rider.nitro);
+  // Generals: a honking pass in the kerb lane of the cross street north of their lot.
+  const ens = traffic.guanJiangShous[0];
+  rider.position.set(ens.pos.x, 0, 6); rider.hornPressed = true; speed = 30;
+  traffic.update(0.05, rider);
+  assert.ok(combos.some(c => c.includes('官將首')), 'generals bless a honking rider in the kerb lane');
+  // Lion dance: a wheelie in the kerb lane of the street north of the troupe.
+  const lion = traffic.lionDanceTroupes[0];
+  rider.hornPressed = false; rider.isWheelie = true;
+  rider.position.set(lion.pos.x, 0, 118); traffic.update(0.05, rider);
+  assert.ok(lion.cooldown > 0, 'lion troupe reacts to a stunt in the kerb lane');
 });

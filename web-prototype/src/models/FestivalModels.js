@@ -192,3 +192,51 @@ export function createLionDanceTroupeModel(factory) {
   g.name = 'lionDanceTroupe';
   return g;
 }
+
+// 神轎: a lacquered shrine with a swallowtail roof on two carrying poles,
+// shouldered by four bearers. Travels along Z; TrafficSystem sways the whole group.
+export function createTempleSedanChairModel(factory) {
+  const g = new THREE.Group(), gold = GOLD(), lacquer = paint(0xa31515, 0.45), py = 1.42;
+  for (const s of [-1, 1]) { const pole = cyl(g, paint(0x6b3a1e, 0.6), 0.045, 0.045, 4.6, s * 0.46, py, 0, 8); pole.rotation.x = Math.PI / 2; }
+  for (const z of [-1.0, 1.0]) cyl(g, paint(0x6b3a1e, 0.6), 0.035, 0.035, 1.0, 0, py, z, 6).rotation.z = Math.PI / 2;
+  // Shrine: stepped base with gilt panels, four pillars, curtains and the seated deity.
+  box(g, 1.04, 0.14, 1.04, gold, 0, py + 0.12, 0);
+  box(g, 0.96, 0.42, 0.96, lacquer, 0, py + 0.4, 0, 0.02);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, p = box(g, 0.6, 0.24, 0.02, gold, Math.sin(a) * 0.485, py + 0.4, Math.cos(a) * 0.485); p.rotation.y = a; }
+  box(g, 1.0, 0.06, 1.0, gold, 0, py + 0.64, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    cyl(g, gold, 0.04, 0.045, 0.9, sx * 0.42, py + 1.12, sz * 0.42, 8);
+    cyl(g, paint(0xc62828, 0.7), 0.015, 0.05, 0.4, sx * 0.58, py + 1.42, sz * 0.58, 6);           // corner tassels
+    ball(g, gold, sx * 0.58, py + 1.64, sz * 0.58, 0.04, 0.04, 0.04, 5, 4);
+  }
+  for (const s of [-1, 1]) { box(g, 0.02, 0.8, 0.7, paint(0x8e1111, 0.8), s * 0.42, py + 1.12, 0); box(g, 0.24, 0.8, 0.02, paint(0x8e1111, 0.8), s * 0.3, py + 1.12, 0.42); }
+  box(g, 0.8, 0.8, 0.02, paint(0x5c0d0d, 0.8), 0, py + 1.12, -0.42);
+  box(g, 0.84, 0.14, 0.02, gold, 0, py + 1.5, 0.43);
+  ball(g, paint(0xc62828, 0.6), 0, py + 0.95, 0, 0.17, 0.24, 0.15, 8, 6);                          // deity robe
+  ball(g, paint(0x2a2118, 0.6), 0, py + 1.26, 0, 0.09, 0.1, 0.09, 8, 6);
+  box(g, 0.24, 0.07, 0.16, gold, 0, py + 1.38, 0);
+  for (const s of [-1, 1]) cyl(g, gold, 0.004, 0.004, 0.16, s * 0.1, py + 1.32, 0.1, 4);
+  // Swallowtail roof: two tiers of glazed tile, upturned ridge ends, gourd finial.
+  const tile = paint(0xe07a1f, 0.4), ridge = paint(0x1f7a4a, 0.4);
+  box(g, 1.3, 0.06, 1.3, gold, 0, py + 1.6, 0);
+  cyl(g, tile, 0.5, 0.98, 0.3, 0, py + 1.78, 0, 4).rotation.y = Math.PI / 4;
+  cyl(g, tile, 0.12, 0.58, 0.26, 0, py + 2.06, 0, 4).rotation.y = Math.PI / 4;
+  box(g, 0.9, 0.07, 0.08, ridge, 0, py + 2.2, 0);
+  for (const s of [-1, 1]) {
+    const tip = box(g, 0.34, 0.05, 0.07, ridge, s * 0.58, py + 2.29, 0); tip.rotation.z = s * 0.6;
+    for (const sz of [-1, 1]) { const eave = box(g, 0.3, 0.04, 0.06, ridge, s * 0.7, py + 1.7, sz * 0.7); eave.rotation.y = -s * sz * Math.PI / 4; eave.rotation.z = s * 0.45; }
+  }
+  ball(g, gold, 0, py + 2.32, 0, 0.09, 0.09, 0.09, 8, 6); ball(g, gold, 0, py + 2.45, 0, 0.055, 0.06, 0.055, 6, 5);
+  // Four bearers with the poles on their shoulders.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    performer(g, { x: sx * 0.46 + sx * 0.02, z: sz * 1.85, top: 0xf2c230, pants: 0x1c1c1c, sash: 0xc62828, hands: sx > 0 ? [[-0.12, 1.42, 0.16], [0.2, 1.0, 0.05]] : [[-0.2, 1.0, 0.05], [0.12, 1.42, 0.16]] });
+  }
+  const leds = part(g, cached('festival-sedan-leds', () => new THREE.TorusGeometry(0.78, 0.022, 5, 20)), cached('festival-sedan-ledmat', () => new THREE.MeshBasicMaterial({ color: 0xffd54a, toneMapped: false })), 0, py + 1.58, 0);
+  leds.rotation.x = Math.PI / 2;
+  leds.name = 'sedanLeds';
+  leds.castShadow = false;
+  g.userData = { type: 'templeParade' };
+  bakePlain(g, [leds]);
+  g.name = 'templeParade';
+  return g;
+}
