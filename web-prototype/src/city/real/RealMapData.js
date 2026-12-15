@@ -443,3 +443,19 @@ export function eventSegment(e) {
     default: return null;
   }
 }
+
+// Segment records for the actors that ride the streets rather than stand on
+// them. They all start at `at`; TrafficSystem.putOnRails gives each its lane.
+export const MOVING_ACTORS = { grandma: 4, garbageTruck: 2, rivalMonkey: 2, gasScooter: 3, tricycle: 3, pinkSupercar: 1 };
+
+export function movingActorSegments(at, counts = MOVING_ACTORS) {
+  const { x, z } = at, out = [];
+  const add = (n, seg) => { for (let i = 0; i < n; i++) out.push({ ...seg }); };
+  add(counts.grandma, { hasGrandma: true, grandmaX: x, grandmaZ: z });
+  add(counts.garbageTruck, { hasGarbageTruck: true, garbageX: x, garbageZ: z });
+  add(counts.rivalMonkey, { hasRivalMonkey: true, monkeyX: x, monkeyZ: z });
+  add(counts.gasScooter, { hasGasScooter: true, gasX: x, gasZ: z });
+  add(counts.tricycle, { hasTricycle: true, tricycleX: x, tricycleZ: z });
+  add(counts.pinkSupercar, { hasPinkSupercar: true, mazuX: x, mazuZ: z });
+  return out;
+}
