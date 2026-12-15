@@ -17,6 +17,7 @@ import { ArtDirection } from './game/ArtDirection.js';
 import { NightLights } from './game/NightLights.js';
 import { WetRoad } from './game/WetRoad.js';
 import { placeOuterLamps } from './city/OuterLamps.js';
+import { parkedRows } from './city/OuterParking.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -52,7 +53,7 @@ import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 const RED_LIGHT_FINE = 600;
 import { RIVAL_SPEAKER, shiftRemark, startBlurb } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
-import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
+import { relabelLandmarkSigns, ROADS } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
@@ -489,6 +490,17 @@ class GameApp {
     roots.push(outerLamps);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
     this.outerDistrictStats = { buildings, parks: parks.length };
+    // Parked scooters along the outer pavements, skipping buildings, stalls and other roadside events.
+    // (The full occupancy map is too strict here: overhead wires claim the whole pavement under them.)
+    const taken = new Occupancy();
+    for (const c of this.cityData.colliders) taken.mark(c.minX, c.maxX, c.minZ, c.maxZ);
+    for (const list of Object.values(this.traffic || {})) {
+      if (!Array.isArray(list)) continue;
+      for (const it of list) { const p = it?.pos || it?.mesh?.position; if (p?.isVector3) taken.mark(p.x - 3.5, p.x + 3.5, p.z - 3.5, p.z + 3.5); }
+    }
+    const rows = parkedRows(ROADS).filter(p => taken.free(p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5));
+    this.city?.dressing?.addParkedRows?.(rows);
+    this.outerDistrictStats.parkedScooters = rows.length;
     this.cityData.parks = parks;
     // Every solid building (hand-built core and new outer blocks) for the maps.
     this.cityData.footprints = this.cityData.colliders

@@ -391,6 +391,22 @@ export class CityDressing {
     return meshes;
   }
 
+  // Extra static rows (outer streets) sharing the parked-scooter geometry, material and LOD.
+  // items: [{ x, z, yaw }] in world space.
+  addParkedRows(items, name = 'outerParkedScooters') {
+    const src = this.scooterChunks?.[0];
+    if (!src || !items.length) return [];
+    const tmp = new THREE.Object3D();
+    return this.instanceChunks(src.geometry, src.material, name, items, (mesh, index, i) => {
+      const it = items[i];
+      tmp.position.set(it.x - mesh.position.x, 0, it.z - mesh.position.z);
+      tmp.rotation.set(0, it.yaw, 0);
+      tmp.updateMatrix();
+      mesh.setMatrixAt(index, tmp.matrix);
+      mesh.setColorAt(index, new THREE.Color(SCOOTER_COLORS[Math.floor(this.rng() * SCOOTER_COLORS.length)]));
+    });
+  }
+
   // Detailed scooters near the viewer, block scooters beyond; the gap between
   // the two distances stops a row flickering at the boundary.
   updateScooterLod(pos) {
