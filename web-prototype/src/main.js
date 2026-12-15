@@ -35,7 +35,7 @@ import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS }
 import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
 import { RIVAL_SPEAKER } from './game/StoryScript.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
-import { batchStaticStreet } from './city/StreetLife.js';
+import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
 import { nearestVehicle } from './audio/Ambience.js';
@@ -425,6 +425,8 @@ class GameApp {
   // Merge the rigid ones per material; parts the game moves keep their own mesh.
   flattenTrafficModels() {
     let merged = 0;
+    // Plain paints that differ only in colour or finish share one mesh per prop.
+    const look = vertexLook(Object.values(this.factory.materials));
     for (const value of Object.values(this.traffic)) {
       if (!Array.isArray(value)) continue;
       for (const entry of value) {
@@ -432,7 +434,7 @@ class GameApp {
         if (!root || root.parent !== this.scene) continue;
         const keep = entry === root ? [] : Object.values(entry).flat(2).filter(v => v?.isObject3D && v !== root);
         // Commuter scooters reuse the player model but only ever slide along the road.
-        merged += flattenRigid(root, keep, { wholeBody: value === this.traffic.commuterScooters });
+        merged += flattenRigid(root, keep, { wholeBody: value === this.traffic.commuterScooters, look });
       }
     }
     this.flattenedMeshCount = merged;
@@ -1986,6 +1988,7 @@ class GameApp {
     const story = storyPlaces(county.id);
     this.taiwanSandbox?.setStoryPlaces(story);
     if (this.story) this.story.places = story;
+    this.traffic?.trafficSignals?.forEach(sig => sig.mesh.userData.setNames?.(story.roads.main, story.roads[sig.roadKey]));
   }
 
   updateCamera(dt) {
@@ -2964,6 +2967,7 @@ class GameApp {
       const playerPos = sb?.playerMode === 'on_foot' ? sb.footPos : this.controller.position;
       this.city?.dressing?.checkCurbHits(playerPos, this.controller.getForwardVector(), isOnFoot ? 0 : this.controller.getSpeedKmH());
       this.city?.dressing?.updateCurb(dt, playerPos);
+      this.city?.dressing?.updateScooterLod(this.camera.position);
 
       // 5. Camera Follow
       this.updateCamera(dt);
