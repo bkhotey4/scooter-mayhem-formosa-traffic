@@ -34,7 +34,12 @@ export function rollOrderType(orderNumber, rng = Math.random) {
 // Rival courier: an abstract racer with an ETA. Path factor approximates the
 // street grid vs. straight-line distance; the head start keeps it beatable.
 export const RIVAL_SPEED = 11; // m/s, a bit under a committed player's average
-export function rivalEta(distance) {
+// `routeMeters` is the street route when the app knows it. The straight-line guess (x1.4) was
+// far off on some legs: one 479 m ride is only 141 m as the crow flies, so the rival "arrived"
+// in 22 s. The route pace keeps the usual difficulty (most legs are about 1.3x the straight line).
+export const RIVAL_ROUTE_SPEED = RIVAL_SPEED * 1.3 / 1.4;
+export function rivalEta(distance, routeMeters = 0) {
+  if (routeMeters > 0) return routeMeters / RIVAL_ROUTE_SPEED + 4;
   return (distance * 1.4) / RIVAL_SPEED + 4;
 }
 

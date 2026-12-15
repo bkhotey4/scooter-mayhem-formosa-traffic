@@ -7082,3 +7082,13 @@ test('the street route steers round a small solid prop standing in the road', as
   const withZone = new RoutePlanner({ ...base, colliders: [zone] }).plan(from, to);
   assert.equal(clearance(withZone), 0);
 });
+
+test('the rival courier is timed over the street route, not the straight line', async () => {
+  const { rivalEta, RIVAL_SPEED } = await import('../src/game/OrderTypes.js');
+  assert.equal(rivalEta(140), 140 * 1.4 / RIVAL_SPEED + 4, 'no route known: the old estimate');
+  const typical = rivalEta(200, 260); // a leg 1.3x its straight line
+  assert.ok(Math.abs(typical - rivalEta(200)) < 0.01, 'same pace as before on a typical leg');
+  const detour = rivalEta(141, 479); // the leg that doubles back round a block
+  assert.ok(detour > 45 && 479 / detour < 16, `rival needs ${detour.toFixed(0)} s there: beatable at the scooter's top speed`);
+  assert.ok(rivalEta(500, 500) < rivalEta(500), 'and gets no head start on a dead-straight leg');
+});
