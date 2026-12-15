@@ -5,7 +5,7 @@ import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
   drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
   groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES,
-  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop
+  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
@@ -472,4 +472,34 @@ test('ring challenge: a lap of wide streets round the district, back to its star
   }
   assert.ok(Math.abs(Math.abs(swept) - Math.PI * 2) < 0.01, 'goes once round the district');
   assert.deepEqual(ringLoop([], map.bounds, { start }), [], 'no wide streets: no lap');
+});
+
+test('deliveries: the order chain opens with short hops and keeps every drop-off', () => {
+  const start = { x: -211, z: 12 };
+  const spots = pickDestinations(map.ground, 28, { avoid: [start], bounds: map.bounds });
+  const chain = chainDeliveries(spots, start);
+  assert.equal(chain.length, spots.length);
+  assert.equal(new Set(chain).size, spots.length, 'every drop-off once');
+  const legs = chain.map((s, i) => { const from = i ? chain[i - 1] : start; return Math.hypot(s.x - from.x, s.z - from.z); });
+  assert.ok(Math.max(...legs.slice(0, 10)) < 330, `first ten legs are short (longest ${Math.round(Math.max(...legs.slice(0, 10)))} m)`);
+  assert.ok(Math.min(...legs.slice(0, 10)) >= 90, 'but not next door');
+  const early = legs.slice(0, 10).reduce((a, b) => a + b, 0) / 10, late = legs.slice(10, 22).reduce((a, b) => a + b, 0) / 12;
+  assert.ok(late > early * 1.5, `later legs are longer (${Math.round(early)} m then ${Math.round(late)} m)`);
+  assert.deepEqual(chainDeliveries(spots, start), chain, 'same chain every time');
+});
+
+test('pedestrian signals: one crossing per approach of a wide street, walk only while its traffic is held', () => {
+  const road = { kind: 'secondary', w: 12 };
+  const stop = { x: 0, z: 0, dx: 0, dz: 1, half: 6, road, state: 'RED', left: 30 };
+  const [c] = pedestrianCrossings([stop, { ...stop, x: 0.5 }, { ...stop, half: 3 }, { ...stop, z: 80, road: { kind: 'service', w: 12 } }]);
+  assert.equal(pedestrianCrossings([stop, { ...stop, x: 0.5 }, { ...stop, half: 3 }]).length, 1, 'narrow streets get none, doubles are merged');
+  assert.equal(c.stops.length, 2);
+  assert.ok(Math.abs(c.z - 3.4) < 1e-9 && Math.abs(c.width - 14.2) < 1e-9, 'on the zebra, kerb to kerb and a step beyond');
+  assert.ok(Math.abs(c.az - c.bz) < 1e-9 && Math.abs(Math.abs(c.ax - c.bx) - c.width) < 1e-9, 'straight across the street');
+  assert.equal(walkPhase(c).canStart, true);
+  assert.equal(pedestrianCrossings([stop], { isRoad: (x, z) => x > 6.5 }).length, 0, 'an end standing on another carriageway: no crossing');
+  c.stops[1].left = 6; // not enough red left to get over at walking pace
+  assert.deepEqual([walkPhase(c).walk, walkPhase(c).canStart], [true, false]);
+  c.stops[0].state = 'GREEN';
+  assert.deepEqual([walkPhase(c).walk, walkPhase(c).canStart], [false, false]);
 });
