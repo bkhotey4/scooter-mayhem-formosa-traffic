@@ -206,21 +206,63 @@ export function pick(list, rng = Math.random) {
 }
 
 // Police traffic radio between songs.
+// Extra bulletins once the story has got that far: the town talks about the player.
+export const RADIO_STORY_ALERTS = p => ({
+  raceDone: [
+    `警廣插播：${p.roads.main}昨晚有兩台機車競速，其中一台據說是新來的外送員，請勿模仿！`,
+    `聽眾點播：${p.town}的車行阿明，點一首歌送給他「跑贏過彎王的表弟」。`
+  ],
+  convoyDone: [
+    `警廣路況：${p.roads.riverside}廟會圓滿結束，主辦單位特別感謝「臨時幫忙的外送員」。`,
+    `聽眾留言：${p.pass}過彎王的車隊最近都乖乖停紅燈，是不是發生什麼事了？`
+  ]
+});
+export function radioAlerts(p, { raceDone = false, convoyDone = false } = {}) {
+  const extra = RADIO_STORY_ALERTS(p);
+  return [...RADIO_ALERTS(p), ...(raceDone ? extra.raceDone : []), ...(convoyDone ? extra.convoyDone : [])];
+}
+
 export const RADIO_ALERTS = p => [
   `警廣即時路況：${p.roads.main}疑似有改裝排氣管炸街，警察巡邏中！`,
   `警廣插播：${p.city}車站前車多擁擠，請駕駛人減速慢行！`,
   `警廣路況：${p.roads.finance}前測速照相機運作中，請勿超速！`,
   `警廣插播：${p.town}一帶有三寶逆向，請用路人特別注意！`,
-  `警廣路況：${p.roads.northGate}車流量大，外送騎士請勿鑽車縫！`
+  `警廣路況：${p.roads.northGate}車流量大，外送騎士請勿鑽車縫！`,
+  `警廣插播：${p.roads.oldStreet}有民眾併排買飲料，後方回堵，請改道！`,
+  `警廣路況：${p.roads.market}入夜後人潮湧現，機車請勿騎進攤位區！`,
+  `警廣提醒：${p.roads.crossC}路口科技執法上線，未依兩段式左轉一律開單！`,
+  `警廣插播：${p.river}堤防有阿伯放風箏，線很長，騎士請留意！`,
+  `警廣路況：${p.roads.crossS}有工程鋼板，下雨天很滑，請減速！`,
+  `警廣插播：${p.city}氣象站提醒，午後雷陣雨機率高，外送員雨衣帶著！`,
+  `警廣路況：${p.roads.crossN}發現一隻黑狗追機車，請不要加速，牠只是想玩！`
 ];
 
 // Taxi fares: destination names, and passenger lines that name the real
 // (randomly picked) destination instead of a fixed one.
 export const TAXI_DESTINATIONS = p => [`${p.city}車站`, `${p.town}商圈`, p.roads.oldStreet, p.roads.finance];
+// Each has a boarding line, something said halfway, and their own goodbye for
+// an on-time and a late arrival. A hailing spot gets a new one after each fare.
 export const TAXI_PASSENGERS = [
-  { name: '趕高鐵上班族', line: dest => `「司機！麻煩衝去${dest}，我趕高鐵，快快快！」` },
-  { name: '逛街大包小包阿姨', line: dest => `「少年仔！送我去${dest}，開穩一點喔，袋子裡都是碗盤！」` },
-  { name: '求姻緣熱血文青', line: dest => `「請問有跳錶嗎？去${dest}，我第一次約會不能遲到！」` }
+  { name: '趕高鐵上班族', line: dest => `「司機！麻煩衝去${dest}，我趕高鐵，快快快！」`,
+    mid: '「對對對我在路上了，會議先幫我拖五分鐘！」', win: '趕上了！收據不用，零錢也不用找！', fail: '高鐵開走了啦……我要怎麼跟老闆講。' },
+  { name: '逛街大包小包阿姨', line: dest => `「少年仔！送我去${dest}，開穩一點喔，袋子裡都是碗盤！」`,
+    mid: '「你幾歲？有沒有女朋友？我女兒在銀行上班喔。」', win: '碗盤都沒破，讚啦！這包橘子給你吃。', fail: '開這麼久，我的冰淇淋都融了啦！' },
+  { name: '求姻緣熱血文青', line: dest => `「請問有跳錶嗎？去${dest}，我第一次約會不能遲到！」`,
+    mid: '「司機大哥，你覺得第一次見面送花會不會太多？」', win: '準時到！如果成功，喜帖一定寄給你！', fail: '她說她先回家了……沒關係，是我不夠快。' },
+  { name: '拖行李箱的背包客', line: dest => `「Hello～去${dest}，可以嗎？我有 Google 地圖！」`,
+    mid: '「哇，這裡機車好多！好像在打電動！」', win: '太刺激了！五顆星！謝謝～', fail: '嗯……地圖說走路比較快耶。' },
+  { name: '剛下班的護理師', line: dest => `「去${dest}，麻煩了。我剛連上十二小時，到了叫我。」`,
+    mid: '「……（已經睡著了）」', win: '到了喔？開得真穩，我睡得很好，謝謝。', fail: '我是不是睡過頭了……算了，辛苦了。' },
+  { name: '抱著神像的廟公', line: dest => `「少年仔，載我跟媽祖去${dest}，吉時快到了，不能誤！」`,
+    mid: '「媽祖說前面那個路口要小心，慢一點。」', win: '吉時剛好！媽祖有保庇，這個平安符給你掛車上。', fail: '吉時過了啦……只好再擲筊問下一個時辰。' },
+  { name: '直播中的網紅', line: dest => `「哈囉大家！我現在搭小黃去${dest}，司機大哥跟大家打個招呼！」`,
+    mid: '「聊天室說你開車很像在玩賽車遊戲，刷一排六六六！」', win: '觀眾都說讚！我幫你剪成精華，記得按讚訂閱！', fail: '直播都斷線了還沒到……這段我會剪掉。' },
+  { name: '提著便當的阿公', line: dest => `「運將，去${dest}，我孫子在等我送便當。」`,
+    mid: '「我以前也開過計程車啦，那時候起跳才二十塊。」', win: '便當還熱的，我孫子有口福了。少年仔，你有前途。', fail: '孫子都午休完了……下次阿公自己騎車啦。' },
+  { name: '喝茫的上班族', line: dest => `「去……去${dest}……不對，還是${dest}好了……」`,
+    mid: '「我跟你說，我們經理啊……算了，不講了。」', win: '到了？這麼快？你人真好，不用找了……', fail: '嗯？天亮了嗎？' },
+  { name: '趕考的高中生', line: dest => `「拜託去${dest}！我准考證忘在家，剩不到一小時！」`,
+    mid: '「床前明月光……不對，是哪一課啊完蛋了。」', win: '趕上了！考上我回來請你喝飲料！', fail: '第一節來不及了……我先去考第二節！' }
 ];
 
 // What an NPC says when you pass by after their quest is done (subtitle only).
