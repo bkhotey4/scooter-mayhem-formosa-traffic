@@ -6586,3 +6586,32 @@ test('outer roads get street trees and pot rows on the pavement, cheaply', async
     assert.ok(tris > 60 && tris < 450, `pot row ${seed}: ${tris} triangles`);
   }
 });
+
+test('the arcade corridor sits on the pavement and is ridden through from there', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const factory = new ModelFactory();
+  const model = factory.createArcadeCorridor();
+  let meshes = 0, tris = 0;
+  model.traverse(o => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  assert.ok(meshes <= 6, `${meshes} meshes`);
+  assert.ok(tris < 3000, `${tris} triangles`);
+  assert.equal(model.userData.columns.length, 4);
+
+  const traffic = new TrafficSystem(new THREE.Scene(), factory, null);
+  traffic.spawnTrafficGrid([]);
+  const road = ROADS.find(r => r.x1 === -65 && r.x2 === -65);
+  for (const a of traffic.arcadeCorridors) {
+    const box = new THREE.Box3().setFromObject(a.mesh);
+    assert.ok(box.max.x < -65 - road.width / 2, 'whole corridor is west of the carriageway');
+  }
+  const combos = [];
+  traffic.onComboEvent = title => combos.push(title);
+  const rider = { position: new THREE.Vector3(), getSpeedKmH: () => 30, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  const arcade = traffic.arcadeCorridors[0];
+  for (let z = arcade.pos.z - 12; z < arcade.pos.z + 12; z += 0.4) { rider.position.set(-68, 0, z); traffic.update(0.05, rider); }
+  assert.ok(!combos.some(c => c.includes('騎樓')), 'the kerb lane is not the corridor');
+  for (let z = arcade.pos.z - 12; z < arcade.pos.z + 12; z += 0.4) { rider.position.set(arcade.pos.x - 0.1, 0, z); traffic.update(0.05, rider); }
+  assert.ok(combos.some(c => c.includes('騎樓')), 'riding the corridor scores');
+});

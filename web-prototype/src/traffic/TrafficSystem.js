@@ -1091,9 +1091,10 @@ export class TrafficSystem {
     });
 
     // 41. Taiwanese Ting-Zai-Jiao Arcade Corridors (老街騎樓迴廊柱列)
+    // On the west pavement of the x=-65 back street, against the shophouses (it used to stand in the kerb lane).
     const arcadeConfigs = [
-      { x: -68.5, z: 80, rotY: 0 },
-      { x: -68.5, z: -80, rotY: 0 }
+      { x: -72.52, z: 80, rotY: 0 },
+      { x: -72.52, z: -80, rotY: 0 }
     ];
     arcadeConfigs.forEach((cfg, idx) => {
       const arcade = this.factory.createArcadeCorridor();
@@ -1105,6 +1106,7 @@ export class TrafficSystem {
         mesh: arcade,
         pos: arcade.position,
         rotY: cfg.rotY,
+        clearHalf: [2, 10],     // keep pavement dressing out of the whole corridor
         columns: arcade.userData.columns || [],
         slalomProgress: 0,
         comboAwarded: false,
@@ -3999,7 +4001,7 @@ export class TrafficSystem {
       // Check if scooter is navigating the covered corridor
       const dx = Math.abs(playerPos.x - arcade.pos.x);
       const dz = Math.abs(playerPos.z - arcade.pos.z);
-      const insideCorridor = dx < 1.6 && dz < 8.8;
+      const insideCorridor = dx < 1.2 && dz < 8.8;
 
       if (insideCorridor && playerSpeed > 22 && arcade.cooldown <= 0 && !playerController.isCrashed) {
         arcade.slalomProgress += dt;
