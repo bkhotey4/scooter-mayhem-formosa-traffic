@@ -5590,3 +5590,85 @@ test('Ming remarks on the shift report and the start button says where the story
   assert.match(startBlurb({}), /直接上車接單/);
   assert.doesNotMatch(startBlurb({ firstTime: true }), /台北/);
 });
+
+test("Xiaomei's own story: three runs open after the race, then she owns a drink shop", async () => {
+  const { XIAOMEI_ARC, XIAOMEI_ARC_STEPS, XIAOMEI_RUN, xiaomeiIdentity, afterChatLines, runChatterLine, questHint, MING_REACTIONS } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+
+  // The words follow the county and stay off Taipei's names elsewhere.
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(id);
+    const all = [0, 1, 2].map(i => XIAOMEI_ARC(p, i)).concat([1, 2, 3].map(r => XIAOMEI_RUN(p, r, true)), xiaomeiIdentity(p, true), MING_REACTIONS(p).xiaomei_arc_3);
+    assert.doesNotMatch(JSON.stringify(all), /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+  }
+  assert.equal(XIAOMEI_ARC(storyPlaces('TAINAN'), XIAOMEI_ARC_STEPS), null);
+
+  const c = controller();
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, c, null, null);
+  sb.showActionToast = () => {}; sb.speakVoice = () => {};
+  const mei = sb.quests.find(q => q.id === 'xiaomei_betelnut');
+  const race = sb.quests.find(q => q.id === 'strong_race');
+  const shop = mei.targetPos;
+  const steps = [];
+  sb.onXiaomeiArc = s => steps.push(s);
+
+  // Before the race is won she only has the small runs to Ming's shop.
+  sb.completeQuest(mei);
+  assert.equal(mei.arcRun, false);
+  assert.equal(mei.rematchRound, 1);
+  assert.equal(mei.targetPos, shop);
+  sb.completeQuest(race);
+  assert.deepEqual(steps, [0], 'she messages once the race is won');
+  assert.equal(mei.arcRun, true);
+  assert.match(mei.dialogue, /冬瓜檸檬/);
+  assert.notEqual(mei.targetPos, shop);
+  assert.equal(mei.rewardMoney, 1200);
+  assert.match(runChatterLine(mei, sb.storyPlaces, 'mid').text, /四十幾次/);
+  assert.equal(questHint(mei.id, sb.storyPlaces, 2, mei), null, 'the route tip is for the run to the shop');
+
+  // Each step goes somewhere else and does not count as a small run.
+  const spots = new Set();
+  for (let i = 0; i < XIAOMEI_ARC_STEPS; i++) {
+    spots.add(`${mei.targetPos.x},${mei.targetPos.z}`);
+    assert.ok(Math.hypot(mei.targetPos.x - mei.pos.x, mei.targetPos.z - mei.pos.z) > 60, 'a real ride');
+    sb.completeQuest(mei);
+  }
+  assert.equal(spots.size, 3);
+  assert.deepEqual(steps, [0, 1, 2, 3]);
+  assert.equal(mei.rematchRound, 1);
+
+  // Shop open: new name, her own drinks, back to Ming's shop, and new small talk.
+  assert.equal(mei.arcRun, false);
+  assert.equal(mei.npcName, '手搖店老闆小美');
+  assert.match(mei.dialogue, /小美的店/);
+  assert.equal(mei.targetPos, shop);
+  assert.equal(mei.rewardMoney, 500);
+  sb.completeQuest(mei);
+  assert.equal(mei.rematchRound, 2);
+  assert.equal(mei.arcStep, 3);
+  assert.match(afterChatLines(mei.id, sb.storyPlaces, { shopOpen: true })[0], /八十杯/);
+  assert.doesNotMatch(afterChatLines(mei.id, sb.storyPlaces, {}).join(''), /八十杯/);
+
+  // The arc survives a reload, and a county switch keeps it.
+  const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; }, removeItem() { this.v = null; } };
+  const gm = { ordersCompleted: 3, state: 'IDLE' };
+  mei.arcStep = 2; sb.applyRematch(mei);
+  const story = new StoryDirector({ sandbox: sb, gameMode: gm, storage: store });
+  story.buildDom = () => {};
+  store.setItem('k', JSON.stringify(story.snapshot()));
+  assert.equal(JSON.parse(store.v).arc, 2);
+  const sb2 = new TaiwanSandboxSystem(new THREE.Scene(), null, null, c, null, null);
+  new StoryDirector({ sandbox: sb2, gameMode: gm, storage: store });
+  const mei2 = sb2.quests.find(q => q.id === 'xiaomei_betelnut');
+  assert.equal(mei2.arcStep, 2);
+  assert.equal(mei2.arcRun, true);
+  assert.match(mei2.dialogue, /開幕/);
+  sb2.setStoryPlaces(storyPlaces('HUALIEN'));
+  assert.match(mei2.dialogue, /將軍府老街/);
+  sb2.resetQuests();
+  assert.equal(mei2.arcStep, 0);
+  assert.equal(mei2.npcName, '檳榔西施小美');
+  assert.equal(mei2.targetPos.z, -110);
+});
