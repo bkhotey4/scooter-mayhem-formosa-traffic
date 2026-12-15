@@ -34,6 +34,9 @@ import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS } from './city/OuterDistricts.js';
 import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
+import { RealDistrictCity } from './city/real/RealDistrict.js';
+import { RealTraffic } from './traffic/RealTraffic.js';
+import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
 import { RIVAL_SPEAKER } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
@@ -222,7 +225,9 @@ class GameApp {
       this.setupThree();
       loader?.reach(25);
       await nextFrame();
+      this.realMapData = await loadRealMap(realMapChoice());
       this.setupWorld();
+      setupRealMapEntry(this.cityData);
       loader?.reach(60);
       await nextFrame();
       this.setupUIEvents();
@@ -526,7 +531,10 @@ class GameApp {
     if (speedKmh <= this.streetChatter.maxSpeedKmh) {
       const people = (t?.pedestrians || []).map(p => p.pos);
       const ot = this.outerTraffic;
-      for (const w of ot?.walkers || []) { const [x, z] = ot.walkerPoint(w.loop, w.t); people.push({ x, z }); }
+      for (const w of ot?.walkers || []) {
+        if (!ot.walkerPoint) { people.push({ x: w.x, z: w.z }); continue; } // real streets keep walker positions directly
+        const [x, z] = ot.walkerPoint(w.loop, w.t); people.push({ x, z });
+      }
       const mode = this.timeWeather?.currentMode;
       this.streetChatter.update(dt, {
         pos, speedKmh, people,
@@ -620,6 +628,7 @@ class GameApp {
     const county = this.countySystem?.currentCounty;
     const district = this.streetLife?.currentDistrict;
     const road = this.getCurrentRoadName(pos.x, pos.z).name;
+    if (this.cityData?.real) return { title: `台北市 · ${this.cityData.name}`, intro: [this.cityData.subtitle, road && `目前在${road}`].filter(Boolean).join('　'), shrines: '' };
     return {
       title: [countyPlaces(county?.id).region, district?.name].filter(Boolean).join(' · '),
       intro: [district?.sub, road && `目前在${road}`].filter(Boolean).join('　'),
@@ -647,16 +656,19 @@ class GameApp {
   }
 
   setupWorld() {
-    // 1. City Generator
-    this.city = new CityGenerator(this.scene, this.factory);
+    // 1. City Generator: the hand-built city, or a district laid out on real streets (?map=...).
+    this.city = this.realMapData
+      ? new RealDistrictCity(this.scene, this.factory, this.realMapData, { renderer: this.renderer })
+      : new CityGenerator(this.scene, this.factory);
     this.cityData = this.city.generateCity();
+    const real = !!this.cityData.real;
 
     // 2. Player Scooter
     this.scooter = this.factory.createPlayerScooter();
     this.scene.add(this.scooter);
 
     this.controller = new ScooterController(this.scooter, this.sound);
-    this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
+    this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
     this.scene.add(this.controller.particleGroup);
 
     // 3. Boba Physics System
@@ -665,22 +677,35 @@ class GameApp {
 
     // 4. Traffic System
     this.traffic = new TrafficSystem(this.scene, this.factory, this.sound);
-    this.traffic.spawnTrafficGrid(this.cityData.segments);
-    this.flattenTrafficModels();
-    this.buildOuterDistricts();
-    this.shrineHunt = new ShrineHunt(globalThis.localStorage);
-    this.shrines = buildShrines(this.scene, this.shrineHunt);
+    if (real) {
+      // The hand-placed street events, police car and stations belong to the
+      // old layout; on real streets only ambient traffic runs for now.
+      this.traffic.useRealStreets();
+    } else {
+      this.traffic.spawnTrafficGrid(this.cityData.segments);
+      this.flattenTrafficModels();
+      this.buildOuterDistricts();
+      this.shrineHunt = new ShrineHunt(globalThis.localStorage);
+      this.shrines = buildShrines(this.scene, this.shrineHunt);
+    }
     this.trimTinyShadowCasters();
-    this.outerTraffic = new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
+    this.outerTraffic = real
+      ? new RealTraffic(this.scene, this.factory, {
+          lanes: this.cityData.lanes, roads: this.city.map.ground, start: this.cityData.bobaShop,
+          isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z)
+        })
+      : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     const outerCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
-    this.ringRace = new RingRace(this.scene);
-    this.ringCheckpoints = RING_CHECKPOINTS;
-    this.ringRace.onCombo = outerCombo;
-    this.ringRace.onMessage = (text) => this.showOuterToast(text);
-    this.districtDiscovery = new DistrictDiscovery();
-    this.districtDiscovery.onCombo = outerCombo;
-    this.districtDiscovery.onMessage = (text) => this.showOuterToast(text);
+    if (!real) {
+      this.ringRace = new RingRace(this.scene);
+      this.ringCheckpoints = RING_CHECKPOINTS;
+      this.ringRace.onCombo = outerCombo;
+      this.ringRace.onMessage = (text) => this.showOuterToast(text);
+      this.districtDiscovery = new DistrictDiscovery();
+      this.districtDiscovery.onCombo = outerCombo;
+      this.districtDiscovery.onMessage = (text) => this.showOuterToast(text);
+    }
 
     // Connect combo callbacks
     this.traffic.onComboEvent = (title, pts) => {
@@ -835,6 +860,7 @@ class GameApp {
     document.getElementById('hud-container')?.appendChild(this.leftStack);
     this.gameMode.onOrderReceived = (order) => this.showOrderCardPopup(order);
     this.streetLife = new StreetLife(this.scene, this.factory, this.gameMode);
+    if (real) this.streetLife.useRealStreets(this.cityData);
     this.worldMap = new WorldMap(this);
 
     // 6. Upgrade Garage Shop
@@ -981,6 +1007,7 @@ class GameApp {
     // Moving solids (traffic, pedestrians, the parked ride) for rider and walker.
     this.solids = new SolidBodies({ traffic: this.traffic, outerTraffic: this.outerTraffic, sandbox: this.taiwanSandbox });
     this.taiwanSandbox.solids = this.solids;
+    if (this.cityData.real) this.taiwanSandbox.clearWorldContent();
     this.tutorial = new TutorialGuide();
     this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
     // Riding into the curbside scooter row knocks it over like dominoes.
@@ -1231,7 +1258,7 @@ class GameApp {
       this.sound.startBGM();
       this.ui.startModal.classList.add('hidden');
       this.applyShiftRules(this.selectedMode !== 'practice');
-      this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
+      this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
       this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
       this.running = true;
@@ -1242,7 +1269,7 @@ class GameApp {
         this.shiftStartLevel = this.career.level.level;
       }
       if (this.selectedMode !== 'practice') {
-        if (TaiwanSandboxSystem.hasCompletedPrologue()) {
+        if (this.cityData.real || TaiwanSandboxSystem.hasCompletedPrologue()) {
           this.taiwanSandbox?.startOnScooter();
           // Ming's $500 is a one-time gift now that the wallet persists.
           if (!this.career.starterCash) this.gameMode.totalEarnings += 500;
@@ -1269,7 +1296,7 @@ class GameApp {
         this.gameMode.nextOrder();
         return;
       }
-      this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
+      this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
       this.boba.reset();
       this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
@@ -1588,7 +1615,7 @@ class GameApp {
     this.sound.stopBGM();
     this.sound.updateEngine(0, false);
     if (this.cityData?.bobaShop) {
-      this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
+      this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
     }
     this.showStartStep?.(1);
     this.updateHUD();
@@ -1722,13 +1749,13 @@ class GameApp {
 
   // Where every shift begins: at the tea shop, facing +Z up the main avenue.
   shopStart() {
-    return { x: this.cityData.bobaShop.x, z: this.cityData.bobaShop.z, heading: 0 };
+    return { x: this.cityData.bobaShop.x, z: this.cityData.bobaShop.z, heading: this.cityData.startHeading || 0 };
   }
 
   startNextShift() {
     this.ui.shiftModal?.classList.add('hidden');
     this.applyShiftRules(true);
-    this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, 0);
+    this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
     this.boba.reset();
     this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
     this.streetLife.reset();
@@ -2007,7 +2034,7 @@ class GameApp {
 
   // The city is shared by every county; rename its places to the picked one.
   applyCountyNames(county) {
-    if (!this.cityData) return;
+    if (!this.cityData || this.cityData.real) return; // real streets keep their real names
     const places = applyCountyPlaces(county.id, {
       landmarks: this.cityData.landmarks,
       destinations: this.cityData.destinations,
@@ -2261,6 +2288,7 @@ class GameApp {
   }
 
   getCurrentRoadName(x, z) {
+    if (this.cityData?.real) return { name: this.cityData.roadNameAt(x, z), sub: '' };
     const road = this.getTaipeiRoadName(x, z);
     const local = countyRoads(this.countySystem?.currentCounty?.id);
     if (!local || !road.key) return road;
@@ -2512,6 +2540,8 @@ class GameApp {
 
     // Main Avenue (南北向幹道)
     for (const r of this.cityData.roads) {
+      // Real-street maps have hundreds of short pieces: skip the ones out of range.
+      if (Math.min(r.x1, r.x2) - pPos.x > 90 || pPos.x - Math.max(r.x1, r.x2) > 90 || Math.min(r.z1, r.z2) - pPos.z > 90 || pPos.z - Math.max(r.z1, r.z2) > 90) continue;
       drawRadarRoad(r.x1, r.z1, r.x2, r.z2, 'rgba(180, 220, 210, 0.25)', r.width);
     }
 
@@ -3036,7 +3066,7 @@ class GameApp {
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
       this.taiwanSandbox?.update(dt, this.controller.keys, this.cityData.colliders);
       this.tutorial?.update(dt, { sandbox: this.taiwanSandbox, controller: this.controller, gameMode: this.gameMode });
-      this.story?.update(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
+      if (!this.cityData.real) this.story?.update(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
       const sb = this.taiwanSandbox;
       const playerPos = sb?.playerMode === 'on_foot' ? sb.footPos : this.controller.position;
       this.city?.dressing?.checkCurbHits(playerPos, this.controller.getForwardVector(), isOnFoot ? 0 : this.controller.getSpeedKmH());
@@ -3278,7 +3308,8 @@ class GameApp {
     if (!this.routeGuide) {
       // Built on first use so every static collider is already in place.
       this.routeGuide = new RouteGuide(new RoutePlanner({
-        bounds: this.cityData.bounds, colliders: this.cityData.colliders, roads: this.cityData.roads
+        bounds: this.cityData.bounds, colliders: this.cityData.colliders, roads: this.cityData.roads,
+        roadOffset: this.cityData.roadOffset
       }));
     }
     this.routeGuide.update(dt, pos, target);

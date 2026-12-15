@@ -1,0 +1,239 @@
+import * as THREE from 'three';
+import { bakeModel } from './OuterTraffic.js';
+import { scooterGeometry, personGeometry, SCOOTER_COLORS, SHIRT_COLORS } from '../city/CityDressing.js';
+import { lanePoint, pointAt } from '../city/real/RealMapData.js';
+
+// Ambient traffic for a real-street district. Vehicles follow the real road
+// centre lines (curves included) on the right-hand side and carry on into a
+// connecting road at each end. Every kind is one InstancedMesh, and only the
+// ones near the player are drawn. Same interface as OuterTraffic.
+const SPAWN_GAP = 110;
+const STOP_DISTANCE = 9;
+const DRAW_RANGE = 170;
+const FOLLOW_GAP = 7.5;
+
+function rng(seed) {
+  let s = seed >>> 0 || 1;
+  return () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909)) >>> 0) / 4294967296;
+}
+
+// For every lane, the lanes a vehicle can carry on into from its end.
+export function linkLanes(lanes) {
+  lanes.forEach(l => {
+    l.len = l.road.len;
+    l.start = lanePoint(l, 0);
+    l.end = lanePoint(l, l.len);
+  });
+  for (const a of lanes) {
+    // A lane can be joined at its start or part-way along (a side street meeting an avenue).
+    a.next = [];
+    for (const b of lanes) {
+      if (b === a || (b.road === a.road && b.dir !== a.dir)) continue;
+      let best = null;
+      for (let s = 0; s <= b.len - 12; s += 3) {
+        const p = lanePoint(b, s), d = Math.hypot(p.x - a.end.x, p.z - a.end.z);
+        if (d < 8 && (!best || d < best.d)) best = { d, s, p };
+      }
+      if (best && best.p.dx * a.end.dx + best.p.dz * a.end.dz > -0.2) a.next.push({ lane: b, s: best.s });
+    }
+    a.back = lanes.find(b => b.road === a.road && b.dir === -a.dir) || null;
+  }
+  return lanes;
+}
+
+export class RealTraffic {
+  constructor(scene, factory, { lanes = [], roads = [], isBlocked = null, start = { x: 0, z: 0 }, vehicles = 66, scooters = 54, walkers = 90 } = {}) {
+    this.scene = scene;
+    this.rand = rng(20261215);
+    this.lanes = linkLanes(lanes.filter(l => l.road.len >= 40));
+    // Weight busy roads so the avenues carry most of the traffic.
+    this.pool = this.lanes.flatMap(l => Array(l.road.kind === 'primary' || l.road.kind === 'secondary' ? 5 : l.road.kind === 'tertiary' ? 3 : 1).fill(l));
+    this.onCombo = null;
+    this.tmp = new THREE.Object3D();
+
+    const vehicleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2 });
+    const headlight = factory.materials.headlight;
+    const models = [
+      { geo: bakeModel(factory.createTaxi(), headlight), speed: [8, 12], radius: 1.1, length: 2.1 },
+      { geo: bakeModel(factory.createAlphardVan(), headlight), speed: [7, 11], radius: 1.2, length: 2.4 },
+      { geo: bakeModel(factory.createBlueTruck(), headlight), speed: [6, 9], radius: 1.2, length: 2.3, wide: true }
+    ];
+    this.kinds = [];
+    const perModel = Math.ceil(vehicles / models.length);
+    for (const m of models) this.kinds.push(this.makeKind(m.geo, vehicleMat, perModel, m));
+    const scooterMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
+    this.kinds.push(this.makeKind(scooterGeometry(), scooterMat, scooters, { speed: [7, 11], radius: 0.6, length: 1, tinted: SCOOTER_COLORS, slim: true }));
+    for (const kind of this.kinds) for (const v of kind.items) this.spawn(v, kind, null);
+
+    // Pedestrians walk the pavements of the wider streets, there and back.
+    this.paths = [];
+    for (const road of roads) {
+      if (road.elevated || road.len < 50 || !['primary', 'secondary', 'tertiary'].includes(road.kind)) continue;
+      for (const side of [1, -1]) {
+        const offset = side * (road.w / 2 + (road.kind === 'tertiary' ? 1.2 : 2.3));
+        // Keep only the stretches that are free of buildings and other roads.
+        let from = null;
+        for (let s = 4; s <= road.len - 4; s += 3) {
+          const p = pointAt(road, s), x = p.x - p.dz * offset, z = p.z + p.dx * offset;
+          const blocked = isBlocked?.(x, z) || s + 3 > road.len - 4;
+          if (!blocked && from === null) from = s;
+          if (blocked && from !== null) { if (s - from > 30) this.paths.push({ road, offset, from, to: s - 3 }); from = null; }
+        }
+      }
+    }
+    const person = personGeometry();
+    const personMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+    const count = this.paths.length ? walkers : 0;
+    this.shirts = new THREE.InstancedMesh(person.shirt, personMat, Math.max(1, count));
+    this.bodies = new THREE.InstancedMesh(person.rest, personMat, Math.max(1, count));
+    this.walkers = [];
+    this.walkerColors = [];
+    for (let i = 0; i < count; i++) {
+      const path = this.paths[Math.floor(this.rand() * this.paths.length)];
+      this.walkers.push({ path, s: path.from + this.rand() * (path.to - path.from), speed: (this.rand() < 0.5 ? -1 : 1) * (1 + this.rand() * 0.6), phase: this.rand() * 6 });
+      this.walkerColors.push(new THREE.Color(SHIRT_COLORS[Math.floor(this.rand() * SHIRT_COLORS.length)]));
+      this.shirts.setColorAt(i, this.walkerColors[i]);
+    }
+    for (const mesh of [this.shirts, this.bodies]) {
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.name = 'realWalkers';
+      scene.add(mesh);
+    }
+    this.update(0, { x: start.x, z: start.z, speed: 0, controller: null });
+  }
+
+  makeKind(geo, material, count, spec) {
+    const mesh = new THREE.InstancedMesh(geo, material, count);
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.name = 'realTraffic';
+    const colors = spec.tinted ? Array.from({ length: count }, () => new THREE.Color(spec.tinted[Math.floor(this.rand() * spec.tinted.length)])) : null;
+    if (colors) colors.forEach((c, i) => mesh.setColorAt(i, c));
+    this.scene.add(mesh);
+    const items = Array.from({ length: count }, () => ({ lane: null, s: 0, speed: 0, cruise: 0, weave: false, x: 0, z: 0, heading: 0, side: 0 }));
+    return { mesh, spec, items, colors };
+  }
+
+  place(v) {
+    const p = lanePoint(v.lane, v.s);
+    // Scooters keep to the right of their lane.
+    v.x = p.x - p.dz * v.side; v.z = p.z + p.dx * v.side; v.heading = p.heading; v.dx = p.dx; v.dz = p.dz;
+  }
+
+  spawn(v, kind, player) {
+    if (!this.pool.length) return;
+    for (let tries = 0; tries < 14; tries++) {
+      const lane = this.pool[Math.floor(this.rand() * this.pool.length)];
+      if (kind.spec.wide && lane.road.w < 6) continue; // trucks stay out of the narrow lanes
+      const s = this.rand() * lane.len;
+      v.lane = lane; v.s = s;
+      v.side = kind.spec.slim ? Math.min(1.1, lane.road.w / 6) * (0.3 + this.rand() * 0.7) : 0;
+      this.place(v);
+      if (player && Math.hypot(v.x - player.x, v.z - player.z) < SPAWN_GAP) continue;
+      const slow = lane.road.w < 6.5 ? 0.6 : 1;
+      v.cruise = (kind.spec.speed[0] + this.rand() * (kind.spec.speed[1] - kind.spec.speed[0])) * slow;
+      v.speed = v.cruise;
+      return;
+    }
+  }
+
+  // Solid boxes for the cars and circles for the walkers near (x, z), so the
+  // player cannot ride or walk through them (see physics/SolidBodies.js).
+  collectSolids(x, z, range, boxes, circles) {
+    for (const kind of this.kinds) {
+      if (!kind.footprint) {
+        const geo = kind.mesh.geometry;
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        const bb = geo.boundingBox;
+        kind.footprint = {
+          hx: Math.min(1.6, (bb.max.x - bb.min.x) / 2), hz: Math.min(6.5, (bb.max.z - bb.min.z) / 2),
+          ox: (bb.max.x + bb.min.x) / 2, oz: (bb.max.z + bb.min.z) / 2
+        };
+      }
+      const fp = kind.footprint;
+      for (const v of kind.items) {
+        if (!v.lane || Math.abs(v.x - x) > range + fp.hz || Math.abs(v.z - z) > range + fp.hz) continue;
+        const c = Math.cos(v.heading), s = Math.sin(v.heading);
+        boxes.push({ x: v.x + c * fp.ox + s * fp.oz, z: v.z - s * fp.ox + c * fp.oz, hx: fp.hx, hz: fp.hz, rot: v.heading, kind: 'vehicle', ref: null });
+      }
+    }
+    for (const w of this.walkers) {
+      if (Math.abs(w.x - x) < range && Math.abs(w.z - z) < range) circles.push({ x: w.x, z: w.z, r: 0.3, kind: 'person', ref: null });
+    }
+  }
+
+  // player: { x, z, speed (m/s), controller } or null when the ride is paused.
+  update(dt, player) {
+    const o = this.tmp;
+    for (const kind of this.kinds) {
+      const { spec, items, mesh } = kind;
+      let drawn = 0;
+      for (let i = 0; i < items.length; i++) {
+        const v = items[i];
+        if (!v.lane) continue;
+        let target = v.cruise;
+        // Keep a gap behind the vehicle ahead in the same lane.
+        for (const k of this.kinds) for (const other of k.items) {
+          if (other === v || other.lane !== v.lane) continue;
+          const gap = other.s - v.s;
+          if (gap > 0 && gap < FOLLOW_GAP + spec.length) target = Math.min(target, Math.max(0, other.speed - 0.5));
+        }
+        if (player) {
+          const rx = player.x - v.x, rz = player.z - v.z;
+          const ahead = rx * v.dx + rz * v.dz, side = Math.abs(rx * -v.dz + rz * v.dx);
+          if (ahead > 0 && ahead < STOP_DISTANCE && side < 1.6) target = 0;
+          const d = Math.hypot(rx, rz);
+          if (d < spec.radius + 0.55 && player.speed > 4) {
+            player.controller?.triggerCrash?.(8);
+          } else if (!v.weave && d < spec.radius + 1.4 && player.speed > 11) {
+            v.weave = true;
+            this.onCombo?.('車陣鑽縫！', spec.length > 2 ? 350 : 200);
+          } else if (v.weave && d > 12) v.weave = false;
+        }
+        v.speed = THREE.MathUtils.lerp(v.speed, target, Math.min(1, dt * (target < v.speed ? 5 : 1.5)));
+        v.s += v.speed * dt;
+        if (v.s > v.lane.len) {
+          const lane = v.lane, options = lane.next.filter(n => !(spec.wide && n.lane.road.w < 6));
+          const seen = player && Math.hypot(v.x - player.x, v.z - player.z) < SPAWN_GAP;
+          const next = options.length ? options[Math.floor(this.rand() * options.length)] : seen && lane.back ? { lane: lane.back, s: 0 } : null;
+          if (next) { v.s = next.s; v.lane = next.lane; }
+          else { this.spawn(v, kind, player); }
+        }
+        this.place(v);
+        if (player && Math.abs(v.x - player.x) + Math.abs(v.z - player.z) > DRAW_RANGE * 1.4) continue;
+        o.position.set(v.x, 0, v.z);
+        o.rotation.set(0, v.heading, 0);
+        o.updateMatrix();
+        mesh.setMatrixAt(drawn, o.matrix);
+        if (kind.colors) mesh.setColorAt(drawn, kind.colors[i]);
+        drawn++;
+      }
+      mesh.count = drawn;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (kind.colors && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    let shown = 0;
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i];
+      w.s += w.speed * dt;
+      if (w.s < w.path.from || w.s > w.path.to) { w.speed = -w.speed; w.s = THREE.MathUtils.clamp(w.s, w.path.from, w.path.to); }
+      w.phase += dt * 7;
+      const p = pointAt(w.path.road, w.s), sign = Math.sign(w.speed);
+      w.x = p.x - p.dz * w.path.offset; w.z = p.z + p.dx * w.path.offset;
+      if (player && Math.abs(w.x - player.x) + Math.abs(w.z - player.z) > DRAW_RANGE) continue;
+      o.position.set(w.x, 0.06 + Math.abs(Math.sin(w.phase)) * 0.05, w.z);
+      o.rotation.set(0, Math.atan2(p.dx * sign, p.dz * sign), 0);
+      o.updateMatrix();
+      this.shirts.setMatrixAt(shown, o.matrix);
+      this.bodies.setMatrixAt(shown, o.matrix);
+      this.shirts.setColorAt(shown, this.walkerColors[i]);
+      shown++;
+    }
+    this.shirts.count = this.bodies.count = shown;
+    if (this.shirts.instanceColor) this.shirts.instanceColor.needsUpdate = true;
+    this.shirts.instanceMatrix.needsUpdate = true;
+    this.bodies.instanceMatrix.needsUpdate = true;
+  }
+}

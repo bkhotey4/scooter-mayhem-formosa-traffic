@@ -227,6 +227,20 @@ export class TaiwanSandboxSystem {
     this.setupTrafficRadioBroadcasts();
   }
 
+  // Real-street districts do not have the quest givers, walk-in shops and taxi
+  // fares yet: their spots belong to the original avenue.
+  clearWorldContent() {
+    for (const b of this.beaconMeshes || []) this.scene.remove(b.group);
+    for (const b of this.storeBeacons || []) this.scene.remove(b.group);
+    for (const p of this.taxiPassengers || []) this.scene.remove(p.group);
+    this.beaconMeshes = [];
+    this.storeBeacons = [];
+    this.quests = [];
+    this.stores = [];
+    this.taxiPassengers = [];
+    this.taxiPassengerLocations = [];
+  }
+
   createQuestBeacons() {
     this.quests.forEach(quest => {
       const beaconGroup = new THREE.Group();
