@@ -3184,7 +3184,7 @@ export class TrafficSystem {
       // 1. Leg and Arm Walking Animation
       const ud = p.mesh.userData;
       if (ud && ud.leftLeg && ud.rightLeg) {
-        ud.walkPhase += dt * p.speed * 4.2;
+        if (!p.waiting) ud.walkPhase += dt * p.speed * 4.2;
         ud.leftLeg.rotation.x = Math.sin(ud.walkPhase) * 0.42;
         ud.rightLeg.rotation.x = -Math.sin(ud.walkPhase) * 0.42;
         if (p.waveTimer <= 0 && ud.leftArm && ud.rightArm) {
@@ -3212,13 +3212,25 @@ export class TrafficSystem {
       }
 
       // 2. Crosswalk walking movement across road
-      p.pos.x += p.dir * p.speed * dt;
-      if (p.pos.x > 5.2) {
+      // At a signalled junction they wait on the kerb and only set off while the
+      // avenue has a red with time to get across; a green avenue is a clear road.
+      if (p.signal === undefined) {
+        p.signal = this.trafficSignals.find(s => Math.abs(s.interZ - p.crossZ) < 12) || null;
+      }
+      const sig = p.signal;
+      if (p.waiting) {
+        if (!sig || (sig.state === 'RED' && sig.timer > 10)) p.waiting = false;
+      } else {
+        p.pos.x += p.dir * p.speed * dt;
+      }
+      if (p.pos.x > 5.2 && p.dir === 1) {
         p.dir = -1;
         p.mesh.rotation.y = -Math.PI / 2;
-      } else if (p.pos.x < -5.2) {
+        if (sig) { p.waiting = true; p.pos.x = 6.1; }
+      } else if (p.pos.x < -5.2 && p.dir === -1) {
         p.dir = 1;
         p.mesh.rotation.y = Math.PI / 2;
+        if (sig) { p.waiting = true; p.pos.x = -6.1; }
       }
 
       const dist = p.pos.distanceTo(playerPos);
@@ -3238,7 +3250,7 @@ export class TrafficSystem {
       }
 
       // Failing to yield (科技執法：未停讓行人)
-      if (!p.fineAwarded && dist < 3.0 && playerSpeed > 18 && !playerController.isCrashed) {
+      if (!p.fineAwarded && !p.waiting && dist < 3.0 && playerSpeed > 18 && !playerController.isCrashed) {
         p.fineAwarded = true;
         this.sound?.playPoliceWhistle();
         if (this.onScreenFlash) this.onScreenFlash();
@@ -3251,7 +3263,7 @@ export class TrafficSystem {
       }
 
       // Yielding to pedestrian bonus (禮讓行人楷模)
-      if (!p.yieldAwarded && dist < 4.2 && dist > 1.35 && playerSpeed < 4.5 && !playerController.isCrashed) {
+      if (!p.yieldAwarded && !p.waiting && dist < 4.2 && dist > 1.35 && playerSpeed < 4.5 && !playerController.isCrashed) {
         p.yieldAwarded = true;
         p.waveTimer = 3.5;
         this.triggerCombo('【禮讓行人楷模】行人親切揮手致意！', 800);
@@ -4576,6 +4588,32 @@ export class TrafficSystem {
 
   // The red light the rider is about to reach on the avenue, if any:
   // { dist, seconds } within `range` metres ahead, else null.
+  // Line the avenue signals up as a green wave for a rider setting off from z
+  // towards dir (+1 = +z). A shift used to open on a 35 s red at the first junction.
+  greenWave(z, dir = 1, speed = 11) {
+    const GREEN = 22, YELLOW = 3.5, RED = 35, CYCLE = GREEN + YELLOW + RED;
+    for (const sig of this.trafficSignals) {
+      const dist = (sig.interZ - z) * dir;
+      if (dist < 0) continue;
+      const pos = (((3 - dist / speed) % CYCLE) + CYCLE) % CYCLE;
+      if (pos < GREEN) { sig.state = 'GREEN'; sig.timer = GREEN - pos; }
+      else if (pos < GREEN + YELLOW) { sig.state = 'YELLOW'; sig.timer = GREEN + YELLOW - pos; }
+      else { sig.state = 'RED'; sig.timer = CYCLE - pos; }
+      sig.jumpStartAwarded = false;
+      sig.redLightFined = false;
+      sig.mesh?.userData?.updateSignal?.(sig.timer, sig.state);
+      if (sig.state === 'RED') continue;
+      // nobody is left mid-crossing in front of a light that just went green
+      for (const p of this.pedestrians || []) {
+        if (Math.abs(p.crossZ - sig.interZ) > 12 || p.waiting) continue;
+        p.waiting = true;
+        p.pos.x = p.pos.x >= 0 ? 6.1 : -6.1;
+        p.dir = p.pos.x > 0 ? -1 : 1;
+        if (p.mesh?.rotation) p.mesh.rotation.y = p.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
+      }
+    }
+  }
+
   redLightAhead(player, range = 60) {
     if (Math.abs(player.position.x) > 5) return null;
     const fwd = Math.cos(player.heading);

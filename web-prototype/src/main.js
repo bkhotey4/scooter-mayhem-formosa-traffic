@@ -1,4 +1,4 @@
-import { RoutePlanner, RouteGuide, guidanceText, pointAt } from './game/RoutePlanner.js';
+import { RoutePlanner, RouteGuide, guidanceText, pointAt, pathLength } from './game/RoutePlanner.js';
 import { WorldMap } from './game/WorldMap.js';
 // main.js - Central Game Coordinator & Three.js Engine
 import * as THREE from 'three';
@@ -15,6 +15,7 @@ import { AchievementManager } from './game/AchievementManager.js';
 import { TimeWeatherSystem } from './game/TimeWeatherSystem.js';
 import { ArtDirection } from './game/ArtDirection.js';
 import { NightLights } from './game/NightLights.js';
+import { WetRoad } from './game/WetRoad.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -31,7 +32,7 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { TrainRide, rideCaption } from './game/TrainRide.js';
+import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
@@ -623,6 +624,12 @@ class GameApp {
     ];
   }
 
+  // Shrines the player has already found, for the area map (hidden ones stay hidden).
+  mapShrines() {
+    if (!this.shrineHunt) return null;
+    return { found: this.shrineHunt.foundShrines(), count: this.shrineHunt.count, total: this.shrineHunt.total };
+  }
+
   // Same as picking a region on the start screen: one place that keeps the labels in step.
   chooseCounty(cid) {
     if (!COUNTIES[cid]) return;
@@ -755,7 +762,8 @@ class GameApp {
     this.controller.keys = {};
     this.controller.speed = 0;
     this.sound?.updateEngine(0, false);
-    this.sound?.playStationChime?.();
+    if (this.sound?.playTrainRide) this.sound.playTrainRide(TRAIN_RIDE_SECONDS);
+    else this.sound?.playStationChime?.();
     const el = this.trainRideEl;
     el.querySelector('.train-ride-route').textContent = rideCaption(stationName(countyPlaces(from).city), stationName(countyPlaces(cid).city));
     el.querySelector('.train-ride-next').textContent = `下一站　${COUNTIES[cid].name}`;
@@ -839,6 +847,7 @@ class GameApp {
 
     this.controller = new ScooterController(this.scooter, this.sound);
     this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+    this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     this.scene.add(this.controller.particleGroup);
 
     // 3. Boba Physics System
@@ -1184,7 +1193,14 @@ class GameApp {
     // Moving solids (traffic, pedestrians, the parked ride) for rider and walker.
     this.solids = new SolidBodies({ traffic: this.traffic, outerTraffic: this.outerTraffic, sandbox: this.taiwanSandbox });
     this.taiwanSandbox.solids = this.solids;
-    if (this.cityData.real) this.taiwanSandbox.clearWorldContent();
+    if (this.cityData.real) {
+      // The story moves onto the real streets: same people and lines, real spots and road names.
+      const planner = this.streetPlanner();
+      const routePath = (a, b) => planner.plan(a, b);
+      this.taiwanSandbox.useRealStreets(this.cityData.story, {
+        routePath, routeLength: (a, b) => { const path = routePath(a, b); return path ? pathLength(path) : 0; }
+      });
+    }
     this.tutorial = new TutorialGuide();
     this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
     // Riding into the curbside scooter row knocks it over like dominoes.
@@ -1211,6 +1227,7 @@ class GameApp {
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
     this.story.ringRace = this.ringRace;
+    this.story.noRing = !!this.cityData.real;
     this.gameMode.rivalStage = () => this.story.rivalStage();
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
     // Xiaomei's side story: Ming reacts to the second and third steps.
@@ -1221,6 +1238,7 @@ class GameApp {
       if (line) this.tutorial?.say(line.who, line.text, 3.5);
     };
     this.story.weather = () => this.timeWeather?.currentMode;
+    this.taiwanSandbox.weatherMode = () => this.timeWeather?.currentMode;
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {
@@ -1230,8 +1248,8 @@ class GameApp {
 
     // Story lines follow the county picked before the sandbox existed.
     const startPlaces = storyPlaces(this.countySystem?.currentCounty?.id);
-    this.taiwanSandbox.setStoryPlaces(startPlaces);
-    this.story.places = startPlaces;
+    if (!this.cityData.real) this.taiwanSandbox.setStoryPlaces(startPlaces);
+    this.story.places = this.cityData.real ? this.taiwanSandbox.storyPlaces : startPlaces;
   }
 
   setupUIEvents() {
@@ -1435,6 +1453,7 @@ class GameApp {
       this.ui.startModal.classList.add('hidden');
       this.applyShiftRules(this.selectedMode !== 'practice');
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
       this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
       this.running = true;
@@ -1445,12 +1464,14 @@ class GameApp {
         this.shiftStartLevel = this.career.level.level;
       }
       if (this.selectedMode !== 'practice') {
-        if (this.cityData.real || TaiwanSandboxSystem.hasCompletedPrologue()) {
+        if (TaiwanSandboxSystem.hasCompletedPrologue()) {
           this.taiwanSandbox?.startOnScooter();
           // Ming's $500 is a one-time gift now that the wallet persists.
           if (!this.career.starterCash) this.gameMode.totalEarnings += 500;
         } else {
-          this.taiwanSandbox?.initPrologue();
+          // Real districts start wherever their shop is; the avenue keeps its own spot.
+          if (this.cityData.real) this.taiwanSandbox?.initPrologue(this.shopStart(), (x, z) => !!this.cityData.isBuilding?.(x, z));
+          else this.taiwanSandbox?.initPrologue();
         }
         this.career.starterCash = true;
         this.saveCareer();
@@ -1473,6 +1494,7 @@ class GameApp {
         return;
       }
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
       this.boba.reset();
       this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
@@ -1798,6 +1820,7 @@ class GameApp {
     this.sound.updateEngine(0, false);
     if (this.cityData?.bobaShop) {
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     }
     this.showStartStep?.(1);
     this.updateHUD();
@@ -1940,6 +1963,7 @@ class GameApp {
     this.ui.shiftModal?.classList.add('hidden');
     this.applyShiftRules(true);
     this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+    this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     this.boba.reset();
     this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
     this.streetLife.reset();
@@ -3160,6 +3184,11 @@ class GameApp {
     if (this.running && document.body.classList.contains('touch-enabled')) this.updateTouchInteract();
     this.artDirection.update(dt, this.controller.position);
     this.timeWeather?.updateSky(dt, this.camera, this.artDirection);
+    if (this.timeWeather) this.postFx?.setGradeFromSky(this.timeWeather.sky);
+    if (this.timeWeather) {
+      this.wetRoad ||= new WetRoad(this.scene);
+      this.wetRoad.update(dt, !!this.timeWeather.currentMode?.rain);
+    }
     if (this.timeWeather && this.scooter) {
       this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads);
       this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running, this.traffic);
@@ -3279,7 +3308,7 @@ class GameApp {
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
       this.taiwanSandbox?.update(dt, this.controller.keys, this.cityData.colliders);
       this.tutorial?.update(dt, { sandbox: this.taiwanSandbox, controller: this.controller, gameMode: this.gameMode });
-      if (!this.cityData.real) this.story?.update(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
+      this.story?.update(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
       const sb = this.taiwanSandbox;
       const playerPos = sb?.playerMode === 'on_foot' ? sb.footPos : this.controller.position;
       this.city?.dressing?.checkCurbHits(playerPos, this.controller.getForwardVector(), isOnFoot ? 0 : this.controller.getSpeedKmH());

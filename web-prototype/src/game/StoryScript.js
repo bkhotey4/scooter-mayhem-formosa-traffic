@@ -36,14 +36,27 @@ export const PROLOGUE = p => ({
   keyTitle: `阿明改裝車行（${p.town}店）`
 });
 
+// On a real-street district the runs point other ways and take longer than on
+// the original avenue, so the script asks instead of assuming:
+// `way(p, id, '南')` is the compass word for that quest's run (p.heading is
+// filled in by TaiwanSandboxSystem.useRealStreets, else the avenue's own),
+// `secs(p, id, 60)` the seconds on its clock there.
+export const way = (p, id, std) => p.heading?.[id] || std;
+export const secs = (p, id, n) => Math.round(n * (p.timeScale?.[id] || 1));
+// The compass word for riding from a to b. North is -z, east is +x.
+export function compassWord(a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  return Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? '東' : '西') : (dz > 0 ? '南' : '北');
+}
+
 // Quest text by quest id. Positions and payouts stay in TaiwanSandboxSystem.
 export const QUEST_SCRIPT = {
   ming_tea: p => ({
     npcName: '表哥阿明',
     npcTitle: `阿明改裝車行（${p.town}店）`,
     cargo: '特級高山茶葉',
-    dialogue: `「來啦！我們家發財車在${p.roads.crossN}被三寶卡死，這箱特級高山茶葉客人在等。送到${p.roads.main}跟${p.roads.crossS}路口，65 秒內到，小費 $1200 全給你！」`,
-    voice: '茶葉幫我送過去，65 秒內到！',
+    dialogue: `「來啦！我們家發財車在${p.roads.crossN}被三寶卡死，這箱特級高山茶葉客人在等。送到${p.roads.main}跟${p.roads.crossS}路口，${secs(p, 'ming_tea', 65)} 秒內到，小費 $1200 全給你！」`,
+    voice: `茶葉幫我送過去，${secs(p, 'ming_tea', 65)} 秒內到！`,
     win: '讚啦！客人說茶還是溫的。表弟，你有天分喔！',
     fail: '沒差啦，茶葉我先顧著，回車行再拿一次就好。',
     target: `${p.roads.main} / ${p.roads.crossS}路口`
@@ -62,7 +75,7 @@ export const QUEST_SCRIPT = {
     npcName: `${p.pass}過彎王阿強`,
     npcTitle: '搶單車隊老大',
     cargo: '單挑賭注：大腸包小腸',
-    dialogue: `「你就是最近一直跟我們車隊搶單的菜鳥？來，從這裡沿${p.roads.main}一路衝過兩個路口，誰先到${p.roads.northGate}誰就是這條街的老大。50 秒內沒到就算你輸，輸的請吃大腸包小腸！」`,
+    dialogue: `「你就是最近一直跟我們車隊搶單的菜鳥？來，從這裡沿${p.roads.main}一路衝過兩個路口，誰先到${p.roads.northGate}誰就是這條街的老大。${secs(p, 'strong_race', 50)} 秒內沒到就算你輸，輸的請吃大腸包小腸！」`,
     voice: `誰先到${p.roads.northGate}誰是老大！`,
     win: '……好啦，算你厲害。以後在這條街，我們車隊讓你三分。',
     fail: '哈！菜就多練啦！想雪恥隨時回來找我。',
@@ -74,7 +87,7 @@ export const QUEST_SCRIPT = {
     npcName: '黑手阿國師',
     npcTitle: `阿明改裝車行（${p.town}店）首席師傅`,
     cargo: '老野狼的化油器',
-    dialogue: `「你就是那個跑贏阿強的？手很穩嘛。我在整理一台三十年的老野狼，化油器要給${p.roads.oldStreet}的老師傅調，他快拉鐵門了。70 秒內送到${p.roads.oldStreet}跟${p.roads.crossS}路口，不要摔到，那顆比你還老。」`,
+    dialogue: `「你就是那個跑贏阿強的？手很穩嘛。我在整理一台三十年的老野狼，化油器要給${p.roads.oldStreet}的老師傅調，他快拉鐵門了。${secs(p, 'guoshi_wolf', 70)} 秒內送到${p.roads.oldStreet}跟${p.roads.crossS}路口，不要摔到，那顆比你還老。」`,
     voice: '化油器送去給老師傅，不要摔到！',
     win: '老師傅說調好了，還問你要不要當他徒弟。等野狼發得動，第一個給你試。',
     fail: '鐵門拉下來了啦。沒關係，回來找我，等他開門再送一次。',
@@ -84,7 +97,7 @@ export const QUEST_SCRIPT = {
     npcName: '阿強車隊・小黑',
     npcTitle: '搶單車隊外送員',
     cargo: '廟會的三十個便當',
-    dialogue: `「欸……你是那個贏我們老大的。我剛在${p.roads.crossC}犁田，車發不動，後面這三十個便當是${p.roads.riverside}廟會要的。老大說，如果是你，可以拜託。80 秒內到${p.roads.riverside}跟${p.roads.crossN}路口，拜託了！」`,
+    dialogue: `「欸……你是那個贏我們老大的。我剛在${p.roads.crossC}犁田，車發不動，後面這三十個便當是${p.roads.riverside}廟會要的。老大說，如果是你，可以拜託。${secs(p, 'crew_convoy', 80)} 秒內到${p.roads.riverside}跟${p.roads.crossN}路口，拜託了！」`,
     voice: '便當拜託你了！',
     win: '老大說他欠你一次。車隊群組已經把你加進去了，不要已讀不回喔。',
     fail: '便當涼了……廟方說可以再等一下，回來找我重送。',
@@ -96,11 +109,11 @@ export const QUEST_SCRIPT = {
     npcName: '海線閃電阿豹',
     npcTitle: '外地車隊老大',
     cargo: '賭注：整個' + p.town + '的面子',
-    dialogue: `「聽說${p.town}最快的是一個送珍奶的？笑死。來，從${p.roads.northGate}沿${p.roads.main}一路往南，衝過${p.roads.crossS}，60 秒。你贏了，我的車隊從此不踏進${p.town}一步。」`,
-    voice: '往南衝到底，敢不敢！',
+    dialogue: `「聽說${p.town}最快的是一個送珍奶的？笑死。來，從${p.roads.northGate}沿${p.roads.main}一路往${way(p, 'leopard_race', '南')}，衝過${p.roads.crossS}，${secs(p, 'leopard_race', 60)} 秒。你贏了，我的車隊從此不踏進${p.town}一步。」`,
+    voice: `往${way(p, 'leopard_race', '南')}衝到底，敢不敢！`,
     win: `……你們${p.town}的外送員是怎樣。好，願賭服輸，我們走。`,
     fail: '就這樣？難怪這裡沒人敢出來。想再試，我還在這。',
-    target: `${p.roads.main}南端（過${p.roads.crossS}）`
+    target: `${p.roads.main}${way(p, 'leopard_race', '南')}端（過${p.roads.crossS}）`
   })
 };
 
@@ -304,6 +317,11 @@ export const AFTER_CHATTER = {
     '阿國師說你上次送得超快，他現在都指定你～',
     '最近檢舉魔人很多，紅燈記得停一下啦～'
   ],
+  leopard_race: p => [
+    `${p.town}的滷肉飯不錯，我是順路來吃的，不是來找你。`,
+    '我的人都乖乖待在海線，放心。',
+    '你那台車到底改了什麼？……算了，不要講，我自己看。'
+  ],
   guoshi_wolf: p => [
     '野狼還差一條鏈條，快好了。',
     '車有怪聲就牽過來，不要自己亂拆。',
@@ -483,7 +501,7 @@ export function racePacerPos(start, target, frac) {
 }
 
 export const REMATCH = (p, round) => {
-  const secs = rematchClock(round);
+  const secs = Math.round(rematchClock(round) * (p.timeScale?.strong_race || 1));
   const wins = ['……又輸了？我回去調一下化油器。', '你到底是人還是機車？', '好啦好啦，你是老大，我服了。下次再來！'];
   return {
     dialogue: round === 1
@@ -493,7 +511,40 @@ export const REMATCH = (p, round) => {
     win: wins[Math.min(round - 1, wins.length - 1)],
     fail: '哈！終於贏你一次！今天宵夜你請！',
     rewardText: `現金 $${REMATCH_REWARD} ＋ 阿強車隊的面子`,
-    timeLimit: secs
+    timeLimit: rematchClock(round)
+  };
+};
+
+// A-Bao keeps his word (his crew stays away) but comes back alone for
+// rematches down the same southbound road, each on a shorter clock. He goes
+// from sore loser to a rival who respects the town.
+export const LEOPARD_REMATCH_REWARD = 1200;
+export function leopardClock(round) {
+  return Math.max(44, 60 - round * 4);
+}
+export const LEOPARD_REMATCH = (p, round) => {
+  const secs = Math.round(leopardClock(round) * (p.timeScale?.leopard_race || 1));
+  const south = way(p, 'leopard_race', '南');
+  const asks = [
+    `「我說車隊不踏進${p.town}，沒說我自己不來。一個人，不算違約。再一場，一樣往${south}衝過${p.roads.crossS}，這次 ${secs} 秒。」`,
+    `「我回海線練了一個禮拜，每天跑到輪胎冒煙。${secs} 秒，往${south}到底。這次我有帶便當，輸了請你。」`,
+    `「老實講，我現在來${p.town}不是為了贏。是跟你跑過之後，別的地方都太無聊。${secs} 秒，來不來？」`,
+    `「又是我。阿強說我比他還常來，叫我乾脆入隊。${secs} 秒，老路線，輸的請整條街喝飲料。」`
+  ];
+  const wins = [
+    '……又輸。好，我記住這條路了，下次不一樣。',
+    `便當拿去。${p.town}的路我越跑越熟，你等著。`,
+    '哈，還是追不到。沒關係，我下禮拜還來。',
+    '飲料我請。……欸，你們車隊還缺人嗎？我是問問而已。'
+  ];
+  const i = Math.min(round - 1, asks.length - 1);
+  return {
+    dialogue: asks[i],
+    voice: `再一場！${secs} 秒，往${south}到底！`,
+    win: wins[i],
+    fail: `贏了！……等一下，這樣才贏你一場而已。再來！`,
+    rewardText: `現金 $${LEOPARD_REMATCH_REWARD} ＋ 海線閃電的尊敬`,
+    timeLimit: leopardClock(round)
   };
 };
 
@@ -513,8 +564,8 @@ export const XIAOMEI_RUN = (p, round, shopOpen = false) => {
   const r = runs[(round - 1) % runs.length];
   return {
     dialogue: shopOpen
-      ? `「「小美的店」外送～幫我把${r.what}送去阿明車行給${r.who}，${r.why}。60 秒內到喔，老闆娘親自拜託～」`
-      : `「又要麻煩你了～幫我把${r.what}送去阿明車行給${r.who}，${r.why}。60 秒內到喔，小費照算～」`,
+      ? `「「小美的店」外送～幫我把${r.what}送去阿明車行給${r.who}，${r.why}。${secs(p, 'xiaomei_betelnut', 60)} 秒內到喔，老闆娘親自拜託～」`
+      : `「又要麻煩你了～幫我把${r.what}送去阿明車行給${r.who}，${r.why}。${secs(p, 'xiaomei_betelnut', 60)} 秒內到喔，小費照算～」`,
     voice: `${r.what}送去給${r.who}喔～`,
     win: `${r.who}說謝謝～你真的很可靠耶！`,
     fail: '沒關係啦，飲料我再重裝一份，等等再來～',
@@ -534,7 +585,7 @@ export const XIAOMEI_ARC = (p, step) => [
   {
     to: 'market',
     cargo: '六杯冬瓜檸檬試喝',
-    dialogue: `「跟你講一個秘密，不要跟阿明說喔。我不想站一輩子檳榔攤，我自己調了一款冬瓜檸檬，想開手搖店。幫我把這六杯試喝送去${p.roads.market}，給賣雞排的阿姨喝喝看，她嘴巴最刁。75 秒內到，冰塊融了就不準了～」`,
+    dialogue: `「跟你講一個秘密，不要跟阿明說喔。我不想站一輩子檳榔攤，我自己調了一款冬瓜檸檬，想開手搖店。幫我把這六杯試喝送去${p.roads.market}，給賣雞排的阿姨喝喝看，她嘴巴最刁。${secs(p, 'xiaomei_betelnut', 75)} 秒內到，冰塊融了就不準了～」`,
     voice: '試喝幫我送去給雞排阿姨，不要跟阿明說喔～',
     win: '阿姨說可以賣！還說要放在她攤子上寄賣～我、我真的可以耶！',
     fail: '冰塊都融了，味道會跑掉啦。回來找我，我重搖六杯～',
@@ -546,7 +597,7 @@ export const XIAOMEI_ARC = (p, step) => [
   {
     to: 'finance',
     cargo: '存了三年的押金信封',
-    dialogue: `「${p.roads.finance}有一間小店面在招租！可是房東說今天連鎖店的人也要來看。這是我存了三年的押金，65 秒內幫我送到${p.roads.finance}跟${p.roads.crossN}路口交給房東，拜託拜託，我顧攤走不開～」`,
+    dialogue: `「${p.roads.finance}有一間小店面在招租！可是房東說今天連鎖店的人也要來看。這是我存了三年的押金，${secs(p, 'xiaomei_betelnut', 65)} 秒內幫我送到${p.roads.finance}跟${p.roads.crossN}路口交給房東，拜託拜託，我顧攤走不開～」`,
     voice: '押金幫我送給房東，拜託了～',
     win: '房東收了！他說連鎖店的人晚你兩分鐘到。店面是我的了～',
     fail: '房東說他再等我一下下……回來找我，再衝一次好不好～',
@@ -558,7 +609,7 @@ export const XIAOMEI_ARC = (p, step) => [
   {
     to: 'oldStreet',
     cargo: '「小美的店」開幕第一單三十杯',
-    dialogue: `「今天開幕！第一張單就是三十杯，${p.roads.oldStreet}的老師傅訂的，他說要請整條街喝。70 秒內送到${p.roads.oldStreet}跟${p.roads.crossN}路口，這是「小美的店」的第一單，一定要你送～」`,
+    dialogue: `「今天開幕！第一張單就是三十杯，${p.roads.oldStreet}的老師傅訂的，他說要請整條街喝。${secs(p, 'xiaomei_betelnut', 70)} 秒內送到${p.roads.oldStreet}跟${p.roads.crossN}路口，這是「小美的店」的第一單，一定要你送～」`,
     voice: '開幕第一單，一定要你送～',
     win: '第一單五星！老師傅說整條街都要再訂。謝謝你，沒有你我還站在路邊～',
     fail: '老師傅說他不急，慢慢來。回來找我，我重搖一批～',
@@ -627,7 +678,12 @@ export const RUN_CHATTER = {
   leopard_race: p => ({
     mid: `才過${p.roads.crossN}而已，後照鏡裡看得到我吧？`,
     near: '怎麼可能……那台是送外送的車耶！',
-    hurry: '時間要到了！回去多送幾年珍奶再來！'
+    hurry: '時間要到了！回去多送幾年珍奶再來！',
+    again: {
+      mid: `${p.roads.crossC}這個路口我練過了，這次不會讓你！`,
+      near: '又是這段……你最後這段到底怎麼騎的！',
+      hurry: '時間快到了！這次便當是我的了！'
+    }
   }),
   strong_race: p => ({
     mid: `過了${p.roads.crossC}又怎樣，後面還有${p.roads.crossN}！`,
@@ -665,12 +721,106 @@ export const QUEST_HINTS = {
   xiaomei_betelnut: p => `車行就在${p.roads.main}上、${p.roads.crossN}前面一點，直直往北騎，不要繞路。`,
   strong_race: p => `跟阿強比不要跟在車後面，走中間；氮氣留給${p.roads.crossN}之後那段直線。`,
   guoshi_wolf: p => `先沿${p.roads.main}往南衝到${p.roads.crossS}再右轉，比鑽小巷快。`,
-  leopard_race: p => `往南那段${p.roads.crossC}路口車最多，提早切到沒車的車道；氮氣留給過${p.roads.crossS}的最後一段。`,
+  leopard_race: p => `往${way(p, 'leopard_race', '南')}那段${p.roads.crossC}路口車最多，提早切到沒車的車道；氮氣留給過${p.roads.crossS}的最後一段。`,
   crew_convoy: p => `從${p.roads.crossC}往西直走到底，到${p.roads.riverside}再右轉往北，那條路最寬。`
+};
+// The avenue's turn-by-turn tips do not hold on a real district.
+export const REAL_HINTS = {
+  race: '比賽不要跟在對手車後面；路口車多就提早換車道，氮氣留給最後一段直線。',
+  run: '照地上的導航箭頭走大路，不要鑽小巷；氮氣留到最後一段直線再開。'
 };
 export function questHint(questId, places, fails, quest = null) {
   if (fails < 2 || fails % 2 || quest?.arcRun) return null;
+  if (places.real) return QUEST_HINTS[questId] ? (quest?.race ? REAL_HINTS.race : REAL_HINTS.run) : null;
   return QUEST_HINTS[questId]?.(places) || null;
+}
+
+// The people behind the counters of the walk-in stores. Each has a name for
+// the county, a few greetings, greetings for where the story stands and for
+// the weather, a thank-you after a purchase and a line for an empty wallet.
+// `clerk` is who the subtitle is from.
+export const STORE_TALK = {
+  seven_eleven: p => ({
+    name: `7-11 ${p.town}門市`,
+    clerk: '超商店員小安',
+    greetings: ['「叮咚～歡迎光臨！今天想來點什麼補給？」', '「歡迎光臨～結冰水剛補貨，冰到會黏手喔。」', '「又是你！外送員是我們的 VIP，自己拿不用客氣。」'],
+    raceDone: ['「欸你是不是贏阿強的那個？我大夜班都聽客人在講！」'],
+    convoyDone: ['「阿強車隊的人剛剛來買咖啡，說要請你一杯，我先記帳喔。」'],
+    leopardDone: [`「${p.town}最快的外送員來了！可以合照嗎？店長說要貼在門口。」`],
+    shopOpen: ['「小美的店開幕了你知道嗎？我們店長很緊張，說飲料櫃要重排。」'],
+    rain: ['「外面雨好大，輕便雨衣在門口，騎車小心喔。」'],
+    night: ['「這麼晚還在跑單？辛苦了，關東煮剛換湯。」'],
+    thanks: ['謝謝光臨～路上小心！', '發票要載具嗎？……啊你已經走了。', '集點貼紙幫你留著喔！'],
+    broke: '沒關係啦，多跑兩單再來，我幫你留一瓶。'
+  }),
+  yonghe_breakfast: p => ({
+    name: `${p.town}豆漿大王`,
+    clerk: '豆漿店阿姨',
+    greetings: ['「早喔！今天要吃蛋餅、熱狗還是燒餅油條？」', '「帥哥內用還外帶？大冰奶今天特別濃喔！」', '「又來啦！老樣子齁？阿姨記得你。」'],
+    raceDone: ['「聽說你騎車贏了阿強？阿姨蛋餅多送你一顆蛋！……下次啦。」'],
+    convoyDone: ['「阿強那群囝仔最近變乖了，來吃早餐還會自己收盤子。」'],
+    leopardDone: ['「外地來的那群走了喔？他們上次點二十份還嫌慢，走了好。」'],
+    shopOpen: ['「小美開飲料店了捏！阿姨的大冰奶還是不會輸啦。」'],
+    rain: ['「落雨天騎車卡慢欸！喝杯熱豆漿再走啦。」'],
+    night: ['「阿姨這裡開到天亮，餓了隨時來。」'],
+    thanks: ['慢慢騎喔！', '大冰奶喝了不要騎太遠，阿姨是說真的。', '吃飽才有力氣跑單啦！'],
+    broke: '錢不夠喔？沒要緊，下次再來，阿姨不會跑。'
+  }),
+  betelnut_stand: (p, { shopOpen = false } = {}) => shopOpen ? ({
+    name: `「小美的店」${p.town}本店`,
+    clerk: '手搖店老闆小美',
+    greetings: ['「歡迎光臨小美的店～你來當然是終身半價啦！……系統還沒改好，先照舊喔。」', '「舊攤子的東西我捨不得丟，檳榔跟紅牛照賣～」'],
+    rain: ['「下雨天生意比較淡，剛好陪你聊天～」'],
+    night: ['「晚上霓虹燈亮起來，我的招牌比以前還閃喔～」'],
+    thanks: ['謝謝老主顧～', '騎慢一點喔，老闆娘會擔心～'],
+    broke: '沒關係啦，先欠著，反正你跑不掉～'
+  }) : ({
+    name: `雙子星檳榔${p.town}旗艦攤`,
+    clerk: '檳榔西施小美',
+    greetings: ['「欸～又來捧場啦？今天算你便宜一點～」', '「今天要提神還是要消災？警察在追的話買這包～」'],
+    raceDone: ['「贏了阿強還來跟我買紅牛，你是還想再贏幾次～」'],
+    convoyDone: ['「阿強車隊現在都說你是自己人，檳榔錢他們搶著幫你出耶～」'],
+    rain: ['「雨這麼大還跑單喔？攤子裡躲一下啦～」'],
+    night: ['「晚上霓虹燈一開，整條路我最亮～」'],
+    thanks: ['謝謝捧場～', '騎車不要邊吃喔～'],
+    broke: '錢不夠喔？下次啦，我又不會跑掉～'
+  }),
+  ximen_wardrobe: p => ({
+    name: `${p.town}潮流選物服飾店`,
+    clerk: '服飾店店長阿 Ken',
+    greetings: ['「欸！老闆！我們店新進了今年最頂的街頭行頭與神裝！快來試穿！」', '「外送員也要有型啦，客人看到帥的小費都多給。」'],
+    raceDone: ['「贏阿強那天你穿哪一套？我要進同款，一定賣爆。」'],
+    leopardDone: [`「現在${p.town}的小朋友都在學你穿，你是我們的活招牌。」`],
+    rain: ['「下雨天別穿白的，會透。這是專業建議。」'],
+    night: ['「晚上穿螢光的啦，帥又安全。」'],
+    thanks: ['這套有帥！', '穿出去記得說是我們店的！'],
+    broke: '試穿不用錢啦，放心穿。'
+  }),
+  night_market_games: p => ({
+    name: `${p.roads.market.replace(/大道$/, '')}香腸十八仔＆氣球攤`,
+    clerk: '香腸伯',
+    greetings: ['「來喔來喔！十八啦賭香腸！擲贏香腸伯彩金三倍奉還，還有射氣球神射手挑戰！」', '「少年欸，今天手氣怎樣？骰子幫你擦亮了。」'],
+    raceDone: ['「你賽車贏阿強，骰子不一定贏我喔，來！」'],
+    convoyDone: ['「廟會那天的便當有我一份，謝啦。今天香腸算你便宜……沒有啦，一樣。」'],
+    rain: ['「落雨天沒人客，陪阿伯擲兩把啦。」'],
+    night: ['「夜市就是越晚越熱鬧，來，下好離手！」'],
+    thanks: ['再來啊！', '贏了不要跑，輸了更不要跑！'],
+    broke: '沒錢不要賭啦，阿伯是為你好。'
+  })
+};
+
+// What the store shows when the player walks in: a line for the latest story
+// news or the weather about half the time, otherwise one of the regulars.
+export function storeTalk(storeId, places, flags = {}) {
+  return STORE_TALK[storeId]?.(places, flags) || null;
+}
+export function storeGreeting(storeId, places, { raceDone = false, convoyDone = false, leopardDone = false, shopOpen = false, rain = false, night = false } = {}, rng = Math.random) {
+  const t = storeTalk(storeId, places, { shopOpen });
+  if (!t) return null;
+  const news = (shopOpen && t.shopOpen) || (leopardDone && t.leopardDone) || (convoyDone && t.convoyDone) || (raceDone && t.raceDone) || [];
+  const sky = (rain && t.rain) || (night && t.night) || [];
+  const special = [...news, ...sky];
+  return special.length && rng() < 0.55 ? pick(special, rng) : pick(t.greetings, rng);
 }
 
 // One line for the pause menu: which part of the story this is.
