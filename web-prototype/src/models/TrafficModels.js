@@ -9,18 +9,18 @@ import { bodyShell, plate } from './VehicleModels.js';
 // garbageHopper, trashTargetRing, garbageBeacon*/garbageStrobe*) are kept.
 
 // Rounded edges cost ~200 triangles a box; small trim stays sharp.
-function box(parent, w, h, d, material, x = 0, y = 0, z = 0, radius = 0) {
+export function box(parent, w, h, d, material, x = 0, y = 0, z = 0, radius = 0) {
   return roundedBox(parent, w, h, d, material, x, y, z, w * h * d > 0.02 ? radius : 0);
 }
 
 const geoCache = new Map();
-function cached(key, make) {
+export function cached(key, make) {
   if (!geoCache.has(key)) geoCache.set(key, make());
   return geoCache.get(key);
 }
 
 // Light wheel: tyre torus, rim disc and a hub cap. Axle along X.
-function lightWheel(parent, factory, x, y, z, radius, width, rimMat, spokes = 0) {
+export function lightWheel(parent, factory, x, y, z, radius, width, rimMat, spokes = 0) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   const tire = part(g, cached(`tire${radius}/${width}`, () => new THREE.TorusGeometry(radius * 0.74, width * 0.5, 8, 20)), factory.materials.tireRubber);
