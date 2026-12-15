@@ -15,6 +15,24 @@ export function weatherAmbience(modeId) {
   return WEATHER_AMBIENCE[modeId] || WEATHER_AMBIENCE.DUSK;
 }
 
+// What the hour of the day (0-24) adds to clear-weather ambience: dawn chorus, midday
+// cicadas, night insects, and how busy the city sounds. All values are 0..1.
+const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+export function dayAmbience(hour) {
+  if (!Number.isFinite(hour)) return null;
+  const h = ((hour % 24) + 24) % 24;
+  // Birds: loud around sunrise, a thin presence through the day, a small evening roost, silent at night.
+  const dawn = ramp(h, 4.8, 5.6) * (1 - ramp(h, 7.5, 10));
+  const daytime = 0.18 * ramp(h, 7.5, 10) * (1 - ramp(h, 16.5, 17));
+  const roost = 0.4 * ramp(h, 16.5, 17.3) * (1 - ramp(h, 18.2, 18.8));
+  // Cicadas build with the heat and stop before sunset.
+  const cicadas = ramp(h, 9, 11) * (1 - ramp(h, 15.5, 17.5));
+  const insects = h >= 12 ? ramp(h, 18.6, 20) : 1 - ramp(h, 4.5, 5.5);
+  // The city is quietest in the small hours.
+  const lull = h >= 12 ? ramp(h, 22, 25.5) : h < 5 ? ramp(h + 24, 22, 25.5) : 1 - ramp(h, 5, 7.5);
+  return { birds: Math.max(dawn, daytime, roost), cicadas, insects, city: 1 - 0.45 * lull };
+}
+
 // Loudness of a passing vehicle by distance (metres): silent beyond 22 m, full at 3 m.
 export function passByGain(dist) {
   if (!Number.isFinite(dist) || dist >= 22) return 0;
@@ -122,6 +140,30 @@ export class StreetAmbience {
     this.insectOsc.start(now);
     pulse.start(now);
 
+    // Midday cicadas: a narrow band of hiss, buzzing at the insect's wing rate and swelling slowly.
+    this.cicada = this.loop('white', [{ type: 'bandpass', freq: 6100, q: 9 }, { type: 'bandpass', freq: 5600, q: 3 }], 0.0);
+    const buzz = ctx.createGain();
+    buzz.gain.value = 0.55;
+    const buzzOsc = ctx.createOscillator();
+    buzzOsc.type = 'square';
+    buzzOsc.frequency.value = 92;
+    const buzzDepth = ctx.createGain();
+    buzzDepth.gain.value = 0.45;
+    buzzOsc.connect(buzzDepth);
+    buzzDepth.connect(buzz.gain);
+    const swell = ctx.createOscillator();
+    swell.frequency.value = 0.17;
+    const swellDepth = ctx.createGain();
+    swellDepth.gain.value = 0.25;
+    swell.connect(swellDepth);
+    swellDepth.connect(buzz.gain);
+    this.cicada.gain.disconnect();
+    this.cicada.gain.connect(buzz);
+    buzz.connect(this.out);
+    buzzOsc.start(now);
+    swell.start(now);
+    this.birdTimer = 1.5;
+
     // Passing traffic: one voice per nearby vehicle, each with its own engine character.
     this.trafficVoices = new TrafficVoices(ctx, this.out, this.buffers.pink);
   }
@@ -163,12 +205,27 @@ export class StreetAmbience {
     const mask = 1 - Math.min(0.6, speedN * 0.5);
     const k = 0.35;
 
-    this.bed.gain.gain.setTargetAtTime(0.11 * w.city * mask, now, k);
-    this.murmur.gain.gain.setTargetAtTime(0.028 * w.city * mask * (listener.onFoot ? 1.4 : 1), now, k);
+    // In clear weather the hour of day decides birds, cicadas, insects and how busy the city is.
+    const day = dayAmbience(listener.hour);
+    const clear = 1 - Math.min(1, w.rain * 2 + w.storm);
+    const city = w.city * (day ? day.city : 1);
+    const insects = day ? day.insects * clear : w.insects;
+    const quiet = Math.max(0, 1 - speedN * 1.3); // small sounds vanish under wind and engine
+    this.bed.gain.gain.setTargetAtTime(0.11 * city * mask, now, k);
+    this.murmur.gain.gain.setTargetAtTime(0.028 * city * mask * (listener.onFoot ? 1.4 : 1), now, k);
+    this.cicada.gain.gain.setTargetAtTime(day ? 0.055 * day.cicadas * clear * quiet : 0, now, 0.8);
+    const birds = day ? day.birds * clear * quiet : 0;
+    if (birds > 0.02 && listener.active !== false) {
+      this.birdTimer -= dt * birds;
+      if (this.birdTimer <= 0) {
+        this.birdTimer = 0.5 + Math.random() * 1.3;
+        this.birdCall(now, 0.4 + 0.6 * birds);
+      }
+    }
     this.rain.gain.gain.setTargetAtTime(0.05 * w.rain, now, k);
     this.rainLow.gain.gain.setTargetAtTime(0.06 * w.rain, now, k);
     this.storm.gain.gain.setTargetAtTime(0.12 * w.storm, now, k);
-    this.insectGain.gain.setTargetAtTime(0.0035 * w.insects * Math.max(0, 1 - speedN * 1.5), now, k);
+    this.insectGain.gain.setTargetAtTime(0.0035 * insects * Math.max(0, 1 - speedN * 1.5), now, k);
 
     const windGain = 0.06 * speedN * speedN;
     this.rideWind.gain.gain.setTargetAtTime(windGain, now, 0.12);
@@ -201,6 +258,42 @@ export class StreetAmbience {
     if (this.eventTimer <= 0 && listener.active !== false) {
       this.eventTimer = (3 + Math.random() * 7) / Math.max(0.25, w.events);
       this.distantEvent();
+    }
+  }
+
+  // One bird somewhere around the rider: a sparrow's dry chatter, or the rising
+  // whistled phrase of a bulbul, the bird you hear on every Taiwanese street.
+  birdCall(t, level = 1) {
+    const ctx = this.ctx;
+    let dest = this.out;
+    if (ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.random() * 1.7 - 0.85;
+      p.connect(this.out);
+      dest = p;
+    }
+    const far = 0.35 + Math.random() * 0.65; // some birds are close, most are not
+    const note = (at, f0, f1, dur, peak) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f0, at);
+      o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(peak * level * far, at + Math.min(0.012, dur * 0.3));
+      g.gain.exponentialRampToValueAtTime(0.0004, at + dur);
+      o.connect(g); g.connect(dest);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      o.start(at); o.stop(at + dur + 0.02);
+    };
+    if (Math.random() < 0.6) {
+      const n = 2 + Math.floor(Math.random() * 5);
+      const f = 3800 + Math.random() * 1500;
+      for (let k = 0; k < n; k++) note(t + k * (0.07 + Math.random() * 0.04), f * (1.1 + Math.random() * 0.1), f * 0.82, 0.045, 0.045);
+    } else {
+      const f = 2100 + Math.random() * 500;
+      [[0, 1, 1.15, 0.11], [0.16, 1.25, 1.2, 0.09], [0.3, 1.05, 1.5, 0.13], [0.48, 1.4, 1.1, 0.16]]
+        .forEach(([at, a, b, dur]) => note(t + at, f * a, f * b, dur, 0.04));
     }
   }
 
@@ -596,10 +689,29 @@ export function zoneLevel(dist, radius = ZONE_RADIUS) {
   return t * t * (3 - 2 * t);
 }
 
-export function buildZones(landmarks = []) {
+// `extra` = places that are not landmarks: [{ id, x, z, kind, radius? }]
+// (the train station, hidden shrines not yet found).
+export const ZONE_KINDS = ['market', 'temple', 'water', 'park', 'plaza', 'concert', 'station', 'shrine'];
+export function buildZones(landmarks = [], extra = []) {
+  const ok = l => l && Number.isFinite(l.x) && Number.isFinite(l.z);
   return landmarks
-    .filter(l => ZONE_KIND_BY_LANDMARK[l.id] && Number.isFinite(l.x) && Number.isFinite(l.z))
-    .map(l => ({ id: l.id, x: l.x, z: l.z, kind: ZONE_KIND_BY_LANDMARK[l.id] }));
+    .filter(l => ZONE_KIND_BY_LANDMARK[l.id] && ok(l))
+    .map(l => ({ id: l.id, x: l.x, z: l.z, kind: ZONE_KIND_BY_LANDMARK[l.id] }))
+    .concat(extra.filter(z => ok(z) && ZONE_KINDS.includes(z.kind))
+      .map(z => ({ id: z.id, x: z.x, z: z.z, kind: z.kind, radius: z.radius > 0 ? z.radius : ZONE_RADIUS })));
+}
+
+// The zone heard at a position: the one with the highest level (each fades over its own
+// radius), so a small shrine right beside you wins over a big market further away.
+export function loudestZone(zones, pos) {
+  let best = null;
+  if (!pos) return null;
+  for (const z of zones || []) {
+    const dist = Math.hypot(z.x - pos.x, z.z - pos.z);
+    const level = zoneLevel(dist, z.radius || ZONE_RADIUS);
+    if (level > 0 && (!best || level > best.level)) best = { zone: z, dist, level };
+  }
+  return best;
 }
 
 export class ZoneAmbience {
@@ -669,6 +781,13 @@ export class ZoneAmbience {
       loop(this.noise, 'bandpass', 900, 0.8, 0.18);
     } else if (kind === 'concert') {
       loop(this.noise, 'bandpass', 1000, 0.8, 0.15);
+    } else if (kind === 'station') {
+      // Concourse crowd under a hard roof, plus the idling train behind the hall.
+      const crowd = loop(this.noise, 'bandpass', 800, 0.7, 0.4);
+      swell(crowd.lg.gain, 0.19, 0.12);
+      loop(this.noise, 'lowpass', 140, 0, 0.9);
+    } else if (kind === 'shrine') {
+      loop(this.white, 'bandpass', 2400, 0.5, 0.03); // incense burner and leaves
     }
     this.beds[kind] = g;
     return g;
@@ -677,14 +796,10 @@ export class ZoneAmbience {
   update(dt, listenerPos, heading, active = true) {
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    let best = null, bestD = Infinity;
-    if (listenerPos) {
-      for (const z of this.zones) {
-        const d = Math.hypot(z.x - listenerPos.x, z.z - listenerPos.z);
-        if (d < bestD) { bestD = d; best = z; }
-      }
-    }
-    const level = best ? zoneLevel(bestD) : 0;
+    const heard = loudestZone(this.zones, listenerPos);
+    const best = heard?.zone || null;
+    const bestD = heard ? heard.dist : Infinity;
+    const level = heard ? heard.level : 0;
     const kind = level > 0 ? best.kind : null;
     if (kind !== this.current) {
       if (this.current && this.beds[this.current]) this.beds[this.current].gain.setTargetAtTime(0, now, 0.6);
@@ -765,6 +880,31 @@ export class ZoneAmbience {
     } else if (kind === 'water') {
       if (Math.random() < 0.6) this.chirp(now);
       else this.tone(180 + Math.random() * 120, now, 0.15, 0.12); // water plop
+    } else if (kind === 'station') {
+      const r = Math.random();
+      if (r < 0.4) {
+        // Platform announcement chime: four rising notes.
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => this.tone(f, now + k * 0.32, 0.3, 0.9));
+        this.eventTimer = Math.max(this.eventTimer, 5);
+      } else if (r < 0.65) {
+        // Departure whistle from the platform.
+        const o = this.tone(2350, now, 0.12, 0.7);
+        o.frequency.setValueAtTime(2350, now + 0.45);
+        o.frequency.linearRampToValueAtTime(2100, now + 0.7);
+      } else {
+        // Ticket gate beep.
+        this.tone(1800, now, 0.1, 0.08, 'square');
+      }
+    } else if (kind === 'shrine') {
+      if (Math.random() < 0.5) {
+        // Small brass bell at the door.
+        [[1, 0.5], [2.71, 0.2], [5.2, 0.08]].forEach(([r, p]) => this.tone(1320 * r, now, p, 1.4 / Math.sqrt(r)));
+      } else {
+        // A few knocks on the wooden fish.
+        const n = 3 + Math.floor(Math.random() * 3);
+        for (let k = 0; k < n; k++) this.tone(840, now + k * 0.5, 0.5, 0.06);
+        this.eventTimer = Math.max(this.eventTimer, n * 0.5 + 1);
+      }
     } else if (kind === 'park' || kind === 'plaza') {
       const n = 1 + Math.floor(Math.random() * 3);
       for (let k = 0; k < n; k++) this.chirp(now + k * 0.13);

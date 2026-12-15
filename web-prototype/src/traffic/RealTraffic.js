@@ -42,13 +42,18 @@ export function linkLanes(lanes) {
 }
 
 export class RealTraffic {
-  constructor(scene, factory, { lanes = [], roads = [], isBlocked = null, start = { x: 0, z: 0 }, vehicles = 66, scooters = 54, walkers = 90 } = {}) {
+  constructor(scene, factory, { lanes = [], roads = [], isBlocked = null, signalStops = [], start = { x: 0, z: 0 }, vehicles = 66, scooters = 54, walkers = 90 } = {}) {
     this.scene = scene;
     this.rand = rng(20261215);
     this.lanes = linkLanes(lanes.filter(l => l.road.len >= 40));
     // Weight busy roads so the avenues carry most of the traffic.
     this.pool = this.lanes.flatMap(l => Array(l.road.kind === 'primary' || l.road.kind === 'secondary' ? 5 : l.road.kind === 'tertiary' ? 3 : 1).fill(l));
     this.onCombo = null;
+    // Stop lines each lane meets, as distances along the lane.
+    for (const lane of this.lanes) {
+      lane.stops = signalStops.filter(st => st.road === lane.road && st.dir === lane.dir)
+        .map(st => ({ s: lane.dir > 0 ? st.s : lane.road.len - st.s, stop: st }));
+    }
     this.tmp = new THREE.Object3D();
 
     const vehicleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2 });
@@ -179,6 +184,12 @@ export class RealTraffic {
           if (other === v || other.lane !== v.lane) continue;
           const gap = other.s - v.s;
           if (gap > 0 && gap < FOLLOW_GAP + spec.length) target = Math.min(target, Math.max(0, other.speed - 0.5));
+        }
+        // Wait at a red light; on yellow, stop only if there is still room to.
+        for (const { s, stop } of v.lane.stops) {
+          const gap = s - 1.2 - v.s;
+          if (gap < -0.5 || gap > 22 || stop.state === 'GREEN' || (stop.state === 'YELLOW' && gap < 6)) continue;
+          target = Math.min(target, Math.max(0, gap) * 0.8);
         }
         if (player) {
           const rx = player.x - v.x, rz = player.z - v.z;

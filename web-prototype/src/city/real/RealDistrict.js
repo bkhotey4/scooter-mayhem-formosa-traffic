@@ -9,8 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2
-} from './RealMapData.js';
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
 import { createTree } from '../../models/StreetsceneModels.js';
@@ -114,6 +113,10 @@ function bake(root) {
   return g;
 }
 
+const LAMP_X = [-3.4, -3.0, -2.6];
+const LAMP_ON = [new THREE.Color(0xff2a1f), new THREE.Color(0xffc81f), new THREE.Color(0x19e07a)];
+const LAMP_OFF = [new THREE.Color(0x3a0d0a), new THREE.Color(0x3a2e08), new THREE.Color(0x08301c)];
+
 function signalModel() {
   const g = new THREE.Group();
   const grey = new THREE.MeshStandardMaterial({ color: 0x8a9094 }), dark = new THREE.MeshStandardMaterial({ color: 0x1c1f21 });
@@ -121,7 +124,6 @@ function signalModel() {
   add(new THREE.CylinderGeometry(0.09, 0.11, 5.6, 8), grey, 0, 2.8, 0);
   const arm = add(new THREE.CylinderGeometry(0.06, 0.06, 3.6, 6), grey, -1.8, 5.45, 0); arm.rotation.z = Math.PI / 2;
   add(new THREE.BoxGeometry(1.25, 0.42, 0.3), dark, -3.0, 5.45, 0);
-  [[0xff3b30, -3.4], [0xffcc00, -3.0], [0x34c759, -2.6]].forEach(([c, x]) => add(new THREE.CircleGeometry(0.14, 10), new THREE.MeshStandardMaterial({ color: c }), x, 5.45, 0.16));
   // Pedestrian light on the post.
   add(new THREE.BoxGeometry(0.3, 0.6, 0.24), dark, 0.2, 2.9, 0);
   return bake(g);
@@ -220,6 +222,7 @@ export class RealDistrictCity {
       roadNameAt: (x, z) => this.index.nearest(x, z, 30, r => !!r.name)?.road.name || '',
       isRoad: (x, z) => !!grid.at(this.roadMask, x, z),
       // For the route planner: 0 at a road's centre line to 1 at its edge, null off the road.
+      signalStops: this.signalStops,
       roadOffset: (x, z) => {
         if (!grid.at(this.roadMask, x, z)) return null;
         const near = this.index.nearest(x, z, 20);
@@ -309,7 +312,7 @@ export class RealDistrictCity {
     }
 
     // Zebra crossings and stop lines at the signals, with a signal head for
-    // each approach. The lights are scenery for now: they do not change.
+    // each approach.
     this.signalPosts = [];
     const crossings = [];
     const crossing = (r, s, towardEnd) => {
@@ -328,7 +331,11 @@ export class RealDistrictCity {
         const dx = back.dx * dir, dz = back.dz * dir;
         const from = r.oneway ? -half : 0.2, to = half;
         addRibbon(paint, [[back.x - dz * from, back.z + dx * from], [back.x - dz * to, back.z + dx * to]], -0.2, 0.2, Y, white);
-        this.signalPosts.push({ x: back.x - dz * (r.w / 2 + 1), z: back.z + dx * (r.w / 2 + 1), heading: Math.atan2(-dx, -dz) });
+        this.signalPosts.push({
+          x: back.x - dz * (r.w / 2 + 1), z: back.z + dx * (r.w / 2 + 1), heading: Math.atan2(-dx, -dz),
+          // The stop line itself, for traffic and the red-light check.
+          stop: { x: back.x, z: back.z, dx, dz, half: r.w / 2, oneway: !!r.oneway, road: r, dir, s: s - dir * 3.4 }
+        });
       }
     };
     for (const [sx, sz] of this.map.signals) {
@@ -347,6 +354,10 @@ export class RealDistrictCity {
       }
     }
     this.add(new THREE.Mesh(paint.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 'realRoadMarkings');
+    // Stop lines that share an intersection share its controller.
+    this.signalStops = this.signalPosts.map(p => p.stop);
+    this.signalClusters = groupSignals(this.signalStops);
+    this.updateSignals(0);
   }
 
   buildElevated() {
@@ -511,6 +522,22 @@ export class RealDistrictCity {
   }
 
   // Signal heads, street-name plates and trees.
+  // Signals run on one clock; a lamp is only rewritten when its head changes.
+  updateSignals(dt) {
+    this.signalTime = (this.signalTime || 0) + dt;
+    const lamps = this.signalLamps;
+    let changed = false;
+    this.signalStops.forEach((stop, i) => {
+      const ph = signalPhase(stop, this.signalTime);
+      stop.state = ph.state; stop.left = ph.left;
+      const lit = ph.state === 'RED' ? 0 : ph.state === 'YELLOW' ? 1 : 2;
+      if (!lamps || this.signalShown[i] === lit) return;
+      this.signalShown[i] = lit; changed = true;
+      for (let k = 0; k < 3; k++) lamps.setColorAt(i * 3 + k, k === lit ? LAMP_ON[k] : LAMP_OFF[k]);
+    });
+    if (changed) lamps.instanceColor.needsUpdate = true;
+  }
+
   buildStreetFurniture() {
     const o = new THREE.Object3D();
     const posts = this.signalPosts || [];
@@ -519,6 +546,18 @@ export class RealDistrictCity {
       posts.forEach((p, i) => { o.position.set(p.x, 0, p.z); o.rotation.y = p.heading; o.scale.setScalar(1); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); });
       inst.frustumCulled = false; inst.castShadow = true;
       this.add(inst, 'realSignals');
+      // The three lamps of every head are one instanced mesh; only their colours change.
+      const lamps = new THREE.InstancedMesh(new THREE.CircleGeometry(0.19, 12), new THREE.MeshBasicMaterial({ toneMapped: false }), posts.length * 3);
+      posts.forEach((p, i) => LAMP_X.forEach((lx, k) => {
+        o.position.set(p.x + Math.cos(p.heading) * lx + Math.sin(p.heading) * 0.16, 5.45, p.z - Math.sin(p.heading) * lx + Math.cos(p.heading) * 0.16);
+        o.rotation.y = p.heading; o.updateMatrix(); lamps.setMatrixAt(i * 3 + k, o.matrix);
+        lamps.setColorAt(i * 3 + k, LAMP_OFF[k]);
+      }));
+      lamps.frustumCulled = false;
+      this.signalLamps = lamps;
+      this.signalShown = new Int8Array(posts.length).fill(-1);
+      this.add(lamps, 'realSignalLamps');
+      this.updateSignals(0);
     }
 
     // Street-name plates: green with white characters, like the real ones.
