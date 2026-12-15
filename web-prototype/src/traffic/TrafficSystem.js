@@ -201,6 +201,12 @@ export class TrafficSystem {
       if (!lane) return;
       e.rail = { lane, s: lane.len * (0.15 + ((i * 37 + k * 11) % 70) / 100), side, minWidth, speed: 0, length: 2 };
       rails.push(e.rail);
+      // Stand on the lane straight away: they are spawned in a pile at the start,
+      // and the start screen draws the street before the first update.
+      const pos = e.pos || e.mesh.position;
+      const heading = this.rideAlong(e, pos, 0);
+      e.mesh.position.copy(pos);
+      e.mesh.rotation.y = heading;
     }));
     return rails;
   }

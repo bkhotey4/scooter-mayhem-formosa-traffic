@@ -58,7 +58,7 @@ function beamTexture() {
 // Additive glow must fade to nothing in fog, not towards the fog colour.
 // With `billboard`, each instance is a camera-facing quad at the instance position
 // (point sprites would do, but phones cap their size).
-function glowMaterial(map, { billboard = false, color = LAMP_COLOUR } = {}) {
+export function glowMaterial(map, { billboard = false, color = LAMP_COLOUR } = {}) {
   const material = new THREE.MeshBasicMaterial({
     map, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: true
   });
