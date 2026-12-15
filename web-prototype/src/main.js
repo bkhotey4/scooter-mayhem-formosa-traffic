@@ -29,7 +29,7 @@ import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
 import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
-import { CountyLandmark, LIFT_ZONE } from './models/CountyLandmarks.js';
+import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
 import { ObservationDeck, DECK_FOG_DENSITY, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
@@ -555,7 +555,14 @@ class GameApp {
     });
 
     const hello = this.landmark?.update(dt, pos);
-    if (hello) this.showOuterToast(hello);
+    if (hello) this.showOuterToast(`${hello}。停在藍色圓圈可以上觀景台`);
+    // One-time pointer the first time the rider comes near the station.
+    if (this.station && !this.stationHintShown && Math.hypot(pos.x - STATION.board.x, pos.z - STATION.board.z) < 45) {
+      this.stationHintShown = true;
+      let seen = false;
+      try { seen = localStorage.getItem('formosa.hint.station') === '1'; localStorage.setItem('formosa.hint.station', '1'); } catch (_) {}
+      if (!seen) this.showOuterToast('🚉 火車站：停在黃色圓圈上，可以搭車去別的縣市');
+    }
 
     const speedKmh = onFoot ? 0 : Math.abs(this.controller.getSpeedKmH());
     const prologue = !!this.taiwanSandbox?.prologueActive;
@@ -576,6 +583,16 @@ class GameApp {
         county: this.countySystem?.currentCounty?.id, rain: !!mode?.rain, night: !!mode?.night
       });
     }
+  }
+
+  // Places worth finding, for the world map (not the riding HUD).
+  mapPois() {
+    if (!this.station || !this.landmark) return [];
+    const county = this.countySystem?.currentCounty?.id;
+    return [
+      { x: STATION.x, z: STATION.z, icon: '🚉', label: `${countyPlaces(county).city}車站` },
+      { x: LANDMARK_PLOT.x, z: LANDMARK_PLOT.z, icon: '🏙️', label: `${(COUNTY_TOWERS[county] || COUNTY_TOWERS.TAIPEI).name}觀景台` }
+    ];
   }
 
   // Same as picking a region on the start screen: one place that keeps the labels in step.
