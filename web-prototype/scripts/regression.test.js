@@ -6278,3 +6278,28 @@ test('street carts: rebuilt push carts within budget, animated parts kept, parke
     assert.ok(off > half - 1.6 && off < half + 0.5, `${key} is at the kerb (offset ${off}, half width ${half})`);
   }
 });
+
+test('ring toss pitch and raincoat vendor: rebuilt within budget, off the carriageway centre', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const count = root => {
+    let meshes = 0, tris = 0;
+    root.traverse(o => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    return { meshes, tris };
+  };
+  const toss = factory.createRingTossStall(), t = count(toss);
+  assert.ok(t.meshes <= 8 && t.tris < 8000, `ring toss budget (${t.meshes} meshes, ${t.tris} tris)`);
+  assert.ok(toss.userData.bottles.length >= 24 && toss.userData.grandPrize.isObject3D);
+  const depth = new THREE.Box3().setFromObject(toss).getSize(new THREE.Vector3()).z;
+  assert.ok(depth < 3, `the pitch is shallow enough for a kerb lane (${depth})`);
+  const vendor = factory.createRaincoatVendor(), v = count(vendor);
+  assert.ok(v.meshes <= 8 && v.tris < 4000, `raincoat vendor budget (${v.meshes} meshes, ${v.tris} tris)`);
+  assert.equal(vendor.userData.raincoatDisplay.name, 'yellowRaincoatDisplay');
+  const src = fs.readFileSync(new URL('../src/traffic/TrafficSystem.js', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('const ringTossConfigs = ['), src.indexOf('ringTossConfigs.forEach'));
+  const xs = [...block.matchAll(/x: (-?[\d.]+), z/g)].map(m => +m[1]);
+  assert.equal(xs.length, 2);
+  // Back street x=65 is 12 m wide, outer road x=210 is 14 m: the pitch centre sits within 1.5 m of the kerb.
+  assert.ok(Math.abs(xs[0] - 65) > 4.4 && Math.abs(xs[0] - 65) < 6, 'first pitch at the kerb of the back street');
+  assert.ok(Math.abs(xs[1] - 210) > 5.4 && Math.abs(xs[1] - 210) < 7, 'second pitch at the kerb of the outer road');
+});

@@ -1690,8 +1690,9 @@ export class TrafficSystem {
 
     // 73. Taiwanese Night Market Classic Ring Toss Grand Arena (夜市經典九層套圈圈酒瓶特獎陣)
     const ringTossConfigs = [
-      { x: 65, z: -460, rotY: Math.PI },
-      { x: 215, z: -320, rotY: -Math.PI / 2 }
+      // Both pitches hug the east kerb and face the road (the first used to block the whole back street).
+      { x: 69.6, z: -460, rotY: -Math.PI / 2 },
+      { x: 215.7, z: -320, rotY: -Math.PI / 2 }
     ];
     ringTossConfigs.forEach((cfg, idx) => {
       if (this.factory.createRingTossStall) {
