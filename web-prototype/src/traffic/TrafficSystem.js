@@ -1526,14 +1526,17 @@ export class TrafficSystem {
     let nangangMesh = this.scene.getObjectByName('nangangSoftwarePark');
     if (!nangangMesh && this.factory.createNangangSoftwarePark) {
       nangangMesh = this.factory.createNangangSoftwarePark();
-      nangangMesh.position.set(310, 0, -200);
+      nangangMesh.position.set(326.5, 0, -200);
+      nangangMesh.rotation.y = -Math.PI / 2;
       this.scene.add(nangangMesh);
     }
     if (nangangMesh) {
       this.softwareParks.push({
         id: 'nangang_0',
         mesh: nangangMesh,
-        pos: nangangMesh.position,
+        // The bonus is still earned on the road at the landmark point; the towers stand beside it.
+        pos: new THREE.Vector3(310, 0, -200),
+        clearHalf: [0, 0],
         drone: nangangMesh.userData?.deliveryDrone,
         lidar: nangangMesh.userData?.lidarPuck,
         cooldown: 0
