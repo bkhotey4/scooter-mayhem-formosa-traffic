@@ -6373,3 +6373,22 @@ test('night-market food carts: four kinds on the shared push cart, steam and nam
   assert.ok(factory.createNightMarketStall(3).getObjectByName('danzaiLantern'));
   assert.equal(factory.createNightMarketStall(7).userData.stallType, 3, 'out-of-range types wrap');
 });
+
+test('speed camera and police checkpoint: rebuilt, parts the traffic code drives are kept', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const meshes = root => { let n = 0; root.traverse(o => { if (o.isMesh) n++; }); return n; };
+  const cam = factory.createSpeedCamera();
+  assert.ok(meshes(cam) <= 5, `speed camera is ${meshes(cam)} meshes`);
+  assert.equal(cam.userData.type, 'speedCamera');
+  const flash = cam.getObjectByName('flashMesh');
+  assert.equal(flash.visible, false, 'the flash only shows when the camera fires');
+  assert.ok(flash.position.y > 3.5 && flash.position.z > 0, 'flash sits on the front of the cabinet');
+  const cp = factory.createPoliceCheckpoint();
+  assert.equal(cp.userData.type, 'policeCheckpoint');
+  assert.ok(meshes(cp) <= 28, `checkpoint is ${meshes(cp)} meshes`);
+  for (const name of ['lightbarRed', 'lightbarBlue', 'batonArmPivot', 'trafficBaton', 'policeOfficer', 'policePatrolCruiser']) assert.ok(cp.getObjectByName(name), name);
+  // The collider in CityGenerator is 2.2 x 4.4 m round the checkpoint origin: the car must still sit there.
+  const car = new THREE.Box3().setFromObject(cp.getObjectByName('policePatrolCruiser')).getCenter(new THREE.Vector3());
+  assert.ok(Math.abs(car.x) < 0.2 && Math.abs(car.z) < 0.4);
+});

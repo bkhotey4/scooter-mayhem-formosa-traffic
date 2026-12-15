@@ -11,7 +11,7 @@ import { createBapuTricycleModel, createCardboardTricycleModel, createFaCaiTruck
 import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
 import { createSignalJunction } from './StreetsceneModels.js';
 import { installRides, LAMP_LENS } from './RideModels.js';
-import { createNightMarketStallModel, createBetelNutKioskModel, createBetelNutGlassKioskModel, createRingTossStallModel, createRaincoatVendorModel, createShavedIceStallModel, createBbqCornStallModel, createSugarCaneCartModel, createSausageCartModel, createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
+import { createSpeedCameraModel, createPoliceCheckpointModel, createNightMarketStallModel, createBetelNutKioskModel, createBetelNutGlassKioskModel, createRingTossStallModel, createRaincoatVendorModel, createShavedIceStallModel, createBbqCornStallModel, createSugarCaneCartModel, createSausageCartModel, createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
 import { createFlowerPotsModel, createPigeonModel, createStreetHogModel, createTaipowerBoxModel } from './SidewalkModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
@@ -926,63 +926,7 @@ export class ModelFactory {
 
   // 11. Speed Trap Camera Pole (科技執法測速照相機桿)
   createSpeedCamera() {
-    const group = new THREE.Group();
-    group.userData = { type: 'speedCamera', flashed: false };
-
-    // Pole with yellow & grey stripes
-    const poleGeo = new THREE.CylinderGeometry(0.18, 0.18, 4.5, 12);
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.5 });
-    const pole = new THREE.Mesh(poleGeo, poleMat);
-    pole.position.set(0, 2.25, 0);
-    group.add(pole);
-
-    // Yellow warning stripes on pole
-    [-0.8, -0.2, 0.4, 1.0].forEach(y => {
-      const stripe = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.19, 0.19, 0.25, 12),
-        new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.4 })
-      );
-      stripe.position.set(0, 2.25 + y, 0);
-      group.add(stripe);
-    });
-
-    // Camera Box on top
-    const boxGeo = new THREE.BoxGeometry(0.7, 0.9, 0.6);
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.4 });
-    const box = new THREE.Mesh(boxGeo, boxMat);
-    box.position.set(0, 4.8, 0);
-    group.add(box);
-
-    // Twin Radar / Camera Lenses
-    [-0.16, 0.16].forEach(x => {
-      const lens = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.1, 0.1, 0.12, 12),
-        new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8, roughness: 0.2 })
-      );
-      lens.rotation.x = Math.PI / 2;
-      lens.position.set(x, 4.85, 0.32);
-      group.add(lens);
-    });
-
-    // Camera Flash Light (Emissive)
-    const flashMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.45, 0.25),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, visible: false })
-    );
-    flashMesh.position.set(0, 5.1, 0.32);
-    flashMesh.name = 'flashMesh';
-    group.add(flashMesh);
-
-    // Warning sign plate: "前有測速照相 請減速慢行"
-    const signTex = this.createTextTexture('前有測速', '#ffeb3b', '#d50000', 36, '限速 60');
-    const signMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 0.5, 0.05),
-      new THREE.MeshStandardMaterial({ map: signTex })
-    );
-    signMesh.position.set(0, 3.6, 0.25);
-    group.add(signMesh);
-
-    return group;
+    return createSpeedCameraModel(this);
   }
 
   // 12. Citizen Snitch NPC (檢舉魔人 - 隱蔽變電箱後方、專業長焦大砲鏡頭、開單紀錄本)
@@ -1364,142 +1308,7 @@ export class ModelFactory {
 
   // 21. Police DUI Breathalyzer Checkpoint (警察路檢酒測臨檢站)
   createPoliceCheckpoint() {
-    const group = new THREE.Group();
-    group.userData = { type: 'policeCheckpoint' };
-
-    // Police Cruiser Car (白黑警車)
-    const cruiser = new THREE.Group();
-    cruiser.position.set(0, 0, 0);
-
-    const bodyGeo = new THREE.BoxGeometry(2.1, 0.8, 4.4);
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 });
-    const carBody = new THREE.Mesh(bodyGeo, bodyMat);
-    carBody.position.y = 0.65;
-    cruiser.add(carBody);
-
-    // Black hood & trunk (黑白相間警車)
-    const hood = new THREE.Mesh(
-      new THREE.BoxGeometry(2.05, 0.05, 1.5),
-      new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 })
-    );
-    hood.position.set(0, 1.06, 1.3);
-    cruiser.add(hood);
-
-    // Police Cruiser Cabin with tinted windows
-    const cabGeo = new THREE.BoxGeometry(1.8, 0.65, 2.2);
-    const cab = new THREE.Mesh(cabGeo, this.materials.glassTinted);
-    cab.position.set(0, 1.35, -0.2);
-    cruiser.add(cab);
-
-    // Strobe Lightbar on roof (紅藍交替警示爆閃燈)
-    const lightbar = new THREE.Group();
-    lightbar.position.set(0, 1.75, -0.2);
-
-    const barBase = new THREE.Mesh(
-      new THREE.BoxGeometry(1.4, 0.1, 0.25),
-      new THREE.MeshStandardMaterial({ color: 0x212121, metalness: 0.9 })
-    );
-    lightbar.add(barBase);
-
-    // Left Red Strobe
-    const redStrobe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.12, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xd50000, emissiveIntensity: 2.0 })
-    );
-    redStrobe.name = 'lightbarRed';
-    redStrobe.position.set(-0.35, 0.05, 0);
-    lightbar.add(redStrobe);
-
-    // Right Blue Strobe
-    const blueStrobe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.12, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00b0ff, emissiveIntensity: 2.0 })
-    );
-    blueStrobe.name = 'lightbarBlue';
-    blueStrobe.position.set(0.35, 0.05, 0);
-    lightbar.add(blueStrobe);
-
-    cruiser.add(lightbar);
-    group.add(cruiser);
-
-    // Police Officer NPC (執勤交警)
-    const officer = new THREE.Group();
-    officer.name = 'policeOfficer';
-    officer.position.set(-2.5, 0, 1.0);
-
-    // Body in Reflective Yellow Vest (螢光黃反光背心)
-    const offBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.65, 0.28),
-      new THREE.MeshStandardMaterial({ color: 0xeeff41, emissive: 0xc6ff00, emissiveIntensity: 0.4 })
-    );
-    offBody.position.y = 1.05;
-    officer.add(offBody);
-
-    // Reflective white stripes
-    const vestStripe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.44, 0.08, 0.3),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.6 })
-    );
-    vestStripe.position.y = 1.15;
-    officer.add(vestStripe);
-
-    // Head with Police Cap
-    const offHead = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), this.materials.skin);
-    offHead.position.y = 1.48;
-    officer.add(offHead);
-
-    const offCap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.2, 0.18, 0.08, 12),
-      new THREE.MeshStandardMaterial({ color: 0x1a237e })
-    );
-    offCap.position.y = 1.58;
-    officer.add(offCap);
-
-    // Arm with Waving Red LED Traffic Baton (揮舞紅色指揮棒)
-    const armPivot = new THREE.Group();
-    armPivot.name = 'batonArmPivot';
-    armPivot.position.set(0.26, 1.25, 0);
-
-    const arm = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.45, 0.1),
-      new THREE.MeshStandardMaterial({ color: 0x1a237e })
-    );
-    arm.position.y = -0.2;
-    armPivot.add(arm);
-
-    // Glowing Red LED Baton
-    const baton = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.04, 0.65, 8),
-      new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 2.2 })
-    );
-    baton.name = 'trafficBaton';
-    baton.position.set(0, -0.5, 0.2);
-    baton.rotation.x = Math.PI / 4;
-    armPivot.add(baton);
-
-    officer.add(armPivot);
-    group.add(officer);
-
-    // Checkpoint Barricade (酒測臨檢 停車受檢 告示牌)
-    const signTex = this.createTextTexture('酒測臨檢', '#d50000', '#ffffff', 32, '停車受檢 違者重罰');
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 0.9, 0.15),
-      new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.4 })
-    );
-    board.position.set(-2.5, 0.7, -1.0);
-    group.add(board);
-
-    // Barricade legs
-    [-1.0, 1.0].forEach(bx => {
-      const leg = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.04, 0.9, 8),
-        new THREE.MeshStandardMaterial({ color: 0x424242 })
-      );
-      leg.position.set(-2.5 + bx, 0.45, -1.0);
-      group.add(leg);
-    });
-
-    return group;
+    return createPoliceCheckpointModel(this);
   }
 
   // 22. Taiwanese Street Tyrant Space Hog (路霸佔位器：破辦公椅 / 水泥油漆桶 / 盆栽陣)
