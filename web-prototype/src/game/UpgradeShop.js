@@ -193,6 +193,8 @@ export class UpgradeShop {
 
     this.scooter.acceleration = baseAccel;
     this.scooter.maxSpeed = baseMaxSpeed;
+    // Getting off, getting back on and timed buffs restore the top speed from here.
+    this.scooter.baseMaxSpeed = baseMaxSpeed;
     this.scooter.equippedVehicle = this.equipped.vehicle;
     this.scooter.equippedBox = this.equipped.box;
     this.scooter.equippedExhaust = this.equipped.exhaust;
