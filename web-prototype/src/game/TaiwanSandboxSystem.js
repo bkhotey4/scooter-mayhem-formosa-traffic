@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
-import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, storeTalk, storeGreeting, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, LEOPARD_REMATCH, LEOPARD_REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, storeTalk, storeGreeting, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { pacerOnRoute } from './RoutePlanner.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
@@ -717,8 +717,9 @@ export class TaiwanSandboxSystem {
       this.nameStores();
       return;
     }
-    const r = REMATCH(this.storyPlaces, quest.rematchRound);
-    Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: Math.round(r.timeLimit * (quest.timeScale || 1)), rewardMoney: REMATCH_REWARD, repeatable: true });
+    const abao = quest.id === 'leopard_race';
+    const r = (abao ? LEOPARD_REMATCH : REMATCH)(this.storyPlaces, quest.rematchRound);
+    Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: Math.round(r.timeLimit * (quest.timeScale || 1)), rewardMoney: abao ? LEOPARD_REMATCH_REWARD : REMATCH_REWARD, repeatable: true });
   }
 
   // Ah-Qiang on the road during his race: a purple rival scooter that rides
@@ -1756,7 +1757,7 @@ export class TaiwanSandboxSystem {
       quest.arcStep = (quest.arcStep || 0) + 1;
       this.onXiaomeiArc?.(quest.arcStep);
       this.applyRematch(quest);
-    } else if (quest.id === 'strong_race' || quest.id === 'xiaomei_betelnut') {
+    } else if (quest.id === 'strong_race' || quest.id === 'xiaomei_betelnut' || quest.id === 'leopard_race') {
       quest.rematchRound = (quest.rematchRound || 0) + 1;
       this.applyRematch(quest);
     }
