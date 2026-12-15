@@ -18,11 +18,12 @@ import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
 import { TutorialGuide } from './game/TutorialGuide.js';
 import { StoryDirector } from './game/StoryDirector.js';
-import { ShiftManager } from './game/ShiftManager.js';
+import { ShiftManager, challengeLabel } from './game/ShiftManager.js';
 import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
-import { cameraProfile, isTypingTarget } from './game/RideFeedback.js';
+import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
+import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS } from './city/OuterDistricts.js';
@@ -79,6 +80,7 @@ class GameApp {
     this.selectedMode = 'delivery';
 
     // UI elements
+    this.notices = new NoticeLane();
     this.ui = {
       targetName: document.getElementById('target-name'),
       targetDist: document.getElementById('target-dist'),
@@ -470,10 +472,11 @@ class GameApp {
   showOuterToast(text) {
     const toast = this.worldMap?.toast;
     if (!toast) return;
-    toast.textContent = text;
-    toast.classList.add('visible');
-    clearTimeout(this.outerToastTimer);
-    this.outerToastTimer = setTimeout(() => toast.classList.remove('visible'), 4500);
+    this.notices.push({
+      show: () => { toast.textContent = text; toast.classList.add('visible'); },
+      hide: () => toast.classList.remove('visible'),
+      seconds: 4
+    });
   }
 
   setupWorld() {
@@ -634,6 +637,15 @@ class GameApp {
       if (mult !== undefined) this.onChainBeat(mult);
     };
     this.gameMode.onChainEvent = (type, data) => this.showChainResult(type, data);
+    // Brief "+3s" chip on the timer when a trick buys time.
+    this.gameMode.onTimeBonus = (secs) => {
+      const card = this.ui.timerCard;
+      if (!card) return;
+      let chip = card.querySelector('.time-bonus-chip');
+      if (!chip) { chip = document.createElement('span'); chip.className = 'time-bonus-chip'; card.append(chip); }
+      chip.textContent = `+${secs}秒`;
+      chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    };
     this.gameMode.onStopReached = (n, total) => {
       this.showComboPopup(`📍 第 ${n} 站送達！前往第 ${n + 1} / ${total} 站`, 0);
       this.sound?.speak(`第 ${n} 站送達，下一站！`);
@@ -814,8 +826,10 @@ class GameApp {
         if (count >= 5) this.sound?.speak('哇靠！整排都倒了！');
       };
     }
-    this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound });
-    if (this.story.dom?.objective) this.leftStack?.append(this.story.dom.objective);
+    this.hudFocus = new HudFocus();
+    this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
+    // The story objective is one more line of the order card, not a separate panel.
+    if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {
@@ -867,6 +881,7 @@ class GameApp {
       });
     });
     document.getElementById('btn-pause')?.addEventListener('click', () => this.setPaused(true));
+    document.getElementById('btn-rotate-dismiss')?.addEventListener('click', () => document.body.classList.add('rotate-dismissed'));
     document.getElementById('btn-resume')?.addEventListener('click', () => this.setPaused(false));
     this.ui.btnHudQuit?.addEventListener('click', () => this.setPaused(true));
     this.ui.btnReturnMenu?.addEventListener('click', () => this.returnToMainMenu());
@@ -1000,6 +1015,8 @@ class GameApp {
           this.cycleVehicle();
         } else if (act === 'pause') {
           this.setPaused(true);
+        } else if (act === 'interact') {
+          this.taiwanSandbox?.touchInteract();
         }
         setTimeout(() => button.classList.remove('active'), 180);
       };
@@ -1132,6 +1149,12 @@ class GameApp {
     window.addEventListener('keydown', (e) => {
       if (isTypingTarget(e.target)) return;
       if (e.repeat) return;
+      // Enter/Space takes the main action of an open result dialog, so riders
+      // can chain orders without reaching for the mouse.
+      if (e.key === 'Enter' || e.key === ' ') {
+        const btn = this.resultDialogAction();
+        if (btn) { e.preventDefault(); btn.click(); return; }
+      }
       if (e.key.toLowerCase() === 'm') { e.preventDefault(); this.worldMap.toggle(); return; }
       if (this.mapOpen) {
         if (e.key === 'Escape') { e.preventDefault(); this.worldMap.close(); }
@@ -1247,6 +1270,48 @@ class GameApp {
     this.bannerTimer = setTimeout(() => {
       this.ui.countyBanner.classList.add('hidden');
     }, 3800);
+  }
+
+  // The touch context button reads 下車 / 上車 / 對話 for what F or E would do here.
+  updateTouchInteract() {
+    this.touchInteractBtn ||= document.querySelector('.touch-interact');
+    const label = this.taiwanSandbox?.touchInteractLabel?.();
+    if (this.touchInteractBtn && label && this.touchInteractBtn.textContent !== label) this.touchInteractBtn.textContent = label;
+  }
+
+  // Minimal HUD: optional panels show only while they matter (see HudFocus).
+  updateHudFocus(dt, active) {
+    if (!this.hudFocusEls) {
+      this.hudFocusEls = {
+        money: document.querySelector('.score-card'),
+        cargo: document.querySelector('.bottom-left'),
+        keyHint: document.querySelector('.minimal-hint')
+      };
+    }
+    const ring = this.ringRace;
+    const start = this.ringCheckpoints?.[0];
+    const pos = this.controller.position;
+    const show = this.hudFocus.update(dt, {
+      riding: active,
+      earnings: this.gameMode.totalEarnings,
+      cargoPct: Math.min(this.boba.getStat1Pct() ?? 100, this.boba.getStat2Pct() ?? 100),
+      shiftActive: !!this.shift?.active,
+      shiftRemaining: this.shift?.remaining ?? Infinity,
+      shiftGoal: this.shift?.active ? `${this.shift.challengeProgress}/${this.shift.challengeDone}` : '',
+      ringActive: !!ring?.active,
+      ringDist: start ? Math.hypot(pos.x - start.x, pos.z - start.z) : Infinity
+    });
+    const els = { ...this.hudFocusEls, shift: this.shiftClock, ring: ring?.hud };
+    for (const key of Object.keys(show)) els[key]?.classList.toggle('hud-show', show[key]);
+  }
+
+  // Primary button of the order summary, failed order or shift report, if one is open.
+  resultDialogAction() {
+    const open = (el) => el && !el.classList.contains('hidden');
+    if (open(this.ui.summaryModal)) return this.ui.btnNext;
+    if (open(this.ui.gameoverModal)) return this.ui.btnRetry;
+    if (open(this.ui.shiftModal)) return document.getElementById('btn-shift-again');
+    return null;
   }
 
   setPaused(paused) {
@@ -1373,14 +1438,24 @@ class GameApp {
   }
 
   showComboPopup(title, pts, mult = 1) {
+    if (this.suppressComboBadge) return;
+    // Once a chain is running its tricks show on the chain meter, not as badges.
+    if (mult !== undefined && this.gameMode?.chainCount >= 2) {
+      this.lastTrick = comboBadgeText(title, pts);
+      return;
+    }
+    const box = this.ui.comboContainer;
     const badge = document.createElement('div');
     badge.className = 'combo-badge';
-    badge.innerText = mult > 1 ? `【${title}】 +${pts} ×${mult}` : `【${title}】 +${pts}`;
-    this.ui.comboContainer.appendChild(badge);
-
-    setTimeout(() => {
-      if (badge.parentNode) badge.parentNode.removeChild(badge);
-    }, 1200);
+    badge.innerText = comboBadgeText(title, pts, mult);
+    this.notices.push({
+      show: () => {
+        while (box.childElementCount >= MAX_COMBO_BADGES) box.firstElementChild.remove();
+        box.appendChild(badge);
+      },
+      hide: () => badge.remove(),
+      seconds: 1.2
+    });
   }
 
   onChainBeat(mult) {
@@ -1470,8 +1545,7 @@ class GameApp {
     this.shiftClock.classList.toggle('hidden', !on);
     if (!on) return;
     const ch = this.shift.challenge;
-    const goal = this.shift.challengeDone ? '✅ 已完成' : `${this.shift.challengeProgress} / ${ch.target}`;
-    this.shiftClock.textContent = `🕐 班表 ${this.shift.clockText()} · 今日挑戰「${ch.title}」${goal}`;
+    this.shiftClock.textContent = `🕐 班表 ${this.shift.clockText()} · ${challengeLabel(ch, this.shift.challengeProgress, this.shift.challengeDone)}`;
     this.shiftClock.classList.toggle('shift-clock-urgent', this.shift.remaining <= 30);
   }
 
@@ -1497,9 +1571,7 @@ class GameApp {
     if (r.records.orders && r.orders > 0) recs.push('🏆 單數新紀錄');
     if (r.records.bestChain && r.bestChain > 0) recs.push('🏆 連段新紀錄');
     set('shift-records', recs.join('　') || `個人最佳：$${Math.max(r.best.earnings, r.earnings)} · ${Math.max(r.best.orders, r.orders)} 單`);
-    set('shift-challenge', r.challengeDone
-      ? `📅 今日挑戰「${r.challenge.title}」✅ 已完成`
-      : `📅 今日挑戰「${r.challenge.title}」${r.challengeProgress} / ${r.challenge.target} — ${r.challenge.desc}`);
+    set('shift-challenge', `📅 ${challengeLabel(r.challenge, r.challengeProgress, r.challengeDone)}`);
     const endXp = XP.shift(r.earnings);
     this.career.addXp(endXp);
     this.shiftXp = (this.shiftXp || 0) + endXp;
@@ -1568,8 +1640,8 @@ class GameApp {
     if (!el || !this.shift) return;
     const ch = this.shift.challenge;
     el.textContent = this.shift.isChallengeDoneToday()
-      ? `📅 今日挑戰「${ch.title}」✅ 已完成，明天再來！`
-      : `📅 今日挑戰「${ch.title}」${ch.desc} · 獎金 $${ch.reward}`;
+      ? `📅 今日挑戰 ✅ 已完成，明天再來！`
+      : `📅 今日挑戰：${ch.desc} · 獎金 $${ch.reward}`;
   }
 
   // Riding stunts only count while actually on a vehicle outside the on-foot prologue.
@@ -1613,7 +1685,7 @@ class GameApp {
     meter.classList.toggle('hidden', !show);
     if (!show) return;
     this.ui.chainMult.textContent = `×${gm.comboMultiplier}`;
-    this.ui.chainInfo.textContent = `${gm.chainCount} 連段 · 待入袋 +${gm.chainBank}`;
+    this.ui.chainInfo.textContent = `${gm.chainCount} 連段 · 待入袋 +${gm.chainBank}` + (this.lastTrick ? `　${this.lastTrick}` : '');
     this.ui.chainBar.style.width = `${Math.max(0, gm.chainTimer / gm.chainWindow) * 100}%`;
     meter.classList.toggle('chain-hot', gm.comboMultiplier >= 3);
   }
@@ -1696,7 +1768,7 @@ class GameApp {
       if (this.ui.goScore) this.ui.goScore.innerText = data?.score ?? 0;
       if (this.ui.goEarnings) this.ui.goEarnings.innerText = `$ ${data?.earnings ?? 0}`;
       this.shift.recordFail();
-      this.ui.btnRetry.textContent = this.shift.active ? '📦 接下一單（班表繼續）' : '🔄 重新挑戰！';
+      this.ui.btnRetry.innerHTML = (this.shift.active ? '📦 接下一單（班表繼續）' : '🔄 重新挑戰！') + '<span class="key-hint">Enter</span>';
       if (this.ui.gameoverModal) this.ui.gameoverModal.classList.remove('hidden');
       this.sound?.updateEngine(0, false);
     }
@@ -1709,13 +1781,15 @@ class GameApp {
     if (this.ui.achPts) this.ui.achPts.innerText = `+${ach.points} PTS`;
     if (this.ui.achIcon) this.ui.achIcon.innerText = ach.icon || '🏆';
 
-    this.ui.achievementToast.classList.remove('hidden');
+    // The toast already names the achievement: bank the points without a second badge.
+    this.suppressComboBadge = true;
     this.gameMode?.addCombo(ach.title, ach.points);
-
-    if (this.achTimer) clearTimeout(this.achTimer);
-    this.achTimer = setTimeout(() => {
-      this.ui.achievementToast.classList.add('hidden');
-    }, 3800);
+    this.suppressComboBadge = false;
+    this.notices.push({
+      show: () => this.ui.achievementToast.classList.remove('hidden'),
+      hide: () => this.ui.achievementToast.classList.add('hidden'),
+      seconds: 3.5
+    });
   }
 
   // The city is shared by every county; rename its places to the picked one.
@@ -2028,11 +2102,11 @@ class GameApp {
   }
 
   showFineToast(msg) {
-    this.ui.fineMsg.innerText = msg;
-    this.ui.fineToast.classList.remove('hidden');
-    setTimeout(() => {
-      this.ui.fineToast.classList.add('hidden');
-    }, 2500);
+    this.notices.push({
+      show: () => { this.ui.fineMsg.innerText = msg; this.ui.fineToast.classList.remove('hidden'); },
+      hide: () => this.ui.fineToast.classList.add('hidden'),
+      seconds: 2.5
+    });
   }
 
   triggerScreenFlash() {
@@ -2514,6 +2588,18 @@ class GameApp {
     }
     this.lastFrameTime = now;
     const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
+    const menuUp = this.running && !active;
+    if (menuUp !== this.menuUp) {
+      this.menuUp = menuUp;
+      document.body.classList.toggle('menu-open', menuUp);
+    }
+    if (this.running !== this.inRide) {
+      this.inRide = this.running;
+      document.body.classList.toggle('in-ride', this.running);
+    }
+    if (this.running) this.updateHudFocus(dt, active);
+    if (this.running && document.body.classList.contains('touch-enabled')) this.updateTouchInteract();
     this.artDirection.update(dt, this.controller.position);
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
