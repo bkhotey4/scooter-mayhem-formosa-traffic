@@ -5611,6 +5611,33 @@ test('continuity: lines written before acts 2 and 3 agree with them', async () =
   assert.ok(MING_REACTIONS(p).rival_lost_allied);
 });
 
+test('checkpoint and crosswalk cues appear only when the rider is about to be fined', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), null, null);
+  traffic.sobrietyStationPos = null;
+  traffic.policeCheckpoints.push({ pos: new THREE.Vector3(2, 0, 30), checked: false });
+  const c = controller();
+  c.position.set(0, 0, 0);
+  c.heading = 0;
+  c.speed = 12; // 43 km/h
+  assert.deepEqual(traffic.ruleAhead(c)?.kind, 'checkpoint');
+  c.speed = 5; // 18 km/h: slow enough to pass
+  assert.equal(traffic.ruleAhead(c), null);
+  c.speed = 12;
+  c.heading = Math.PI; // riding away
+  assert.equal(traffic.ruleAhead(c), null);
+  c.heading = 0;
+  traffic.policeCheckpoints[0].checked = true;
+  assert.equal(traffic.ruleAhead(c), null, 'already dealt with');
+
+  traffic.pedestrians.push({ pos: new THREE.Vector3(1, 0, 15), mesh: new THREE.Group() });
+  assert.equal(traffic.ruleAhead(c)?.kind, 'crosswalk');
+  traffic.pedestrians[0].pos.x = 7; // back on the pavement
+  assert.equal(traffic.ruleAhead(c), null);
+  traffic.pedestrians[0].pos.set(1, 0, 40); // too far to matter yet
+  assert.equal(traffic.ruleAhead(c), null);
+});
+
 test('Ming remarks on the shift report and the start button says where the story stands', async () => {
   const { shiftRemark, SHIFT_REMARKS, startBlurb } = await import('../src/game/StoryScript.js');
   const base = { orders: 4, knocked: 0, fails: 0, avgStars: 3, earnings: 1000, bestChain: 2 };
