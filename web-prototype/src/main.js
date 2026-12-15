@@ -623,6 +623,12 @@ class GameApp {
     ];
   }
 
+  // Shrines the player has already found, for the area map (hidden ones stay hidden).
+  mapShrines() {
+    if (!this.shrineHunt) return null;
+    return { found: this.shrineHunt.foundShrines(), count: this.shrineHunt.count, total: this.shrineHunt.total };
+  }
+
   // Same as picking a region on the start screen: one place that keeps the labels in step.
   chooseCounty(cid) {
     if (!COUNTIES[cid]) return;
