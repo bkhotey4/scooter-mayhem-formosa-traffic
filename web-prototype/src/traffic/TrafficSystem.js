@@ -3144,7 +3144,7 @@ export class TrafficSystem {
               this.sound?.speak('哇哈哈！照不到大牌啦！');
             } else {
               if (this.onScreenFlash) this.onScreenFlash();
-              if (this.onFineEvent) this.onFineEvent('【科技執法：未依兩段式左轉】 - 扣除小費 $300！', 300);
+              if (this.onFineEvent) this.onFineEvent('【科技執法：未依兩段式左轉】', 300);
               this.addWantedHeat(1);
               this.sound?.playCrash();
               this.sound?.speak('逼逼！未兩段式左轉！開單！');
@@ -4579,6 +4579,32 @@ export class TrafficSystem {
       if (sig.state !== 'RED' || sig.timer <= 5) continue;
       const ahead = (sig.interZ - player.position.z) * Math.sign(fwd) - 5.5;
       if (ahead > 0 && ahead < range && (!best || ahead < best.dist)) best = { dist: ahead, seconds: Math.ceil(sig.timer) };
+    }
+    return best;
+  }
+
+  // A checkpoint or crossing pedestrian the rider is about to reach too fast:
+  // { kind: 'checkpoint' | 'crosswalk', dist } or null. Only reports while the
+  // rider's speed would actually earn the fine, so the cue appears when it matters.
+  ruleAhead(player, range = 45) {
+    const kmh = player.getSpeedKmH();
+    const fx = Math.sin(player.heading);
+    const fz = Math.cos(player.heading);
+    const ahead = (pos, maxSide) => {
+      const dx = pos.x - player.position.x;
+      const dz = pos.z - player.position.z;
+      const along = dx * fx + dz * fz;
+      const side = Math.abs(dx * fz - dz * fx);
+      return along > 2 && along < range && side < maxSide ? along : null;
+    };
+    let best = null;
+    const offer = (kind, dist) => { if (dist !== null && (!best || dist < best.dist)) best = { kind, dist }; };
+    if (kmh > 22) {
+      for (const cp of this.policeCheckpoints) if (!cp.checked) offer('checkpoint', ahead(cp.pos, 8));
+      if (this.sobrietyStationPos && !this.sobrietyStationChecked) offer('checkpoint', ahead(this.sobrietyStationPos, 8));
+    }
+    if (kmh > 18) {
+      for (const p of this.pedestrians) if (Math.abs(p.pos.x) < 5.4) offer('crosswalk', ahead(p.pos, 4) !== null && ahead(p.pos, 4) < 28 ? ahead(p.pos, 4) : null);
     }
     return best;
   }
