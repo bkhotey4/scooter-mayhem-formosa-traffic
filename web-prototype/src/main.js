@@ -44,7 +44,7 @@ import { signalPhase, crossedStopLine } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
-import { RIVAL_SPEAKER } from './game/StoryScript.js';
+import { RIVAL_SPEAKER, shiftRemark, startBlurb } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
@@ -757,6 +757,19 @@ class GameApp {
     };
   }
 
+  // Under the start button: the premise for a first-timer, the open story
+  // objective for someone coming back to a saved story.
+  refreshQuickStartSub() {
+    const el = document.getElementById('quick-start-sub');
+    if (!el) return;
+    const inStory = this.story && this.story.chapterIdx > 0;
+    el.textContent = startBlurb({
+      firstTime: !TaiwanSandboxSystem.hasCompletedPrologue(),
+      storyLine: inStory ? this.story.progressLine() : '',
+      city: this.story?.places?.city
+    });
+  }
+
   refreshPausePlace() {
     const info = this.pausePlaceInfo();
     const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
@@ -1159,6 +1172,7 @@ class GameApp {
     this.story.ringRace = this.ringRace;
     this.gameMode.rivalStage = () => this.story.rivalStage();
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
+    this.refreshQuickStartSub();
     if (this.ringRace) this.ringRace.onCheckpoint = (kind, index, record) => {
       const line = this.story.ringCheer(kind, index, record);
       if (line) this.tutorial?.say(line.who, line.text, 3.5);
@@ -1298,12 +1312,7 @@ class GameApp {
       document.querySelector('[data-play-mode="delivery"]')?.click();
       this.ui.btnStart.click();
     });
-    const quickSub = document.getElementById('quick-start-sub');
-    if (quickSub) {
-      quickSub.textContent = TaiwanSandboxSystem.hasCompletedPrologue()
-        ? '直接上車接單，地圖與造型可在下方自訂'
-        : '第一次玩從這裡開始：回到台北，找表哥阿明拿車';
-    }
+    this.refreshQuickStartSub();
     document.getElementById('btn-goto-page1')?.addEventListener('click', () => this.showStartStep(1));
     tabStartStep1?.addEventListener('click', () => this.showStartStep(1));
     tabStartStep2?.addEventListener('click', () => this.showStartStep(2));
@@ -1929,6 +1938,7 @@ class GameApp {
     this.sound?.speak(`下班囉！今天賺了 ${r.earnings} 元！`);
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set('shift-rank', r.title);
+    set('shift-title', shiftRemark(r));
     set('shift-earnings', `$${r.earnings}`);
     set('shift-orders', r.orders);
     set('shift-stars', r.orders ? `${r.avgStars.toFixed(1)} ★` : '—');
