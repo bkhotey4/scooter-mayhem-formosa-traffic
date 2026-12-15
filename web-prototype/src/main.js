@@ -48,6 +48,7 @@ import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
 const RIDE_WARMUP_METRES = 30;
+const RED_WAIT_RANGE = 30;
 
 class GameApp {
   constructor() {
@@ -2189,7 +2190,10 @@ class GameApp {
   updateHUD() {
     const guidanceEl = document.getElementById('delivery-guidance');
     const guidance = this.deliveryGuidance();
-    if (guidanceEl.textContent !== guidance) guidanceEl.textContent = guidance;
+    if (guidanceEl.textContent !== guidance) {
+      guidanceEl.textContent = guidance;
+      guidanceEl.classList.toggle('guidance-alert', guidance.startsWith('🔴'));
+    }
     const deliveryProgress = document.getElementById('delivery-progress');
     deliveryProgress.value = this.gameMode.arrivalProgress;
     deliveryProgress.hidden = this.gameMode.state !== 'DELIVERING' || this.gameMode.arrivalProgress <= 0;
@@ -3061,6 +3065,12 @@ class GameApp {
       if (!this.taiwanSandbox?.prologueActive) {
         const missionPos = isOnFoot ? this.taiwanSandbox.footPos : this.controller.position;
         this.gameMode.update(dt, missionPos, isOnFoot ? 0 : this.controller.speed);
+        // Waiting at a red light does not eat the delivery clock, so obeying it is never the losing move.
+        if (!isOnFoot && this.gameMode.state === 'DELIVERING' && this.controller.getSpeedKmH() <= 8
+          && this.traffic.redLightAhead(this.controller, RED_WAIT_RANGE)) {
+          this.gameMode.timeRemaining += dt;
+          if (this.gameMode.rival) this.gameMode.rival.elapsed = Math.max(0, this.gameMode.rival.elapsed - dt);
+        }
       }
       this.updateRoute(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
       this.updateRouteChevrons(dt);
@@ -3323,6 +3333,10 @@ class GameApp {
     const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
     const pos = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
     const heading = onFoot ? (this.taiwanSandbox.footHeading ?? this.controller.heading) : this.controller.heading;
+    // A red light ahead takes over the line while it matters (nothing extra on screen).
+    const red = onFoot ? null : this.traffic.redLightAhead(this.controller);
+    if (red && (this.controller.getSpeedKmH() > 8 || red.dist > RED_WAIT_RANGE)) return `🔴 前方 ${Math.max(5, Math.round(red.dist / 5) * 5)}m 紅燈 · 停等線前停車`;
+    if (red) return `🔴 紅燈 ${red.seconds} 秒 · 停等不扣時間`;
     return guidanceText({
       distance: Math.hypot(g.currentTarget.pos.x - pos.x, g.currentTarget.pos.z - pos.z),
       radius: g.deliveryRadius,
