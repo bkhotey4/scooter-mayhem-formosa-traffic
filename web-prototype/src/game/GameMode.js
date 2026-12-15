@@ -2,7 +2,7 @@
 import { isTrick } from './ComboRules.js';
 import * as THREE from 'three';
 import { ORDER_TYPES, rollOrderType, rivalEta, RIVAL_TAUNTS } from './OrderTypes.js';
-import { RIVAL_LINES, pick, customerReview } from './StoryScript.js';
+import { RIVAL_LINES, RIVAL_TALK, pick, customerReview } from './StoryScript.js';
 
 export const CARGO_TYPES = [
   { id: 'boba', name: '黑糖珍珠鮮奶兩杯', icon: '🧋', prep: '現煮珍珠波濤洶湧，小心封膜！' },
@@ -321,7 +321,9 @@ export class GameMode {
       const taunt = RIVAL_TAUNTS[this.rival.taunted];
       if (taunt && this.rivalProgress >= taunt[0]) {
         this.rival.taunted++;
-        this.onRivalTaunt?.(pick(taunt[1]));
+        // The crew's tone follows the story (main.js sets rivalStage).
+        const talk = RIVAL_TALK[this.rivalStage?.()] || RIVAL_TALK.rival;
+        this.onRivalTaunt?.(pick(this.rival.taunted === 1 ? talk.early : talk.late));
       }
       if (this.rivalProgress >= 1) {
         this.streak = 0;
