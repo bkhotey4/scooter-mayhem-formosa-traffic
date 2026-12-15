@@ -242,6 +242,9 @@ test('a new shift opens with an order straight up the road, not behind the rider
   const game = new GameMode(null, new BobaPhysics(null));
   game.initMissions(drops, { x: 0, z: -140, heading: 0 });
   assert.equal(game.currentTarget.name, 'ahead');
+  // A closer drop down a side lane loses to one on the rider's own road.
+  const withLane = [at(32, 60, 'side lane'), ...drops];
+  assert.equal(withLane[firstOrderAhead(withLane, { x: 0, z: -138, heading: 0 })].name, 'ahead');
 });
 
 test('left and right steering keys (A/D and Arrows) steer and lean accurately', () => {
@@ -4404,4 +4407,168 @@ test('pause menu puts resume first and keeps key help folded', () => {
   assert.ok(box.indexOf('btn-resume') < box.indexOf('pause-quick'), 'resume comes before settings');
   assert.match(box, /<details class="pause-help-details">/);
   assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
+});
+
+// ---- Street-following navigation (game/RoutePlanner.js) ----
+import { RoutePlanner, RouteGuide, nextTurn, guidanceText, pathLength, project } from '../src/game/RoutePlanner.js';
+
+function lCity() {
+  // An avenue up the middle (x=0), a cross street (z=0) and a side lane (x=40),
+  // with a building filling the corner block between them.
+  return new RoutePlanner({
+    bounds: { minX: -60, maxX: 60, minZ: -100, maxZ: 100 },
+    roads: [
+      { x1: 0, z1: -100, x2: 0, z2: 100, width: 12 },
+      { x1: -60, z1: 0, x2: 60, z2: 0, width: 12 },
+      { x1: 40, z1: -100, x2: 40, z2: 100, width: 8 }
+    ],
+    colliders: [
+      { minX: 8, maxX: 34, minZ: 8, maxZ: 100, type: 'wall' },
+      { minX: 8, maxX: 34, minZ: -100, maxZ: -8, type: 'wall' },
+      { minX: 2, maxX: 4, minZ: -40, maxZ: -38, type: 'box' }
+    ]
+  });
+}
+
+test('the route follows streets round a building instead of cutting through it', () => {
+  const planner = lCity();
+  const from = { x: 0, z: -80 };
+  const to = { x: 40, z: 60 };
+  const path = planner.plan(from, to);
+  assert.ok(path, 'a route exists');
+  assert.deepEqual(path[0], from);
+  assert.deepEqual(path[path.length - 1], to);
+  // Every sampled point stays out of the corner buildings.
+  for (let s = 0; s < pathLength(path); s += 1) {
+    let acc = 0;
+    for (let i = 1; i < path.length; i++) {
+      const len = Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+      if (s <= acc + len) {
+        const t = (s - acc) / len;
+        const x = path[i - 1].x + (path[i].x - path[i - 1].x) * t;
+        const z = path[i - 1].z + (path[i].z - path[i - 1].z) * t;
+        assert.ok(!(x > 8 && x < 34 && Math.abs(z) > 8), `route enters a building at ${x.toFixed(1)},${z.toFixed(1)}`);
+        break;
+      }
+      acc += len;
+    }
+  }
+  assert.ok(pathLength(path) > Math.hypot(40, 140), 'longer than the straight line through the block');
+  assert.ok(pathLength(path) < 200, 'but not a detour');
+});
+
+test('turn calls match the rider: +X is on the left when heading +Z', () => {
+  const planner = lCity();
+  const path = planner.plan({ x: 0, z: -80 }, { x: 40, z: 60 });
+  const first = nextTurn(path, 0);
+  assert.equal(first.side, 'left', 'riding +Z, the cross street toward +X is a left turn');
+  assert.ok(first.dist > 60 && first.dist < 95, `first turn near the junction, got ${first.dist}`);
+  // Once on the cross street heading +X, the lane toward +Z is a right turn.
+  const onCross = project(path, { x: 20, z: 0 });
+  assert.ok(onCross.dist < 6);
+  assert.equal(nextTurn(path, onCross.s).side, 'right');
+  // A straight run has no turn.
+  assert.equal(nextTurn(planner.plan({ x: 0, z: -80 }, { x: 0, z: 80 }), 0), null);
+});
+
+test('guidance line: straight, turn distance, U-turn and arrival', () => {
+  const planner = lCity();
+  const guide = new RouteGuide(planner);
+  const target = { x: 40, z: 60 };
+  guide.update(0.1, { x: 0, z: -80 }, target);
+  const base = { radius: 3.5, speed: 8, guide };
+  assert.match(guidanceText({ ...base, distance: 150, heading: 0 }), /^直走 \d+m 後左轉$/);
+  assert.match(guidanceText({ ...base, distance: 150, heading: Math.PI }), /後方/);
+  guide.update(0.1, { x: 0, z: -20 }, target);
+  assert.equal(guidanceText({ ...base, distance: 90, heading: 0 }), '前方路口左轉');
+  assert.match(guidanceText({ ...base, distance: 10, heading: 0 }), /附近/);
+  assert.match(guidanceText({ ...base, distance: 2, heading: 0 }), /煞車停穩/);
+  assert.match(guidanceText({ ...base, distance: 2, speed: 0, heading: 0 }), /正在交貨/);
+  const straight = new RouteGuide(planner);
+  straight.update(0.1, { x: 0, z: -80 }, { x: 0, z: 80 });
+  assert.match(guidanceText({ ...base, guide: straight, distance: 160, heading: 0 }), /直走/);
+  assert.doesNotMatch(guidanceText({ ...base, guide: straight, distance: 160, heading: 0 }), /轉/);
+});
+
+test('the route replans when the rider leaves it and survives a walled-in target', () => {
+  const planner = lCity();
+  const guide = new RouteGuide(planner);
+  const target = { x: 40, z: 60 };
+  guide.update(0.1, { x: 0, z: -80 }, target);
+  const before = guide.path;
+  guide.update(1, { x: 0, z: -60 }, target);
+  assert.equal(guide.path, before, 'still on route: no replan');
+  guide.update(1, { x: 40, z: -60 }, target);
+  assert.notEqual(guide.path, before, 'off route: replanned');
+  assert.equal(nextTurn(guide.path, 0), null, 'from the side lane it is straight ahead');
+  // A target inside a wall snaps to the nearest open cell rather than failing.
+  assert.ok(planner.plan({ x: 0, z: -80 }, { x: 10, z: 40 }));
+});
+
+test('police: one fine per pedestrian hit, cruiser starts behind the rider, pulling over ends it cheaply', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), null, null);
+  traffic.pursuitCruiser = new THREE.Group();
+  const fines = [];
+  traffic.onFineEvent = (reason, amount) => fines.push([reason, amount]);
+
+  // Touching a crosswalk pedestrian for many frames is a single violation.
+  const c = controller();
+  c.position.set(0, 0, 50);
+  c.speed = 3;
+  traffic.pedestrians.push({ mesh: new THREE.Group(), pos: new THREE.Vector3(0.3, 0, 50), dir: 1, speed: 0, fineAwarded: true, yieldAwarded: true });
+  c.triggerCrash = () => {};
+  for (let i = 0; i < 30; i++) traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(fines.filter(f => f[0].includes('衝撞斑馬線')).length, 1);
+  assert.equal(traffic.pursuitActive, true, 'hitting a pedestrian on the avenue starts a chase');
+  assert.ok(Math.abs(traffic.pursuitPos.z - (50 - 32)) < 8, `cruiser pulls out just behind the rider, got z=${traffic.pursuitPos.z.toFixed(0)}`);
+
+  // Rider stops as told: a $300 ticket, no ramming, chase over.
+  fines.length = 0;
+  traffic.pedestrians.length = 0;
+  c.speed = 0;
+  let rammed = false;
+  c.triggerCrash = () => { rammed = true; };
+  for (let i = 0; i < 600 && traffic.pursuitActive; i++) traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(traffic.pursuitActive, false);
+  assert.equal(rammed, false);
+  assert.deepEqual(fines.map(f => f[1]), [300]);
+  assert.equal(traffic.wantedHeat, 0);
+
+  // Off the avenue the chase waits instead of being "escaped" for free.
+  let combos = 0;
+  traffic.onComboEvent = () => combos++;
+  c.position.set(40, 0, 60);
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  traffic.addWantedHeat(2);
+  for (let i = 0; i < 600; i++) traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(traffic.pursuitActive, false);
+  assert.equal(combos, 0, 'no free "lost the police" combo');
+
+  // A first-delivery rider is noticed (one star) but never chased.
+  traffic.wantedHeat = 0;
+  traffic.policeLenient = true;
+  c.position.set(0, 0, 0);
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  traffic.addWantedHeat(2);
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(traffic.wantedHeat, 1);
+  assert.equal(traffic.pursuitActive, false);
+});
+
+test('daily challenge progress never shows a negative amount', async () => {
+  const { ShiftManager } = await import('../src/game/ShiftManager.js');
+  const shift = new ShiftManager({ date: new Date(2026, 11, 15) });
+  shift.challenge = { id: 't', desc: 't', target: 3000, money: true, reward: 1, progress: () => -500 };
+  assert.equal(shift.challengeProgress, 0);
+});
+
+test('on-foot hints name the touch button instead of keyboard keys on phones', async () => {
+  const { forTouch } = await import('../src/game/TaiwanSandboxSystem.js');
+  const banner = '🛵 表哥的勁戰就在你面前，鑰匙已經插好了！按 [F] 騎上車！';
+  assert.equal(forTouch(banner, false), banner);
+  assert.equal(forTouch(banner, true), '🛵 表哥的勁戰就在你面前，鑰匙已經插好了！按左下「上車」騎上車！');
+  for (const t of ['🚶 請走到車輛旁邊再按 [F] 上車！', '🚶 已下車！使用 W/A/S/D 步行，Shift 跑步，靠近車輛按 [F] 上車！', '🔑 拿到機車鑰匙與 $500 零用錢！走回停車處按 [F] 發動機車！']) {
+    assert.doesNotMatch(forTouch(t, true), /\[F\]|W\/A\/S\/D/);
+  }
 });

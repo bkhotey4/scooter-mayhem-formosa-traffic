@@ -552,18 +552,23 @@ export class GameMode {
   }
 }
 
-// Index of the nearest destination within ~11° of straight ahead and 60–300 m away, else 0.
+// First order of a shift: the nearest destination 60–300 m ahead that sits on the
+// rider's own road (no turn needed, so a new player can just ride to it). Failing
+// that, the nearest within ~11° of straight ahead, else 0.
 export function firstOrderAhead(destinations, { x, z, heading }) {
   let best = 0;
-  let bestDist = Infinity;
+  let bestScore = Infinity;
   destinations.forEach((d, i) => {
     const dx = d.pos.x - x;
     const dz = d.pos.z - z;
     const dist = Math.hypot(dx, dz);
     const off = Math.atan2(Math.sin(Math.atan2(dx, dz) - heading), Math.cos(Math.atan2(dx, dz) - heading));
-    if (dist >= 60 && dist <= 300 && Math.abs(off) < 0.2 && dist < bestDist) {
+    if (dist < 60 || dist > 300 || Math.abs(off) >= 0.2) return;
+    const sameRoad = Math.abs(dist * Math.sin(off)) < 4;
+    const score = dist + (sameRoad ? 0 : 1000);
+    if (score < bestScore) {
       best = i;
-      bestDist = dist;
+      bestScore = score;
     }
   });
   return best;

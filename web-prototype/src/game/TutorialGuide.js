@@ -61,7 +61,7 @@ export const TUTORIAL_STEPS = [
     id: 'deliver',
     title: '交貨',
     keys: [],
-    text: '跟著綠色箭頭找到光柱，停穩在光柱裡就會交貨。',
+    text: '跟著地上的箭頭騎到光柱，停穩在光柱裡就會交貨。',
     when: c => c.riding && c.delivering,
     done: c => c.ordersDone > 0
   },
