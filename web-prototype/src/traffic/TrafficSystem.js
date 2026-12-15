@@ -3810,6 +3810,9 @@ export class TrafficSystem {
 
     // 37. Update Taiwanese Yellow Garbage Trucks (黃色垃圾壓縮車巡迴與少女的祈禱)
     this.garbageTrucks.forEach(truck => {
+      // Trucks from street records (and those on real-street rails) are driven by
+      // the update further up; without a dirZ this loop turned their z into NaN.
+      if (truck.dirZ === undefined) return;
       // Advance along lane
       truck.pos.z += truck.dirZ * truck.speed * dt;
       if (truck.dirZ < 0 && truck.pos.z < truck.minZ) {
