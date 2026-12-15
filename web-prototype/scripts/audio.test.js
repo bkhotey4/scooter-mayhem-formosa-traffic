@@ -260,3 +260,44 @@ test('Audio pass 14: engine off on foot, start and stop sounds, car engines when
   e.updateEngine(0, false, false, false, 'cygnus');
   assert.deepEqual(set, [['engine', 0], ['noise', 0], ['whine', 0]]);
 });
+
+test('Audio pass 16: radio stations play arranged patterns', async () => {
+  const { technoStep, lofiStep, TECHNO_CYCLE, LOFI_CYCLE } = await import('../src/audio/RadioStations.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const count = (fn, from, to, type) => { let n = 0; for (let s = from; s < to; s++) n += fn(s).filter(e => e.type === type).length; return n; };
+  const bar = b => b * 8;
+
+  // Techno: four-on-the-floor, lead enters at bar 4, breakdown drops the kick, then everything returns.
+  assert.equal(count(technoStep, bar(0), bar(1), 'kick'), 4);
+  assert.equal(count(technoStep, bar(0), bar(4), 'lead'), 0);
+  assert.ok(count(technoStep, bar(4), bar(6), 'lead') >= 8);
+  assert.equal(count(technoStep, bar(12), bar(14), 'kick'), 0);
+  assert.equal(count(technoStep, bar(12), bar(14), 'riser'), 1);
+  assert.equal(count(technoStep, bar(14), bar(16), 'kick'), 8);
+  assert.equal(count(technoStep, bar(14), bar(15), 'crash'), 1);
+  assert.equal(count(technoStep, 0, TECHNO_CYCLE, 'bass'), TECHNO_CYCLE, 'bass on every step');
+  const low = technoStep(bar(4)).find(e => e.type === 'bass').f, high = technoStep(bar(8)).find(e => e.type === 'bass').f;
+  assert.ok(Math.abs(high / low - Math.pow(2, 5 / 12)) < 1e-9, 'bass moves up a fourth in the middle section');
+  assert.deepEqual(technoStep(TECHNO_CYCLE + 3), technoStep(3), 'cycle repeats');
+
+  // Lo-fi: two chords a bar, lazy backbeat, swung off-beats, a melody that answers itself.
+  assert.equal(count(lofiStep, bar(0), bar(1), 'chord'), 2);
+  assert.equal(count(lofiStep, bar(0), bar(1), 'kick'), 2);
+  assert.equal(count(lofiStep, bar(0), bar(1), 'snare'), 2);
+  assert.equal(count(lofiStep, bar(0), bar(1), 'hat'), 8);
+  assert.ok(lofiStep(1).find(e => e.type === 'hat').delay > 0 && !lofiStep(2).find(e => e.type === 'hat').delay, 'off-beats are late');
+  assert.ok(count(lofiStep, bar(0), bar(4), 'keys') >= 8 && count(lofiStep, bar(4), bar(8), 'keys') >= 8);
+  assert.deepEqual(lofiStep(LOFI_CYCLE + 5), lofiStep(5));
+  for (let s = 0; s < 128; s++) for (const e of [...technoStep(s), ...lofiStep(s)]) {
+    if (e.f !== undefined) assert.ok(e.f > 25 && e.f < 2000, `pitch in range (${e.type})`);
+    if (e.notes) assert.equal(e.notes.length, 4);
+  }
+
+  // Pattern events must not go through the one-shot repeat guard (which wraps every play* method
+  // and would drop all but the first note of each step).
+  assert.equal(Object.prototype.hasOwnProperty.call(new SoundManager(), 'radioEvent'), false);
+  // Unknown event types and a missing audio context are ignored.
+  const s = new SoundManager();
+  s.radioEvent({ type: 'kick' }, 0, 0.2);
+  s.radioEvent({ type: 'nope' }, 0, 0.2);
+});
