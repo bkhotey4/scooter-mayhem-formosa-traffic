@@ -345,6 +345,20 @@ export class StreetLife {
     });
     this.renderProgress();
   }
+  // Real-street district: the district line shows the road you are on, and the
+  // snack tokens move onto its streets.
+  useRealStreets(cityData) {
+    this.roadNameAt = cityData.roadNameAt;
+    this.areaName = cityData.name;
+    const start = cityData.bobaShop, h = cityData.startHeading || 0;
+    this.tokens.forEach((t, i) => {
+      // Along the first ride from the start, then scattered over the drop-off streets.
+      const d = cityData.destinations[(i * 5) % cityData.destinations.length]?.pos;
+      const x = i < 2 ? start.x + Math.sin(h) * (45 + i * 60) : d.x, z = i < 2 ? start.z + Math.cos(h) * (45 + i * 60) : d.z + 4;
+      t.x = x; t.z = z;
+      t.mesh.position.set(x, 1.05, z);
+    });
+  }
   reset() {
     this.collected = 0;
     this.tokens.forEach(t => { t.collected = false; t.mesh.visible = true; });
@@ -355,8 +369,17 @@ export class StreetLife {
   }
   update(dt, controller, active) {
     this.elapsed += dt;
-    let district = outerDistrictAt(controller.position.x, controller.position.z);
-    if (district) {
+    let district = this.roadNameAt ? null : outerDistrictAt(controller.position.x, controller.position.z);
+    if (this.roadNameAt) {
+      // Looked up a few times a second, not every frame.
+      this.roadTimer = (this.roadTimer || 0) - dt;
+      if (this.roadTimer <= 0 || !this.roadDistrict) {
+        this.roadTimer = 0.4;
+        const name = this.roadNameAt(controller.position.x, controller.position.z);
+        if (name || !this.roadDistrict) this.roadDistrict = { name: name || this.areaName, sub: `${this.areaName}・實景街區` };
+      }
+      district = this.roadDistrict;
+    } else if (district) {
       // Outer neighbourhoods built by OuterDistricts.js.
     } else if (Math.abs(controller.position.z) > 174) {
       district = { name: controller.position.z < 0 ? '北門公園環道' : '南環休息站', sub: '環線串接・自由探索' };

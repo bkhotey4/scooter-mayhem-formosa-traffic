@@ -9,15 +9,70 @@ import { loadAudioSettings, saveAudioSettings, normalizeAudioSettings, faderToGa
 import { StreetAmbience, ZoneAmbience, buildZones, crossingCue } from './Ambience.js';
 import { CityPopBGM, moodForWeather } from './CityPopBGM.js';
 
-// Per-vehicle engine character: AM pulse ratio (4-stroke thump = 0.5, 2-stroke = 1),
-// pulse depth, CVT belt whine and how hard the waveshaper drives.
+// Per-vehicle engine character.
+//   am / depth : combustion pulse (4-stroke single thump = 0.5, 2-stroke or multi = 1) and how deep
+//   whine      : CVT belt whine level        drive : waveshaper grit
+//   idle, span, thr : firing pitch (Hz) at rest, added over the rev range, added on throttle
+//   bite       : [Hz, km/h] CVT clutch flare while pulling away
+//   gears      : top speed (km/h) of each gear for bikes with a gearbox; pitch sweeps idle..idle+span in every gear
+//   top        : km/h at which tone and loudness are fully open
+//   harm       : pitch ratio of the second oscillator    bright / level : tone and loudness trims
 export const ENGINE_PROFILES = {
-  cygnus: { am: 0.5, depth: 0.45, whine: 0.010, drive: 2.2 },
-  wolf125: { am: 0.5, depth: 0.7, whine: 0.0, drive: 3.2 },
-  breeze50: { am: 1, depth: 0.35, whine: 0.006, drive: 4.0 },
-  gas_tank: { am: 0.5, depth: 0.75, whine: 0.004, drive: 2.8 },
-  default: { am: 0.5, depth: 0.45, whine: 0.009, drive: 2.2 }
+  cygnus: { am: 0.5, depth: 0.45, whine: 0.010, drive: 2.2, idle: 42, span: 128, thr: 38, bite: [26, 38] },
+  wolf125: { am: 0.5, depth: 0.7, whine: 0.0, drive: 3.2, idle: 36, span: 48, thr: 28, gears: [20, 40, 62, 82, 110] },
+  breeze50: { am: 1, depth: 0.35, whine: 0.006, drive: 4.0, idle: 65, span: 155, thr: 48, bite: [35, 32] },
+  gas_tank: { am: 0.5, depth: 0.75, whine: 0.004, drive: 2.8, idle: 34, span: 105, thr: 32, slide: 0.7 },
+  // Heavy motorcycles.
+  sport: { am: 1, depth: 0.12, whine: 0, drive: 3.6, idle: 78, span: 190, thr: 30, gears: [40, 62, 84, 104, 122, 140], top: 125, harm: 2, bright: 1.5, level: 1.1 },
+  naked: { am: 0.5, depth: 0.5, whine: 0, drive: 3.0, idle: 52, span: 100, thr: 26, gears: [35, 55, 75, 92, 108, 125], top: 110, harm: 1.5, bright: 1.15, level: 1.1 },
+  cruiser: { am: 0.5, depth: 0.9, whine: 0, drive: 2.6, idle: 30, span: 52, thr: 18, gears: [35, 55, 75, 92, 115], top: 100, harm: 1.5, bright: 0.7, level: 1.25 },
+  default: { am: 0.5, depth: 0.45, whine: 0.009, drive: 2.2, idle: 42, span: 128, thr: 38, bite: [26, 38] }
 };
+
+// Ids used by the heavy bikes in the shop.
+ENGINE_PROFILES.bike_sport = ENGINE_PROFILES.sport;     // inline-4 supersport
+ENGINE_PROFILES.bike_naked = ENGINE_PROFILES.naked;     // parallel twin
+ENGINE_PROFILES.bike_cruiser = ENGINE_PROFILES.cruiser; // big V-twin
+
+// Ids the audio code has not been told about still get a fitting engine by name.
+const ENGINE_ALIASES = [
+  [/sport|racer|supersport|ninja|r1|r6|cbr|gsx/i, 'sport'],
+  [/cruiser|chopper|harley|bobber|vtwin/i, 'cruiser'],
+  [/naked|street|roadster|heavy|mt0|z900|moto/i, 'naked']
+];
+export function engineProfile(vehicleType) {
+  if (ENGINE_PROFILES[vehicleType]) return ENGINE_PROFILES[vehicleType];
+  const id = String(vehicleType ?? '');
+  for (const [re, key] of ENGINE_ALIASES) if (re.test(id)) return ENGINE_PROFILES[key];
+  return ENGINE_PROFILES.default;
+}
+
+const GEAR_HOLD_KMH = 5;
+// Firing pitch and gear for a speed. Geared bikes sweep the rev range once per gear, so
+// pitch drops at every upshift; twist-and-go scooters rise steadily with a clutch flare.
+export function engineState(profile, speedKmH, throttle = false, sliding = false, boosted = false, prevGear = 0) {
+  const p = profile || ENGINE_PROFILES.default;
+  const speed = Math.max(0, speedKmH || 0);
+  const top = p.top || 90;
+  const norm = Math.min(speed / top, 1.35);
+  const extra = (sliding ? 32 * (p.slide ?? (p.gears ? 0.8 : 1)) : 0) + (boosted ? 45 : 0);
+  let gear = 0;
+  let freq;
+  if (p.gears) {
+    while (gear < p.gears.length - 1 && speed > p.gears[gear]) gear++;
+    // Hold the current gear a few km/h below its shift point so it doesn't hunt.
+    if (prevGear && gear === prevGear - 2 && speed > p.gears[gear] - GEAR_HOLD_KMH) gear++;
+    const lo = gear === 0 ? 0 : p.gears[gear - 1];
+    const ratio = Math.max(0, Math.min(1, (speed - lo) / (p.gears[gear] - lo)));
+    // Higher gears start a little further up the rev range, as the ratios close up.
+    const floor = gear === 0 ? 0 : Math.min(0.45, 0.25 + gear * 0.04);
+    freq = p.idle + (floor + ratio * (1 - floor)) * p.span + (throttle ? p.thr : 0) + extra;
+  } else {
+    const bite = p.bite && throttle && speed > 1 && speed < p.bite[1] ? p.bite[0] * Math.sin((speed / p.bite[1]) * Math.PI) : 0;
+    freq = p.idle + norm * p.span + (throttle ? p.thr : 0) + bite + extra;
+  }
+  return { freq, gear: p.gears ? gear + 1 : 0, norm };
+}
 
 // Minimum spacing between repeats of the same one-shot, in seconds.
 const SFX_MIN_GAP = {
@@ -772,55 +827,34 @@ export class SoundManager {
   updateEngine(speedKmH, throttle, isSliding = false, isBoosted = false, vehicleType = 'cygnus') {
     if (!this.initialized || this.muted || !this.engineGain) return;
     const now = this.ctx.currentTime;
-    const normSpeed = Math.min(speedKmH / 90, 1.35);
+    const profile = engineProfile(vehicleType);
+    const state = engineState(profile, speedKmH, throttle, isSliding, isBoosted, this.engineGearFor === profile ? this.engineGear : 0);
+    this.engineGearFor = profile;
+    const normSpeed = state.norm;
+    let baseFreq = state.freq;
 
-    const slideRev = isSliding ? 32 : 0;
-    const boostRev = isBoosted ? 45 : 0;
-    let baseFreq = 42;
-
-    if (vehicleType === 'wolf125') {
-      // 4-Stroke 5-Speed Manual Clutch Motorcycle Simulation (野狼 125 五檔循環檔聲浪)
-      // Gear thresholds: 0-20, 20-40, 40-62, 62-82, 82+
-      const gearRanges = [[0, 20], [20, 40], [40, 62], [62, 82], [82, 110]];
-      let gear = 0;
-      for (let g = 0; g < gearRanges.length; g++) {
-        if (speedKmH <= gearRanges[g][1] || g === gearRanges.length - 1) {
-          gear = g;
-          break;
-        }
-      }
-      const [gMin, gMax] = gearRanges[gear];
-      const gearRatio = Math.max(0, Math.min(1, (speedKmH - gMin) / (gMax - gMin)));
-      const rpmPitch = 36 + gearRatio * 48 + (throttle ? 28 : 0);
-      baseFreq = rpmPitch + slideRev * 0.8 + boostRev;
-    } else if (vehicleType === 'breeze50') {
-      // 2-Stroke Moped High-Pitched Buzz (經典買菜小五十 / 二行程高轉嗡鳴)
-      const cvtBite = (throttle && speedKmH > 1 && speedKmH < 32) ? 35 * Math.sin((speedKmH / 32) * Math.PI) : 0;
-      baseFreq = 65 + normSpeed * 155 + (throttle ? 48 : 0) + cvtBite + slideRev + boostRev;
-    } else if (vehicleType === 'gas_tank') {
-      // Heavy Industrial 4-Stroke Commercial Low-End Chug (阿公瓦斯車重裝低鳴)
-      baseFreq = 34 + normSpeed * 105 + (throttle ? 32 : 0) + slideRev * 0.7 + boostRev;
-    } else {
-      // Standard CVT Scooters (Cygnus / Haomai / Many / Vespa)
-      const cvtBite = (throttle && speedKmH > 1 && speedKmH < 38) ? 26 * Math.sin((speedKmH / 38) * Math.PI) : 0;
-      baseFreq = 42 + normSpeed * 128 + (throttle ? 38 : 0) + cvtBite + slideRev + boostRev;
+    // Gear change: the clutch cuts drive for a moment, then the revs land in the new gear.
+    if (state.gear && this.engineGear && state.gear !== this.engineGear && speedKmH > 5) {
+      this.shiftUntil = now + 0.11;
+      if (state.gear < this.engineGear && !throttle) baseFreq *= 1.12; // rev-match blip on the way down
     }
+    this.engineGear = state.gear;
+    const shifting = now < (this.shiftUntil || 0);
 
     // Idle wobble so a stopped scooter doesn't sound like a test tone.
     const idle = speedKmH < 3 && !throttle;
     if (idle) baseFreq *= 1 + Math.sin(now * 7.3) * 0.025 + Math.sin(now * 2.1) * 0.015;
 
     this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.06);
-    this.engineOsc2.frequency.setTargetAtTime(baseFreq * (isBoosted ? 2.15 : 2.02), now, 0.06);
+    this.engineOsc2.frequency.setTargetAtTime(baseFreq * (profile.harm || 2) * (isBoosted ? 1.065 : 1.01), now, 0.06);
 
-    const filterFreq = 320 + normSpeed * 1950 + (throttle ? 580 : 0) + (isBoosted ? 800 : 0);
+    const filterFreq = (320 + normSpeed * 1950 + (throttle ? 580 : 0) + (isBoosted ? 800 : 0)) * (profile.bright || 1);
     this.engineFilter.frequency.setTargetAtTime(filterFreq, now, 0.06);
 
-    const gain = Math.min((idle ? 0.06 : 0.08) + normSpeed * 0.11 + (throttle ? 0.05 : 0) + (isBoosted ? 0.04 : 0), 0.25);
-    this.engineGain.gain.setTargetAtTime(gain, now, 0.045);
+    const gain = Math.min(((idle ? 0.06 : 0.08) + normSpeed * 0.11 + (throttle ? 0.05 : 0) + (isBoosted ? 0.04 : 0)) * (profile.level || 1), 0.28);
+    this.engineGain.gain.setTargetAtTime(shifting ? gain * 0.4 : gain, now, shifting ? 0.015 : 0.045);
     this.noiseGain.gain.setTargetAtTime(0.02 + normSpeed * 0.05 + (throttle ? 0.02 : 0) + (isBoosted ? 0.02 : 0), now, 0.045);
 
-    const profile = ENGINE_PROFILES[vehicleType] || ENGINE_PROFILES.default;
     this.setEngineDrive(profile.drive + (throttle ? 0.8 : 0));
     if (this.engineLfo) {
       this.engineLfo.frequency.setTargetAtTime(baseFreq * profile.am, now, 0.06);

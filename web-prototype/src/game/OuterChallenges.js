@@ -90,10 +90,12 @@ export class RingRace {
       this.active = true;
       this.index = 1;
       this.time = 0;
+      this.onCheckpoint?.('start', 0, false);
       this.onMessage?.(`${this.region}外環挑戰開始！依序通過 ${RING_CHECKPOINTS.length - 2} 個檢查點再回到${RING_CHECKPOINTS[0].name}`);
     } else if (this.index < RING_CHECKPOINTS.length - 1) {
       const cp = RING_CHECKPOINTS[this.index];
       this.onCombo?.(`外環檢查點・${cp.name}`, 250);
+      this.onCheckpoint?.('checkpoint', this.index, false);
       this.index++;
     } else {
       const lap = this.time;
@@ -103,6 +105,7 @@ export class RingRace {
         this.best = lap;
         try { this.storage?.setItem(BEST_KEY, String(lap)); } catch { /* best lap stays for this session */ }
       }
+      this.onCheckpoint?.('finish', this.index, record);
       this.onCombo?.(record ? '【外環挑戰・新紀錄！】' : '外環挑戰完成', record ? 2500 : 1500);
       this.onMessage?.(`外環挑戰完成：${formatLap(lap)}${record ? '・新紀錄！' : `（最佳 ${formatLap(this.best)}）`}`);
       this.active = false;

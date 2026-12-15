@@ -14,6 +14,11 @@
 //   Ah-Qiang      (6.5, 110)    main road at crossS
 //   tea drop      (0, 130)      main road past crossS
 //   race finish   (0, -212)     the northGate roundabout
+// Act 2 (after the race is won):
+//   A-Guo-shi     (6.2, -100)   across the road from Ming's shop
+//   old master    (-65, 115)    oldStreet at crossS
+//   Xiao-Hei      (50, 5.5)     crossC, east of the main road
+//   temple fair   (-117, -115)  riverside at crossN
 
 export const PROLOGUE = p => ({
   banner: '🛵 表哥的勁戰就在你面前，鑰匙已經插好了！按 [F] 騎上車！',
@@ -59,6 +64,28 @@ export const QUEST_SCRIPT = {
     win: '……好啦，算你厲害。以後在這條街，我們車隊讓你三分。',
     fail: '哈！菜就多練啦！想雪恥隨時回來找我。',
     target: p.roads.northGate
+  }),
+  // Act 2: Ming's mechanic, heard about since Xiaomei's quest, finally asks
+  // for something himself; then Ah-Qiang has to ask the player for help.
+  guoshi_wolf: p => ({
+    npcName: '黑手阿國師',
+    npcTitle: `阿明改裝車行（${p.town}店）首席師傅`,
+    cargo: '老野狼的化油器',
+    dialogue: `「你就是那個跑贏阿強的？手很穩嘛。我在整理一台三十年的老野狼，化油器要給${p.roads.oldStreet}的老師傅調，他快拉鐵門了。70 秒內送到${p.roads.oldStreet}跟${p.roads.crossS}路口，不要摔到，那顆比你還老。」`,
+    voice: '化油器送去給老師傅，不要摔到！',
+    win: '老師傅說調好了，還問你要不要當他徒弟。等野狼發得動，第一個給你試。',
+    fail: '鐵門拉下來了啦。沒關係，回來找我，等他開門再送一次。',
+    target: `${p.roads.oldStreet} / ${p.roads.crossS}路口`
+  }),
+  crew_convoy: p => ({
+    npcName: '阿強車隊・小黑',
+    npcTitle: '搶單車隊外送員',
+    cargo: '廟會的三十個便當',
+    dialogue: `「欸……你是那個贏我們老大的。我剛在${p.roads.crossC}犁田，車發不動，後面這三十個便當是${p.roads.riverside}廟會要的。老大說，如果是你，可以拜託。80 秒內到${p.roads.riverside}跟${p.roads.crossN}路口，拜託了！」`,
+    voice: '便當拜託你了！',
+    win: '老大說他欠你一次。車隊群組已經把你加進去了，不要已讀不回喔。',
+    fail: '便當涼了……廟方說可以再等一下，回來找我重送。',
+    target: `${p.roads.riverside} / ${p.roads.crossN}路口`
   })
 };
 
@@ -100,6 +127,20 @@ export const STORY_CALLS = {
       `${p.region}外環有一圈計時賽，起點在${p.ring}，去把紀錄刷下來，讓全${p.city}都知道你！`
     ]
   }),
+  act2_guoshi: p => ({
+    objective: '去車行對面找阿國師',
+    call: [
+      '表弟，你贏了阿強之後，阿國師一直說想見你。',
+      `他在車行對面整理一台老野狼，有東西要你跑一趟${p.roads.oldStreet}。他很少開口拜託人喔。`
+    ]
+  }),
+  act2_convoy: p => ({
+    objective: `去${p.roads.crossC}幫阿強車隊的小黑`,
+    call: [
+      '化油器的事阿國師很滿意，一直誇你。欸等等，有插撥……',
+      { who: `${p.pass}過彎王阿強`, text: `喂，是我。我的人小黑在${p.roads.crossC}摔車，身上有一張大單。……這次算我拜託你。` }
+    ]
+  }),
   // Ending: the ring lap is done. Ah-Qiang grabs the phone, so a line can
   // name its own speaker ({ who, text }) instead of Ming.
   ch6_legend: p => ({
@@ -120,26 +161,108 @@ export const RIVAL_LINES = {
   lost: '🏁 被阿強車隊搶先送達！客人取消了你的單'
 };
 
+// How Ah-Qiang's crew talks on 搶單 orders as the story moves: enemies, then
+// sore losers once their boss is beaten, then friends after the crew quest.
+export function rivalStage({ raceDone = false, convoyDone = false } = {}) {
+  return convoyDone ? 'allied' : raceDone ? 'beaten' : 'rival';
+}
+export const RIVAL_TALK = {
+  rival: { early: RIVAL_LINES.early, late: RIVAL_LINES.late },
+  beaten: {
+    early: ['老大輸你不代表我也輸你！', '這次換我幫車隊討回來！', '不要以為贏過阿強就了不起！'],
+    late: ['可惡，你怎麼還跟得上！', '客人在門口了，這單我的！', '至少讓我贏一單啦！']
+  },
+  allied: {
+    early: ['欸老大的朋友！這單比一下，輸的請飲料！', '群組說今天誰搶贏你有獎金耶！', '友誼賽啦，不要太認真喔～'],
+    late: ['我快到了喔，飲料我要大杯的！', '差一點點而已，衝啊！', '老大在群組看直播，不要讓我漏氣！']
+  }
+};
+
+// The crew keeps Ah-Qiang's promise from the ending: once the crew quest is
+// done they stand at the ring checkpoints and cheer (subtitles only).
+export const RING_CHEERS = p => ({
+  start: { who: `${p.pass}過彎王阿強`, text: '車隊都在檢查點等你了。衝，不要丟我們的臉！' },
+  checkpoints: [
+    '第一站到！你比我們老大上次還快！',
+    '便當那次謝啦！加油加油！',
+    '一半了！群組在開賭盤，我押你破紀錄！',
+    '後面沒車，放心催下去！',
+    '最後一站！老大在終點等你！'
+  ],
+  crew: '阿強車隊',
+  record: { who: `${p.pass}過彎王阿強`, text: '……比我的紀錄還快。好啦，今天宵夜我請全隊。' },
+  finish: { who: `${p.pass}過彎王阿強`, text: '跑完了喔？不錯啦。下次我跟你並排跑。' }
+});
+export function ringCheer(p, kind, index = 0, record = false) {
+  const c = RING_CHEERS(p);
+  if (kind === 'start') return c.start;
+  if (kind === 'finish') return record ? c.record : c.finish;
+  const text = c.checkpoints[(index - 1) % c.checkpoints.length];
+  return text ? { who: c.crew, text } : null;
+}
+
 export function pick(list, rng = Math.random) {
   return list[Math.floor(rng() * list.length) % list.length];
 }
 
 // Police traffic radio between songs.
+// Extra bulletins once the story has got that far: the town talks about the player.
+export const RADIO_STORY_ALERTS = p => ({
+  raceDone: [
+    `警廣插播：${p.roads.main}昨晚有兩台機車競速，其中一台據說是新來的外送員，請勿模仿！`,
+    `聽眾點播：${p.town}的車行阿明，點一首歌送給他「跑贏過彎王的表弟」。`
+  ],
+  convoyDone: [
+    `警廣路況：${p.roads.riverside}廟會圓滿結束，主辦單位特別感謝「臨時幫忙的外送員」。`,
+    `聽眾留言：${p.pass}過彎王的車隊最近都乖乖停紅燈，是不是發生什麼事了？`
+  ]
+});
+export function radioAlerts(p, { raceDone = false, convoyDone = false } = {}) {
+  const extra = RADIO_STORY_ALERTS(p);
+  return [...RADIO_ALERTS(p), ...(raceDone ? extra.raceDone : []), ...(convoyDone ? extra.convoyDone : [])];
+}
+
 export const RADIO_ALERTS = p => [
   `警廣即時路況：${p.roads.main}疑似有改裝排氣管炸街，警察巡邏中！`,
   `警廣插播：${p.city}車站前車多擁擠，請駕駛人減速慢行！`,
   `警廣路況：${p.roads.finance}前測速照相機運作中，請勿超速！`,
   `警廣插播：${p.town}一帶有三寶逆向，請用路人特別注意！`,
-  `警廣路況：${p.roads.northGate}車流量大，外送騎士請勿鑽車縫！`
+  `警廣路況：${p.roads.northGate}車流量大，外送騎士請勿鑽車縫！`,
+  `警廣插播：${p.roads.oldStreet}有民眾併排買飲料，後方回堵，請改道！`,
+  `警廣路況：${p.roads.market}入夜後人潮湧現，機車請勿騎進攤位區！`,
+  `警廣提醒：${p.roads.crossC}路口科技執法上線，未依兩段式左轉一律開單！`,
+  `警廣插播：${p.river}堤防有阿伯放風箏，線很長，騎士請留意！`,
+  `警廣路況：${p.roads.crossS}有工程鋼板，下雨天很滑，請減速！`,
+  `警廣插播：${p.city}氣象站提醒，午後雷陣雨機率高，外送員雨衣帶著！`,
+  `警廣路況：${p.roads.crossN}發現一隻黑狗追機車，請不要加速，牠只是想玩！`
 ];
 
 // Taxi fares: destination names, and passenger lines that name the real
 // (randomly picked) destination instead of a fixed one.
 export const TAXI_DESTINATIONS = p => [`${p.city}車站`, `${p.town}商圈`, p.roads.oldStreet, p.roads.finance];
+// Each has a boarding line, something said halfway, and their own goodbye for
+// an on-time and a late arrival. A hailing spot gets a new one after each fare.
 export const TAXI_PASSENGERS = [
-  { name: '趕高鐵上班族', line: dest => `「司機！麻煩衝去${dest}，我趕高鐵，快快快！」` },
-  { name: '逛街大包小包阿姨', line: dest => `「少年仔！送我去${dest}，開穩一點喔，袋子裡都是碗盤！」` },
-  { name: '求姻緣熱血文青', line: dest => `「請問有跳錶嗎？去${dest}，我第一次約會不能遲到！」` }
+  { name: '趕高鐵上班族', line: dest => `「司機！麻煩衝去${dest}，我趕高鐵，快快快！」`,
+    mid: '「對對對我在路上了，會議先幫我拖五分鐘！」', win: '趕上了！收據不用，零錢也不用找！', fail: '高鐵開走了啦……我要怎麼跟老闆講。' },
+  { name: '逛街大包小包阿姨', line: dest => `「少年仔！送我去${dest}，開穩一點喔，袋子裡都是碗盤！」`,
+    mid: '「你幾歲？有沒有女朋友？我女兒在銀行上班喔。」', win: '碗盤都沒破，讚啦！這包橘子給你吃。', fail: '開這麼久，我的冰淇淋都融了啦！' },
+  { name: '求姻緣熱血文青', line: dest => `「請問有跳錶嗎？去${dest}，我第一次約會不能遲到！」`,
+    mid: '「司機大哥，你覺得第一次見面送花會不會太多？」', win: '準時到！如果成功，喜帖一定寄給你！', fail: '她說她先回家了……沒關係，是我不夠快。' },
+  { name: '拖行李箱的背包客', line: dest => `「Hello～去${dest}，可以嗎？我有 Google 地圖！」`,
+    mid: '「哇，這裡機車好多！好像在打電動！」', win: '太刺激了！五顆星！謝謝～', fail: '嗯……地圖說走路比較快耶。' },
+  { name: '剛下班的護理師', line: dest => `「去${dest}，麻煩了。我剛連上十二小時，到了叫我。」`,
+    mid: '「……（已經睡著了）」', win: '到了喔？開得真穩，我睡得很好，謝謝。', fail: '我是不是睡過頭了……算了，辛苦了。' },
+  { name: '抱著神像的廟公', line: dest => `「少年仔，載我跟媽祖去${dest}，吉時快到了，不能誤！」`,
+    mid: '「媽祖說前面那個路口要小心，慢一點。」', win: '吉時剛好！媽祖有保庇，這個平安符給你掛車上。', fail: '吉時過了啦……只好再擲筊問下一個時辰。' },
+  { name: '直播中的網紅', line: dest => `「哈囉大家！我現在搭小黃去${dest}，司機大哥跟大家打個招呼！」`,
+    mid: '「聊天室說你開車很像在玩賽車遊戲，刷一排六六六！」', win: '觀眾都說讚！我幫你剪成精華，記得按讚訂閱！', fail: '直播都斷線了還沒到……這段我會剪掉。' },
+  { name: '提著便當的阿公', line: dest => `「運將，去${dest}，我孫子在等我送便當。」`,
+    mid: '「我以前也開過計程車啦，那時候起跳才二十塊。」', win: '便當還熱的，我孫子有口福了。少年仔，你有前途。', fail: '孫子都午休完了……下次阿公自己騎車啦。' },
+  { name: '喝茫的上班族', line: dest => `「去……去${dest}……不對，還是${dest}好了……」`,
+    mid: '「我跟你說，我們經理啊……算了，不講了。」', win: '到了？這麼快？你人真好，不用找了……', fail: '嗯？天亮了嗎？' },
+  { name: '趕考的高中生', line: dest => `「拜託去${dest}！我准考證忘在家，剩不到一小時！」`,
+    mid: '「床前明月光……不對，是哪一課啊完蛋了。」', win: '趕上了！考上我回來請你喝飲料！', fail: '第一節來不及了……我先去考第二節！' }
 ];
 
 // What an NPC says when you pass by after their quest is done (subtitle only).
@@ -153,6 +276,16 @@ export const AFTER_CHATTER = {
     '又是你喔～今天也要平安回家喔！',
     '阿國師說你上次送得超快，他現在都指定你～',
     '最近檢舉魔人很多，紅燈記得停一下啦～'
+  ],
+  guoshi_wolf: p => [
+    '野狼還差一條鏈條，快好了。',
+    '車有怪聲就牽過來，不要自己亂拆。',
+    `你那個過彎，有${p.pass}的味道了。`
+  ],
+  crew_convoy: () => [
+    '我的車修好了，下次換我幫你。',
+    '老大最近都在講你，講到我們耳朵長繭。',
+    '群組的貼圖你要回啦！'
   ],
   strong_race: p => [
     '哼，下次我一定贏回來。',
@@ -208,6 +341,7 @@ export const TAXI_LINES = {
 export const MING_REACTIONS = p => ({
   rival_win: '剛剛那單從阿強車隊手上搶回來？幹得好！',
   rival_win_after: '阿強車隊又被你搶一單，他們快哭了啦。',
+  rival_win_allied: '阿強車隊現在是用搶單在跟你打招呼啦，贏了記得請他們飲料。',
   rival_lost: '被阿強車隊搶走喔？他們都抄小巷，下次你也鑽一下！',
   five_star_3: '連三單五星！平台都在問這個外送員是誰了。',
   one_star: '客人給一星？貨要顧好啦，過彎跟壓坑都慢一點。',
@@ -247,7 +381,7 @@ export function weatherReaction(mode) {
 // Which reaction (if any) an order result or a failed order earns.
 export function reactionFor(event, s) {
   if (event === 'order') {
-    if (s.orderType === 'rival') return s.raceDone ? 'rival_win_after' : 'rival_win';
+    if (s.orderType === 'rival') return s.allied ? 'rival_win_allied' : s.raceDone ? 'rival_win_after' : 'rival_win';
     if (s.fiveStarRun >= 3) return 'five_star_3';
     if (s.stars <= 1) return 'one_star';
     if (s.ordersDone >= 25) return 'orders_25';
@@ -343,6 +477,18 @@ export const RUN_CHATTER = {
       hurry: '再不到冰塊都要融光了啦～'
     }
   }),
+  guoshi_wolf: p => ({
+    speaker: '黑手阿國師（電話）',
+    mid: '過彎不要壓太低，化油器會漏油。',
+    near: `看到${p.roads.oldStreet}的招牌了吧？老師傅重聽，叫他要大聲。`,
+    hurry: '快啦快啦，鐵門要拉下來了！'
+  }),
+  crew_convoy: p => ({
+    speaker: `${p.pass}過彎王阿強（電話）`,
+    mid: '便當不要傾斜，滷蛋會滾出來。我是說真的。',
+    near: `${p.roads.riverside}快到了。……謝啦。這句我只說一次。`,
+    hurry: '快沒時間了！你不是贏過我嗎？拿出來啊！'
+  }),
   strong_race: p => ({
     mid: `過了${p.roads.crossC}又怎樣，後面還有${p.roads.crossN}！`,
     near: `可惡……${p.roads.northGate}就在前面了！`,
@@ -371,3 +517,20 @@ export function runChatterLine(quest, places, stage) {
   const set = quest.rematchRound && c.again ? c.again : c;
   return set[stage] ? { speaker: c.speaker || quest.npcName, text: set[stage] } : null;
 }
+
+// Ming's route tip after a quest has been failed twice (and every second
+// failure after that), so a stuck player gets something concrete to try.
+export const QUEST_HINTS = {
+  ming_tea: p => `表弟，一路直走${p.roads.main}就好，不用轉彎。氮氣留到最後一段再開。`,
+  xiaomei_betelnut: p => `車行就在${p.roads.main}上、${p.roads.crossN}前面一點，直直往北騎，不要繞路。`,
+  strong_race: p => `跟阿強比不要跟在車後面，走中間；氮氣留給${p.roads.crossN}之後那段直線。`,
+  guoshi_wolf: p => `先沿${p.roads.main}往南衝到${p.roads.crossS}再右轉，比鑽小巷快。`,
+  crew_convoy: p => `從${p.roads.crossC}往西直走到底，到${p.roads.riverside}再右轉往北，那條路最寬。`
+};
+export function questHint(questId, places, fails) {
+  if (fails < 2 || fails % 2) return null;
+  return QUEST_HINTS[questId]?.(places) || null;
+}
+
+// One line for the pause menu: which part of the story this is.
+export const STORY_ACTS = ['第一幕・新來的外送員', '第二幕・車行與車隊', '尾聲・外環挑戰', '主線完成'];
