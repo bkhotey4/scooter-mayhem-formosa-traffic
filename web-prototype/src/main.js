@@ -989,7 +989,7 @@ class GameApp {
         if (e) e.preventDefault();
         button.classList.add('active');
         if (act === 'horn') {
-          this.sound?.playHorn();
+          this.sound?.hornDown?.();
           this.controller.hornPressed = true;
           this.network?.broadcastHorn();
         } else if (act === 'vehicle') {
@@ -1001,8 +1001,8 @@ class GameApp {
       };
 
       button.addEventListener('pointerdown', trigger);
-      button.addEventListener('pointerup', () => { if (act === 'horn') this.controller.hornPressed = false; });
-      button.addEventListener('pointercancel', () => { if (act === 'horn') this.controller.hornPressed = false; });
+      button.addEventListener('pointerup', () => { if (act === 'horn') { this.controller.hornPressed = false; this.sound?.hornUp?.(); } });
+      button.addEventListener('pointercancel', () => { if (act === 'horn') { this.controller.hornPressed = false; this.sound?.hornUp?.(); } });
       button.addEventListener('contextmenu', (e) => e.preventDefault());
     });
     this.ui.btnStart.addEventListener('click', () => {
@@ -1210,6 +1210,13 @@ class GameApp {
       this.ui.btnMute.innerText = isMuted ? '🔇 靜音中' : '🔊 聲音開';
     });
     if (this.sound.muted) this.ui.btnMute.innerText = '🔇 靜音中';
+    // Menu buttons click softly; the first click also unlocks audio on the start screen.
+    document.addEventListener('pointerdown', (e) => {
+      const btn = e.target?.closest?.('button, .pause-quick-btn, [role="tab"]');
+      if (!btn || btn.closest('.touch-btn, [data-action]') || btn.disabled) return;
+      if (!this.sound.initialized) this.sound.init();
+      this.sound.playUiClick?.();
+    }, true);
     this.buildVolumeControls();
 
     this.ui.btnReset.addEventListener('click', () => {
@@ -1252,6 +1259,7 @@ class GameApp {
     this.paused = paused;
     this.controller.keys = {};
     this.controller.hornPressed = false;
+    this.sound?.hornUp?.();
     document.querySelectorAll('.touch-btn.active').forEach(b => b.classList.remove('active'));
     document.getElementById('pause-modal').classList.toggle('hidden', !paused);
     if (paused) {
@@ -2538,7 +2546,12 @@ class GameApp {
         ? nearestVehicle(this.traffic, this.controller.position, this.controller.heading, VEHICLE_LISTS)
         : null;
     }
+    const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+    const t = this.traffic;
     this.sound.tick(dt, {
+      pos: onFoot ? this.taiwanSandbox.footPos : this.controller.position,
+      heading: onFoot ? this.taiwanSandbox.footHeading : this.controller.heading,
+      sirenPos: t?.pursuitActive ? t.pursuitPos : null,
       active,
       speedKmH: active ? (this.controller.getSpeedKmH?.() ?? 0) : 0,
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',

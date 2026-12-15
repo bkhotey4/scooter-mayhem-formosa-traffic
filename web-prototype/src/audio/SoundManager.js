@@ -115,6 +115,7 @@ export class SoundManager {
   }
 
   get out() {
+    if (this._outOverride) return this._outOverride;
     return this.sfxIn || this.sfxBus || this.masterOut || (this.ctx ? this.ctx.destination : null);
   }
 
@@ -315,9 +316,161 @@ export class SoundManager {
     this.ambience?.setWeather(this.weatherId);
   }
 
+  // ---- Positional one-shots ------------------------------------------
+  // Pan, distance loss and air absorption for a world position relative to the rider.
+  // Rider faces +Z at heading 0 and sees world +X on screen LEFT.
+  spatialParams(pos) {
+    const L = this.listener;
+    if (!pos || !L?.pos) return { gain: 1, pan: 0, cutoff: 18000, dist: 0 };
+    const dx = pos.x - L.pos.x;
+    const dz = pos.z - L.pos.z;
+    const dist = Math.hypot(dx, dz);
+    const sin = Math.sin(L.heading || 0), cos = Math.cos(L.heading || 0);
+    const right = -(dx * cos - dz * sin);
+    const pan = dist > 0.5 ? Math.max(-0.9, Math.min(0.9, right / dist)) : 0;
+    const gain = 1 / (1 + Math.max(0, dist - 4) / 10);
+    const cutoff = Math.max(900, 16000 / (1 + dist / 12));
+    return { gain, pan, cutoff, dist };
+  }
+
+  // Runs a play* call with its output routed through a pan/distance chain.
+  // Usage: sound.playAt(dog.position, 'playDogBark').
+  playAt(pos, method, ...args) {
+    const fn = this[method];
+    if (typeof fn !== 'function') return undefined;
+    if (!this.initialized || !this.ctx || this.muted) return fn.apply(this, args);
+    const p = this.spatialParams(pos);
+    if (p.dist > 90) return undefined;
+    const ctx = this.ctx;
+    const g = ctx.createGain();
+    g.gain.value = p.gain;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = p.cutoff;
+    g.connect(lp);
+    let tail = lp;
+    if (ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = p.pan;
+      lp.connect(pan);
+      tail = pan;
+    }
+    tail.connect(this.sfxIn || this.out);
+    // Nodes are wired synchronously inside play*, so a temporary override is enough.
+    this._outOverride = g;
+    try {
+      return fn.apply(this, args);
+    } finally {
+      this._outOverride = null;
+    }
+  }
+
+  // ---- Sustained horn (hold H) ---------------------------------------
+  hornDown() {
+    if (!this.initialized || this.muted || !this.ctx || this.hornVoice) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 1300;
+    band.Q.value = 0.9;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.2, now + 0.012);
+    band.connect(env);
+    env.connect(this.out);
+    const oscs = [440, 554].map(f => {
+      const o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.value = f;
+      o.connect(band);
+      o.start(now);
+      return o;
+    });
+    this.hornVoice = { env, oscs, started: now };
+    this.sfxLast.set('playHorn', now);
+  }
+
+  hornUp() {
+    const v = this.hornVoice;
+    if (!v || !this.ctx) return;
+    this.hornVoice = null;
+    const now = this.ctx.currentTime;
+    // A quick tap still gives a full short "叭".
+    const end = Math.max(now, v.started + 0.14);
+    v.env.gain.setValueAtTime(0.2, end);
+    v.env.gain.linearRampToValueAtTime(0.0001, end + 0.03);
+    v.oscs.forEach(o => {
+      o.frequency.setValueAtTime(o.frequency.value, end - 0.05);
+      o.frequency.linearRampToValueAtTime(o.frequency.value * 0.985, end);
+      o.stop(end + 0.05);
+    });
+  }
+
+  // Soft tick for menu buttons.
+  playUiClick() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(1900, now);
+    o.frequency.exponentialRampToValueAtTime(1150, now + 0.03);
+    g.gain.setValueAtTime(0.07, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    o.connect(g);
+    g.connect(this.sfxBus || this.out); // dry: no street reverb on UI
+    o.start(now);
+    o.stop(now + 0.05);
+  }
+
+  // ---- Footsteps -----------------------------------------------------
+  playFootstep(sprint = false) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const wet = ['RAIN_NIGHT', 'STORM', 'TYPHOON'].includes(this.weatherId);
+    const loud = sprint ? 1.3 : 1;
+    // Heel thud.
+    const o = ctx.createOscillator();
+    const og = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(110 + Math.random() * 20, now);
+    o.frequency.exponentialRampToValueAtTime(60, now + 0.06);
+    og.gain.setValueAtTime(0.09 * loud, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    o.connect(og); og.connect(this.worldBus || this.out);
+    o.start(now); o.stop(now + 0.09);
+    // Sole scuff on asphalt, or a splash on wet ground.
+    const n = ctx.createBufferSource();
+    n.buffer = this.whiteNoiseBuffer();
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = wet ? 3200 + Math.random() * 800 : 1500 + Math.random() * 600;
+    f.Q.value = wet ? 1.2 : 0.9;
+    const ng = ctx.createGain();
+    const dur = wet ? 0.11 : 0.05;
+    ng.gain.setValueAtTime((wet ? 0.08 : 0.05) * loud, now + 0.005);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    n.connect(f); f.connect(ng); ng.connect(this.worldBus || this.out);
+    n.start(now, Math.random()); n.stop(now + dur + 0.02);
+  }
+
+  // Siren follows the pursuing police car's position (set from the game loop).
+  updateSirenPosition(pos) {
+    if (!this.sirenGain || !this.ctx || this.sirenStopping) return;
+    const p = this.spatialParams(pos);
+    const now = this.ctx.currentTime;
+    this.sirenGain.gain.setTargetAtTime(0.2 * p.gain, now, 0.1);
+    this.sirenFilter?.frequency.setTargetAtTime(p.cutoff, now, 0.1);
+    this.sirenPan?.pan.setTargetAtTime(p.pan, now, 0.1);
+  }
+
   // Called once per frame from the game loop.
   tick(dt, listener = {}) {
     if (!this.initialized || !this.ctx) return;
+    if (listener.pos) this.listener = { pos: { x: listener.pos.x, z: listener.pos.z }, heading: listener.heading || 0 };
+    if (listener.sirenPos) this.updateSirenPosition(listener.sirenPos);
     this.setWorldActive(listener.active !== false);
     const now = this.ctx.currentTime;
     if (this.skidGain) {
@@ -593,6 +746,7 @@ export class SoundManager {
 
   playHorn() {
     if (!this.initialized || this.muted) return;
+    if (this.hornVoice) return; // already honking (held)
     const now = this.ctx.currentTime;
 
     // Classic Taiwanese scooter electric horn "叭叭！": a buzzy two-note
@@ -1865,11 +2019,25 @@ playCrash() {
     this.sirenLFO.frequency.setValueAtTime(0.85, now); // ~1.1s cycle
     this.sirenLFOGain.gain.setValueAtTime(350, now); // swing between 650-1000Hz
 
-    this.sirenLFO.connect(this.sirenOsc.frequency);
-    this.sirenOsc.connect(this.sirenGain);
+    // The LFO used to bypass its depth gain, so the siren barely moved (±1 Hz).
+    this.sirenOsc.frequency.setValueAtTime(825, now);
+    this.sirenLFO.connect(this.sirenLFOGain);
+    this.sirenLFOGain.gain.setValueAtTime(175, now); // 650-1000 Hz wail
+    this.sirenLFOGain.connect(this.sirenOsc.frequency);
+    this.sirenFilter = this.ctx.createBiquadFilter();
+    this.sirenFilter.type = 'lowpass';
+    this.sirenFilter.frequency.setValueAtTime(6000, now);
+    this.sirenOsc.connect(this.sirenFilter);
+    this.sirenFilter.connect(this.sirenGain);
     this.sirenGain.gain.setValueAtTime(0.001, now);
     this.sirenGain.gain.linearRampToValueAtTime(0.18, now + 0.3);
-    this.sirenGain.connect(this.out);
+    if (this.ctx.createStereoPanner) {
+      this.sirenPan = this.ctx.createStereoPanner();
+      this.sirenGain.connect(this.sirenPan);
+      this.sirenPan.connect(this.out);
+    } else {
+      this.sirenGain.connect(this.out);
+    }
 
     this.sirenLFO.start(now);
     this.sirenOsc.start(now);
@@ -1878,12 +2046,18 @@ playCrash() {
   stopPoliceSiren() {
     if (!this.sirenGain || !this.ctx) return;
     const now = this.ctx.currentTime;
+    this.sirenStopping = true;
+    this.sirenGain.gain.cancelScheduledValues(now);
+    this.sirenGain.gain.setValueAtTime(this.sirenGain.gain.value, now);
     this.sirenGain.gain.linearRampToValueAtTime(0.001, now + 0.3);
     setTimeout(() => {
       try {
         if (this.sirenOsc) { this.sirenOsc.stop(); this.sirenOsc.disconnect(); this.sirenOsc = null; }
         if (this.sirenLFO) { this.sirenLFO.stop(); this.sirenLFO.disconnect(); this.sirenLFO = null; }
         if (this.sirenGain) { this.sirenGain.disconnect(); this.sirenGain = null; }
+        this.sirenPan?.disconnect(); this.sirenPan = null;
+        this.sirenFilter = null;
+        this.sirenStopping = false;
       } catch (e) {}
     }, 320);
   }

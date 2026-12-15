@@ -4144,4 +4144,17 @@ test('Audio polish: mixer settings, ambience helpers and sfx repeat guard', asyn
   cacheSound.ctx = { sampleRate: 100, createBuffer: (c, n) => { made++; const d = new Float32Array(n); return { getChannelData: () => d }; } };
   for (let k = 0; k < 10; k++) cacheSound.cachedNoise('x', 10, () => 0.5);
   assert.equal(made, 3, 'only three noise variants are generated');
+
+  // Positional sounds: +X is the rider's screen-left at heading 0, and distance muffles and quiets.
+  const pos = new SoundManager();
+  pos.listener = { pos: { x: 0, z: 0 }, heading: 0 };
+  const leftNear = pos.spatialParams({ x: 5, z: 0 });
+  const rightFar = pos.spatialParams({ x: -40, z: 0 });
+  assert.ok(leftNear.pan < -0.8 && rightFar.pan > 0.8, 'pans to the correct side');
+  assert.ok(rightFar.gain < leftNear.gain && rightFar.cutoff < leftNear.cutoff, 'far sounds are quieter and duller');
+  pos.listener.heading = Math.PI; // facing -Z flips sides
+  assert.ok(pos.spatialParams({ x: 5, z: 0 }).pan > 0.8);
+  // Horn helpers are safe before audio starts.
+  pos.hornDown();
+  pos.hornUp();
 });

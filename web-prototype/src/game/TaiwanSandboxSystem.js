@@ -1072,8 +1072,8 @@ export class TaiwanSandboxSystem {
     const playerPos = this.playerMode === 'on_foot' ? this.footPos : this.controller.position;
     if (this.traffic?.pedestrians) {
       this.traffic.pedestrians.forEach(ped => {
-        const pGrp = ped.group || ped;
-        if (pGrp && pGrp.position.distanceTo(playerPos) < 14) {
+        const pGrp = ped.group || ped.mesh || ped;
+        if (pGrp?.position && pGrp.position.distanceTo(playerPos) < 14) {
           // Panic hop!
           pGrp.position.y += 0.45;
           setTimeout(() => { if (pGrp) pGrp.position.y = 0; }, 350);
@@ -1156,6 +1156,10 @@ export class TaiwanSandboxSystem {
 
         // Walk Animation (Swing limbs)
         this.walkAnimPhase += dt * (isSprint ? 16 : 10) * move;
+        // One footstep each time a leg passes through (every half swing).
+        const stepIdx = Math.floor(this.walkAnimPhase / Math.PI);
+        if (stepIdx !== this.lastStepIdx && this.isFootGrounded) this.sound?.playFootstep?.(isSprint);
+        this.lastStepIdx = stepIdx;
         this.animateWalkingCharacter(this.footRider, this.walkAnimPhase, true, isSprint, dt);
       } else if (turn !== 0) {
         this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, 0, dt * 14);
