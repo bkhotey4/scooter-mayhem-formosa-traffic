@@ -613,3 +613,26 @@ export function storyAct(chapterId) {
   if (chapterId.startsWith('act3')) return 2;
   return chapterId === 'ch5_ring' || chapterId === 'ch6_legend' ? 3 : 0;
 }
+
+// Ming's one line on the shift report, by how the shift went (first match).
+export const SHIFT_REMARKS = [
+  [r => r.orders === 0, '表哥：今天是出來兜風的喔？'],
+  [r => r.knocked >= 15, '表哥：里長來問那排倒掉的機車，我說不認識你。'],
+  [r => r.fails >= 3, '表哥：客訴電話我幫你接了三通，明天請我喝飲料。'],
+  [r => r.orders >= 3 && r.avgStars >= 4.5, '表哥：客人都在問你明天還跑不跑！'],
+  [r => r.earnings >= 4000, '表哥：這一班賺得比我修車一整天還多！'],
+  [r => r.bestChain >= 8, '表哥：整條街都聽到你的排氣管了啦。'],
+  [r => r.orders >= 6, '表哥：單接成這樣，平台要頒獎給你了。'],
+  [() => true, '表哥：辛苦了！回車行喝杯茶再走。']
+];
+export function shiftRemark(report) {
+  return SHIFT_REMARKS.find(([test]) => test(report))[1];
+}
+
+// The line under the start button: a first-timer's premise, or where a
+// returning player's story stands.
+export function startBlurb({ firstTime = false, storyLine = '', city = '' } = {}) {
+  if (storyLine) return `繼續${storyLine.replace(/^📖\s*/, '')}`;
+  if (firstTime) return `第一次玩從這裡開始：剛到${city || '這裡'}，表哥阿明把車留給你了`;
+  return '直接上車接單，地圖與造型可在下方自訂';
+}
