@@ -699,12 +699,12 @@ export class TrafficSystem {
 
     // 27. Crosswalk Pedestrians (行人地獄斑馬線行人系統)
     const crosswalkConfigs = [
-      { z: -96, startX: -4.2, dir: 1, type: 0, speed: 1.3 },  // Umbrella Auntie
-      { z: -84, startX: 4.0, dir: -1, type: 1, speed: 1.1 },  // Elder with Pushcart
+      { z: -121, startX: -4.2, dir: 1, type: 0, speed: 1.3 },  // Umbrella Auntie
+      { z: -109, startX: 4.0, dir: -1, type: 1, speed: 1.1 },  // Elder with Pushcart
       { z: -6, startX: -3.8, dir: 1, type: 2, speed: 1.5 },   // Uncle with Shiba Inu
       { z: 6, startX: 4.2, dir: -1, type: 0, speed: 1.3 },    // Umbrella Auntie
-      { z: 84, startX: -4.0, dir: 1, type: 1, speed: 1.1 },   // Elder with Pushcart
-      { z: 96, startX: 3.6, dir: -1, type: 2, speed: 1.6 }    // Uncle with Shiba Inu
+      { z: 109, startX: -4.0, dir: 1, type: 1, speed: 1.1 },   // Elder with Pushcart
+      { z: 121, startX: 3.6, dir: -1, type: 2, speed: 1.6 }    // Uncle with Shiba Inu
     ];
 
     crosswalkConfigs.forEach(cfg => {
@@ -734,19 +734,20 @@ export class TrafficSystem {
 
     // 29. Countdown Traffic Signal Poles (99秒超長倒數紅綠燈)
     const signalIntersections = [
-      { z: -90, street: '民生東路' },
-      { z: 0, street: '中正路' },
-      { z: 90, street: '忠孝東路' }
+      { z: -115, street: '南京西路', roadKey: 'crossN' },
+      { z: 0, street: '中正大道', roadKey: 'crossC' },
+      { z: 115, street: '和平西路', roadKey: 'crossS' }
     ];
 
     signalIntersections.forEach(sig => {
-      const pole = this.factory.createTrafficSignalPole(sig.street);
-      pole.position.set(-6.2, 0, sig.z);
+      const pole = this.factory.createTrafficSignalPole('忠孝大道', sig.street);
+      pole.position.set(0, 0, sig.z);
       this.scene.add(pole);
 
       this.trafficSignals.push({
         mesh: pole,
         interZ: sig.z,
+        roadKey: sig.roadKey,
         state: 'RED',
         timer: 35.0,
         jumpStartAwarded: false,
