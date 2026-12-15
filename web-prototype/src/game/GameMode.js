@@ -353,7 +353,7 @@ export class GameMode {
     // 1.5 Rival courier racing to the same customer
     if (this.rival) {
       if (this.rival.eta === null) {
-        this.rival.eta = rivalEta(Math.hypot(playerPos.x - this.currentTarget.pos.x, playerPos.z - this.currentTarget.pos.z));
+        this.rival.eta = rivalEta(Math.hypot(playerPos.x - this.currentTarget.pos.x, playerPos.z - this.currentTarget.pos.z), this.orderMeters || 0);
       }
       this.rival.elapsed += dt;
       const taunt = RIVAL_TAUNTS[this.rival.taunted];
