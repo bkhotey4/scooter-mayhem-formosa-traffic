@@ -503,3 +503,22 @@ test('pedestrian signals: one crossing per approach of a wide street, walk only 
   c.stops[0].state = 'GREEN';
   assert.deepEqual([walkPhase(c).walk, walkPhase(c).canStart], [false, false]);
 });
+
+test('story: chapter 5 sends the rider to the district lap, in the district\'s words', async () => {
+  const { StoryDirector, STORY_CHAPTERS } = await import('../src/game/StoryDirector.js');
+  const { STORY_CALLS } = await import('../src/game/StoryScript.js');
+  const chapter = STORY_CHAPTERS.find(c => c.id === 'ch5_ring');
+  const story = new StoryDirector({ sandbox: { quests: [], prologueActive: false }, gameMode: { ordersCompleted: 0, state: 'IDLE' }, tutorial: null, sound: null });
+  assert.equal(story.placed(chapter), chapter, 'original city: the chapter as written');
+  story.goals = { ch5_ring: { x: -340, z: 5, radius: 40 } };
+  assert.deepEqual(story.placed(chapter).goal, { x: -340, z: 5, radius: 40 });
+  assert.deepEqual(chapter.goal, { x: 0, z: -540, radius: 40 }, 'the shared chapter list is not changed');
+  const other = STORY_CHAPTERS.find(c => !c.goal);
+  assert.equal(story.placed(other), other);
+  const taipei = storyPlaces('TAIPEI');
+  const real = JSON.stringify(STORY_CALLS.ch5_ring({ ...taipei, real: true, district: '台北東區', ring: '忠孝東路四段' }));
+  assert.match(real, /台北東區有一圈計時賽/);
+  assert.match(real, /起點在忠孝東路四段/);
+  assert.doesNotMatch(real, /外環有一圈/);
+  assert.match(JSON.stringify(STORY_CALLS.ch5_ring(taipei)), /外環有一圈計時賽/);
+});
