@@ -6,7 +6,7 @@
 //   street ambience┴─ worldBus (ducks in menus)┘          ├─ master ─ limiter ─ speakers / recorder
 //   BGM + radio ───── musicDuck (ducks under voice) ─ musicBus ┘
 import { loadAudioSettings, saveAudioSettings, normalizeAudioSettings, faderToGain } from './AudioSettings.js';
-import { StreetAmbience, ZoneAmbience, buildZones } from './Ambience.js';
+import { StreetAmbience, ZoneAmbience, buildZones, crossingCue } from './Ambience.js';
 import { CityPopBGM, moodForWeather } from './CityPopBGM.js';
 
 // Per-vehicle engine character: AM pulse ratio (4-stroke thump = 0.5, 2-stroke = 1),
@@ -24,6 +24,8 @@ const SFX_MIN_GAP = {
   default: 0.06,
   playSuspensionThud: 0.12,
   playCrash: 0.25,
+  playCrossingChirp: 0.3,
+  playTrafficHorn: 0.5,
   playCrashThud: 0.2,
   playWallScrape: 0.18,
   playGutterSparks: 0.1,
@@ -39,6 +41,30 @@ const SFX_MIN_GAP = {
 const SFX_UNTHROTTLED = new Set(['playBrakeSqueal', 'playRadioTuningChirp']);
 const SFX_BURST_WINDOW = 0.25;
 const SFX_BURST_MAX = 14;
+
+// Horn character per kind of vehicle: pitches, tone band, beep lengths (s) and level.
+export const TRAFFIC_HORNS = {
+  scooter: { hz: [520, 655], wave: 'square', band: 1500, beeps: [0.11, 0.14], level: 0.13 },
+  trike: { hz: [470], wave: 'square', band: 1100, beeps: [0.3], level: 0.13 },
+  car: { hz: [405, 510], wave: 'sawtooth', band: 1000, beeps: [0.4], level: 0.2 },
+  sports: { hz: [440, 554], wave: 'sawtooth', band: 1400, beeps: [0.16, 0.5], level: 0.2 },
+  heavy: { hz: [185, 233], wave: 'sawtooth', band: 520, beeps: [0.75], level: 0.3 }
+};
+export const HONK_BACK_RANGE = 14;
+export const HONK_BACK_GAP = 2.5;
+
+// Who answers the rider's horn: the nearest vehicle within range, some of the time,
+// and never twice in quick succession. `roll` is a 0..1 random number.
+export function pickHonkBack(nearby, sinceLast, roll, chance = 0.4) {
+  if (!nearby?.length || sinceLast < HONK_BACK_GAP || roll >= chance) return null;
+  const v = nearby.find(n => n.dist <= HONK_BACK_RANGE && Number.isFinite(n.x) && Number.isFinite(n.z));
+  return v || null;
+}
+
+// Clamp a crash strength to the range the crash sound is tuned for.
+export function crashImpact(impact) {
+  return Number.isFinite(impact) ? Math.max(0.35, Math.min(1.4, impact)) : 1;
+}
 
 export class SoundManager {
   constructor() {
@@ -399,6 +425,90 @@ export class SoundManager {
     });
     this.hornVoice = { env, oscs, started: now };
     this.sfxLast.set('playHorn', now);
+    this.maybeHonkBack();
+  }
+
+  // Honk in traffic and now and then somebody close honks back.
+  maybeHonkBack(chance = 0.4) {
+    const now = this.ctx.currentTime;
+    const target = pickHonkBack(this.nearby, now - (this.lastHonkBack ?? -99), Math.random(), chance);
+    if (!target) return;
+    this.lastHonkBack = now;
+    setTimeout(() => {
+      // Aim at where the vehicle is now if it is still around.
+      const live = (this.nearby || []).find(v => v.ref === target.ref) || target;
+      this.playAt({ x: live.x, z: live.z }, 'playTrafficHorn', target.kind);
+    }, 350 + Math.random() * 550);
+  }
+
+  // Another road user's horn: scooters beep, cars blare, trucks and buses have air horns.
+  playTrafficHorn(kind = 'car') {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const h = TRAFFIC_HORNS[kind] || TRAFFIC_HORNS.car;
+    const tune = 1 + (Math.random() - 0.5) * 0.08;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = h.band;
+    band.Q.value = 0.8;
+    const env = ctx.createGain();
+    env.gain.value = 0.0001;
+    band.connect(env);
+    env.connect(this.out);
+    let t = now;
+    for (const len of h.beeps) {
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(h.level, t + 0.012);
+      env.gain.setValueAtTime(h.level, t + len - 0.03);
+      env.gain.linearRampToValueAtTime(0.0001, t + len);
+      t += len + 0.07;
+    }
+    for (const f of h.hz) {
+      const o = ctx.createOscillator();
+      o.type = h.wave;
+      o.frequency.value = f * tune;
+      o.connect(band);
+      o.start(now);
+      o.stop(t);
+    }
+  }
+
+  // ---- Pedestrian crossing chirp --------------------------------------
+  updateCrossing(dt, signals) {
+    const cue = crossingCue(signals, this.listener?.pos);
+    if (!cue) {
+      this.crossingTimer = 0.25; // first chirp shortly after a crossing comes into earshot
+      return;
+    }
+    this.crossingTimer = (this.crossingTimer ?? 0.25) - dt;
+    if (this.crossingTimer > 0) return;
+    this.crossingTimer = cue.interval;
+    this.playAt(cue, 'playCrossingChirp', cue.level, cue.interval < 1);
+  }
+
+  // Two-note bird call, like the speakers on Taiwanese crossings.
+  playCrossingChirp(level = 1, hurry = false) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const notes = hurry ? [[0, 3100]] : [[0, 2700], [0.16, 2250]];
+    for (const [at, f] of notes) {
+      const t = now + at;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f * 0.86, t);
+      o.frequency.exponentialRampToValueAtTime(f * 1.12, t + 0.035);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.1);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.05 * level, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 0.12);
+      o.connect(g);
+      g.connect(this.out);
+      o.start(t);
+      o.stop(t + 0.14);
+    }
   }
 
   hornUp() {
@@ -518,6 +628,8 @@ export class SoundManager {
     if (listener.sirenPos) this.updateSirenPosition(listener.sirenPos);
     if (Number.isFinite(listener.musicIntensity)) this.bgm?.setIntensity(listener.musicIntensity);
     this.updateCountdown(listener.timeLeft, listener.active !== false);
+    this.nearby = listener.active !== false ? (listener.nearby || []) : [];
+    this.updateCrossing(dt, listener.active !== false ? listener.signals : null);
     this.setWorldActive(listener.active !== false);
     const now = this.ctx.currentTime;
     if (this.skidGain) {
@@ -856,37 +968,57 @@ export class SoundManager {
     osc.stop(now + 0.2);
   }
 
-playCrash() {
+  // `impact` is roughly closing speed / 16 m/s: 0.35 is a walking-pace bump, 1 a proper
+  // crash, 1.4 flat out into a wall. Harder hits are louder, deeper, longer and shed more bits.
+  playCrash(impact = 1) {
     if (!this.initialized || this.muted || !this.ctx) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
+    const hit = crashImpact(impact);
+    const level = 0.45 + hit * 0.55;
 
     // 1. Body impact thump.
     const thump = ctx.createOscillator();
     const tg = ctx.createGain();
     thump.type = 'sine';
-    thump.frequency.setValueAtTime(110, now);
-    thump.frequency.exponentialRampToValueAtTime(38, now + 0.18);
-    tg.gain.setValueAtTime(0.55, now);
-    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    thump.frequency.setValueAtTime(130 - hit * 25, now);
+    thump.frequency.exponentialRampToValueAtTime(48 - hit * 10, now + 0.18);
+    tg.gain.setValueAtTime(0.55 * level, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.16 + hit * 0.1);
     thump.connect(tg); tg.connect(this.out);
-    thump.start(now); thump.stop(now + 0.27);
+    thump.start(now); thump.stop(now + 0.3);
 
     // 2. Crunch: low-passed noise sweeping down.
+    const crunch = 0.25 + hit * 0.3;
     const noise = ctx.createBufferSource();
     noise.buffer = this.cachedNoise('crash', ctx.sampleRate * 0.6, (i) => (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.15)));
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(2600, now);
-    filter.frequency.exponentialRampToValueAtTime(140, now + 0.5);
+    filter.frequency.setValueAtTime(1400 + hit * 1300, now);
+    filter.frequency.exponentialRampToValueAtTime(140, now + crunch);
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.42, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
+    gain.gain.setValueAtTime(0.42 * level, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + crunch + 0.05);
     noise.connect(filter); filter.connect(gain); gain.connect(this.out);
     noise.start(now); noise.stop(now + 0.6);
 
-    // 3. Scooter panels and bits clattering on asphalt: inharmonic metal pings.
-    const hits = 4 + Math.floor(Math.random() * 3);
+    // 3. Glass and plastic: only a real crash breaks something.
+    if (hit >= 0.9) {
+      const glass = ctx.createBufferSource();
+      glass.buffer = this.whiteNoiseBuffer();
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 5200;
+      const gg = ctx.createGain();
+      gg.gain.setValueAtTime(0.0001, now + 0.02);
+      gg.gain.linearRampToValueAtTime(0.09 * Math.min(1.3, hit), now + 0.03);
+      gg.gain.exponentialRampToValueAtTime(0.0005, now + 0.3);
+      glass.connect(hp); hp.connect(gg); gg.connect(this.out);
+      glass.start(now + 0.02, Math.random()); glass.stop(now + 0.32);
+    }
+
+    // 4. Scooter panels and bits clattering on asphalt: inharmonic metal pings.
+    const hits = Math.round(1 + hit * 3) + Math.floor(Math.random() * 3);
     for (let k = 0; k < hits; k++) {
       const t = now + 0.06 + k * (0.05 + Math.random() * 0.09);
       const base = 700 + Math.random() * 1600;
@@ -895,7 +1027,7 @@ playCrash() {
         const g = ctx.createGain();
         o.type = 'triangle';
         o.frequency.value = base * ratio;
-        g.gain.setValueAtTime((0.07 / (h + 1)) * (1 - k / (hits + 2)), t);
+        g.gain.setValueAtTime((0.07 / (h + 1)) * (1 - k / (hits + 2)) * level, t);
         g.gain.exponentialRampToValueAtTime(0.0005, t + 0.12 + Math.random() * 0.12);
         o.connect(g); g.connect(this.out);
         o.start(t); o.stop(t + 0.26);
