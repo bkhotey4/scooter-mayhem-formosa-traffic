@@ -192,3 +192,30 @@ export const TAXI_LINES = {
   win: ['讚啦！開得有夠快，五星好評給你！', '運將你以前是開賽車的吧？', '準時到了！零錢不用找了！'],
   fail: ['厚！開這麼慢，下次不坐你的車了啦！', '我用走的都比較快啦！', '遲到了啦，車資給你基本的就好。']
 };
+
+// Ming's one-off texts about how the shift is going. Each plays once per
+// session, as a subtitle when the next ride starts (never over a dialog).
+export const MING_REACTIONS = p => ({
+  rival_win: '剛剛那單從阿強車隊手上搶回來？幹得好！',
+  rival_win_after: '阿強車隊又被你搶一單，他們快哭了啦。',
+  rival_lost: '被阿強車隊搶走喔？他們都抄小巷，下次你也鑽一下！',
+  five_star_3: '連三單五星！平台都在問這個外送員是誰了。',
+  one_star: '客人給一星？貨要顧好啦，過彎跟壓坑都慢一點。',
+  cargo_fail: '貨壞了沒差啦，表哥以前也摔過，再接一單！',
+  orders_10: `十單了！今天油錢穩了，收工來${p.town}車行吃宵夜。`,
+  orders_25: `二十五單？！${p.town}的阿伯阿姨都認得你的車了。`
+});
+
+// Which reaction (if any) an order result or a failed order earns.
+export function reactionFor(event, s) {
+  if (event === 'order') {
+    if (s.orderType === 'rival') return s.raceDone ? 'rival_win_after' : 'rival_win';
+    if (s.fiveStarRun >= 3) return 'five_star_3';
+    if (s.stars <= 1) return 'one_star';
+    if (s.ordersDone >= 25) return 'orders_25';
+    if (s.ordersDone >= 10) return 'orders_10';
+    return null;
+  }
+  if (event === 'fail') return s.reason === RIVAL_LINES.lost ? 'rival_lost' : 'cargo_fail';
+  return null;
+}

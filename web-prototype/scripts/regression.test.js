@@ -669,6 +669,31 @@ test('customer reviews vary per cargo and finished NPCs chat in county names', a
   assert.ok(hualien.includes('東大門') && !/undefined|西門町/.test(hualien));
 });
 
+test('Ming texts once about how the shift is going, between rides', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { MING_REACTIONS, reactionFor, RIVAL_LINES } = await import('../src/game/StoryScript.js');
+  assert.equal(reactionFor('order', { orderType: 'rival', raceDone: false }), 'rival_win');
+  assert.equal(reactionFor('fail', { reason: RIVAL_LINES.lost }), 'rival_lost');
+  assert.equal(reactionFor('order', { orderType: 'normal', stars: 5, fiveStarRun: 3, ordersDone: 3 }), 'five_star_3');
+  const quests = [{ id: 'ming_tea', completed: true, pos: new THREE.Vector3() }, { id: 'xiaomei_betelnut', completed: true, pos: new THREE.Vector3() }, { id: 'strong_race', completed: false, pos: new THREE.Vector3() }];
+  const gameMode = { state: 'SUMMARY', totalEarnings: 0, ordersCompleted: 3 };
+  const said = [];
+  const tutorial = { say: (who, text) => said.push([who, text]) };
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial, sound: null });
+  story.chapterIdx = 3; // ch3 already rung; ch4 waits for the race
+  story.startCall = () => {};
+  gameMode.lastOrder = { stars: 5, orderType: 'rival', at: 3 };
+  story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 0, 'waits while the summary is up');
+  gameMode.state = 'DELIVERING';
+  story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [['表哥阿明（訊息）', MING_REACTIONS(story.places).rival_win]]);
+  gameMode.lastOrder = { stars: 5, orderType: 'rival', at: 4 };
+  story.callCooldown = 0;
+  story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 1, 'each reaction plays once');
+});
+
 test('rival courier taunts come from Ah-Qiang\'s crew and vary', async () => {
   const { RIVAL_TAUNTS } = await import('../src/game/OrderTypes.js');
   const { pick } = await import('../src/game/StoryScript.js');

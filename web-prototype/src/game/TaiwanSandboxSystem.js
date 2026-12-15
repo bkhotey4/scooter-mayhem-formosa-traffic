@@ -293,7 +293,7 @@ export class TaiwanSandboxSystem {
         name: '永和豆漿大王',
         avatar: '🥤',
         pos: new THREE.Vector3(8.0, 0, -35),
-        greeting: '「帥哥！今天要吃蛋餅、熱狗還是燒餅油條？」',
+        greeting: '「早喔！今天要吃蛋餅、熱狗還是燒餅油條？」',
         color: 0xf59e0b,
         symbol: '豆',
         items: [
@@ -306,7 +306,7 @@ export class TaiwanSandboxSystem {
         name: '雙子星檳榔旗艦攤',
         avatar: '💃',
         pos: new THREE.Vector3(-8.0, 0, 15),
-        greeting: '「帥哥～又來捧場啦？今天算你便宜一點～」',
+        greeting: '「欸～又來捧場啦？今天算你便宜一點～」',
         color: 0xec4899,
         symbol: '榔',
         items: [
@@ -319,7 +319,7 @@ export class TaiwanSandboxSystem {
         name: '西門町潮流選物服飾店',
         avatar: '👕',
         pos: new THREE.Vector3(8.0, 0, 45),
-        greeting: '「欸！帥哥！我們店新進了今年最頂的街頭行頭與神裝！快來試穿！」',
+        greeting: '「欸！老闆！我們店新進了今年最頂的街頭行頭與神裝！快來試穿！」',
         color: 0x38bdf8,
         symbol: '潮',
         items: [

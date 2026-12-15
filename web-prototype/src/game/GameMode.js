@@ -54,7 +54,15 @@ export const QUIRKY_CUSTOMER_NOTES = [
   '天氣好熱！八寶挫冰如果融成水，我就要拿去冰冷凍庫了！',
   '請從後門防火巷鑽進來，正門房東阿姨在收租我不敢出去！',
   '外送員辛苦了！門口鞋櫃上有放一罐冰麥香紅茶請自取！',
-  '請停在白線內，對面二樓檢舉魔人正在架大砲鏡頭！'
+  '請停在白線內，對面二樓檢舉魔人正在架大砲鏡頭！',
+  '我在開線上會議，到了請把餐放門口，不要說話！',
+  '樓下那台白色機車是我的，可以掛在後照鏡上～',
+  '我家阿嬤耳朵不好，按電鈴請按三長一短！',
+  '餐點是要給加班的同事，請送到大樓櫃台說是「十二樓的宵夜」。',
+  '請幫我多拿兩包胡椒鹽，沒有的話我會哭。',
+  '巷子很窄，請不要騎進來，停巷口我自己出去拿！',
+  '今天是我生日，可以的話跟我說聲生日快樂嗎？',
+  '如果看到一隻橘貓坐在門口，牠是警衛，請跟牠打招呼。'
 ];
 
 // Lines live in StoryScript.js (several per cargo and tier, picked at random).
@@ -384,6 +392,7 @@ export class GameMode {
 
     // Generate personalized customer feedback review
     result.comment = getCustomerReview(this.currentCargo.id, result.stars);
+    this.lastOrder = { stars: result.stars, orderType: this.orderType.id, at: this.ordersCompleted };
 
     // Calculate delivery earnings
     const baseTip = result.stars * 85;
@@ -494,6 +503,7 @@ export class GameMode {
   }
 
   gameOver(reason) {
+    this.lastFail = { reason, count: (this.lastFail?.count || 0) + 1 };
     this.resetChain();
     this.state = 'GAME_OVER';
     this.sound?.playGameOverSound?.();

@@ -1,4 +1,4 @@
-import { STORY_CALLS } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -103,18 +103,50 @@ export class StoryDirector {
       this.activeObjective = null;
     }
 
+    this.watchShift(state);
+
     // Player already did this chapter's quest on their own: skip the stale call.
     while (this.chapter?.questId && this.context().questDone(this.chapter.questId)) this.chapterIdx++;
 
     const ch = this.chapter;
     const canRing = !this.calling && this.callCooldown <= 0 && state === 'DELIVERING' && !this.sandbox?.prologueActive
       && !(typeof document !== 'undefined' && document.body?.classList?.contains('order-popup-open'));
+    if (canRing && this.pendingReaction && !(ch && ch.trigger(this.context()))) {
+      this.tutorial?.say('表哥阿明（訊息）', MING_REACTIONS(this.places)[this.pendingReaction], 4);
+      this.pendingReaction = null;
+      this.callCooldown = 8;
+    }
     if (ch && canRing && ch.trigger(this.context())) {
       this.chapterIdx++;
       if (ch.id === 'ch4_finale') this.ordersAtFinale = this.context().ordersDone;
       this.startCall(ch);
     }
     this.renderObjective(playerPos);
+  }
+
+  // Notice finished and failed orders; queue one of Ming's one-off texts.
+  watchShift(state) {
+    const gm = this.gameMode;
+    this.said ??= new Set();
+    this.fiveStarRun ??= 0;
+    const queue = key => {
+      if (key && !this.said.has(key)) { this.said.add(key); this.pendingReaction = key; }
+    };
+    if (gm.lastOrder && gm.lastOrder !== this.seenOrder) {
+      this.seenOrder = gm.lastOrder;
+      this.fiveStarRun = gm.lastOrder.stars >= 5 ? this.fiveStarRun + 1 : 0;
+      queue(reactionFor('order', {
+        ...gm.lastOrder,
+        ordersDone: gm.ordersCompleted || 0,
+        fiveStarRun: this.fiveStarRun,
+        raceDone: this.context().questDone('strong_race')
+      }));
+    }
+    if (gm.lastFail && gm.lastFail !== this.seenFail) {
+      this.seenFail = gm.lastFail;
+      this.fiveStarRun = 0;
+      queue(reactionFor('fail', gm.lastFail));
+    }
   }
 
   renderObjective(playerPos) {
