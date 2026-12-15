@@ -633,24 +633,34 @@ test('story director rings Ming after the first order and walks the quest chain,
   quests[2].completed = true;
   tick();
   assert.deepEqual(calls, ['ch1_tea', 'ch3_race', 'ch4_finale']);
+  tick();
+  assert.equal(calls.length, 3, 'act 2 waits for one more order after the finale');
+  // Act 2: the mechanic's errand, then Ah-Qiang's crew.
+  quests.push({ id: 'guoshi_wolf', completed: false, pos: new THREE.Vector3() }, { id: 'crew_convoy', completed: false, pos: new THREE.Vector3() });
   gameMode.ordersCompleted = 2; tick();
-  assert.equal(calls.length, 3, 'epilogue waits for a couple more orders after the finale');
+  assert.deepEqual(calls.at(-1), 'act2_guoshi');
+  tick();
+  assert.equal(calls.length, 4, 'Ah-Qiang only calls once the mechanic is helped');
+  quests[3].completed = true; tick();
+  assert.deepEqual(calls.at(-1), 'act2_convoy');
   gameMode.ordersCompleted = 3; tick();
+  assert.equal(calls.length, 5, 'the ring call waits for the crew quest');
+  quests[4].completed = true; tick();
   assert.deepEqual(calls.at(-1), 'ch5_ring');
   // Ending: one finished ring lap closes the story.
   tick();
-  assert.equal(calls.length, 4, 'the ending waits for a ring lap');
+  assert.equal(calls.length, 6, 'the ending waits for a ring lap');
   story.ringRace = { laps: 1 };
   tick();
   assert.deepEqual(calls.at(-1), 'ch6_legend');
   assert.equal(STORY_CHAPTERS.at(-1).id, 'ch6_legend');
   tick();
-  assert.equal(calls.length, 5, 'nothing rings after the ending');
+  assert.equal(calls.length, 7, 'nothing rings after the ending');
 });
 
 test('a ring lap ridden before the epilogue skips straight to the ending', async () => {
   const { StoryDirector } = await import('../src/game/StoryDirector.js');
-  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race', 'guoshi_wolf', 'crew_convoy'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
   const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 4 };
   const said = [];
   const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: { say: (who, text) => said.push([who, text]) }, sound: null });
@@ -663,7 +673,7 @@ test('a ring lap ridden before the epilogue skips straight to the ending', async
   gameMode.ordersCompleted = 5; story.callCooldown = 0;
   story.update(0.1, new THREE.Vector3());
   await new Promise(r => setTimeout(r, 0));
-  assert.equal(story.chapterIdx, 6, 'the ring call is skipped, the ending rings');
+  assert.equal(story.chapterIdx, 8, 'act 2 and the ring call are skipped, the ending rings');
   assert.equal(gameMode.totalEarnings, 3000);
   assert.ok(said.some(([who]) => who.includes('阿強')), 'Ah-Qiang takes the phone in the ending');
 });
@@ -4950,6 +4960,31 @@ test('street trees stay one light mesh each and junction faces follow the avenue
   assert.deepEqual([junctionPhases('YELLOW', 3).cross, junctionPhases('YELLOW', 3).pedZ], ['RED', null]);
 });
 
+test('act 2 quests stay out of the world until the race is won, in every county\'s names', async () => {
+  const { QUEST_SCRIPT, STORY_CALLS, RUN_CHATTER, AFTER_CHATTER, runChatterLine } = await import('../src/game/StoryScript.js');
+  const { STORY_CHAPTERS, StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  for (const id of ['guoshi_wolf', 'crew_convoy']) {
+    assert.ok(QUEST_SCRIPT[id] && RUN_CHATTER[id] && AFTER_CHATTER[id], `${id} has briefing, run and after lines`);
+    assert.ok(STORY_CHAPTERS.some(c => c.questId === id), `${id} has a call`);
+  }
+  for (const county of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(county);
+    const text = JSON.stringify([QUEST_SCRIPT.guoshi_wolf(p), QUEST_SCRIPT.crew_convoy(p), STORY_CALLS.act2_guoshi(p), STORY_CALLS.act2_convoy(p), RUN_CHATTER.guoshi_wolf(p), RUN_CHATTER.crew_convoy(p)]);
+    assert.doesNotMatch(text, /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, county);
+  }
+  assert.match(runChatterLine({ id: 'crew_convoy' }, storyPlaces('HUALIEN'), 'near').speaker, /阿強/);
+
+  // A save from before act 2 (index only) that had finished the story lands on act 2.
+  const data = new Map([['formosa.story.v1', JSON.stringify({ chapter: 6, quests: { ming_tea: 0, xiaomei_betelnut: 0, strong_race: 1 }, sinceFinale: 5, said: [], tipped: [] })]]);
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race', 'guoshi_wolf', 'crew_convoy'].map(id => ({ id, completed: false, pos: new THREE.Vector3() }));
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode: { state: 'DELIVERING', ordersCompleted: 0 }, tutorial: null, sound: null, storage });
+  assert.equal(STORY_CHAPTERS[story.chapterIdx].id, 'act2_guoshi');
+  story.chapterIdx = 5; story.save();
+  assert.equal(JSON.parse(data.get('formosa.story.v1')).next, 'act2_convoy', 'saved by chapter id from now on');
+});
+
 test('day clock: clear modes follow the time of day, rainy modes hold it, and the sky palette drives light and fog', async () => {
   const THREE = await import('three');
   const { TimeWeatherSystem, TIME_MODES, clearModeForHour, clockRate, SECONDS_PER_GAME_HOUR } = await import('../src/game/TimeWeatherSystem.js');
@@ -5175,6 +5210,68 @@ test('chatter pool follows county, rain and night, and every line fits the subti
   const all = [...CHATTER.any, ...CHATTER.rain, ...CHATTER.night, ...Object.values(CHATTER.county).flat()];
   assert.equal(new Set(all).size, all.length);
   for (const line of all) assert.ok(line.length <= 26, line);
+});
+
+test('Ah-Qiang\'s crew changes its tone on rival orders and cheers on the ring once they are friends', async () => {
+  const { rivalStage, RIVAL_TALK, ringCheer, reactionFor } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  assert.equal(rivalStage({}), 'rival');
+  assert.equal(rivalStage({ raceDone: true }), 'beaten');
+  assert.equal(rivalStage({ raceDone: true, convoyDone: true }), 'allied');
+  const all = Object.values(RIVAL_TALK).flatMap(t => [...t.early, ...t.late]);
+  assert.equal(new Set(all).size, all.length, 'no line is shared between stages');
+  assert.equal(reactionFor('order', { orderType: 'rival', raceDone: true, allied: true }), 'rival_win_allied');
+
+  const p = storyPlaces('YILAN');
+  assert.match(ringCheer(p, 'start').who, /阿強/);
+  assert.notEqual(ringCheer(p, 'finish', 6, true).text, ringCheer(p, 'finish', 6, false).text);
+  assert.equal(new Set([1, 2, 3, 4, 5].map(i => ringCheer(p, 'checkpoint', i).text)).size, 5);
+
+  const quests = ['strong_race', 'crew_convoy'].map(id => ({ id, completed: false, pos: new THREE.Vector3() }));
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode: { state: 'DELIVERING', ordersCompleted: 0 }, tutorial: null, sound: null });
+  assert.equal(story.ringCheer('checkpoint', 1), null, 'no cheering before the crew quest');
+  assert.equal(story.rivalStage(), 'rival');
+  quests.forEach(q => { q.completed = true; });
+  assert.equal(story.rivalStage(), 'allied');
+  assert.equal(story.ringCheer('checkpoint', 1).who, '阿強車隊');
+
+  const { RingRace } = await import('../src/game/OuterChallenges.js').catch(() => ({}));
+  if (RingRace && typeof document !== 'undefined') {
+    const seen = [];
+    const race = new RingRace(new THREE.Scene(), null);
+    race.onCheckpoint = (kind, i) => seen.push(`${kind}${i}`);
+    for (let i = 0; i < 7; i++) race.reach();
+    assert.deepEqual(seen, ['start0', 'checkpoint1', 'checkpoint2', 'checkpoint3', 'checkpoint4', 'checkpoint5', 'finish6']);
+  }
+});
+
+test('courier titles, time modes and food spots take the picked county\'s names', async () => {
+  const { countyFlavor, applyCountyFlavor } = await import('../src/game/CountyFlavor.js');
+  const { COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const { LEVELS } = await import('../src/game/Career.js');
+  const { TIME_MODES } = await import('../src/game/TimeWeatherSystem.js');
+  const { DAILY_CHALLENGES } = await import('../src/game/ShiftManager.js');
+  const { CARGO_TYPES } = await import('../src/game/GameMode.js');
+  const taipei = countyFlavor('TAIPEI');
+  assert.equal(taipei.titles[4], '西門快遞員');
+  assert.equal(taipei.modes.DUSK, '淡水河黃昏', 'no more Taichung name for Taipei\'s dusk');
+  assert.equal(taipei.cargo.beef_noodles, '永康街紅燒牛肉麵');
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const text = JSON.stringify(countyFlavor(id));
+    assert.doesNotMatch(text, /西門町|台北|通化|永康街|士林|undefined/, id);
+  }
+  assert.equal(new Set(COUNTY_PLACE_IDS.map(id => countyFlavor(id).cargo.fried_chicken)).size, COUNTY_PLACE_IDS.length);
+
+  applyCountyFlavor('KAOHSIUNG');
+  assert.equal(LEVELS.find(l => l.level === 8).title, '高雄傳說外送員');
+  assert.equal(TIME_MODES.DUSK.name, '🌅 愛河黃昏');
+  assert.equal(DAILY_CHALLENGES.find(c => c.id === 'midnight_money').title, '六合夜市深夜');
+  assert.equal(CARGO_TYPES.find(c => c.id === 'fried_chicken').name, '瑞豐夜市大雞排+甜不辣');
+  assert.equal(CARGO_TYPES.find(c => c.id === 'eggs').name, '特選紅殼土雞蛋一箱', 'other cargo keeps its name');
+  applyCountyFlavor('TAIPEI');
+  assert.equal(LEVELS.find(l => l.level === 4).title, '西門快遞員');
+  assert.equal(TIME_MODES.RAIN_NIGHT.name, '🌧️ 西門雨夜');
 });
 
 test('the station yard (platform, track, train) stays on its block and within budget', () => {

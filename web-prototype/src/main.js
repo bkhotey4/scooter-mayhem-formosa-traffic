@@ -35,6 +35,7 @@ import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS } from './city/OuterDistricts.js';
 import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
 import { RIVAL_SPEAKER } from './game/StoryScript.js';
+import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
@@ -1006,6 +1007,11 @@ class GameApp {
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
     this.story.ringRace = this.ringRace;
+    this.gameMode.rivalStage = () => this.story.rivalStage();
+    if (this.ringRace) this.ringRace.onCheckpoint = (kind, index, record) => {
+      const line = this.story.ringCheer(kind, index, record);
+      if (line) this.tutorial?.say(line.who, line.text, 3.5);
+    };
     this.story.weather = () => this.timeWeather?.currentMode;
 
     // Apply initial equipped visual upgrades & character outfit styling
@@ -2009,6 +2015,9 @@ class GameApp {
       ringCheckpoints: RING_CHECKPOINTS
     });
     if (this.ringRace) { this.ringRace.region = places.region; this.ringRace.lastText = null; }
+    // Courier titles, time-of-day names and food spots in the county's own names.
+    applyCountyFlavor(county.id);
+    if (this.ui?.btnWeather && this.timeWeather?.currentMode) this.ui.btnWeather.innerText = `${this.timeWeather.currentMode.name} (T)`;
     if (this.districtDiscovery) this.districtDiscovery.region = places.region;
     if (this.streetLife) this.streetLife.currentDistrict = null;
     if (this.factory) relabelLandmarkSigns(this.factory, this.cityData.landmarks);
@@ -2632,7 +2641,7 @@ class GameApp {
     // 4.8 GTA Taipei Quest Beacons (阿明、小美、阿強)
     if (this.taiwanSandbox?.quests) {
       this.taiwanSandbox.quests.forEach(q => {
-        if (q.completed) return;
+        if (q.completed || this.taiwanSandbox.questLocked?.(q)) return;
         const qr = worldToRadar(q.pos.x, q.pos.z);
         const dist = Math.hypot(qr.x - cx, qr.y - cy);
         let rx = qr.x, ry = qr.y;

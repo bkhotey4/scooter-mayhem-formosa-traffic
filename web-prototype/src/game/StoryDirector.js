@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -9,9 +9,13 @@ export const STORY_CHAPTERS = [
   { id: 'ch2_xiaomei', trigger: c => c.questDone('ming_tea'), questId: 'xiaomei_betelnut' },
   { id: 'ch3_race', trigger: c => c.questDone('xiaomei_betelnut'), questId: 'strong_race' },
   { id: 'ch4_finale', trigger: c => c.questDone('strong_race'), reward: 1000 },
+  // Act 2: the mechanic's errand, then Ah-Qiang asking for help. Both quests
+  // only appear once the race is won (quest.requires in TaiwanSandboxSystem).
+  { id: 'act2_guoshi', trigger: c => c.ordersSinceFinale >= 1, questId: 'guoshi_wolf' },
+  { id: 'act2_convoy', trigger: c => c.questDone('guoshi_wolf'), questId: 'crew_convoy' },
   // Epilogue: after a couple more orders as the town's champion, Ming points
   // at the outer ring time trial so the story hands over to the open world.
-  { id: 'ch5_ring', trigger: c => c.ordersSinceFinale >= 2, skip: c => c.ringLaps >= 1, goal: { x: 0, z: -540, radius: 40 } },
+  { id: 'ch5_ring', trigger: c => c.questDone('crew_convoy') && c.ordersSinceFinale >= 2, skip: c => c.ringLaps >= 1, goal: { x: 0, z: -540, radius: 40 } },
   // Ending: a finished ring lap (whenever it was ridden) closes the story.
   { id: 'ch6_legend', trigger: c => c.ringLaps >= 1 && c.ordersSinceFinale >= 1, reward: 2000 }
 ];
@@ -44,6 +48,7 @@ export class StoryDirector {
     const since = this.context().ordersSinceFinale;
     return {
       chapter: this.chapterIdx,
+      next: STORY_CHAPTERS[this.chapterIdx]?.id || 'end',
       quests,
       sinceFinale: since < 0 ? null : since,
       said: [...(this.said || [])],
@@ -70,7 +75,11 @@ export class StoryDirector {
       const round = Number(data.quests[q.id]) || 0;
       if (round) { q.rematchRound = round; this.sandbox.applyRematch?.(q); }
     }
-    this.chapterIdx = Math.min(STORY_CHAPTERS.length, Math.max(0, Number(data.chapter) || 0));
+    // Saved by the next chapter's id. Saves from before act 2 only have the
+    // index: anything past the finale goes to act 2, which is new to them.
+    const byId = data.next === 'end' ? STORY_CHAPTERS.length : STORY_CHAPTERS.findIndex(c => c.id === data.next);
+    const legacy = Math.min(4, Math.max(0, Number(data.chapter) || 0));
+    this.chapterIdx = data.next && byId >= 0 ? byId : legacy;
     if (data.sinceFinale != null) this.ordersAtFinale = (this.gameMode.ordersCompleted || 0) - (Number(data.sinceFinale) || 0);
     this.said = new Set(Array.isArray(data.said) ? data.said : []);
     this.tippedCounties = new Set(Array.isArray(data.tipped) ? data.tipped : []);
@@ -251,7 +260,8 @@ export class StoryDirector {
         ...gm.lastOrder,
         ordersDone: gm.ordersCompleted || 0,
         fiveStarRun: this.fiveStarRun,
-        raceDone
+        raceDone,
+        allied: this.context().questDone('crew_convoy')
       }));
     }
     if (gm.lastFail && gm.lastFail !== this.seenFail) {
@@ -259,6 +269,18 @@ export class StoryDirector {
       this.fiveStarRun = 0;
       queue(reactionFor('fail', gm.lastFail));
     }
+  }
+
+  // Where the story stands with Ah-Qiang's crew (for 搶單 lines).
+  rivalStage() {
+    const c = this.context();
+    return rivalStage({ raceDone: c.questDone('strong_race'), convoyDone: c.questDone('crew_convoy') });
+  }
+
+  // The crew's cheer at a ring checkpoint, once they are friends; else null.
+  ringCheer(kind, index, record) {
+    if (!this.context().questDone('crew_convoy')) return null;
+    return ringCheer(this.places, kind, index, record);
   }
 
   // Each one-off line plays once per session, in the order it was earned.
