@@ -423,6 +423,8 @@ export class ScooterController {
       this.crashTimer += dt;
       this.speed = THREE.MathUtils.lerp(this.speed, 0, dt * 5);
       this.rollAngle = THREE.MathUtils.damp(this.rollAngle, 0, 5, dt);
+      // The jolt is an impulse; it used to stay at full strength for the whole fall.
+      this.bumpJolt = THREE.MathUtils.damp(this.bumpJolt, 0, 10, dt);
       this.mesh.rotation.set(0, this.heading, 0);
       this.mesh.rotateZ(this.rollAngle);
       if (this.crashTimer > 0.75) {
@@ -1295,6 +1297,7 @@ export class ScooterController {
     const force = knockbackForce * (this.crashResistance || 1.0);
     // How hard it sounds: the rider's own speed, or how hard whatever hit them shoves.
     const impact = Math.max(Math.abs(this.speed) / 16, knockbackForce / 17.5);
+    this.lastCrashSpeed = Math.abs(this.speed); // how hard the cargo was thrown (main -> cargo.applyCrash)
     this.speed = -force * 0.3; // bounce back
     this.rollAngle = (Math.random() > 0.5 ? 1 : -1) * (1.2 * (this.crashResistance || 1.0)); // fall sideways
     this.sound?.playCrash(impact);

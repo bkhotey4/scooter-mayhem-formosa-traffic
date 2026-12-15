@@ -3408,7 +3408,10 @@ class GameApp {
       this.districtDiscovery?.update(ridePos);
 
       // A crash forfeits the unbanked stunt chain bonus.
-      if (this.controller.isCrashed && !this.wasCrashed) this.gameMode.breakChain();
+      if (this.controller.isCrashed && !this.wasCrashed) {
+        this.gameMode.breakChain();
+        if (this.gameMode.state === 'DELIVERING') this.boba.applyCrash(this.controller.lastCrashSpeed);
+      }
       this.wasCrashed = this.controller.isCrashed;
 
       // 4. Game Mission Loop (Paused during GTA prologue walk until scooter is boarded)
