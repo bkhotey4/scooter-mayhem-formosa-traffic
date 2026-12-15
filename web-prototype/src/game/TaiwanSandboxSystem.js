@@ -606,7 +606,7 @@ export class TaiwanSandboxSystem {
     } else if (type === 'ice_milk_tea') {
       this.sound?.playDrinkSlurp?.();
       this.bigIceMilkTeaTimer = 25;
-      this.controller.maxSpeed = 28; // ~100 km/h!
+      this.controller.maxSpeed = Math.max(28, (this.controller.baseMaxSpeed ?? 20) + 4); // ~100 km/h, or a bit over a fast bike's own top
       this.showActionToast('🥤 喝下傳奇大冰奶！腸胃劇烈翻滾，發動【極限竄稀暴衝】時速突破 100 KM/H！');
       this.speakVoice('大冰奶發作了！快衝啊！');
     } else if (type === 'stamina') {
@@ -1267,7 +1267,7 @@ export class TaiwanSandboxSystem {
 
     if (this.dom.btnHijack) this.dom.btnHijack.textContent = '🛵 上車 (F)';
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
-    this.controller.maxSpeed = 20;
+    this.controller.maxSpeed = this.controller.baseMaxSpeed ?? 20; // the equipped ride's own top speed
     this.showActionToast('🚶 已下車！使用 W/A/S/D 步行，Shift 跑步，靠近車輛按 [F] 上車！');
     this.sound?.playDoorOpen?.();
   }
@@ -1305,7 +1305,7 @@ export class TaiwanSandboxSystem {
 
     this.drivenVehicleType = 'scooter';
     this.controller.collisionRadius = SCOOTER_RADIUS;
-    this.controller.maxSpeed = 20;
+    this.controller.maxSpeed = this.controller.baseMaxSpeed ?? 20; // the equipped ride's own top speed
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
     this.activeTaxiFare = null;
 
@@ -1613,7 +1613,7 @@ export class TaiwanSandboxSystem {
       this.bigIceMilkTeaTimer -= dt;
       if (this.bigIceMilkTeaTimer <= 0) {
         this.bigIceMilkTeaTimer = 0;
-        this.controller.maxSpeed = 20;
+        this.controller.maxSpeed = this.controller.baseMaxSpeed ?? 20; // the equipped ride's own top speed
         this.showActionToast('💨 傳奇大冰奶【極限竄稀暴衝】Buff 結束！極速恢復正常。');
       }
     }
