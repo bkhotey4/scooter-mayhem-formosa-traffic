@@ -254,10 +254,13 @@ export function expandWorld(scene, factory, colliders) {
 
   if (factory.createSanchongFloodwayBridgeMarket) {
     const sanchongModel = factory.createSanchongFloodwayBridgeMarket();
-    sanchongModel.position.set(-310, 0, -120);
+    // West of the x=-310 road, stalls facing it. The landmark point stays on the road at
+    // (-310, -120); the pier and stalls used to stand across its lanes.
+    sanchongModel.position.set(-324, 0, -120);
+    sanchongModel.rotation.y = Math.PI / 2;
     scene.add(sanchongModel);
     // Concrete bridge pier & bazaar stall colliders
-    colliders.push({ minX: -312.0, maxX: -308.0, minZ: -122.0, maxZ: -118.0, type: 'wall' });
+    colliders.push({ minX: -326.0, maxX: -322.0, minZ: -122.0, maxZ: -118.0, type: 'wall' });
   }
 
   if (factory.createTaipeiMusicCenter) {

@@ -6739,3 +6739,24 @@ test('the software park towers stand beside their road, with the landmark point 
   traffic.update(0.05, rider);
   assert.ok(traffic.softwareParks[0].cooldown > 0, 'riding through the landmark point still triggers the tech bonus');
 });
+
+test('the Sanchong flea market stands beside its road, with the landmark point and bonus still on it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS, LANDMARKS, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const scene = new THREE.Scene(), factory = new ModelFactory(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const road = ROADS.find(r => r.x1 === -310 && r.x2 === -310), edge = -310 - road.width / 2;
+  const point = LANDMARKS.find(l => l.id === 'sanchong');
+  assert.deepEqual([point.x, point.z], [-310, -120]);
+  const blocking = colliders.filter(c => c.maxX - c.minX > 2 && c.minX < -310 + road.width / 2 && c.maxX > edge && c.maxZ > -135 && c.minZ < -105);
+  assert.deepEqual(blocking, [], 'no building on the carriageway at the landmark');
+  const market = scene.getObjectByName('sanchongFloodwayBridgeMarket');
+  assert.ok(new THREE.Box3().setFromObject(market).max.x < edge - 2.6, 'pier and stalls are behind the pavement');
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.equal(traffic.sanchongMarkets[0].mesh, market);
+  const rider = { position: new THREE.Vector3(-313.5, 0, -120), getSpeedKmH: () => 40, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  traffic.update(0.05, rider);
+  assert.ok(traffic.sanchongMarkets[0].cooldown > 0, 'riding through the landmark point still finds the treasure');
+});
