@@ -262,7 +262,7 @@ export class BobaPhysics {
     // Noodles absorb soup and lose elasticity over time
     this.soggyTimer += dt;
     if (this.soggyTimer > 6.0) {
-      this.noodleTexture = Math.max(10, this.noodleTexture - dt * NOODLE_SOFTEN);
+      this.noodleTexture = Math.max(10, this.noodleTexture - dt * NOODLE_SOFTEN * (this.decayScale ?? 1));
     }
 
     // Soup slosh & spill on violent leans or speed bumps
@@ -286,7 +286,7 @@ export class BobaPhysics {
     }
 
     // Cooling and air humidity softens crunchiness
-    this.crispiness = Math.max(15, this.crispiness - dt * 0.45);
+    this.crispiness = Math.max(15, this.crispiness - dt * 0.45 * (this.decayScale ?? 1));
   }
 
   updateBoba(dt, scooterSpeed, rollAngle, yawRate, bumpJolt, worldPos, forwardVec) {
@@ -393,7 +393,7 @@ export class BobaPhysics {
   updateShavedIce(dt, scooterSpeed, bumpJolt) {
     // Melting: a base rate plus a little wind melt at speed
     const windMelt = (scooterSpeed / 50) * ICE_WIND_MELT;
-    const meltRate = (ICE_MELT + windMelt) * dt;
+    const meltRate = (ICE_MELT + windMelt) * dt * (this.decayScale ?? 1);
     this.iceVolume = Math.max(0, this.iceVolume - meltRate);
     this.syrupLevel = Math.max(0, this.syrupLevel - meltRate * 0.9);
 
@@ -406,7 +406,7 @@ export class BobaPhysics {
   updateFriedChicken(dt, scooterSpeed, bumpJolt) {
     // Cools down from 100°C to ambient ~30°C
     const windCooling = (scooterSpeed / 50) * CHICKEN_WIND_COOL;
-    const coolingRate = (CHICKEN_COOL + windCooling) * dt;
+    const coolingRate = (CHICKEN_COOL + windCooling) * dt * (this.decayScale ?? 1);
     this.chickenTemp = Math.max(25, this.chickenTemp - coolingRate);
 
     // Crispiness degrades as temperature falls below 70°C (steam softens crust)

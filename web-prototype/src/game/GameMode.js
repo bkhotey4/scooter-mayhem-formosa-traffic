@@ -1,7 +1,7 @@
 // GameMode.js - Crazy Taxi Style Multi-Cargo Delivery Loop, Streak & Scoring
 import { isTrick } from './ComboRules.js';
 import * as THREE from 'three';
-import { ORDER_TYPES, rollOrderType, rivalEta, RIVAL_TAUNTS } from './OrderTypes.js';
+import { ORDER_TYPES, rollOrderType, rivalEta, RIVAL_TAUNTS, orderClock } from './OrderTypes.js';
 import { RIVAL_LINES, RIVAL_TALK, pick, customerReview } from './StoryScript.js';
 
 export const CARGO_TYPES = [
@@ -273,7 +273,7 @@ export class GameMode {
     this.score += points;
     this.chainBank += bonus;
     // Tricks buy a little time, but only so much per order, so the clock still matters.
-    const gain = Math.min(COMBO_TIME_BONUS, Math.max(0, COMBO_TIME_CAP - (this.orderTimeBonus || 0)), 99 - this.timeRemaining);
+    const gain = Math.min(COMBO_TIME_BONUS, Math.max(0, COMBO_TIME_CAP - (this.orderTimeBonus || 0)), (this.clockCap || 99) - this.timeRemaining);
     if (gain > 0) {
       this.timeRemaining += gain;
       this.orderTimeBonus = (this.orderTimeBonus || 0) + gain;
@@ -433,7 +433,7 @@ export class GameMode {
     this.stopIdx++;
     this.currentTarget = this.stops[this.stopIdx];
     this.arrivalProgress = 0;
-    this.timeRemaining = Math.min(this.timeRemaining + (this.orderType.stopTimeBonus || 0), 99);
+    this.timeRemaining = Math.min(this.timeRemaining + (this.orderType.stopTimeBonus || 0), this.clockCap || 99);
     this.updateBeacons();
     this.sound?.playAppNotification?.();
     this.onStopReached?.(this.stopIdx, this.stops.length);
@@ -528,7 +528,6 @@ export class GameMode {
   setupOrderType() {
     const type = rollOrderType(this.ordersIssued++, this.rng);
     this.orderType = type;
-    this.timeRemaining = type.time;
     this.rival = type.id === 'rival' ? { elapsed: 0, eta: null, taunted: 0, delaysUsed: 0 } : null;
     this.stops = [this.currentTarget];
     if (type.stops > 1 && this.orders.length > 1) {
@@ -536,6 +535,17 @@ export class GameMode {
       if (next !== this.currentTarget) this.stops.push(next);
     }
     this.stopIdx = 0;
+    // The clock follows the street distance (routeMeters is set by the app; without it, the type's time).
+    let meters = 0;
+    if (this.routeMeters) {
+      meters = this.routeMeters(this.stops[0].pos, null) || 0;
+      for (let i = 1; i < this.stops.length; i++) meters += this.routeMeters(this.stops[i].pos, this.stops[i - 1].pos) || 0;
+    }
+    this.orderMeters = meters;
+    this.timeRemaining = orderClock(type, meters);
+    this.clockCap = Math.max(99, this.timeRemaining + 15);
+    // Food that spoils with time gets the same stretch, so a long trip is not doomed from the start.
+    if (this.boba) this.boba.decayScale = Math.min(1, ORDER_TYPES.normal.time / this.timeRemaining);
   }
 
   delayRival(seconds = 3.0) {
