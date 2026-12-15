@@ -1222,6 +1222,7 @@ class GameApp {
       if (line) this.tutorial?.say(line.who, line.text, 3.5);
     };
     this.story.weather = () => this.timeWeather?.currentMode;
+    this.taiwanSandbox.weatherMode = () => this.timeWeather?.currentMode;
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {

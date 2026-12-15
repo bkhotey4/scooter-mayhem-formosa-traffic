@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
-import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, storeTalk, storeGreeting, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -426,6 +426,8 @@ export class TaiwanSandboxSystem {
       }
     ];
 
+    this.nameStores();
+    this.storeBeacons = [];
     this.storeBeacons = [];
     this.stores.forEach(store => {
       const group = new THREE.Group();
@@ -466,8 +468,10 @@ export class TaiwanSandboxSystem {
     if (!this.dom.storeModal) return;
     this.currentStore = store;
     if (this.dom.storeAvatar) this.dom.storeAvatar.textContent = store.avatar;
+    // Who is behind the counter and what they say follows the county, the story and the sky.
+    this.nameStores();
     if (this.dom.storeName) this.dom.storeName.textContent = store.name;
-    if (this.dom.storeGreeting) this.dom.storeGreeting.textContent = store.greeting;
+    if (this.dom.storeGreeting) this.dom.storeGreeting.textContent = storeGreeting(store.id, this.storyPlaces, this.storeFlags()) || store.greeting;
     if (this.dom.storeCashVal && this.gameMode) {
       this.dom.storeCashVal.textContent = `$${this.gameMode.totalEarnings || 0}`;
     }
@@ -507,6 +511,17 @@ export class TaiwanSandboxSystem {
     this.speakVoice(`${store.name}，歡迎光臨！`);
   }
 
+  // Where the story and the weather stand, for the store clerks' lines.
+  storeFlags() {
+    const done = id => !!this.quests.find(q => q.id === id)?.completed;
+    const mode = this.weatherMode?.();
+    return {
+      raceDone: done('strong_race'), convoyDone: done('crew_convoy'), leopardDone: done('leopard_race'),
+      shopOpen: (this.quests.find(q => q.id === 'xiaomei_betelnut')?.arcStep || 0) >= XIAOMEI_ARC_STEPS,
+      rain: !!mode?.rain, night: !!mode?.night
+    };
+  }
+
   closeStoreModal() {
     this.currentStore = null;
     this.dom.storeModal?.classList.add('hidden');
@@ -516,6 +531,8 @@ export class TaiwanSandboxSystem {
     const cash = this.gameMode?.totalEarnings || 0;
     if (cash < price) {
       this.showActionToast(`⚠️ 現金不足！需要 $${price}，目前只有 $${cash}！多跑幾張外送賺錢吧！`);
+      const short = store && storeTalk(store.id, this.storyPlaces, this.storeFlags());
+      if (short) this.onSubtitle?.(short.clerk, short.broke, 3.5);
       return;
     }
 
@@ -601,6 +618,9 @@ export class TaiwanSandboxSystem {
       this.speakVoice('貨物幫你整理到跟剛出爐一樣完美啦！');
     }
 
+    // The clerk sees the player off (subtitle only; the mini-games speak for themselves).
+    const talk = store && storeTalk(store.id, this.storyPlaces, this.storeFlags());
+    if (talk && type !== 'sibala_game' && type !== 'balloon_game') this.onSubtitle?.(talk.clerk, pick(talk.thanks), 3);
     this.closeStoreModal();
   }
 
@@ -618,6 +638,16 @@ export class TaiwanSandboxSystem {
       if (!t) continue;
       Object.assign(q, { npcName: t.npcName, npcTitle: t.npcTitle, dialogue: t.dialogue, cargo: t.cargo, voice: t.voice, winLine: t.win, failLine: t.fail, targetName: t.target });
       if (q.rematchRound) this.applyRematch(q);
+    }
+    this.nameStores();
+  }
+
+  // Store names follow the county (and Xiaomei's stand becomes her shop).
+  nameStores() {
+    if (!this.quests) return;
+    for (const st of this.stores || []) {
+      const talk = storeTalk(st.id, this.storyPlaces, this.storeFlags());
+      if (talk) st.name = talk.name;
     }
   }
 
@@ -638,6 +668,7 @@ export class TaiwanSandboxSystem {
         targetPos: arc ? this.arcSpots[arc.to] : quest.base.targetPos,
         arcRun: !!arc, repeatable: true
       });
+      this.nameStores();
       return;
     }
     const r = REMATCH(this.storyPlaces, quest.rematchRound);
