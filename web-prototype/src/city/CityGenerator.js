@@ -46,6 +46,7 @@ export class CityGenerator {
       gutters: this.gutterPositions,
       segments: this.streetSegments,
       bobaShop: this.bobaShopPos,
+      pickupBeacon: this.pickupBeacon,
       destinations: this.deliveryDestinations,
       colliders: this.colliders,
       hookTurnBoxes: this.hookTurnBoxes,
@@ -644,13 +645,17 @@ export class CityGenerator {
         snitchX: (i === 1) ? -7.2 : 7.2,
         snitchZ: z + 6,
 
-        hasTempleParade: (i === 4), // Near main center intersection
+        // The palanquin sways right across the avenue. It used to do so 4 m behind the
+        // tea shop where every shift starts, which is where the chase camera sits: the
+        // first view of the game was the inside of a palanquin. It now parades a block
+        // further north, with its firecrackers.
+        hasTempleParade: (i === 4),
         templeX: 0,
-        templeZ: z - 2,
+        templeZ: z - 42,
 
         hasFirecrackers: (i === 4),
         firecrackerX: 0,
-        firecrackerZ: z - 12,
+        firecrackerZ: z - 52,
 
         hasPothole: (i % 3 === 0),
         potholeX: (i % 2 === 0) ? -2.5 : 2.5,
@@ -776,6 +781,7 @@ export class CityGenerator {
     // Glowing Hologram Beacon at Pickup Point
     const pickupBeacon = this.createBeacon(this.bobaShopPos.x, this.bobaShopPos.z, 0x00e676);
     this.scene.add(pickupBeacon);
+    this.pickupBeacon = pickupBeacon;
 
     // 2. Customer Delivery Destinations (Crazy Taxi Style Drop-off Spots across multiple routes and districts)
     const dropCoords = [

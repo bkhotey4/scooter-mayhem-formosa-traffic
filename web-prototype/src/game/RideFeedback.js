@@ -42,3 +42,26 @@ export function failTip(reason = '', distance = Infinity) {
   if (reason.includes('灑光') || reason.includes('雞蛋')) return '過彎前先減速，避開減速丘和水溝蓋，貨物就不會晃壞。';
   return '左下角的貨物狀態變紅時，放慢一點再走。';
 }
+
+// The centre-top toast was built for tickets (red, camera icon) and is reused for
+// rewards, warnings and plain news. Each gets its own icon and colour class.
+// kind: 'fine' | 'reward' | 'warn' | 'info'.
+export function toastLook(kind = 'fine') {
+  return {
+    fine: { icon: '📸', cls: '' },
+    reward: { icon: '💰', cls: 'toast-reward' },
+    warn: { icon: '⚠️', cls: 'toast-warn' },
+    info: { icon: '📣', cls: 'toast-info' }
+  }[kind] || { icon: '📸', cls: '' };
+}
+
+// What a fine event with this amount is: money taken, money given, or just a warning.
+export function fineKind(amount) {
+  return amount < 0 ? 'reward' : amount === 0 ? 'warn' : 'fine';
+}
+
+// A light column is a landmark from afar; with the camera this close it is only a
+// coloured film over the screen.
+export function beaconColumnVisible(cameraPos, beaconPos, near = 9) {
+  return Math.hypot(cameraPos.x - beaconPos.x, cameraPos.z - beaconPos.z) > near;
+}
