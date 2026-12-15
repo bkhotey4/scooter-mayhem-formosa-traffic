@@ -3,7 +3,7 @@
 // one for the first time gives a toast and a small tip. Progress is saved, and
 // the pause menu shows the count.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ColorParts } from '../models/ColorMerge.js';
 
 // x, z: shrine position. dx, dz: unit direction towards the road it faces.
 const S = (id, x, z, dx, dz) => ({ id, x, z, dx, dz });
@@ -54,28 +54,18 @@ export function shrineToast(hunt) {
 // One shrine = one vertex-coloured geometry, so all 24 draw as a single instanced
 // mesh, plus one more for the incense glow (two draw calls in total).
 function shrineGeometry() {
-  const parts = [];
-  const add = (geo, color, x, y, z) => {
-    geo.translate(x, y, z);
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    const c = new THREE.Color(color), n = g.attributes.position.count, colors = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    g.deleteAttribute('uv');
-    parts.push(g);
-  };
-  add(new THREE.BoxGeometry(1.2, 0.4, 1.0), 0x9a9488, 0, 0.2, 0);          // stone plinth
-  add(new THREE.BoxGeometry(0.9, 0.12, 0.5), 0x8a8478, 0, 0.06, 0.62);      // step
-  add(new THREE.BoxGeometry(0.86, 0.72, 0.7), 0xb3261e, 0, 0.76, 0);        // red hall
-  add(new THREE.BoxGeometry(0.42, 0.5, 0.04), 0x2a1410, 0, 0.67, 0.36);     // dark doorway
-  add(new THREE.BoxGeometry(0.5, 0.08, 0.05), 0xd9a520, 0, 0.98, 0.37);     // gold name board
-  for (const x of [-0.36, 0.36]) add(new THREE.CylinderGeometry(0.045, 0.045, 0.72, 6), 0x7d1712, x, 0.76, 0.4);
-  add(new THREE.BoxGeometry(1.25, 0.07, 1.1), 0x8c5a14, 0, 1.15, 0.05);     // eave
-  const roof = new THREE.ConeGeometry(0.82, 0.38, 4); roof.rotateY(Math.PI / 4);
-  add(roof, 0xd9a520, 0, 1.37, 0.05);
-  add(new THREE.SphereGeometry(0.07, 6, 4), 0xf2c94c, 0, 1.6, 0.05);        // roof pearl
-  add(new THREE.CylinderGeometry(0.1, 0.08, 0.12, 8), 0x8c5a14, 0, 0.46, 0.38); // incense pot
-  return mergeGeometries(parts);
+  const p = new ColorParts();
+  p.box(1.2, 0.4, 1.0, 0x9a9488, 0, 0.2, 0);            // stone plinth
+  p.box(0.9, 0.12, 0.5, 0x8a8478, 0, 0.06, 0.62);        // step
+  p.box(0.86, 0.72, 0.7, 0xb3261e, 0, 0.76, 0);          // red hall
+  p.box(0.42, 0.5, 0.04, 0x2a1410, 0, 0.67, 0.36);       // dark doorway
+  p.box(0.5, 0.08, 0.05, 0xd9a520, 0, 0.98, 0.37);       // gold name board
+  for (const x of [-0.36, 0.36]) p.cyl(0.045, 0.045, 0.72, 0x7d1712, x, 0.76, 0.4, 6);
+  p.box(1.25, 0.07, 1.1, 0x8c5a14, 0, 1.15, 0.05);       // eave
+  p.add(new THREE.ConeGeometry(0.82, 0.38, 4), 0xd9a520, 0, 1.37, 0.05, 0, Math.PI / 4, 0);
+  p.add(new THREE.SphereGeometry(0.07, 6, 4), 0xf2c94c, 0, 1.6, 0.05); // roof pearl
+  p.cyl(0.1, 0.08, 0.12, 0x8c5a14, 0, 0.46, 0.38, 8);    // incense pot
+  return p.geometry();
 }
 
 // Returns { markFound(id) }.

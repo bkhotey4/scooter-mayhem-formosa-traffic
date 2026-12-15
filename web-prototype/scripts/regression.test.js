@@ -4484,3 +4484,86 @@ test('a shrine is found once, saved, and the last one announces the bonus', () =
   assert.ok(again.complete);
   assert.match(shrineToast(again), new RegExp(String(SHRINE_FULL_BONUS)));
 });
+
+// --- County landmark, train station, street chatter ---
+import { COUNTY_TOWERS, LANDMARK_PLOT, towerGeometries } from '../src/models/CountyLandmarks.js';
+import { STATION, StationGate, stationCollider, stationPlot } from '../src/game/TrainStation.js';
+import { StreetChatter, CHATTER, chatterPool } from '../src/game/StreetChatter.js';
+import { COUNTIES as ALL_COUNTIES } from '../src/game/CountySystem.js';
+
+test('every county has its own tall landmark that fits the plot and stays cheap', () => {
+  const heights = [];
+  for (const id of Object.keys(ALL_COUNTIES)) {
+    assert.ok(COUNTY_TOWERS[id], `${id} needs a tower name`);
+    const g = towerGeometries(id);
+    assert.equal(g.id, id);
+    g.body.computeBoundingBox();
+    const b = g.body.boundingBox;
+    assert.ok(b.max.y > 90, `${id} must be tall enough to see from afar (${b.max.y})`);
+    assert.ok(b.min.y > -0.01);
+    // The solid base stays inside the collider; upper parts may overhang.
+    let tris = g.body.attributes.position.count / 3 + g.glow.attributes.position.count / 3;
+    if (g.spin) tris += g.spin.body.attributes.position.count / 3 + g.spin.glow.attributes.position.count / 3;
+    assert.ok(tris < 6000, `${id} tower uses ${tris} triangles`);
+    assert.ok(g.glow.attributes.position.count > 0, `${id} needs lights`);
+    heights.push(Math.round(b.max.y));
+  }
+  assert.ok(new Set(heights).size >= 6, 'silhouettes should differ in height');
+  for (const r of ROADS) {
+    const half = r.width / 2 + LANDMARK_PLOT.half;
+    const hit = r.x1 === r.x2
+      ? Math.abs(LANDMARK_PLOT.x - r.x1) < half && LANDMARK_PLOT.z >= r.z1 && LANDMARK_PLOT.z <= r.z2
+      : Math.abs(LANDMARK_PLOT.z - r.z1) < half && LANDMARK_PLOT.x >= r.x1 && LANDMARK_PLOT.x <= r.x2;
+    assert.ok(!hit, 'landmark plot must not touch a road');
+  }
+});
+
+test('the station opens its ticket board once per visit, only when stopped on the tiles', () => {
+  const gate = new StationGate();
+  const on = { x: STATION.board.x, z: STATION.board.z }, off = { x: STATION.board.x - 20, z: STATION.board.z };
+  let opened = 0;
+  const step = (pos, kmh, seconds) => { for (let t = 0; t < seconds; t += 0.1) if (gate.update(0.1, pos, kmh)) opened++; };
+  step(on, 30, 3);
+  assert.equal(opened, 0, 'riding across must not open it');
+  step(on, 0, 3);
+  assert.equal(opened, 1);
+  step(on, 0, 5);
+  assert.equal(opened, 1, 'stays shut until the rider leaves the tiles');
+  step(off, 0, 1); step(on, 0, 2);
+  assert.equal(opened, 2);
+  // Boarding tiles are outside the building and off the carriageway.
+  const c = stationCollider(), p = stationPlot();
+  assert.ok(STATION.board.x + STATION.board.r <= c.minX);
+  assert.ok(p.minX > 125 + 6, 'forecourt must not reach into the road at x=125');
+  for (const s of SHRINES) assert.ok(!(s.x > p.minX && s.x < p.maxX && s.z > p.minZ && s.z < p.maxZ));
+});
+
+test('street chatter needs a slow rider next to someone, and then keeps quiet for a while', () => {
+  const said = [];
+  const chat = new StreetChatter({ say: (who, text) => said.push(text), rand: () => 0.5 });
+  const base = { pos: { x: 0, z: 0 }, people: [{ x: 2, z: 1 }], speedKmh: 5, county: 'TAINAN' };
+  const step = (state, seconds) => { for (let t = 0; t < seconds; t += 0.5) chat.update(0.5, state); };
+  step(base, 5);
+  assert.equal(said.length, 0, 'quiet at the very start of a ride');
+  step({ ...base, speedKmh: 40 }, 20);
+  assert.equal(said.length, 0, 'not while riding past at speed');
+  step({ ...base, busy: true }, 10);
+  assert.equal(said.length, 0, 'not while another subtitle or a call is up');
+  step({ ...base, people: [{ x: 30, z: 0 }] }, 10);
+  assert.equal(said.length, 0, 'not when nobody is near');
+  step(base, 10);
+  assert.equal(said.length, 1);
+  step(base, 70);
+  assert.equal(said.length, 3, 'one line per cooldown');
+  assert.equal(new Set(said).size, 3, 'no immediate repeats');
+});
+
+test('chatter pool follows county, rain and night, and every line fits the subtitle bar', () => {
+  assert.ok(chatterPool({ county: 'KEELUNG' }).includes(CHATTER.county.KEELUNG[0]));
+  assert.ok(!chatterPool({ county: 'KEELUNG' }).includes(CHATTER.rain[0]));
+  assert.ok(chatterPool({ rain: true, night: true }).includes(CHATTER.night[0]));
+  for (const id of Object.keys(ALL_COUNTIES)) assert.ok(CHATTER.county[id]?.length >= 2, `${id} needs local lines`);
+  const all = [...CHATTER.any, ...CHATTER.rain, ...CHATTER.night, ...Object.values(CHATTER.county).flat()];
+  assert.equal(new Set(all).size, all.length);
+  for (const line of all) assert.ok(line.length <= 26, line);
+});
