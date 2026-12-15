@@ -90,6 +90,9 @@ export function getCustomerReview(cargoId, stars) {
   }
 }
 
+export const COMBO_TIME_BONUS = 3;  // seconds per trick
+export const COMBO_TIME_CAP = 15;   // most tricks can add to one order
+
 export class GameMode {
   constructor(soundManager, bobaPhysics) {
     this.sound = soundManager;
@@ -243,7 +246,13 @@ export class GameMode {
     const bonus = Math.round(points * (this.comboMultiplier - 1));
     this.score += points;
     this.chainBank += bonus;
-    this.timeRemaining = Math.min(this.timeRemaining + 3, 99);
+    // Tricks buy a little time, but only so much per order, so the clock still matters.
+    const gain = Math.min(COMBO_TIME_BONUS, Math.max(0, COMBO_TIME_CAP - (this.orderTimeBonus || 0)), 99 - this.timeRemaining);
+    if (gain > 0) {
+      this.timeRemaining += gain;
+      this.orderTimeBonus = (this.orderTimeBonus || 0) + gain;
+      this.onTimeBonus?.(gain);
+    }
     if (this.chainCount > 1) this.sound?.playComboSound(Math.min(this.chainCount - 1, 4));
 
     if (this.onComboPopup) {
@@ -516,6 +525,7 @@ export class GameMode {
   }
 
   resetOrderStunts() {
+    this.orderTimeBonus = 0;
     this.resetChain();
     this.bestChain = 0;
     this.orderStuntCash = 0;

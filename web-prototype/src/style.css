@@ -4109,7 +4109,7 @@ body.menu-open .story-call { visibility: hidden; }
   body.touch-enabled .radar-card canvas { width: 62px; height: 62px; }
 
   /* Shift clock and ring-race line: one small row each, centred under the timer. */
-  body.touch-enabled .shift-clock { top: 50px; font-size: 10.5px; padding: 2px 8px; }
+  body.touch-enabled .shift-clock { top: 50px; font-size: 10.5px; padding: 2px 8px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body.touch-enabled #ring-race-hud { top: 72px; bottom: auto; font-size: 10px; padding: 2px 8px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* Cargo monitor sits above the steering pads; speedo sits between the pads. */
@@ -4190,3 +4190,22 @@ body.menu-open .story-call { visibility: hidden; }
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch-enabled .achievement-toast { transform: scale(0.6); transform-origin: top right; }
 }
+
+/* "+3秒" from a trick: pops beside the timer, then fades. */
+.timer-card { position: relative; }
+.time-bonus-chip {
+  position: absolute; right: -8px; top: 50%; transform: translate(100%, -50%);
+  padding: 2px 7px; border-radius: 4px; background: #1f5f4fdd; color: #b9f6ca;
+  font-size: 13px; font-weight: 800; white-space: nowrap; opacity: 0; pointer-events: none;
+}
+.time-bonus-chip.pop { animation: timeBonusPop 1.3s ease-out forwards; }
+@keyframes timeBonusPop {
+  0% { opacity: 0; transform: translate(100%, -20%); }
+  15% { opacity: 1; transform: translate(100%, -50%); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(100%, -90%); }
+}
+
+/* Left column: the district card flashes above the tip, never on top of it. */
+.hud-minimal .tut-tip { top: 318px; }
+.order-popup-open .street-card { opacity: 0 !important; }

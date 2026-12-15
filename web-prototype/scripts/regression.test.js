@@ -4171,3 +4171,24 @@ test('notice lane shows one centre notice at a time, in order', async () => {
   while (pending.length) pending.shift()();
   assert.deepEqual(log, ['+a', '-a', '+c', '-c', '+d', '-d'], 'never two at once; backlog drops the oldest waiting');
 });
+
+test('tricks add time to an order only up to the cap, and say so', async () => {
+  const { GameMode, COMBO_TIME_BONUS, COMBO_TIME_CAP } = await import('../src/game/GameMode.js');
+  const gm = Object.create(GameMode.prototype);
+  Object.assign(gm, { state: 'DELIVERING', chainCount: 0, chainWindow: 4, bestChain: 0, score: 0, chainBank: 0, timeRemaining: 40, sound: null });
+  gm.resetChain = () => {};
+  gm.orderTimeBonus = 0;
+  const gains = [];
+  gm.onTimeBonus = s => gains.push(s);
+  for (let i = 0; i < 20; i++) gm.addCombo('翹孤輪', 100);
+  assert.equal(gm.timeRemaining, 40 + COMBO_TIME_CAP);
+  assert.equal(gains.reduce((a, b) => a + b, 0), COMBO_TIME_CAP);
+  assert.ok(gains.every(g => g <= COMBO_TIME_BONUS));
+});
+
+test('shift clock spells out the daily challenge goal', async () => {
+  const { challengeLabel } = await import('../src/game/ShiftManager.js');
+  assert.equal(challengeLabel({ desc: '深夜班賺進 $3000', target: 3000, money: true }, 1200, false), '今日挑戰：深夜班賺進 $3000 · $1200 / $3000');
+  assert.equal(challengeLabel({ desc: '只送雞蛋，完成 4 單', target: 4 }, 1, false), '今日挑戰：只送雞蛋，完成 4 單 · 1 / 4');
+  assert.match(challengeLabel({ desc: 'x', target: 1 }, 1, true), /已完成/);
+});

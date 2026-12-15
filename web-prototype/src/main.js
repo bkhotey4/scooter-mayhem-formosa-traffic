@@ -18,7 +18,7 @@ import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
 import { TutorialGuide } from './game/TutorialGuide.js';
 import { StoryDirector } from './game/StoryDirector.js';
-import { ShiftManager } from './game/ShiftManager.js';
+import { ShiftManager, challengeLabel } from './game/ShiftManager.js';
 import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
 import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from './game/RideFeedback.js';
@@ -636,6 +636,15 @@ class GameApp {
       if (mult !== undefined) this.onChainBeat(mult);
     };
     this.gameMode.onChainEvent = (type, data) => this.showChainResult(type, data);
+    // Brief "+3s" chip on the timer when a trick buys time.
+    this.gameMode.onTimeBonus = (secs) => {
+      const card = this.ui.timerCard;
+      if (!card) return;
+      let chip = card.querySelector('.time-bonus-chip');
+      if (!chip) { chip = document.createElement('span'); chip.className = 'time-bonus-chip'; card.append(chip); }
+      chip.textContent = `+${secs}秒`;
+      chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    };
     this.gameMode.onStopReached = (n, total) => {
       this.showComboPopup(`📍 第 ${n} 站送達！前往第 ${n + 1} / ${total} 站`, 0);
       this.sound?.speak(`第 ${n} 站送達，下一站！`);
@@ -1521,8 +1530,7 @@ class GameApp {
     this.shiftClock.classList.toggle('hidden', !on);
     if (!on) return;
     const ch = this.shift.challenge;
-    const goal = this.shift.challengeDone ? '✅ 已完成' : `${this.shift.challengeProgress} / ${ch.target}`;
-    this.shiftClock.textContent = `🕐 班表 ${this.shift.clockText()} · 今日挑戰「${ch.title}」${goal}`;
+    this.shiftClock.textContent = `🕐 班表 ${this.shift.clockText()} · ${challengeLabel(ch, this.shift.challengeProgress, this.shift.challengeDone)}`;
     this.shiftClock.classList.toggle('shift-clock-urgent', this.shift.remaining <= 30);
   }
 
