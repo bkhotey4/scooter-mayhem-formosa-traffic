@@ -607,7 +607,7 @@ export class ScooterController {
     // 3. Steering & Yaw calculation
     // Scooters turn sharper at low-mid speeds; power-slide drift increases yaw rate and slip angle
     const speedAbs = Math.abs(this.speed);
-    const turnSensitivity = THREE.MathUtils.lerp(1.75, comfort ? 0.62 : 1.05, Math.min(speedAbs / 18, 1));
+    const turnSensitivity = THREE.MathUtils.lerp(1.75 * (this.steerAgility ?? 1), comfort ? 0.62 : 1.05, Math.min(speedAbs / 18, 1));
     const speedFactor = Math.min(speedAbs / 2.5, 1);
     const hydroSlip = this.isHydroplaning ? 1.55 : 1.0;
     const wetLineSlip = (this.isOnWetLine && speedAbs > 5.5 && (Math.abs(steer) > 0.25 || brake)) ? (comfort ? 1.08 : 1.65) : 1.0;

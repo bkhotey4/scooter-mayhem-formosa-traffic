@@ -1820,7 +1820,7 @@ class GameApp {
 
   cycleVehicle() {
     if (!this.shop) return;
-    const vids = ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank', 'breeze50', 'wolf125'].filter(v => this.career.isUnlocked('vehicle', v));
+    const vids = ['cygnus', 'haomai', 'many', 'bike_naked', 'bike_sport', 'bike_cruiser', 'vespa', 'gas_tank', 'breeze50', 'wolf125'].filter(v => this.career.isUnlocked('vehicle', v));
     const currentIdx = vids.indexOf(this.shop.equipped.vehicle);
     const nextVid = vids[(currentIdx + 1) % vids.length];
     this.shop.equipped.vehicle = nextVid;

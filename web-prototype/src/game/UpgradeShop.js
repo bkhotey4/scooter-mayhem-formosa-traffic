@@ -1,4 +1,13 @@
 // UpgradeShop.js - Scooter & Cargo Equipment Garage System
+// Heavy bikes trade speed for delivery comfort. accel / maxSpeed in m/s; crash scales how hard
+// a fall throws the rider (lower = sturdier); lean in degrees; agility scales low-speed turning;
+// harshness scales how much bumps shake the drink (stiff sport suspension spills more).
+export const RIDE_FEEL = {
+  bike_naked: { accel: 27, maxSpeed: 31, crash: 1.1, lean: 38, agility: 0.95, harshness: 1.25 },
+  bike_sport: { accel: 30, maxSpeed: 36, crash: 1.3, lean: 42, agility: 0.8, harshness: 1.5 },
+  bike_cruiser: { accel: 21, maxSpeed: 28, crash: 0.6, lean: 26, agility: 0.78, harshness: 0.75 }
+};
+
 export class UpgradeShop {
   constructor(soundManager, bobaPhysics, scooterController) {
     this.sound = soundManager;
@@ -14,7 +23,10 @@ export class UpgradeShop {
         { id: 'many', name: '光陽 Many 110 (小鋼炮)', cost: 0, desc: '極度輕巧！起步彈射加速 +40%，鑽車縫王者', icon: '⚡', owned: true },
         { id: 'gas_tank', name: '阿公瓦斯車 (20kg雙桶)', cost: 0, desc: '後座雙桶大瓦斯 ｜ 重量級霸主 ｜ 氣閥噴射推進', icon: '🔥', owned: true },
         { id: 'breeze50', name: '金旺/小五十 (菜籃綿羊)', cost: 0, desc: '正宗青蔥買菜籃 ｜ 輕量化極限鑽車 ｜ 文青窄巷霸主', icon: '🛵', owned: true },
-        { id: 'wolf125', name: '野狼傳奇 125 (復古檔車)', cost: 0, desc: '水滴電鍍油箱 ｜ 經典打檔引擎 ｜ 極速可破 95 km/h！', icon: '🐺', owned: true }
+        { id: 'wolf125', name: '野狼傳奇 125 (復古檔車)', cost: 0, desc: '水滴電鍍油箱 ｜ 經典打檔引擎 ｜ 極速可破 95 km/h！', icon: '🐺', owned: true },
+        { id: 'bike_naked', name: '街車 650 (並列雙缸)', cost: 0, desc: '加速有力又好控 ｜ 極速 112 km/h ｜ 飲料比較會晃', icon: '🏍️', owned: true },
+        { id: 'bike_sport', name: '仿賽跑車 600 (直列四缸)', cost: 0, desc: '極速 130 km/h ｜ 低速轉彎笨重 ｜ 摔車最痛、飲料最晃', icon: '🏁', owned: true },
+        { id: 'bike_cruiser', name: '美式巡航 900 (V 型雙缸)', cost: 0, desc: '又重又穩、飲料最不晃 ｜ 耐撞 ｜ 起步慢、轉彎半徑大', icon: '🦅', owned: true }
       ],
       box: [
         { id: 'foam', name: '原廠保溫箱', cost: 0, desc: '標準外送箱，顛簸無緩衝', icon: '📦', owned: true },
@@ -128,6 +140,7 @@ export class UpgradeShop {
     }
     this.boba.sealHp = this.boba.sealMaxHp * sealRatio;
     this.boba.boxEquipment = this.equipped.box;
+    this.boba.rideHarshness = RIDE_FEEL[this.equipped.vehicle]?.harshness ?? 1;
     this.boba.applyHandlingModifiers();
 
     // 3. Vehicle Model handling & Performance
@@ -158,10 +171,19 @@ export class UpgradeShop {
       baseAccel = 22;
       baseMaxSpeed = 26.5; // ~95 km/h high-speed roar!
       this.scooter.crashResistance = 0.7;
+    } else if (RIDE_FEEL[this.equipped.vehicle]) {
+      const feel = RIDE_FEEL[this.equipped.vehicle];
+      baseAccel = feel.accel;
+      baseMaxSpeed = feel.maxSpeed;
+      this.scooter.crashResistance = feel.crash;
     } else {
       // Cygnus (Standard)
       this.scooter.crashResistance = 1.0;
     }
+    // Lean angle and low-speed agility: scooters share one feel, heavy bikes each have their own.
+    const feel = RIDE_FEEL[this.equipped.vehicle];
+    this.scooter.maxLean = (feel?.lean ?? 32) * Math.PI / 180;
+    this.scooter.steerAgility = feel?.agility ?? 1;
 
     // Exhaust upgrade boost
     if (this.equipped.exhaust === 'white_iron') {
