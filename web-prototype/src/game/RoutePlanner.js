@@ -8,7 +8,7 @@ const STEP_C = [1, -1, 0, 0];
 const STEP_R = [0, 0, 1, -1];
 
 export class RoutePlanner {
-  constructor({ bounds, colliders = [], roads = [], roadOffset = null, cell = 2, clearance = 0.8, offRoadCost = 4, wrongSideCost = 0.8 }) {
+  constructor({ bounds, colliders = [], roads = [], roadOffset = null, cell = 2, clearance = 0.8, offRoadCost = 4, wrongSideCost = 0.8, hazards = [], hazardCost = 8 }) {
     this.cell = cell;
     this.minX = bounds.minX;
     this.minZ = bounds.minZ;
@@ -65,6 +65,18 @@ export class RoutePlanner {
       const [r0, r1] = this.span(c.minZ - clearance, c.maxZ + clearance, this.minZ, this.rows, true);
       for (let row = r0; row <= r1; row++) {
         for (let col = c0; col <= c1; col++) this.blocked[row * this.cols + col] = 1;
+      }
+    }
+
+    // Roadside hazards (a banquet tent in the lane): passable, but dear enough that
+    // the route swings round them instead of leading the rider straight in.
+    for (const hz of hazards) {
+      const [c0, c1] = this.span(hz.x - hz.r, hz.x + hz.r, this.minX, this.cols);
+      const [r0, r1] = this.span(hz.z - hz.r, hz.z + hz.r, this.minZ, this.rows);
+      for (let row = r0; row <= r1; row++) {
+        for (let col = c0; col <= c1; col++) {
+          if (Math.hypot(this.cx(col) - hz.x, this.cz(row) - hz.z) <= hz.r) this.cost[row * this.cols + col] += hazardCost;
+        }
       }
     }
 

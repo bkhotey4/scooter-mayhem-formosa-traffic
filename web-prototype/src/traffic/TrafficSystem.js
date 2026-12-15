@@ -4712,6 +4712,12 @@ export class TrafficSystem {
     }
   }
 
+  // Fixed things standing in a traffic lane that wreck a rider who hits them, as
+  // { x, z, r } circles. The street route steers round them (game/RoutePlanner.js).
+  routeHazards() {
+    return this.banquets.map(b => ({ x: b.pos.x, z: b.pos.z, r: 3.3 }));
+  }
+
   redLightAhead(player, range = 60) {
     if (Math.abs(player.position.x) > 5) return null;
     const fwd = Math.cos(player.heading);
