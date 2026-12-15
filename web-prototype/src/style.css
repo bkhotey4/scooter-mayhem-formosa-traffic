@@ -4414,3 +4414,12 @@ body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px
 /* The tip card used the radio pill's pop-in, which is written for a centred box (translate -50%):
    the card jumped half its width to the left and snapped back. It fades in where it stands. */
 @keyframes tutTipIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+/* Landscape phones: the tip card's own 11.5px never reached its text (the body rule set 14px),
+   so the card stood a third of the screen tall over the road. Compact text, same width. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled .tut-tip-body { font-size: 12px; line-height: 1.45; }
+  body.touch-enabled .tut-tip-head { margin-bottom: 3px; }
+  body.touch-enabled .tut-tip-title { font-size: 11.5px; }
+  body.touch-enabled .tut-keys kbd { font-size: 11px; padding: 0 5px; }
+}

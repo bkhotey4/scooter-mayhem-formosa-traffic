@@ -7092,3 +7092,11 @@ test('the rival courier is timed over the street route, not the straight line', 
   assert.ok(detour > 45 && 479 / detour < 16, `rival needs ${detour.toFixed(0)} s there: beatable at the scooter's top speed`);
   assert.ok(rivalEta(500, 500) < rivalEta(500), 'and gets no head start on a dead-straight leg');
 });
+
+test('landscape phones get a compact tutorial tip card', () => {
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  const body = css.match(/body\.touch-enabled \.tut-tip-body \{([^}]*)\}/);
+  assert.ok(body, 'the tip text has its own phone size');
+  assert.match(body[1], /font-size: 12px/);
+  assert.ok(css.indexOf(body[0]) > css.indexOf('\n.tut-tip-body { font-size: 14px'), 'and it comes after the desktop rule it overrides');
+});
