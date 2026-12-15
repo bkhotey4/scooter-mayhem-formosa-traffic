@@ -1259,6 +1259,13 @@ export class ScooterController {
 
   triggerCrash(knockbackForce = 12) {
     if (this.isCrashed || this.collisionCooldown > 0) return;
+    // Standing still (waiting at a red light, handing over an order): traffic that
+    // runs into the rider only jolts them. Stopping where you should is not a crash.
+    if (Math.abs(this.speed) < 1) {
+      this.collisionCooldown = 0.8;
+      this.bumpJolt = 0.12;
+      return;
+    }
     if (this.divineWardCharges > 0) {
       this.divineWardCharges--;
       this.collisionCooldown = 1.2;
