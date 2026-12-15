@@ -642,6 +642,7 @@ class GameApp {
     set('pause-place-title', `📍 ${info.title}`);
     set('pause-place-intro', info.intro);
     set('pause-place-shrines', info.shrines);
+    set('pause-story', this.story?.progressLine() || '');
   }
 
   // Same toast the landmark stamps use.
@@ -1035,6 +1036,7 @@ class GameApp {
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
     this.story.ringRace = this.ringRace;
     this.gameMode.rivalStage = () => this.story.rivalStage();
+    this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
     if (this.ringRace) this.ringRace.onCheckpoint = (kind, index, record) => {
       const line = this.story.ringCheer(kind, index, record);
       if (line) this.tutorial?.say(line.who, line.text, 3.5);

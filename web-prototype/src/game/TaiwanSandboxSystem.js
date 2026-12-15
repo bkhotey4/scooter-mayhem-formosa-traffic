@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
-import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -1515,6 +1515,10 @@ export class TaiwanSandboxSystem {
         const failed = this.activeQuest;
         this.showActionToast(`⏱️ 任務超時！回去找${failed.npcName}可以再挑戰一次`);
         if (failed.failLine) this.onSubtitle?.(failed.npcName, failed.failLine, 4);
+        // Stuck on it: Ming texts a route tip once the NPC's line has gone.
+        failed.fails = (failed.fails || 0) + 1;
+        const hint = questHint(failed.id, this.storyPlaces, failed.fails);
+        if (hint) setTimeout(() => { if (!this.activeQuest) this.onSubtitle?.('表哥阿明（訊息）', hint, 5); }, 4300);
         this.activeQuest = null;
       }
     }
