@@ -7169,3 +7169,11 @@ test('the Ciyou temple stands in its corner lot and leaves the x=210 / z=115 jun
   assert.ok(Math.hypot(CIYOU_TEMPLE.blessX - cauldron.x, CIYOU_TEMPLE.blessZ - cauldron.z) < 9, 'blessing spot is beside the cauldron');
   assert.ok(CIYOU_TEMPLE.blessX > 203 && CIYOU_TEMPLE.blessX < 217, 'blessing spot is on the carriageway');
 });
+
+test('landscape phones get a compact tutorial tip card', () => {
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  const body = css.match(/body\.touch-enabled \.tut-tip-body \{([^}]*)\}/);
+  assert.ok(body, 'the tip text has its own phone size');
+  assert.match(body[1], /font-size: 12px/);
+  assert.ok(css.indexOf(body[0]) > css.indexOf('\n.tut-tip-body { font-size: 14px'), 'and it comes after the desktop rule it overrides');
+});

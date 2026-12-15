@@ -537,3 +537,56 @@ export function ringLoop(roads, bounds, { start = { x: 0, z: 0 }, clear = 0, isR
   loop.push({ x: first.x, z: first.z, name: '終點' });
   return loop.map(p => ({ x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, name: p.name }));
 }
+
+// Orders run through the drop-offs in list order, each leg starting where the
+// last ended. Picking drop-offs far apart (pickDestinations) left the first
+// order a kilometre away, so put them in a chain: short hops first (a new
+// rider's first ten orders), longer legs after. `start` is where the shift opens.
+export function chainDeliveries(spots, start, { early = 10, shortLeg = 200, longLeg = 520, minLeg = 110 } = {}) {
+  const left = [...spots], chain = [];
+  let at = start;
+  while (left.length) {
+    const want = chain.length < early ? shortLeg : longLeg;
+    let best = 0, bestScore = Infinity;
+    left.forEach((s, i) => {
+      const d = Math.hypot(s.x - at.x, s.z - at.z);
+      const score = Math.abs(d - want) + (d < minLeg ? 400 : 0);
+      if (score < bestScore) { bestScore = score; best = i; }
+    });
+    at = left.splice(best, 1)[0];
+    chain.push(at);
+  }
+  return chain;
+}
+
+// Signalled pedestrian crossings of the wide streets: the zebra painted just
+// past each stop line. People cross from kerb a to kerb b while every stop
+// line that feeds traffic over it is red. stops: see signal posts.
+// Returns [{ x, z, ax, az, bx, bz, width, heading, stops: [stop] }].
+export function pedestrianCrossings(stops, { minHalf = 4.5, kinds = HOOK_TURN_KINDS, bounds = null, isRoad = null } = {}) {
+  const out = [];
+  for (const stop of stops) {
+    if (stop.half < minHalf || !kinds.includes(stop.road?.kind)) continue;
+    const x = stop.x + stop.dx * 3.4, z = stop.z + stop.dz * 3.4;
+    if (bounds && (x < bounds.minX + 8 || x > bounds.maxX - 8 || z < bounds.minZ + 8 || z > bounds.maxZ - 8)) continue;
+    const same = out.find(c => c.road === stop.road && Math.hypot(c.x - x, c.z - z) < 6);
+    if (same) { same.stops.push(stop); continue; }
+    const reach = stop.half + 1.1; // a step back from the kerb; right of travel is (-dz, dx)
+    // Both ends must be pavement: at some junctions the "kerb" is another carriageway.
+    if (isRoad && (isRoad(x + stop.dz * reach, z - stop.dx * reach) || isRoad(x - stop.dz * reach, z + stop.dx * reach))) continue;
+    out.push({
+      x, z, road: stop.road, width: reach * 2, heading: Math.atan2(stop.dx, stop.dz),
+      ax: x + stop.dz * reach, az: z - stop.dx * reach, bx: x - stop.dz * reach, bz: z + stop.dx * reach,
+      stops: [stop]
+    });
+  }
+  return out;
+}
+
+// May people start across now? Every feeding stop line is red and stays red
+// long enough to finish at `speed` m/s with `margin` seconds to spare.
+export function walkPhase(crossing, speed = 1.3, margin = 2.5) {
+  const need = crossing.width / speed + margin;
+  const red = crossing.stops.every(s => s.state === 'RED');
+  return { walk: red, canStart: red && crossing.stops.every(s => s.left > need), left: red ? Math.min(...crossing.stops.map(s => s.left)) : 0 };
+}

@@ -93,7 +93,7 @@ export class StoryDirector {
     this.tippedCounties = new Set(Array.isArray(data.tipped) ? data.tipped : []);
     // The last call's objective is still open: show it again without replaying the call.
     const last = STORY_CHAPTERS[this.chapterIdx - 1];
-    if (last?.goal || (last?.questId && !this.context().questDone(last.questId))) this.activeObjective = last;
+    if (last?.goal || (last?.questId && !this.context().questDone(last.questId))) this.activeObjective = this.placed(last);
     if (this.chapterIdx > 0) this.resumed = true;
   }
 
@@ -184,7 +184,7 @@ export class StoryDirector {
       this.gameMode.totalEarnings += chapter.reward;
       this.sound?.playCelebrationChime?.();
     }
-    this.activeObjective = chapter.questId || chapter.goal ? chapter : null;
+    this.activeObjective = chapter.questId || chapter.goal ? this.placed(chapter) : null;
     this.calling = false;
     this.callCooldown = 6;
   }
@@ -314,6 +314,13 @@ export class StoryDirector {
   }
 
   // The crew's cheer at a ring checkpoint, once they are friends; else null.
+  // A chapter with its goal where this map has it (`goals`: { chapterId: { x, z, radius } },
+  // set by the app on a real district, whose ring start is not the original city's).
+  placed(chapter) {
+    const goal = chapter?.goal && this.goals?.[chapter.id];
+    return goal ? { ...chapter, goal } : chapter;
+  }
+
   ringCheer(kind, index, record) {
     if (!this.context().questDone('crew_convoy')) return null;
     return ringCheer(this.places, kind, index, record);

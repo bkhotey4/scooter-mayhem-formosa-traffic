@@ -10,7 +10,7 @@ import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from './RealStory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop } from './RealMapData.js';
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
 import { createTree } from '../../models/StreetsceneModels.js';
@@ -118,6 +118,8 @@ function bake(root) {
 const STORY_CAST = { 'taipei-east': TAIPEI_EAST_CAST };
 
 const LAMP_X = [-3.4, -3.0, -2.6];
+// Pedestrian head: stop (red), walk (green), and the dark half of the flashing green.
+const WALK_COLORS = [new THREE.Color(0xff2a1a), new THREE.Color(0x19e06a), new THREE.Color(0x0a3a1e)];
 const LAMP_ON = [new THREE.Color(0xff2a1f), new THREE.Color(0xffc81f), new THREE.Color(0x19e07a)];
 const LAMP_OFF = [new THREE.Color(0x3a0d0a), new THREE.Color(0x3a2e08), new THREE.Color(0x08301c)];
 
@@ -249,6 +251,7 @@ export class RealDistrictCity {
       isRoad: (x, z) => !!grid.at(this.roadMask, x, z),
       // For the route planner: 0 at a road's centre line to 1 at its edge, null off the road.
       signalStops: this.signalStops,
+      crossings: this.crossings || [],
       roadOffset: (x, z) => {
         if (!grid.at(this.roadMask, x, z)) return null;
         const near = this.index.nearest(x, z, 20);
@@ -383,8 +386,9 @@ export class RealDistrictCity {
     // Stop lines that share an intersection share its controller.
     this.signalStops = this.signalPosts.map(p => p.stop);
     this.signalClusters = groupSignals(this.signalStops);
-    this.updateSignals(0);
     this.buildHookTurnBoxes();
+    this.buildPedestrianSignals();
+    this.updateSignals(0);
   }
 
   buildElevated() {
@@ -563,6 +567,47 @@ export class RealDistrictCity {
       for (let k = 0; k < 3; k++) lamps.setColorAt(i * 3 + k, k === lit ? LAMP_ON[k] : LAMP_OFF[k]);
     });
     if (changed) lamps.instanceColor.needsUpdate = true;
+    // Pedestrian heads: green man while the traffic over the crossing is held, flashing for its last seconds.
+    const heads = this.walkLamps;
+    if (!heads) return;
+    let turned = false;
+    this.crossings.forEach((c, i) => {
+      const ph = walkPhase(c);
+      const lit = !ph.walk ? 0 : ph.left > 5 || Math.floor(this.signalTime * 3) % 2 === 0 ? 1 : 2;
+      if (this.walkShown[i] === lit) return;
+      this.walkShown[i] = lit; turned = true;
+      for (const k of [0, 1]) heads.setColorAt(i * 2 + k, WALK_COLORS[lit]);
+    });
+    if (turned) heads.instanceColor.needsUpdate = true;
+  }
+
+  // 行人號誌: a short post with a lit head at each end of every signalled
+  // crossing of the wide streets. Two instanced meshes for the whole district.
+  buildPedestrianSignals() {
+    this.crossings = pedestrianCrossings(this.signalStops, { bounds: this.map.bounds, isRoad: (x, z) => !!this.grid.at(this.roadMask, x, z) });
+    if (!this.crossings.length) return;
+    const n = this.crossings.length * 2, o = new THREE.Object3D();
+    const post = mergeGeometries([
+      new THREE.CylinderGeometry(0.05, 0.06, 2.6, 6).translate(0, 1.3, 0),
+      new THREE.BoxGeometry(0.34, 0.42, 0.2).translate(0, 2.5, 0)
+    ]);
+    const posts = new THREE.InstancedMesh(post, new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.6 }), n);
+    const heads = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.26, 0.34), new THREE.MeshBasicMaterial({ toneMapped: false }), n);
+    this.crossings.forEach((c, i) => {
+      // Each head stands 0.9 m beyond its kerb end, beside the zebra, and faces the people coming over.
+      const ux = (c.bx - c.ax) / c.width, uz = (c.bz - c.az) / c.width;
+      [[c.ax - ux * 0.9, c.az - uz * 0.9, Math.atan2(ux, uz)], [c.bx + ux * 0.9, c.bz + uz * 0.9, Math.atan2(-ux, -uz)]].forEach(([x, z, face], k) => {
+        const sx = x + uz * 1.9, sz = z - ux * 1.9;
+        o.position.set(sx, 0, sz); o.rotation.set(0, face, 0); o.updateMatrix(); posts.setMatrixAt(i * 2 + k, o.matrix);
+        o.position.set(sx + Math.sin(face) * 0.105, 2.5, sz + Math.cos(face) * 0.105); o.updateMatrix(); heads.setMatrixAt(i * 2 + k, o.matrix);
+        heads.setColorAt(i * 2 + k, WALK_COLORS[0]);
+      });
+    });
+    posts.frustumCulled = heads.frustumCulled = false;
+    this.add(posts, 'realWalkPosts');
+    this.add(heads, 'realWalkLamps');
+    this.walkLamps = heads;
+    this.walkShown = this.crossings.map(() => -1);
   }
 
   // 待轉區: painted in front of the signalled approaches of the wide streets.
@@ -746,7 +791,8 @@ export class RealDistrictCity {
     // A stop must be on the carriageway and clear of walls, trees and pillars.
     const clearOf = (x, z) => !this.colliders.some(c => x > c.minX - 1.2 && x < c.maxX + 1.2 && z > c.minZ - 1.2 && z < c.maxZ + 1.2);
     const valid = (x, z) => this.grid.at(this.roadMask, x, z) && !this.grid.at(this.buildingIds, x, z) && clearOf(x, z);
-    const spots = pickDestinations(this.map.ground, 28, { avoid: [start], bounds: this.map.bounds, valid });
+    // Spread over the district, then put in an order that starts with short hops.
+    const spots = chainDeliveries(pickDestinations(this.map.ground, 28, { avoid: [start], bounds: this.map.bounds, valid }), start);
     return spots.map((spot, id) => {
       const mesh = beacon(spot.x, spot.z, 0xff1744, id);
       this.scene.add(mesh);

@@ -1034,12 +1034,15 @@ class GameApp {
           lanes: this.cityData.lanes, roads: this.city.map.ground, start: this.cityData.bobaShop,
           isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z),
           signalStops: this.cityData.signalStops,
+          crossings: this.cityData.crossings,
           obstacles: this.cityData.streetEvents.filter(e => (e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)) || e.type === 'templeParade' || e.type === 'checkpoint')
             .map(e => ({ x: e.x, z: e.z, r: e.type === 'templeParade' ? 2.6 : e.type === 'checkpoint' ? 1.4 : 1.1 }))
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     if (real) this.outerTraffic.guests = this.traffic.putOnRails(this.outerTraffic.lanes, advanceRail);
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
+    // Crossing rules on real districts: fined and wanted through the same channels as the original city's.
+    this.outerTraffic.onFine = (reason, amount, heat) => { this.traffic.onFineEvent?.(reason, amount); if (heat) this.traffic.addWantedHeat(heat); };
     const outerCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     // The ring challenge: the outer ring road, or a lap of the real district's wide streets.
     const realRing = real ? this.cityData.ringCheckpoints || [] : null;
@@ -1403,7 +1406,9 @@ class GameApp {
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
     this.story.ringRace = this.ringRace;
-    this.story.noRing = !!this.cityData.real;
+    // A real district has the chapter when it has a lap; its start line is the chapter's goal.
+    this.story.noRing = !this.ringRace;
+    if (this.cityData.real && this.ringCheckpoints?.[0]) this.story.goals = { ch5_ring: { x: this.ringCheckpoints[0].x, z: this.ringCheckpoints[0].z, radius: 40 } };
     this.gameMode.rivalStage = () => this.story.rivalStage();
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
     // Xiaomei's side story: Ming reacts to the second and third steps.
@@ -1426,6 +1431,8 @@ class GameApp {
     const startPlaces = storyPlaces(this.countySystem?.currentCounty?.id);
     if (!this.cityData.real) this.taiwanSandbox.setStoryPlaces(startPlaces);
     this.story.places = this.cityData.real ? this.taiwanSandbox.storyPlaces : startPlaces;
+    // The ring chapter's words on a real district: its own lap and where that starts.
+    if (this.cityData.real && this.ringCheckpoints?.[0]) Object.assign(this.story.places, { ring: this.ringCheckpoints[0].name.replace(/起點$/, ''), district: this.cityData.name });
   }
 
   setupUIEvents() {
@@ -3780,6 +3787,8 @@ class GameApp {
     const red = onFoot ? null : this.traffic.redLightAhead(this.controller);
     if (red && (this.controller.getSpeedKmH() > 8 || red.dist > RED_WAIT_RANGE)) return `🔴 前方 ${Math.max(5, Math.round(red.dist / 5) * 5)}m 紅燈 · 停等線前停車`;
     if (red) return `🔴 紅燈 ${red.seconds} 秒 · 停等不扣時間`;
+    // Real districts: people on a signalled crossing ahead (RealTraffic.crosserAhead).
+    if (!onFoot && this.controller.getSpeedKmH() > 18 && this.outerTraffic?.crosserAhead?.(this.controller) != null) return '🚸 前方有行人過馬路 · 減速禮讓';
     const rule = onFoot ? null : this.traffic.ruleAhead(this.controller);
     if (rule?.kind === 'crosswalk') return '🚸 前方有行人過馬路 · 減速禮讓';
     if (rule?.kind === 'checkpoint') return '👮 前方臨檢 · 減速通過，停車受檢有獎金';

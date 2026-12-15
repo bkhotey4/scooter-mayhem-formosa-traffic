@@ -152,7 +152,10 @@ export const STORY_CALLS = {
     objective: `去${p.ring}參加外環挑戰`,
     call: [
       `表弟，連外地來的阿豹都輸你，${p.town}已經沒人追得上你了。`,
-      `${p.region}外環有一圈計時賽，起點在${p.ring}，去把紀錄刷下來，讓全${p.city}都知道你！`
+      // A real district has its own lap of the neighbourhood instead of the outer ring road.
+      p.real && p.district
+        ? `${p.district}有一圈計時賽，繞著大馬路跑一圈，起點在${p.ring}，去把紀錄刷下來，讓全${p.city}都知道你！`
+        : `${p.region}外環有一圈計時賽，起點在${p.ring}，去把紀錄刷下來，讓全${p.city}都知道你！`
     ]
   }),
   act2_guoshi: p => ({

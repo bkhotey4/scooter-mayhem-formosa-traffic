@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bakeModel } from './OuterTraffic.js';
 import { scooterGeometry, personGeometry, SCOOTER_COLORS, SHIRT_COLORS } from '../city/CityDressing.js';
-import { lanePoint, pointAt } from '../city/real/RealMapData.js';
+import { lanePoint, pointAt, walkPhase } from '../city/real/RealMapData.js';
 
 // Ambient traffic for a real-street district. Vehicles follow the real road
 // centre lines (curves included) on the right-hand side and carry on into a
@@ -82,13 +82,14 @@ export function laneBlocks(lane, obstacles, clearance = 0.5) {
 }
 
 export class RealTraffic {
-  constructor(scene, factory, { lanes = [], roads = [], isBlocked = null, signalStops = [], obstacles = [], start = { x: 0, z: 0 }, vehicles = 66, scooters = 54, walkers = 90 } = {}) {
+  constructor(scene, factory, { lanes = [], roads = [], isBlocked = null, signalStops = [], obstacles = [], crossings = [], start = { x: 0, z: 0 }, vehicles = 66, scooters = 54, walkers = 90, crossers = 26 } = {}) {
     this.scene = scene;
     this.rand = rng(20261215);
     this.lanes = linkLanes(lanes.filter(l => l.road.len >= 40));
     // Weight busy roads so the avenues carry most of the traffic.
     this.pool = this.lanes.flatMap(l => Array(l.road.kind === 'primary' || l.road.kind === 'secondary' ? 5 : l.road.kind === 'tertiary' ? 3 : 1).fill(l));
     this.onCombo = null;
+    this.onFine = null; // (reason, amount, heat): crossing rules, see updateCrossers
     this.guests = []; // rails of street actors sharing the lanes (TrafficSystem.putOnRails)
     // Things standing in the carriageway (double-parked vans, taxis): each lane
     // notes where they are so its traffic can pull out round them.
@@ -133,8 +134,18 @@ export class RealTraffic {
     const person = personGeometry();
     const personMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
     const count = this.paths.length ? walkers : 0;
-    this.shirts = new THREE.InstancedMesh(person.shirt, personMat, Math.max(1, count));
-    this.bodies = new THREE.InstancedMesh(person.rest, personMat, Math.max(1, count));
+    // People who use the signalled crossings: they wait at the kerb and cross on the walk phase.
+    this.crossers = [];
+    for (let i = 0; i < (crossings.length ? crossers : 0); i++) {
+      const crossing = crossings[Math.floor(this.rand() * crossings.length)];
+      const t = this.rand() < 0.5 ? 0 : 1;
+      this.crossers.push({
+        crossing, t, dir: t ? -1 : 1, state: 'wait', timer: this.rand() * 12, speed: 1.2 + this.rand() * 0.3, phase: this.rand() * 6,
+        side: (this.rand() - 0.5) * 2.2, color: new THREE.Color(SHIRT_COLORS[Math.floor(this.rand() * SHIRT_COLORS.length)]), x: 0, z: 0
+      });
+    }
+    this.shirts = new THREE.InstancedMesh(person.shirt, personMat, Math.max(1, count + this.crossers.length));
+    this.bodies = new THREE.InstancedMesh(person.rest, personMat, Math.max(1, count + this.crossers.length));
     this.walkers = [];
     this.walkerColors = [];
     for (let i = 0; i < count; i++) {
@@ -219,6 +230,63 @@ export class RealTraffic {
     for (const w of this.walkers) {
       if (Math.abs(w.x - x) < range && Math.abs(w.z - z) < range) circles.push({ x: w.x, z: w.z, r: 0.3, kind: 'person', ref: null });
     }
+    for (const w of this.crossers) {
+      if (Math.abs(w.x - x) < range && Math.abs(w.z - z) < range) circles.push({ x: w.x, z: w.z, r: 0.3, kind: 'person', ref: null });
+    }
+  }
+
+  // Moves the people at the signalled crossings and applies the crossing rules
+  // to the rider: hitting someone on the zebra, riding past them at speed, or
+  // stopping to let them over (same reasons and amounts as the original city).
+  updateCrossers(dt, player) {
+    for (const w of this.crossers) {
+      const c = w.crossing;
+      if (w.state === 'wait') {
+        w.timer -= dt;
+        if (w.timer <= 0 && walkPhase(c, w.speed).canStart) w.state = 'cross';
+      } else {
+        w.t += w.dir * w.speed * dt / c.width;
+        w.phase += dt * 7;
+        if (w.t <= 0 || w.t >= 1) { w.t = w.t <= 0 ? 0 : 1; w.dir = -w.dir; w.state = 'wait'; w.timer = 5 + this.rand() * 25; }
+      }
+      // Along the zebra from kerb a to kerb b, a little to one side of its centre line.
+      const ux = (c.bx - c.ax) / c.width, uz = (c.bz - c.az) / c.width;
+      w.x = c.ax + (c.bx - c.ax) * w.t + uz * w.side;
+      w.z = c.az + (c.bz - c.az) * w.t - ux * w.side;
+      w.heading = Math.atan2(ux * w.dir, uz * w.dir);
+      if (w.cooldown > 0) w.cooldown -= dt;
+      if (!player || w.state !== 'cross') continue;
+      const d = Math.hypot(w.x - player.x, w.z - player.z), kmh = player.speed * 3.6;
+      if (d > 12) { w.fined = false; w.thanked = false; w.brushed = null; continue; }
+      const crashed = player.controller?.isCrashed;
+      if (d < 1.0 && kmh > 8 && !(w.cooldown > 0) && !crashed) {
+        w.cooldown = 4; w.fined = true; w.brushed = null;
+        player.controller?.triggerCrash?.(10);
+        this.onFine?.('【重大交通違規：衝撞斑馬線行人！】', 2000, 2);
+      } else if (!w.fined && d < 3.0 && kmh > 18 && !crashed) {
+        // Not yielding is fined once the rider is past (so a hit is one fine, not two).
+        w.brushed = Math.min(w.brushed ?? d, d);
+      } else if (!w.fined && w.brushed != null && d > w.brushed + 0.6 && !crashed) {
+        w.fined = true; w.brushed = null;
+        this.onFine?.('【科技執法：未停讓行人穿越道行人】', 1200, 1);
+      } else if (!w.thanked && !w.fined && d > 1.35 && d < 4.2 && kmh < 4.5 && !crashed) {
+        w.thanked = true;
+        this.onCombo?.('【禮讓行人楷模】行人親切揮手致意！', 800);
+      }
+    }
+  }
+
+  // The nearest person on a crossing ahead of the rider, for the heads-up cue.
+  crosserAhead(player, range = 28) {
+    const fx = Math.sin(player.heading), fz = Math.cos(player.heading);
+    let best = null;
+    for (const w of this.crossers) {
+      if (w.state !== 'cross') continue;
+      const dx = w.x - player.position.x, dz = w.z - player.position.z;
+      const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+      if (along > 2 && along < range && side < 4 && (best === null || along < best)) best = along;
+    }
+    return best;
   }
 
   // player: { x, z, speed (m/s), controller } or null when the ride is paused.
@@ -248,6 +316,14 @@ export class RealTraffic {
           const gap = s - 1.2 - v.s;
           if (gap < -0.5 || gap > 22 || stop.state === 'GREEN' || (stop.state === 'YELLOW' && gap < 6)) continue;
           target = Math.min(target, Math.max(0, gap) * 0.8);
+        }
+        // Give way to people on a crossing just ahead (turning traffic meets them on its green).
+        for (const w of this.crossers) {
+          if (w.state !== 'cross') continue;
+          const rx = w.x - v.x, rz = w.z - v.z;
+          if (Math.abs(rx) > 12 || Math.abs(rz) > 12) continue;
+          const ahead = rx * v.dx + rz * v.dz, side = Math.abs(rx * -v.dz + rz * v.dx);
+          if (ahead > 0.5 && ahead < 7 + spec.length && side < 2.2) target = 0;
         }
         if (player) {
           const rx = player.x - v.x, rz = player.z - v.z;
@@ -298,6 +374,17 @@ export class RealTraffic {
       this.shirts.setMatrixAt(shown, o.matrix);
       this.bodies.setMatrixAt(shown, o.matrix);
       this.shirts.setColorAt(shown, this.walkerColors[i]);
+      shown++;
+    }
+    this.updateCrossers(dt, player);
+    for (const w of this.crossers) {
+      if (player && Math.abs(w.x - player.x) + Math.abs(w.z - player.z) > DRAW_RANGE) continue;
+      o.position.set(w.x, 0.06 + (w.state === 'cross' ? Math.abs(Math.sin(w.phase)) * 0.05 : 0), w.z);
+      o.rotation.set(0, w.heading, 0);
+      o.updateMatrix();
+      this.shirts.setMatrixAt(shown, o.matrix);
+      this.bodies.setMatrixAt(shown, o.matrix);
+      this.shirts.setColorAt(shown, w.color);
       shown++;
     }
     this.shirts.count = this.bodies.count = shown;
