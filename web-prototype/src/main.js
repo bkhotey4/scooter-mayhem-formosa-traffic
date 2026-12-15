@@ -28,7 +28,9 @@ import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
 import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
-import { CountyLandmark } from './models/CountyLandmarks.js';
+import { CountyLandmark, LIFT_ZONE } from './models/CountyLandmarks.js';
+import { DwellGate } from './game/DwellGate.js';
+import { ObservationDeck, DECK_FOG_DENSITY, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
@@ -461,6 +463,9 @@ class GameApp {
     this.landmark.setCounty(this.countySystem?.currentCounty?.id || 'TAIPEI');
     this.station = buildStation(this.scene, this.factory, countyPlaces(this.countySystem?.currentCounty?.id).city);
     this.stationGate = new StationGate();
+    this.liftGate = new DwellGate(LIFT_ZONE);
+    this.deck = new ObservationDeck();
+    occupancy.mark(LIFT_ZONE.x - LIFT_ZONE.r - 1, LIFT_ZONE.x + LIFT_ZONE.r + 6, LIFT_ZONE.z - LIFT_ZONE.r - 1, LIFT_ZONE.z + LIFT_ZONE.r + 1);
     for (const c of [this.landmark.collider, stationCollider(), yardCollider()]) {
       this.cityData.colliders.push(c);
       occupancy.mark(c.minX - 3, c.maxX + 3, c.minZ - 3, c.maxZ + 3);
@@ -529,6 +534,7 @@ class GameApp {
     const speedKmh = onFoot ? 0 : Math.abs(this.controller.getSpeedKmH());
     const prologue = !!this.taiwanSandbox?.prologueActive;
     if (!prologue && this.stationGate?.update(dt, pos, speedKmh)) this.openStationDialog();
+    if (!prologue && this.liftGate?.update(dt, pos, speedKmh)) this.openDeck();
 
     if (speedKmh <= this.streetChatter.maxSpeedKmh) {
       const people = (t?.pedestrians || []).map(p => p.pos);
@@ -558,6 +564,47 @@ class GameApp {
     const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     set('selected-map-label', `已選：${COUNTIES[cid].name}`);
     set('current-county', `📍 ${COUNTIES[cid].name}`);
+  }
+
+  // Landmark lift: the ride freezes and the camera goes up to the viewing deck.
+  openDeck() {
+    if (this.deck.active || !this.running || this.paused || this.stationOpen) return;
+    this.deck.start(this.countySystem?.currentCounty?.id);
+    this.controller.keys = {};
+    this.controller.speed = 0;
+    this.sound?.updateEngine(0, false);
+    this.sound?.playAppNotification?.();
+    document.body.classList.add('deck-view');
+    if (!this.deckCaptionEl && document.body?.append) {
+      this.deckCaptionEl = document.createElement('div');
+      this.deckCaptionEl.id = 'deck-caption';
+      this.deckCaptionEl.setAttribute('role', 'status');
+      const leave = () => this.closeDeck();
+      this.deckCaptionEl.addEventListener('click', leave);
+      document.body.append(this.deckCaptionEl);
+    }
+    if (this.deckCaptionEl) this.deckCaptionEl.textContent = `${deckCaption(this.deck.countyId)}　←→ 轉頭 · 按 Esc 或點這裡下樓`;
+  }
+
+  closeDeck() {
+    if (!this.deck?.active) return;
+    this.deck.stop();
+    this.controller.keys = {};
+    document.body.classList.remove('deck-view');
+    this.cameraHeading = this.controller.heading;
+    this.updateCamera(1);
+  }
+
+  // Called every frame after the sky has set the fog: move the camera and thin the haze.
+  updateDeckView(dt) {
+    if (!this.deck?.active) return;
+    const k = this.controller.keys || {};
+    const steer = (k.a || k.arrowleft ? 1 : 0) - (k.d || k.arrowright ? 1 : 0);
+    this.deck.update(dt, steer);
+    const pose = this.deck.pose();
+    this.camera.position.set(...pose.position);
+    this.camera.lookAt(...pose.target);
+    if (this.scene.fog?.density > DECK_FOG_DENSITY) this.scene.fog.density = DECK_FOG_DENSITY;
   }
 
   // Ticket board of the train station: pick a county and arrive there.
@@ -1394,6 +1441,12 @@ class GameApp {
       }
       if (this.stationOpen) {
         if (e.key === 'Escape') { e.preventDefault(); this.closeStationDialog(); }
+        return;
+      }
+      if (this.deck?.active) {
+        const key = e.key.toLowerCase();
+        if (['a', 'd', 'arrowleft', 'arrowright'].includes(key)) { this.controller.keys[key] = true; return; }
+        if (['escape', 'e', 'enter', ' '].includes(key)) { e.preventDefault(); this.closeDeck(); }
         return;
       }
       if (e.key === 'Escape') {
@@ -2956,7 +3009,7 @@ class GameApp {
       dt *= 0.35;
     }
     this.lastFrameTime = now;
-    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.deck?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
     this.updateAudioListener(dt, active);
     // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
     const menuUp = this.running && !active;
@@ -3124,6 +3177,7 @@ class GameApp {
       if (ratio) this.applyPixelRatio(ratio);
     }
 
+    this.updateDeckView(dt);
     // Pick up objects spawned after load (remote riders, events) every ~2 s.
     if (this.culler) {
       this.cullerCollectTimer = (this.cullerCollectTimer || 0) - dt;
