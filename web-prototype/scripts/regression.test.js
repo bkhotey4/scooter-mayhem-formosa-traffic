@@ -6010,3 +6010,53 @@ test('direction words and clocks in the script follow the map the story is on', 
   sb.initPrologue();
   assert.ok(Math.hypot(sb.footPos.x + 1.5, sb.footPos.z + 135.5) < 0.01, 'the avenue opening is where it was');
 });
+
+// --- Walk-in convenience store ---
+test('the shop visit keeps the player inside the room and out of the furniture', async () => {
+  const { ShopVisit, SHOP_ROOM, SHOP_SOLIDS, SHOP_DOOR, SHOP_COUNTER, SHOP_START, counterMenu } = await import('../src/game/ShopVisit.js');
+  const visit = new ShopVisit();
+  assert.equal(visit.zone, null);
+  assert.equal(visit.update(0.1, { move: 1 }), false, 'nothing moves before the visit starts');
+  assert.equal(visit.start({ id: 'seven_eleven' }), true);
+  assert.equal(visit.start({ id: 'other' }), false);
+  assert.equal(visit.zone, 'door', 'the player starts on the door mat');
+  const inside = s => Math.abs(visit.x - s.x) < s.halfX && Math.abs(visit.z - s.z) < s.halfZ;
+  // A long random walk never leaves the room or enters a solid.
+  let seed = 7;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+  let steps = 0;
+  for (let i = 0; i < 6000; i++) {
+    if (visit.update(1 / 30, { turn: rand() < 0.5 ? 1 : -1, move: rand() < 0.85 ? 1 : -1 })) steps++;
+    assert.ok(Math.abs(visit.x) < SHOP_ROOM.halfX && Math.abs(visit.z) < SHOP_ROOM.halfZ);
+    assert.ok(!SHOP_SOLIDS.some(inside), 'walked into furniture');
+  }
+  assert.ok(steps > 20, 'footsteps are reported while walking');
+  // Start, door and counter spots are free floor, and the counter can be reached.
+  for (const p of [SHOP_START, SHOP_DOOR, SHOP_COUNTER]) {
+    assert.ok(!SHOP_SOLIDS.some(s => Math.abs(p.x - s.x) < s.halfX + 0.3 && Math.abs(p.z - s.z) < s.halfZ + 0.3), 'a marked spot is blocked');
+  }
+  visit.stop(); visit.start({ id: 'seven_eleven' });
+  // Walk in, turn left towards the counter, and arrive.
+  for (let i = 0; i < 30; i++) visit.update(1 / 30, { move: 1 });
+  while (visit.heading > -Math.PI / 2 + 0.02) visit.update(1 / 30, { turn: -1 });
+  for (let i = 0; i < 400 && visit.zone !== 'counter'; i++) visit.update(1 / 30, { move: 1 });
+  assert.equal(visit.zone, 'counter');
+  const pose = visit.pose();
+  assert.ok(pose.position[1] > 1.4 && pose.position[1] < 1.8, 'eye height of a person');
+  const menu = counterMenu([{ id: 'a', name: '水', price: 50, buff: 'x', type: 'nitro' }, { id: 'b', name: '飯糰', price: 45, buff: 'y', type: 'durability' }]);
+  assert.deepEqual(menu.map(m => m.key), ['1', '2']);
+  assert.equal(menu[1].price, 45);
+  visit.stop();
+  assert.equal(visit.active, false);
+});
+
+test('the shop interior is two vertex-coloured meshes parked under the map', async () => {
+  const { shopInteriorGeometries, SHOP_ORIGIN } = await import('../src/models/ShopInteriorModel.js');
+  const { SHOP_ROOM } = await import('../src/game/ShopVisit.js');
+  const { body, glow } = shopInteriorGeometries();
+  for (const g of [body, glow]) { assert.ok(g.attributes.color); g.computeBoundingBox(); }
+  const tris = (body.attributes.position.count + glow.attributes.position.count) / 3;
+  assert.ok(tris < 16000, `interior is ${tris} triangles`);
+  assert.ok(body.boundingBox.max.x <= SHOP_ROOM.halfX + 0.3 && body.boundingBox.min.x >= -SHOP_ROOM.halfX - 0.3);
+  assert.ok(SHOP_ORIGIN.y < -100, 'far below the streets so the city never shows through');
+});
