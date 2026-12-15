@@ -860,6 +860,30 @@ export class TaiwanSandboxSystem {
   /**
    * Toggle on-foot or hijack nearby vehicle
    */
+  scooterRiderMesh() {
+    const mesh = this.controller.mesh;
+    return mesh?.getObjectByName('scooterRider') || mesh?.getObjectByName('rider') || null;
+  }
+
+  // A shop door or quest giver within reach of the walker.
+  nearInteractable() {
+    if (this.playerMode !== 'on_foot') return false;
+    const pos = this.footPos;
+    if (this.stores?.some(s => s.pos.distanceTo(pos) < 4.0)) return true;
+    return this.quests.some(q => q.pos.distanceTo(pos) < 4.0 && (!this.prologueActive || (this.prologueStage === 'find_ming' && q.id === 'ming_tea')));
+  }
+
+  // Touch players get one context button for F (get on/off) and E (talk/shop).
+  touchInteract() {
+    if (this.nearInteractable()) this.handleInteractKey();
+    else this.handleHijackOrDismount();
+  }
+
+  touchInteractLabel() {
+    if (this.playerMode !== 'on_foot') return '🚶 下車';
+    return this.nearInteractable() ? '💬 對話' : '🛵 上車';
+  }
+
   handleHijackOrDismount() {
     if (this.playerMode === 'driving') {
       // Dismount to on-foot
@@ -896,8 +920,8 @@ export class TaiwanSandboxSystem {
     this.footRider.rotation.y = this.footHeading;
     this.footRider.visible = true;
 
-    // Hide rider on scooter
-    const scooterRider = this.controller.mesh?.getObjectByName('scooterRider');
+    // Hide rider on scooter (the factory names it 'rider')
+    const scooterRider = this.scooterRiderMesh();
     if (scooterRider) scooterRider.visible = false;
 
     if (this.dom.btnHijack) this.dom.btnHijack.textContent = '🛵 上車 (F)';
@@ -928,7 +952,7 @@ export class TaiwanSandboxSystem {
     }
 
     // Restore rider on scooter
-    const scooterRider = this.controller.mesh?.getObjectByName('scooterRider');
+    const scooterRider = this.scooterRiderMesh();
     if (scooterRider) scooterRider.visible = true;
 
     // Remove hijacked car if any

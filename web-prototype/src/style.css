@@ -4257,3 +4257,11 @@ body.touch-enabled .pause-help-details { display: none; }
   .world-map-body aside h3 { font-size: 14px; margin: 0; }
   #exploration-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; font-size: 11.5px; }
 }
+
+/* Touch: reverse and the context button (下車 / 上車 / 對話) share the lower-left row. */
+.touch-left-sub { display: flex; gap: 8px; }
+.touch-left-sub .touch-reverse { flex: 1.5; width: auto; }
+.touch-interact { flex: 1; height: 44px; font-size: 12px; border-color: rgba(56, 189, 248, 0.6); color: #bae6fd; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled .touch-interact { height: 34px; }
+}

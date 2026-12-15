@@ -1009,6 +1009,8 @@ class GameApp {
           this.cycleVehicle();
         } else if (act === 'pause') {
           this.setPaused(true);
+        } else if (act === 'interact') {
+          this.taiwanSandbox?.touchInteract();
         }
         setTimeout(() => button.classList.remove('active'), 180);
       };
@@ -1262,6 +1264,13 @@ class GameApp {
     this.bannerTimer = setTimeout(() => {
       this.ui.countyBanner.classList.add('hidden');
     }, 3800);
+  }
+
+  // The touch context button reads 下車 / 上車 / 對話 for what F or E would do here.
+  updateTouchInteract() {
+    this.touchInteractBtn ||= document.querySelector('.touch-interact');
+    const label = this.taiwanSandbox?.touchInteractLabel?.();
+    if (this.touchInteractBtn && label && this.touchInteractBtn.textContent !== label) this.touchInteractBtn.textContent = label;
   }
 
   // Minimal HUD: optional panels show only while they matter (see HudFocus).
@@ -2581,6 +2590,7 @@ class GameApp {
       document.body.classList.toggle('in-ride', this.running);
     }
     if (this.running) this.updateHudFocus(dt, active);
+    if (this.running && document.body.classList.contains('touch-enabled')) this.updateTouchInteract();
     this.artDirection.update(dt, this.controller.position);
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);

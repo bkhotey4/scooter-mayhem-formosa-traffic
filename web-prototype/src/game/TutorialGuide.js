@@ -8,6 +8,7 @@ export const TUTORIAL_STEPS = [
     title: '移動',
     keys: ['W', 'A', 'S', 'D'],
     text: '走路（W 前進、S 後退、A/D 轉身），按住 Shift 衝刺。',
+    touch: { keys: ['催油門', '左轉', '右轉'], text: '按住「催油門」往前走，左右鍵轉身，「減速」後退。' },
     when: c => c.prologueStage === 'find_ming',
     done: c => c.walked > 6
   },
@@ -16,6 +17,7 @@ export const TUTORIAL_STEPS = [
     title: '對話',
     keys: ['E'],
     text: '靠近頭上有光柱的人，按 E 跟他說話。',
+    touch: { keys: ['對話'], text: '靠近頭上有光柱的人，按左下角「對話」跟他說話。' },
     when: c => c.prologueStage === 'find_ming' && c.mingDist < 6,
     done: c => c.prologueStage !== 'find_ming'
   },
@@ -24,6 +26,7 @@ export const TUTORIAL_STEPS = [
     title: '上車',
     keys: ['F'],
     text: '機車就在你面前，按 F 騎上車。',
+    touch: { keys: ['上車'], text: '機車就在你面前，按左下角「上車」騎上去。' },
     when: c => c.prologueStage === 'board_scooter',
     done: c => !c.prologueActive
   },
