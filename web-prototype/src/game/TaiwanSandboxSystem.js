@@ -43,6 +43,9 @@ export function forTouch(text, touch = typeof document !== 'undefined' && docume
     .replace(/按 \[F\] /, '按左下「上車」');
 }
 
+// Fastest the scooter may be rolling for F / the touch button to get the rider off.
+export const DISMOUNT_MAX_KMH = 10;
+
 // How far behind the parked scooter the player stands when the shift opens on foot.
 export const PROLOGUE_STAND_BACK = 2;
 
@@ -1229,7 +1232,13 @@ export class TaiwanSandboxSystem {
 
   handleHijackOrDismount() {
     if (this.playerMode === 'driving') {
-      // Dismount to on-foot
+      // Getting off needs the scooter (nearly) stopped: on a phone the button sits next to
+      // the brake, and a slip at full speed used to leave the rider standing in traffic.
+      const kmh = Math.abs(this.controller.getSpeedKmH?.() ?? 0);
+      if (kmh > DISMOUNT_MAX_KMH) {
+        this.showActionToast('🛑 先停車再下車！');
+        return;
+      }
       this.dismountToOnFoot();
     } else {
       // On foot: check if close to any vehicle to enter

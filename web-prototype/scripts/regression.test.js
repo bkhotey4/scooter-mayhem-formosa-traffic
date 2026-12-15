@@ -6922,3 +6922,21 @@ test('a boba order with a battered seal loses the fifth star even when nothing s
   boba.sealMaxHp = 300; boba.sealHp = 160;
   assert.equal(boba.getDeliveryResult().stars, 5, 'a reinforced seal is judged by its own percentage');
 });
+
+test('the rider cannot hop off a scooter that is still moving', async () => {
+  const { TaiwanSandboxSystem, DISMOUNT_MAX_KMH } = await import('../src/game/TaiwanSandboxSystem.js');
+  const c = controller();
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, c, null, null);
+  const said = []; sb.showActionToast = t => said.push(t); sb.speakVoice = () => {};
+  sb.playerMode = 'driving';
+  c.getSpeedKmH = () => 45;
+  sb.handleHijackOrDismount();
+  assert.equal(sb.playerMode, 'driving', 'a slip of the thumb at speed does nothing');
+  assert.match(said[0], /先停車/);
+  c.getSpeedKmH = () => -30;
+  sb.handleHijackOrDismount();
+  assert.equal(sb.playerMode, 'driving', 'nor while reversing fast');
+  c.getSpeedKmH = () => DISMOUNT_MAX_KMH - 1;
+  sb.handleHijackOrDismount();
+  assert.equal(sb.playerMode, 'on_foot', 'rolling to a stop is enough');
+});
