@@ -13,7 +13,7 @@ import {
 } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
-import { createTree } from '../../models/StreetArt.js';
+import { createTree } from '../../models/StreetsceneModels.js';
 import { scooterGeometry, SCOOTER_COLORS } from '../CityDressing.js';
 import { bakeGeometry, isMergeableMesh } from '../../models/Flatten.js';
 
@@ -164,7 +164,7 @@ export class RealDistrictCity {
     // The small interface main.js expects from CityGenerator.dressing.
     this.dressing = {
       setNeon: (m) => { if (this.facade) this.facade.emissiveIntensity = Math.max(0, Math.min(1.1, (m - 1.2) * 0.62)); },
-      setRain() {}, update() {}, checkCurbHits() {}, updateCurb() {}, finalize() {}
+      setRain() {}, update() {}, checkCurbHits() {}, updateCurb() {}, finalize() {}, updateScooterLod() {}, onDominoHit() {}, onDominoEnd() {}
     };
   }
 
@@ -219,6 +219,12 @@ export class RealDistrictCity {
       roadIndex: this.index,
       roadNameAt: (x, z) => this.index.nearest(x, z, 30, r => !!r.name)?.road.name || '',
       isRoad: (x, z) => !!grid.at(this.roadMask, x, z),
+      // For the route planner: 0 at a road's centre line to 1 at its edge, null off the road.
+      roadOffset: (x, z) => {
+        if (!grid.at(this.roadMask, x, z)) return null;
+        const near = this.index.nearest(x, z, 20);
+        return near ? Math.min(1, near.dist / (near.road.w / 2)) : 1;
+      },
       isBuilding: (x, z) => !!grid.at(this.buildingIds, x, z)
     };
   }
@@ -584,11 +590,15 @@ export class RealDistrictCity {
       }
     }
     for (const [x, z] of spots) this.colliders.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, type: 'box' });
-    const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-    for (const inst of tiledInstances(spots, bake(createTree()), treeMat, (obj, [x, z]) => {
-      const r = hash2(x, z, 5);
-      obj.rotation.y = r * 6.28; obj.scale.setScalar(1.1 + r * 0.7);
-    })) this.add(inst, 'realTrees');
+    // The shared street-tree models (one vertex-coloured mesh each), instanced per tile.
+    ['camphor', 'banyan', 'camphor'].forEach((kind, k) => {
+      const mesh = createTree({ kind, seed: 11 + k * 7 }).children[0];
+      const mine = spots.filter(([x, z]) => Math.floor(hash2(x, z, 9) * 3) % 3 === k);
+      for (const inst of tiledInstances(mine, mesh.geometry, mesh.material, (obj, [x, z]) => {
+        const r = hash2(x, z, 5);
+        obj.rotation.y = r * 6.28; obj.scale.setScalar(0.9 + r * 0.35);
+      })) this.add(inst, 'realTrees');
+    });
     this.treeCount = spots.length;
   }
 

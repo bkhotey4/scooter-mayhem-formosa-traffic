@@ -242,6 +242,9 @@ test('a new shift opens with an order straight up the road, not behind the rider
   const game = new GameMode(null, new BobaPhysics(null));
   game.initMissions(drops, { x: 0, z: -140, heading: 0 });
   assert.equal(game.currentTarget.name, 'ahead');
+  // A closer drop down a side lane loses to one on the rider's own road.
+  const withLane = [at(32, 60, 'side lane'), ...drops];
+  assert.equal(withLane[firstOrderAhead(withLane, { x: 0, z: -138, heading: 0 })].name, 'ahead');
 });
 
 test('left and right steering keys (A/D and Arrows) steer and lean accurately', () => {
@@ -543,9 +546,9 @@ test('stunt chain raises multiplier, banks bonus, and pays out only without a cr
   const events = [];
   game.onChainEvent = (type, data) => events.push({ type, ...data });
 
-  game.addCombo('A', 100);
-  game.addCombo('B', 100);
-  game.addCombo('C', 100);
+  game.addCombo('甩尾 A', 100);
+  game.addCombo('甩尾 B', 100);
+  game.addCombo('甩尾 C', 100);
   assert.equal(game.comboMultiplier, 2);
   assert.equal(game.score, 300);
   assert.equal(game.chainBank, 50 + 100);
@@ -556,8 +559,8 @@ test('stunt chain raises multiplier, banks bonus, and pays out only without a cr
   assert.equal(game.orderStuntCash, Math.floor(150 / 20));
   assert.equal(game.chainCount, 0);
 
-  game.addCombo('D', 100);
-  game.addCombo('E', 100);
+  game.addCombo('甩尾 D', 100);
+  game.addCombo('甩尾 E', 100);
   game.breakChain();
   assert.equal(events[1].type, 'broken');
   assert.equal(game.score, 650);
@@ -634,7 +637,78 @@ test('story director rings Ming after the first order and walks the quest chain,
   assert.equal(calls.length, 3, 'epilogue waits for a couple more orders after the finale');
   gameMode.ordersCompleted = 3; tick();
   assert.deepEqual(calls.at(-1), 'ch5_ring');
-  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch5_ring');
+  // Ending: one finished ring lap closes the story.
+  tick();
+  assert.equal(calls.length, 4, 'the ending waits for a ring lap');
+  story.ringRace = { laps: 1 };
+  tick();
+  assert.deepEqual(calls.at(-1), 'ch6_legend');
+  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch6_legend');
+  tick();
+  assert.equal(calls.length, 5, 'nothing rings after the ending');
+});
+
+test('a ring lap ridden before the epilogue skips straight to the ending', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
+  const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 4 };
+  const said = [];
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: { say: (who, text) => said.push([who, text]) }, sound: null });
+  story.tippedCounties = new Set(['TAIPEI']);
+  story.ringRace = { laps: 1 };
+  story.wait = () => Promise.resolve();
+  story.update(0.1, new THREE.Vector3());
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(story.chapterIdx, 4, 'finale rang');
+  gameMode.ordersCompleted = 5; story.callCooldown = 0;
+  story.update(0.1, new THREE.Vector3());
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(story.chapterIdx, 6, 'the ring call is skipped, the ending rings');
+  assert.equal(gameMode.totalEarnings, 3000);
+  assert.ok(said.some(([who]) => who.includes('阿強')), 'Ah-Qiang takes the phone in the ending');
+});
+
+test('quest runs talk on the way: halfway, near the end, or when late', async () => {
+  const { runChatterStage, runChatterLine, RUN_CHATTER } = await import('../src/game/StoryScript.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const said = new Set();
+  assert.equal(runChatterStage(0.2, 40, said), null);
+  assert.equal(runChatterStage(0.5, 30, said), 'mid'); said.add('mid');
+  assert.equal(runChatterStage(0.6, 25, said), null, 'each stage once');
+  assert.equal(runChatterStage(0.8, 20, said), 'near');
+  assert.equal(runChatterStage(0.3, 10, new Set()), 'hurry');
+  assert.equal(runChatterStage(0.5, 10, new Set(['hurry'])), null, 'no halfway line on top of the hurry line');
+  const p = storyPlaces('HUALIEN');
+  const race = { id: 'strong_race', npcName: '阿強' };
+  assert.equal(runChatterLine(race, p, 'mid').speaker, '阿強');
+  assert.notEqual(runChatterLine({ ...race, rematchRound: 1 }, p, 'mid').text, runChatterLine(race, p, 'mid').text);
+  assert.equal(runChatterLine({ id: 'ming_tea', rematchRound: 0 }, p, 'near').speaker, '表哥阿明（電話）');
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const text = JSON.stringify(Object.values(RUN_CHATTER).map(f => f(storyPlaces(id))));
+    assert.doesNotMatch(text, /西門町|台北|重慶南路|北門圓環|undefined/);
+  }
+});
+
+test('Ming texts once when the weather turns, after the first order', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { MING_REACTIONS, weatherReaction } = await import('../src/game/StoryScript.js');
+  assert.equal(weatherReaction({ id: 'DUSK' }), null);
+  assert.equal(weatherReaction({ night: true, rain: true, typhoon: true }), 'typhoon');
+  const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 0 };
+  const said = [];
+  const story = new StoryDirector({ sandbox: { quests: [], prologueActive: false }, gameMode, tutorial: { say: (who, text) => said.push(text) }, sound: null });
+  story.chapterIdx = 99;
+  story.tippedCounties = new Set(['TAIPEI']);
+  let mode = { night: true, rain: true };
+  story.weather = () => mode;
+  story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 0, 'quiet before the first order');
+  gameMode.ordersCompleted = 1;
+  story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [MING_REACTIONS(story.places).rain]);
+  mode = { night: true }; story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  mode = { night: true, rain: true }; story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [MING_REACTIONS(story.places).rain, MING_REACTIONS(story.places).night], 'rain is not repeated');
 });
 
 test('story script speaks every county\'s own place names', async () => {
@@ -694,7 +768,16 @@ test('Ming texts once about how the shift is going, between rides', async () => 
   gameMode.lastOrder = { stars: 5, orderType: 'rival', at: 4 };
   story.callCooldown = 0;
   story.update(0.1, new THREE.Vector3());
-  assert.equal(said.length, 1, 'each reaction plays once');
+  assert.deepEqual(said.at(-1), ['陌生來電', MING_REACTIONS(story.places).qiang_taunt_win.text], 'Ah-Qiang calls about it before the race');
+  story.callCooldown = 0;
+  story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 2, 'each reaction plays once');
+  quests[2].completed = true;
+  gameMode.lastFail = { reason: RIVAL_LINES.lost };
+  story.update(0.1, new THREE.Vector3());
+  story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 3, 'no taunt call once he has been beaten');
 });
 
 test('Ah-Qiang offers rematches on a shorter clock after the story race', async () => {
@@ -4185,16 +4268,21 @@ test('shophouse windows fill every floor and use no wireframe stand-ins', () => 
   tall.traverse(o => { if (o.isMesh) assert.ok(!o.material.wireframe); });
 });
 
-test('blade sign slots stay clear of window cages and balconies', () => {
-  for (const width of [12, 14, 15, 20]) {
-    const cols = width >= 14 ? 3 : 2, colW = width / cols, ww = Math.min(2.5, colW - 1.1);
-    const half = (ww + 0.8) / 2; // balcony, the widest window feature
-    for (const slot of bladeSignSlots(width)) {
-      for (let c = 0; c < cols; c++) {
-        const x = -width / 2 + colW * (c + 0.5);
-        assert.ok(Math.abs(slot - x) > half + 0.11, `width ${width}: slot ${slot} hits window ${x}`);
+test('blade sign slots stay clear of window cages and balconies', async () => {
+  const { lotUnits, windowColumns } = await import('../src/models/BuildingModels.js');
+  for (const width of [12, 14, 15, 17, 18, 20, 22]) {
+    const slots = bladeSignSlots(width);
+    assert.ok(slots.length >= 1, `width ${width} has somewhere to hang a sign`);
+    for (const unit of lotUnits(width)) {
+      const cols = windowColumns(unit.width), colW = unit.width / cols, ww = Math.min(2.5, colW - 1.1);
+      const half = (ww + 0.8) / 2; // balcony, the widest window feature
+      for (const slot of slots) {
+        for (let c = 0; c < cols; c++) {
+          const x = unit.x - unit.width / 2 + colW * (c + 0.5);
+          assert.ok(Math.abs(slot - x) > half + 0.11, `width ${width}: slot ${slot} hits window ${x}`);
+        }
+        assert.ok(Math.abs(slot) < width / 2 - 0.2, 'on the façade');
       }
-      assert.ok(Math.abs(slot) < width / 2 - 0.2, 'on the façade');
     }
   }
 });
@@ -4404,4 +4492,524 @@ test('pause menu puts resume first and keeps key help folded', () => {
   assert.ok(box.indexOf('btn-resume') < box.indexOf('pause-quick'), 'resume comes before settings');
   assert.match(box, /<details class="pause-help-details">/);
   assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
+});
+
+// ---- Street-following navigation (game/RoutePlanner.js) ----
+import { RoutePlanner, RouteGuide, nextTurn, guidanceText, pathLength, project } from '../src/game/RoutePlanner.js';
+
+function lCity() {
+  // An avenue up the middle (x=0), a cross street (z=0) and a side lane (x=40),
+  // with a building filling the corner block between them.
+  return new RoutePlanner({
+    bounds: { minX: -60, maxX: 60, minZ: -100, maxZ: 100 },
+    roads: [
+      { x1: 0, z1: -100, x2: 0, z2: 100, width: 12 },
+      { x1: -60, z1: 0, x2: 60, z2: 0, width: 12 },
+      { x1: 40, z1: -100, x2: 40, z2: 100, width: 8 }
+    ],
+    colliders: [
+      { minX: 8, maxX: 34, minZ: 8, maxZ: 100, type: 'wall' },
+      { minX: 8, maxX: 34, minZ: -100, maxZ: -8, type: 'wall' },
+      { minX: 2, maxX: 4, minZ: -40, maxZ: -38, type: 'box' }
+    ]
+  });
+}
+
+test('the route follows streets round a building instead of cutting through it', () => {
+  const planner = lCity();
+  const from = { x: 0, z: -80 };
+  const to = { x: 40, z: 60 };
+  const path = planner.plan(from, to);
+  assert.ok(path, 'a route exists');
+  assert.deepEqual(path[0], from);
+  assert.deepEqual(path[path.length - 1], to);
+  // Every sampled point stays out of the corner buildings.
+  for (let s = 0; s < pathLength(path); s += 1) {
+    let acc = 0;
+    for (let i = 1; i < path.length; i++) {
+      const len = Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+      if (s <= acc + len) {
+        const t = (s - acc) / len;
+        const x = path[i - 1].x + (path[i].x - path[i - 1].x) * t;
+        const z = path[i - 1].z + (path[i].z - path[i - 1].z) * t;
+        assert.ok(!(x > 8 && x < 34 && Math.abs(z) > 8), `route enters a building at ${x.toFixed(1)},${z.toFixed(1)}`);
+        break;
+      }
+      acc += len;
+    }
+  }
+  assert.ok(pathLength(path) > Math.hypot(40, 140), 'longer than the straight line through the block');
+  assert.ok(pathLength(path) < 200, 'but not a detour');
+});
+
+test('turn calls match the rider: +X is on the left when heading +Z', () => {
+  const planner = lCity();
+  const path = planner.plan({ x: 0, z: -80 }, { x: 40, z: 60 });
+  const first = nextTurn(path, 0);
+  assert.equal(first.side, 'left', 'riding +Z, the cross street toward +X is a left turn');
+  assert.ok(first.dist > 60 && first.dist < 95, `first turn near the junction, got ${first.dist}`);
+  // Once on the cross street heading +X, the lane toward +Z is a right turn.
+  const onCross = project(path, { x: 20, z: 0 });
+  assert.ok(onCross.dist < 6);
+  assert.equal(nextTurn(path, onCross.s).side, 'right');
+  // A straight run has no turn.
+  assert.equal(nextTurn(planner.plan({ x: 0, z: -80 }, { x: 0, z: 80 }), 0), null);
+});
+
+test('guidance line: straight, turn distance, U-turn and arrival', () => {
+  const planner = lCity();
+  const guide = new RouteGuide(planner);
+  const target = { x: 40, z: 60 };
+  guide.update(0.1, { x: 0, z: -80 }, target);
+  const base = { radius: 3.5, speed: 8, guide };
+  assert.match(guidanceText({ ...base, distance: 150, heading: 0 }), /^直走 \d+m 後左轉$/);
+  assert.match(guidanceText({ ...base, distance: 150, heading: Math.PI }), /後方/);
+  guide.update(0.1, { x: 0, z: -20 }, target);
+  assert.equal(guidanceText({ ...base, distance: 90, heading: 0 }), '前方路口左轉');
+  assert.match(guidanceText({ ...base, distance: 10, heading: 0 }), /附近/);
+  assert.match(guidanceText({ ...base, distance: 2, heading: 0 }), /煞車停穩/);
+  assert.match(guidanceText({ ...base, distance: 2, speed: 0, heading: 0 }), /正在交貨/);
+  const straight = new RouteGuide(planner);
+  straight.update(0.1, { x: 0, z: -80 }, { x: 0, z: 80 });
+  assert.match(guidanceText({ ...base, guide: straight, distance: 160, heading: 0 }), /直走/);
+  assert.doesNotMatch(guidanceText({ ...base, guide: straight, distance: 160, heading: 0 }), /轉/);
+});
+
+test('the route replans when the rider leaves it and survives a walled-in target', () => {
+  const planner = lCity();
+  const guide = new RouteGuide(planner);
+  const target = { x: 40, z: 60 };
+  guide.update(0.1, { x: 0, z: -80 }, target);
+  const before = guide.path;
+  guide.update(1, { x: 0, z: -60 }, target);
+  assert.equal(guide.path, before, 'still on route: no replan');
+  guide.update(1, { x: 40, z: -60 }, target);
+  assert.notEqual(guide.path, before, 'off route: replanned');
+  assert.equal(nextTurn(guide.path, 0), null, 'from the side lane it is straight ahead');
+  // A target inside a wall snaps to the nearest open cell rather than failing.
+  assert.ok(planner.plan({ x: 0, z: -80 }, { x: 10, z: 40 }));
+});
+
+test('police: one fine per pedestrian hit, cruiser starts behind the rider, pulling over ends it cheaply', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), null, null);
+  traffic.pursuitCruiser = new THREE.Group();
+  const fines = [];
+  traffic.onFineEvent = (reason, amount) => fines.push([reason, amount]);
+
+  // Touching a crosswalk pedestrian for many frames is a single violation.
+  const c = controller();
+  c.position.set(0, 0, 50);
+  c.speed = 3;
+  traffic.pedestrians.push({ mesh: new THREE.Group(), pos: new THREE.Vector3(0.3, 0, 50), dir: 1, speed: 0, fineAwarded: true, yieldAwarded: true });
+  c.triggerCrash = () => {};
+  for (let i = 0; i < 30; i++) traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(fines.filter(f => f[0].includes('衝撞斑馬線')).length, 1);
+  assert.equal(traffic.pursuitActive, true, 'hitting a pedestrian on the avenue starts a chase');
+  assert.ok(Math.abs(traffic.pursuitPos.z - (50 - 32)) < 8, `cruiser pulls out just behind the rider, got z=${traffic.pursuitPos.z.toFixed(0)}`);
+
+  // Rider stops as told: a $300 ticket, no ramming, chase over.
+  fines.length = 0;
+  traffic.pedestrians.length = 0;
+  c.speed = 0;
+  let rammed = false;
+  c.triggerCrash = () => { rammed = true; };
+  for (let i = 0; i < 600 && traffic.pursuitActive; i++) traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(traffic.pursuitActive, false);
+  assert.equal(rammed, false);
+  assert.deepEqual(fines.map(f => f[1]), [300]);
+  assert.equal(traffic.wantedHeat, 0);
+
+  // Off the avenue the chase waits instead of being "escaped" for free.
+  let combos = 0;
+  traffic.onComboEvent = () => combos++;
+  c.position.set(40, 0, 60);
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  traffic.addWantedHeat(2);
+  for (let i = 0; i < 600; i++) traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(traffic.pursuitActive, false);
+  assert.equal(combos, 0, 'no free "lost the police" combo');
+
+  // A first-delivery rider is noticed (one star) but never chased.
+  traffic.wantedHeat = 0;
+  traffic.policeLenient = true;
+  c.position.set(0, 0, 0);
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  traffic.addWantedHeat(2);
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(traffic.wantedHeat, 1);
+  assert.equal(traffic.pursuitActive, false);
+});
+
+test('daily challenge progress never shows a negative amount', async () => {
+  const { ShiftManager } = await import('../src/game/ShiftManager.js');
+  const shift = new ShiftManager({ date: new Date(2026, 11, 15) });
+  shift.challenge = { id: 't', desc: 't', target: 3000, money: true, reward: 1, progress: () => -500 };
+  assert.equal(shift.challengeProgress, 0);
+});
+
+test('on-foot hints name the touch button instead of keyboard keys on phones', async () => {
+  const { forTouch } = await import('../src/game/TaiwanSandboxSystem.js');
+  const banner = '🛵 表哥的勁戰就在你面前，鑰匙已經插好了！按 [F] 騎上車！';
+  assert.equal(forTouch(banner, false), banner);
+  assert.equal(forTouch(banner, true), '🛵 表哥的勁戰就在你面前，鑰匙已經插好了！按左下「上車」騎上車！');
+  for (const t of ['🚶 請走到車輛旁邊再按 [F] 上車！', '🚶 已下車！使用 W/A/S/D 步行，Shift 跑步，靠近車輛按 [F] 上車！', '🔑 拿到機車鑰匙與 $500 零用錢！走回停車處按 [F] 發動機車！']) {
+    assert.doesNotMatch(forTouch(t, true), /\[F\]|W\/A\/S\/D/);
+  }
+});
+
+test('street encounters score points but only tricks build the chain and buy time', async () => {
+  const { isTrick } = await import('../src/game/ComboRules.js');
+  for (const t of ['擦身而過・尾流加速！', '🔄 待轉大富翁・待轉格極限甩尾！', '【禮讓行人楷模】行人親切揮手致意！', '神之翹孤輪極限壓尾！', '🚀 台灣路面起飛！完美滯空落地！', '喇叭逼退惡犬！']) {
+    assert.equal(isTrick(t), true, t);
+  }
+  for (const t of ['熱情土窯雞打招呼！', '【後座乘客趕高鐵】運將油門踩到底！', '【粉紅超跑神力加持】媽祖保庇大吉！', '【飛越減速丘】底盤狂震！', '飛越施工鋼板！', '【台灣高鐵音速超頻同騎】700T 子彈列車呼嘯破風！音速同騎極限狂飆！', '【切入東側夜市後巷】美食街飄香！', '【廟埕百鴿齊飛】劃破天際極限穿梭！']) {
+    assert.equal(isTrick(t), false, t);
+  }
+  const game = new GameMode(null, new BobaPhysics(null));
+  game.initMissions([{ pos: new THREE.Vector3(0, 0, 100), name: 'x' }]);
+  game.startDelivery();
+  const time = game.timeRemaining;
+  const popups = [];
+  game.onComboPopup = (title, pts, mult) => popups.push([title, pts, mult]);
+  game.addCombo('【粉紅超跑神力加持】媽祖保庇大吉！', 1500);
+  game.addCombo('熱情土窯雞打招呼！', 400);
+  assert.equal(game.chainCount, 0, 'riding past things starts no chain');
+  assert.equal(game.chainBank, 0);
+  assert.equal(game.timeRemaining, time, 'and buys no time');
+  assert.equal(game.score, 1900, 'but still scores');
+  assert.equal(popups.length, 2);
+  assert.equal(popups[0][2], undefined, 'shown as a plain notice, not a chain beat');
+  game.addCombo('擦身而過・尾流加速！', 180);
+  game.addCombo('【後座乘客趕高鐵】運將油門踩到底！', 350);
+  game.addCombo('神之翹孤輪極限壓尾！', 600);
+  assert.equal(game.chainCount, 2, 'an encounter in between neither adds to nor breaks the chain');
+  assert.ok(game.timeRemaining > time);
+});
+
+test('the story is saved and picked up again in a new session', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { RESUME_LINE } = await import('../src/game/StoryScript.js');
+  const data = new Map();
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  const mkQuests = () => ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: false, pos: new THREE.Vector3() }));
+  const mk = (quests, gameMode, said = []) => {
+    const applied = [];
+    const story = new StoryDirector({ sandbox: { quests, prologueActive: false, applyRematch: q => applied.push(q.id) }, gameMode, tutorial: { say: (who, text) => said.push(text) }, sound: null, storage });
+    story.startCall = ch => { story.activeObjective = ch.questId ? ch : null; };
+    return { story, applied };
+  };
+  const q1 = mkQuests();
+  const a = mk(q1, { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 1 }).story;
+  a.update(1, new THREE.Vector3()); // ch1 rings
+  q1[0].completed = true; a.update(1, new THREE.Vector3()); // ch2 rings
+  q1[1].completed = true; q1[1].rematchRound = 2;
+  a.update(1, new THREE.Vector3()); // ch3 rings
+  a.update(1, new THREE.Vector3());
+  assert.equal(a.chapterIdx, 3);
+
+  const q2 = mkQuests(), said = [];
+  const { story: b, applied } = mk(q2, { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 0 }, said);
+  assert.equal(b.chapterIdx, 3, 'chapter carried over');
+  assert.deepEqual(q2.map(q => q.completed), [true, true, false]);
+  assert.equal(q2[1].rematchRound, 2);
+  assert.deepEqual(applied, ['xiaomei_betelnut'], 'repeat runs are set up again');
+  assert.equal(b.activeObjective?.id, 'ch3_race', 'the open objective is back without replaying the call');
+  b.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [RESUME_LINE(b.script(b.activeObjective).objective)], 'Ming says where things stand, once');
+
+  b.resetProgress();
+  assert.equal(mk(mkQuests(), { state: 'DELIVERING', ordersCompleted: 0 }).story.chapterIdx, 0);
+  data.set('formosa.story.v1', '{broken');
+  assert.equal(mk(mkQuests(), { state: 'DELIVERING', ordersCompleted: 0 }).story.chapterIdx, 0, 'a broken save starts over');
+});
+
+test('Ah-Qiang rides the race clock up the northbound lane', async () => {
+  const { racePacerPos } = await import('../src/game/StoryScript.js');
+  const start = { x: 6.5, z: 110 }, target = { x: 0, z: -212 };
+  assert.deepEqual(racePacerPos(start, target, 0), { x: 6.5, z: 110 });
+  const mid = racePacerPos(start, target, 0.5);
+  assert.equal(mid.x, 3);
+  assert.equal(mid.z, -51);
+  assert.deepEqual(racePacerPos(start, target, 1.4), { x: 3, z: -212 }, 'he waits at the finish');
+});
+
+test('Ah-Qiang swerves around traffic, pauses at a red, and gets back on the clock', async () => {
+  const { createPacer, stepPacer } = await import('../src/game/RacePacer.js');
+  const start = { x: 6.5, z: 110 }, finishZ = -212, limit = 50, base = (110 - finishZ) / limit;
+  const run = (blockers, signals, until = limit) => {
+    const p = createPacer(start);
+    const log = { minGap: Infinity, stops: 0, lanes: new Set() };
+    let wasStopped = false;
+    for (let t = 0; t < until; t += 1 / 60) {
+      const clockZ = start.z + (finishZ - start.z) * Math.min(1, t / limit);
+      stepPacer(p, 1 / 60, { clockZ, finishZ, base, blockers, signals });
+      for (const b of blockers) if (Math.abs(b.z - p.z) < 2.2) log.minGap = Math.min(log.minGap, Math.abs(b.x - p.x));
+      if (p.stopped && !wasStopped) log.stops++;
+      wasStopped = p.stopped;
+      log.lanes.add(p.lane);
+    }
+    return { p, log };
+  };
+  const clear = run([], []);
+  assert.ok(Math.abs(clear.p.z - finishZ) < 1, 'on an empty road he arrives with the clock');
+  assert.equal(clear.p.x, 3);
+
+  const parked = run([{ x: 3, z: 40 }, { x: 3.4, z: -120 }], []);
+  assert.ok(parked.log.minGap > 1.5, `passes beside parked cars, not through them (${parked.log.minGap})`);
+  assert.ok(parked.log.lanes.size > 1);
+  assert.equal(parked.p.lane, 3, 'returns to his lane');
+
+  const red = run([], [{ z: 90, state: 'RED' }, { z: 0, state: 'GREEN' }, { z: -90, state: 'YELLOW' }]);
+  assert.equal(red.log.stops, 2, 'stops to look at the red and the yellow, not at the green');
+  assert.ok(Math.abs(red.p.z - finishZ) < 2, 'and still makes the clock');
+
+  const jam = run([-3.2, -1.2, 1.1, 3, 4.9].map(x => ({ x, z: 60 })), [], 9);
+  assert.ok(jam.p.z > 62, 'waits behind a wall of cars while he can afford to');
+});
+
+test('restarting the story clears the save, the chapters and the quests', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const data = new Map();
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  let reset = 0;
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
+  const sandbox = { quests, prologueActive: false, resetQuests: () => { reset++; quests.forEach(q => { q.completed = false; }); } };
+  const story = new StoryDirector({ sandbox, gameMode: { state: 'SUMMARY', ordersCompleted: 5 }, tutorial: null, sound: null, storage });
+  story.chapterIdx = 4; story.ordersAtFinale = 3; story.said = new Set(['rain']);
+  story.update(1, new THREE.Vector3());
+  assert.ok(data.has('formosa.story.v1'));
+  story.restart();
+  assert.equal(reset, 1);
+  assert.equal(story.chapterIdx, 0);
+  assert.equal(story.said.size, 0);
+  assert.equal(data.has('formosa.story.v1'), false);
+  assert.equal(new StoryDirector({ sandbox, gameMode: { state: 'SUMMARY', ordersCompleted: 0 }, tutorial: null, sound: null, storage }).chapterIdx, 0);
+});
+
+test('Audio pass 6: traffic voices, song form and crash strength', async () => {
+  const { nearbyVehicles, assignVoiceSlots, TRAFFIC_TIMBRE, TRAFFIC_VOICES } = await import('../src/audio/Ambience.js');
+  const { songSection, SONG_BARS, CityPopBGM } = await import('../src/audio/CityPopBGM.js');
+  const { crashImpact } = await import('../src/audio/SoundManager.js');
+
+  // The three closest vehicles are heard, nearest first, each with its own kind.
+  const car = (x, z, extra = {}) => ({ mesh: { position: { x, z }, visible: true }, ...extra });
+  const bus = car(6, 0);
+  const scooter = car(0, 3);
+  const traffic = {
+    tourBuses: [bus],
+    commuterScooters: [scooter, car(0, 15), car(0, 18), car(0, 2, { crashed: true })],
+    weddingCars: [car(-9, 0), car(0, 80), car(NaN, 1)]
+  };
+  const outer = { kinds: [
+    { spec: { radius: 0.6 }, items: [{ lane: { vertical: true, fixed: 1, dir: 1 }, s: 4 }, { lane: null, s: 0 }] },
+    { spec: { radius: 1.2 }, items: [{ lane: { vertical: false, fixed: 60, dir: 1 }, s: 0 }] }
+  ] };
+  const near = nearbyVehicles(traffic, { x: 0, z: 0 }, 0, ['tourBuses', 'commuterScooters', 'weddingCars'], outer);
+  assert.equal(near.length, TRAFFIC_VOICES);
+  assert.deepEqual(near.map(v => v.kind), ['scooter', 'scooter', 'heavy']);
+  assert.equal(near[0].ref, scooter, 'crashed scooter at 2 m is skipped, the one at 3 m is nearest');
+  assert.equal(near[1].ref, outer.kinds[0].items[0], 'outer-district scooters are heard too');
+  assert.ok(near[2].ref === bus && near[2].side < -0.9 && near[2].heavy, 'bus at +X pans left');
+  assert.deepEqual(nearbyVehicles(traffic, { x: 500, z: 500 }, 0, ['tourBuses'], outer), []);
+  for (const v of near) assert.ok(TRAFFIC_TIMBRE[v.kind]);
+  assert.ok(TRAFFIC_TIMBRE.heavy.hz[1] < TRAFFIC_TIMBRE.car.hz[1] && TRAFFIC_TIMBRE.car.hz[1] < TRAFFIC_TIMBRE.scooter.hz[0], 'bigger vehicles sound lower');
+
+  // A vehicle keeps its voice while it stays in range; newcomers take free voices.
+  const a = { ref: 'a' }, b = { ref: 'b' }, c = { ref: 'c' }, d = { ref: 'd' };
+  let slots = assignVoiceSlots([null, null, null], [a, b]);
+  assert.deepEqual(slots, [a, b, null]);
+  slots = assignVoiceSlots(['a', 'b', null], [b, c, a]);
+  assert.deepEqual(slots, [a, b, c], 'reordering by distance does not move voices');
+  slots = assignVoiceSlots(['a', 'b', 'c'], [c, d]);
+  assert.deepEqual(slots, [d, null, c], 'a departed vehicle frees its voice for the next one');
+
+  // Song form: verse, verse + hook, bridge (quiet first half), last verse with the bell.
+  assert.equal(SONG_BARS, 64);
+  assert.deepEqual([0, 16, 32, 48].map(bar => songSection(bar).name), ['A', 'A', 'B', 'A']);
+  assert.equal(songSection(3).hook, false);
+  assert.ok(songSection(20).hook && !songSection(20).bell && songSection(50).bell);
+  assert.ok(songSection(33).breakdown && !songSection(41).breakdown && !songSection(1).breakdown);
+  assert.ok(songSection(7).fill && songSection(47).fill && !songSection(6).fill);
+  assert.equal(songSection(64 + 35).chordIndex, 1, 'the song loops');
+  // Stepping the intensity up queues a cymbal accent, stepping down does not.
+  const bgm = new CityPopBGM(null, null, null);
+  bgm.playing = true;
+  bgm.setIntensity(0);
+  assert.ok(!bgm.accent);
+  bgm.setIntensity(2);
+  assert.equal(bgm.accent, true);
+
+  // Crash strength is clamped to the range the sound is tuned for.
+  assert.equal(crashImpact(0), 0.35);
+  assert.equal(crashImpact(9), 1.4);
+  assert.equal(crashImpact(undefined), 1);
+  assert.equal(crashImpact(0.8), 0.8);
+});
+
+test('Audio pass 7: traffic revs with road speed, honk-backs and crossing chirps', async () => {
+  const { trafficRev, crossingCue, nearbyVehicles, CROSSING_RANGE } = await import('../src/audio/Ambience.js');
+  const { pickHonkBack, TRAFFIC_HORNS, HONK_BACK_GAP, SoundManager } = await import('../src/audio/SoundManager.js');
+
+  // A vehicle waiting at a light idles low and quiet with no tyre noise; at speed it revs.
+  const idle = trafficRev(0), cruise = trafficRev(12);
+  assert.equal(idle.tyre, 0);
+  assert.ok(idle.pitch < cruise.pitch && idle.level < cruise.level && cruise.tyre === 1);
+  assert.ok(trafficRev(100).pitch <= 1.25, 'pitch is capped');
+  assert.ok(trafficRev(NaN).tyre > 0, 'unknown speed is treated as moving');
+
+  // Scan results carry world positions so voices can measure speed and horns can be placed.
+  const near = nearbyVehicles({ tourBuses: [{ mesh: { position: { x: 6, z: 2 }, visible: true } }] }, { x: 0, z: 0 }, 0, ['tourBuses']);
+  assert.deepEqual([near[0].x, near[0].z, near[0].kind], [6, 2, 'heavy']);
+
+  // Honk-back: nearest vehicle in range, only some of the time, never in quick succession.
+  const list = [{ ref: 1, kind: 'scooter', dist: 6, x: 1, z: 6 }, { ref: 2, kind: 'heavy', dist: 12, x: 0, z: 12 }];
+  assert.equal(pickHonkBack(list, 99, 0.1).ref, 1);
+  assert.equal(pickHonkBack(list, 99, 0.9), null, 'most honks go unanswered');
+  assert.equal(pickHonkBack(list, HONK_BACK_GAP - 0.1, 0.1), null);
+  assert.equal(pickHonkBack([{ ref: 3, kind: 'car', dist: 20, x: 0, z: 20 }], 99, 0.1), null, 'too far to bother');
+  assert.equal(pickHonkBack([], 99, 0.1), null);
+  for (const kind of ['scooter', 'trike', 'car', 'sports', 'heavy']) assert.ok(TRAFFIC_HORNS[kind].beeps.length);
+  assert.ok(TRAFFIC_HORNS.heavy.hz[0] < TRAFFIC_HORNS.car.hz[0] && TRAFFIC_HORNS.car.hz[0] < TRAFFIC_HORNS.scooter.hz[0]);
+
+  // Crossing chirp: nearest red signal in range, louder when closer, hurried near the end.
+  const signals = [
+    { x: 0, z: 0, state: 'GREEN', timer: 9 },
+    { x: 0, z: 90, state: 'RED', timer: 20 },
+    { x: 0, z: -90, state: 'RED', timer: 3 }
+  ];
+  assert.equal(crossingCue(signals, { x: 0, z: 0 }), null, 'green light and far reds are silent');
+  const slow = crossingCue(signals, { x: 0, z: 70 });
+  assert.ok(slow && slow.z === 90 && slow.interval > 1);
+  const closer = crossingCue(signals, { x: 0, z: 85 });
+  assert.ok(closer.level > slow.level && closer.level <= 1);
+  const hurry = crossingCue(signals, { x: 0, z: -80 });
+  assert.ok(hurry.interval < 0.5, 'last seconds of red chirp faster');
+  assert.equal(crossingCue(signals, { x: 0, z: 90 + CROSSING_RANGE }), null);
+  assert.equal(crossingCue(null, { x: 0, z: 0 }), null);
+
+  // The manager chirps on the cue's rhythm and stops when the light turns green.
+  const sm = new SoundManager();
+  sm.listener = { pos: { x: 0, z: 85 }, heading: 0 };
+  const chirps = [];
+  sm.playAt = (pos, method, level, fast) => chirps.push([method, fast]);
+  for (let k = 0; k < 60; k++) sm.updateCrossing(0.05, signals); // 3 s
+  assert.ok(chirps.length >= 2 && chirps.length <= 4, `slow chirps in 3 s: ${chirps.length}`);
+  assert.deepEqual(chirps[0], ['playCrossingChirp', false]);
+  chirps.length = 0;
+  signals[1].state = 'GREEN';
+  for (let k = 0; k < 60; k++) sm.updateCrossing(0.05, signals);
+  assert.equal(chirps.length, 0);
+});
+
+test('moving props merge look-alike paints into one vertex-coloured mesh', async () => {
+  const THREE = await import('three');
+  const { flattenRigid } = await import('../src/models/Flatten.js');
+  const { vertexLook } = await import('../src/city/StreetLife.js');
+  const shared = new THREE.MeshStandardMaterial({ color: 0x111111 });
+  const root = new THREE.Group();
+  const add = (material, x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material); m.position.x = x; root.add(m); return m; };
+  add(new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.3 }), 0);
+  add(new THREE.MeshStandardMaterial({ color: 0x00ff00, roughness: 0.8, emissive: 0x222222 }), 2);
+  add(shared, 4);
+  add(new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }), 6);
+  const lamp = add(new THREE.MeshStandardMaterial({ color: 0x0000ff }), 8);
+  lamp.name = 'blinker';
+  flattenRigid(root, [], { look: vertexLook([shared]) });
+  const meshes = root.children.filter(o => o.isMesh);
+  assert.equal(meshes.length, 4, 'two paints merged; runtime-shared, transparent and named parts stay apart');
+  const baked = meshes.find(o => o.material.vertexColors);
+  assert.ok(baked.geometry.attributes.color && baked.geometry.attributes.surfaceRM, 'colour and finish are baked per vertex');
+  assert.ok(meshes.some(o => o.material === shared) && meshes.includes(lamp));
+});
+
+test('parked scooters: detailed model stays light and distant rows use the block model', async () => {
+  const { scooterGeometry, scooterFarGeometry } = await import('../src/city/CityDressing.js');
+  const tris = g => g.attributes.position.count / 3;
+  assert.ok(tris(scooterGeometry()) <= 420, `detailed parked scooter is ${tris(scooterGeometry())} triangles`);
+  assert.ok(tris(scooterFarGeometry()) <= 150, 'far model is the cheap one');
+});
+
+test('street trees stay one light mesh each and junction faces follow the avenue phase', async () => {
+  const { createTree, junctionPhases } = await import('../src/models/StreetsceneModels.js');
+  for (const kind of ['banyan', 'camphor', 'palm']) {
+    const tree = createTree({ kind, seed: 3 });
+    const meshes = [];
+    tree.traverse(o => { if (o.isMesh) meshes.push(o); });
+    assert.equal(meshes.length, 1, `${kind} is a single mesh`);
+    const tris = meshes[0].geometry.attributes.position.count / 3;
+    assert.ok(tris > 150 && tris < 1300, `${kind} triangle budget (${tris})`);
+  }
+  // Avenue red: the cross street runs, then clears on yellow; walkers cross the avenue.
+  assert.deepEqual(junctionPhases('RED', 20), { main: 'RED', mainCount: 20, cross: 'GREEN', crossCount: 16, pedX: 16, pedZ: null });
+  assert.equal(junctionPhases('RED', 2).cross, 'YELLOW');
+  assert.equal(junctionPhases('RED', 2).pedX, null);
+  // Avenue green or yellow: the cross street and the walkers over the avenue hold.
+  const green = junctionPhases('GREEN', 10);
+  assert.deepEqual([green.cross, green.pedX, green.pedZ], ['RED', null, 10]);
+  assert.deepEqual([junctionPhases('YELLOW', 3).cross, junctionPhases('YELLOW', 3).pedZ], ['RED', null]);
+});
+
+test('day clock: clear modes follow the time of day, rainy modes hold it, and the sky palette drives light and fog', async () => {
+  const THREE = await import('three');
+  const { TimeWeatherSystem, TIME_MODES, clearModeForHour, clockRate, SECONDS_PER_GAME_HOUR } = await import('../src/game/TimeWeatherSystem.js');
+  const { clearPalette, weatherPalette, horizonColor, sunElevationAt } = await import('../src/game/SkyAtmosphere.js');
+
+  assert.ok(sunElevationAt(12) > 60, 'noon sun is high');
+  assert.ok(sunElevationAt(0) < -30, 'midnight sun is far below the horizon');
+  assert.ok(Math.abs(sunElevationAt(5.7)) < 3 && Math.abs(sunElevationAt(18.3)) < 3, 'sunrise ~05:40 and sunset ~18:20');
+  assert.deepStrictEqual([5.5, 12, 17, 23, 2].map(clearModeForHour), ['DAWN', 'DAY', 'DUSK', 'MIDNIGHT', 'MIDNIGHT']);
+
+  const noon = clearPalette(12), night = clearPalette(0), sunset = clearPalette(18.2);
+  assert.ok(noon.sunInt > 3 && night.sunInt < 0.8, 'sunlight is strong at noon and weak at night');
+  assert.ok(night.stars > 0.9 && noon.stars === 0, 'stars only at night');
+  assert.ok(night.cityGlow === 1 && noon.cityGlow === 0, 'street light only enters the reflection map after dark');
+  assert.ok(night.moonDir.y > 0.3 && night.lightDir.y >= 0.52, 'the moon is up at night and lights the street from above');
+  assert.ok(night.fogDensity <= 0.012 && noon.fogDensity >= 0.006, 'fog stays inside the range the distance culler was tuned for');
+  // Fog takes the horizon colour of the direction looked at: warmer towards the setting sun.
+  const toward = horizonColor(sunset, sunset.sunDir.x, sunset.sunDir.z);
+  const away = horizonColor(sunset, -sunset.sunDir.x, -sunset.sunDir.z);
+  assert.ok(toward.r - toward.b > away.r - away.b + 0.1, 'sunset haze is warm towards the sun');
+  assert.ok(Math.abs(away.r - sunset.horizon.r) < 1e-6, 'haze away from the sun is the plain horizon colour');
+  const typhoon = weatherPalette('TYPHOON', 21);
+  assert.strictEqual(typhoon.fogDensity, TIME_MODES.TYPHOON.fogDensity, 'typhoon keeps its thick fog');
+  assert.ok(typhoon.coverage === 1 && typhoon.sunDisc === 0 && typhoon.stars === 0, 'typhoon sky is fully overcast');
+
+  const scene = { background: new THREE.Color(), fog: new THREE.FogExp2(0, 0.01) };
+  const sun = new THREE.DirectionalLight(), amb = new THREE.AmbientLight();
+  const heard = [], modes = [];
+  const tws = new TimeWeatherSystem(scene, sun, amb, { setWeather: id => heard.push(id) });
+  tws.onModeChange = m => modes.push(m.id);
+  tws.setMode('DUSK');
+  assert.strictEqual(tws.hour, TIME_MODES.DUSK.hour);
+  // Ride until after sunset: the mode becomes night on its own.
+  for (let i = 0; i < 4000 && tws.currentMode.id === 'DUSK'; i++) tws.update(1);
+  assert.strictEqual(tws.currentMode.id, 'MIDNIGHT', 'dusk runs into night');
+  assert.ok(tws.currentMode.night && modes.at(-1) === 'MIDNIGHT');
+  tws.updateSky(0.016, null, null);
+  assert.ok(sun.intensity < 0.8 && scene.fog.density > 0.009, 'night light and fog are applied');
+  const hourBefore = tws.hour;
+  tws.setMode('MIDNIGHT');
+  assert.strictEqual(tws.hour, hourBefore, 're-applying the current mode keeps the clock');
+  assert.ok(clockRate(17) < 1 && clockRate(1) > 1, 'golden hour is stretched, small hours are hurried');
+  assert.ok(SECONDS_PER_GAME_HOUR >= 60);
+
+  tws.setMode('STORM');
+  const stormHour = tws.hour;
+  tws.update(30);
+  assert.strictEqual(tws.hour, stormHour, 'rainy modes hold their hour');
+  // A mode change cross-fades instead of snapping.
+  tws.setMode('DAY');
+  tws.updateSky(0.5, null, null);
+  assert.ok(sun.intensity > 0.3 && sun.intensity < 3, `light is mid cross-fade shortly after a change (${sun.intensity})`);
+  tws.settle();
+  assert.ok(sun.intensity > 3, 'settle() finishes the cross-fade');
+  assert.ok(heard.includes('DUSK') && !heard.includes('DAY'), 'new clear modes reuse the existing ambience set');
+  tws.setMode('TYPHOON');
+  tws.settle();
+  tws.triggerLightning();
+  assert.strictEqual(sun.intensity, 4.5, 'lightning still surges the light');
+  tws.flashDuration = 0.01;
+  tws.update(0.1);
+  assert.ok(sun.intensity < 0.3, 'storm light returns after the flash');
 });

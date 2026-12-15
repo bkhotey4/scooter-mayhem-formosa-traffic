@@ -5,7 +5,8 @@
 // 4. Meme Horn & Taiwanese Voice Shoutouts (台味迷因按喇叭與街頭喊話)
 
 import * as THREE from 'three';
-import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, pick } from './StoryScript.js';
+import { createPacer, stepPacer } from './RacePacer.js';
+import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -28,6 +29,17 @@ export function footInput(keys) {
   if (keys['w'] || keys['arrowup']) move += 1;
   if (keys['s'] || keys['arrowdown']) move -= 1;
   return { turn, move };
+}
+
+// Phones have no F/E/WASD keys: point at the on-screen buttons instead.
+export function forTouch(text, touch = typeof document !== 'undefined' && document.body?.classList?.contains('touch-enabled')) {
+  if (!touch) return text;
+  return text
+    .replace(/使用 W\/A\/S\/D 步行，Shift 跑步，/, '用左下方向鍵步行，')
+    .replace(/按 \[F\] 發動機車/, '按左下「上車」發動機車')
+    .replace(/再按 \[F\] 上車/, '再按左下「上車」')
+    .replace(/按 \[F\] 上車/, '按左下「上車」')
+    .replace(/按 \[F\] /, '按左下「上車」');
 }
 
 export class TaiwanSandboxSystem {
@@ -103,6 +115,8 @@ export class TaiwanSandboxSystem {
       }
     ];
 
+    // What each quest starts as, before rematches change its clock and reward.
+    for (const q of this.quests) q.base = { rewardText: q.rewardText, rewardMoney: q.rewardMoney, timeLimit: q.timeLimit };
     this.setStoryPlaces(storyPlaces('TAIPEI'));
 
     this.activeQuest = null;
@@ -567,6 +581,90 @@ export class TaiwanSandboxSystem {
     Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: r.timeLimit, rewardMoney: REMATCH_REWARD, repeatable: true });
   }
 
+  // Ah-Qiang on the road during his race: a purple rival scooter that rides
+  // the clock (see racePacerPos), so the player can see who is ahead.
+  // Everything standing or driving on the main road just ahead of z (north).
+  roadBlockers(z) {
+    const t = this.traffic;
+    if (!t) return [];
+    // Every list of things on the road, minus the flat ones he can ride over.
+    const flat = /droplet|pothole|manhole|steelPlate|puddle|firecracker|Signal|spike/i;
+    this.blockerLists ??= Object.entries(t)
+      .filter(([k, v]) => !flat.test(k) && Array.isArray(v) && v.length && (v[0]?.mesh?.isObject3D || v[0]?.pos?.isVector3))
+      .map(([, v]) => v);
+    const out = [];
+    for (const list of this.blockerLists) {
+      for (const it of list) {
+        const pos = it.pos || it.mesh?.position;
+        if (!pos || it.mesh?.visible === false) continue;
+        if (Math.abs(pos.x) < 6.3 && z - pos.z > -3 && z - pos.z < 16) out.push({ x: pos.x, z: pos.z });
+      }
+    }
+    const me = this.controller?.position;
+    if (me && this.playerMode === 'driving' && z - me.z > -3 && z - me.z < 16) out.push({ x: me.x, z: me.z });
+    return out;
+  }
+
+  // Start the story's quests over (the pause menu's "restart story").
+  resetQuests() {
+    for (const q of this.quests) {
+      Object.assign(q, q.base, { completed: false, rematchRound: 0, repeatable: false, chatIdx: undefined });
+    }
+    this.activeQuest = null;
+    this.setStoryPlaces(this.storyPlaces);
+  }
+
+  updateRacePacer(dt = 0) {
+    const q = this.activeQuest?.id === 'strong_race' ? this.activeQuest : null;
+    if (!q) {
+      if (this.racePacer) this.racePacer.visible = false;
+      return;
+    }
+    if (!this.racePacer) {
+      const m = this.factory?.createRivalDeliveryMonkey?.();
+      if (!m) return;
+      m.name = 'racePacer';
+      m.rotation.y = Math.PI; // the model faces +z; the race runs north (-z)
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.factory.createTextTexture('阿強', '#06b6d4', '#ffffff', 44), depthWrite: false }));
+      tag.scale.set(1.2, 0.6, 1);
+      tag.position.y = 2.3;
+      m.add(tag);
+      this.scene.add(m);
+      this.racePacer = m;
+    }
+    // New race: back to his corner.
+    if (this.pacerQuestRun !== this.questSaid) {
+      this.pacerQuestRun = this.questSaid;
+      this.pacerState = createPacer(q.pos);
+    }
+    const frac = 1 - this.questTimer / (q.timeLimit || 1);
+    const clock = racePacerPos(q.pos, q.targetPos, frac);
+    const st = stepPacer(this.pacerState, dt, {
+      clockZ: clock.z,
+      finishZ: q.targetPos.z,
+      base: Math.abs(q.targetPos.z - q.pos.z) / (q.timeLimit || 1),
+      blockers: this.roadBlockers(this.pacerState.z),
+      signals: (this.traffic?.trafficSignals || []).map(sig => ({ z: sig.interZ, state: sig.state }))
+    });
+    // Lean into lane changes a little.
+    const lean = Math.max(-0.3, Math.min(0.3, (st.lane - st.x) * 0.25));
+    this.racePacer.rotation.set(0, Math.PI - lean, lean * 0.6);
+    this.racePacer.position.set(st.x, 0, st.z);
+    this.racePacer.visible = true;
+  }
+
+  // Mid-run lines (subtitle only): halfway, nearly there, or running late.
+  questChatter(distToDest) {
+    this.questStartDist ??= distToDest;
+    this.questSaid ??= new Set();
+    const progress = this.questStartDist > 1 ? 1 - distToDest / this.questStartDist : 0;
+    const stage = runChatterStage(progress, this.questTimer, this.questSaid);
+    if (!stage) return;
+    this.questSaid.add(stage);
+    const line = runChatterLine(this.activeQuest, this.storyPlaces, stage);
+    if (line) this.onSubtitle?.(line.speaker, line.text, 3.5);
+  }
+
   // One line of small talk per pass, cycling so it doesn't repeat right away.
   afterChat(quest) {
     const lines = AFTER_CHATTER[quest.id]?.(this.storyPlaces);
@@ -612,7 +710,7 @@ export class TaiwanSandboxSystem {
     if (this.dom.prologueBanner) {
       this.dom.prologueBanner.classList.remove('hidden');
       if (this.dom.prologueDesc) {
-        this.dom.prologueDesc.textContent = this.prologueText.banner;
+        this.dom.prologueDesc.textContent = forTouch(this.prologueText.banner);
       }
     }
 
@@ -878,13 +976,15 @@ export class TaiwanSandboxSystem {
       this.onSubtitle?.('表哥阿明', '車就停在後面那台勁戰，騎過來我們出發！');
       this.speakVoice('鑰匙拿到了！快去騎車！');
       if (this.dom.prologueDesc) {
-        this.dom.prologueDesc.textContent = '🔑 已拿到鑰匙！走回停車處按 [F] 騎上改裝機車！';
+        this.dom.prologueDesc.textContent = forTouch('🔑 已拿到鑰匙！走回停車處按 [F] 騎上改裝機車！');
       }
       return;
     }
 
     this.activeQuest = quest;
     this.questTimer = quest.timeLimit;
+    this.questStartDist = null;
+    this.questSaid = new Set();
     this.sound?.playCelebrationChime();
     this.gameMode?.addCombo(`接受任務：${quest.npcName}`, 300);
 
@@ -1186,7 +1286,7 @@ export class TaiwanSandboxSystem {
 
   showActionToast(text) {
     if (this.gameMode?.onComboPopup) {
-      this.gameMode.onComboPopup(text, 0);
+      this.gameMode.onComboPopup(forTouch(text), 0);
     }
   }
 
@@ -1356,6 +1456,8 @@ export class TaiwanSandboxSystem {
       this.questTimer -= dt;
       const distToDest = playerPos.distanceTo(this.activeQuest.targetPos);
 
+      this.questChatter(distToDest);
+
       if (distToDest < 6.0) {
         // Quest Completed!
         this.completeQuest(this.activeQuest);
@@ -1367,6 +1469,8 @@ export class TaiwanSandboxSystem {
         this.activeQuest = null;
       }
     }
+
+    this.updateRacePacer(dt);
 
     // 4. Crazy Taxi Passengers & Active Fare Update
     const isDrivingTaxi = (this.playerMode === 'driving' && this.drivenVehicleType === 'taxi');

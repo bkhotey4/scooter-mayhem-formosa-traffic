@@ -709,12 +709,12 @@ export class TrafficSystem {
 
     // 27. Crosswalk Pedestrians (行人地獄斑馬線行人系統)
     const crosswalkConfigs = [
-      { z: -96, startX: -4.2, dir: 1, type: 0, speed: 1.3 },  // Umbrella Auntie
-      { z: -84, startX: 4.0, dir: -1, type: 1, speed: 1.1 },  // Elder with Pushcart
+      { z: -121, startX: -4.2, dir: 1, type: 0, speed: 1.3 },  // Umbrella Auntie
+      { z: -109, startX: 4.0, dir: -1, type: 1, speed: 1.1 },  // Elder with Pushcart
       { z: -6, startX: -3.8, dir: 1, type: 2, speed: 1.5 },   // Uncle with Shiba Inu
       { z: 6, startX: 4.2, dir: -1, type: 0, speed: 1.3 },    // Umbrella Auntie
-      { z: 84, startX: -4.0, dir: 1, type: 1, speed: 1.1 },   // Elder with Pushcart
-      { z: 96, startX: 3.6, dir: -1, type: 2, speed: 1.6 }    // Uncle with Shiba Inu
+      { z: 109, startX: -4.0, dir: 1, type: 1, speed: 1.1 },   // Elder with Pushcart
+      { z: 121, startX: 3.6, dir: -1, type: 2, speed: 1.6 }    // Uncle with Shiba Inu
     ];
 
     crosswalkConfigs.forEach(cfg => {
@@ -744,19 +744,20 @@ export class TrafficSystem {
 
     // 29. Countdown Traffic Signal Poles (99秒超長倒數紅綠燈)
     const signalIntersections = [
-      { z: -90, street: '民生東路' },
-      { z: 0, street: '中正路' },
-      { z: 90, street: '忠孝東路' }
+      { z: -115, street: '南京西路', roadKey: 'crossN' },
+      { z: 0, street: '中正大道', roadKey: 'crossC' },
+      { z: 115, street: '和平西路', roadKey: 'crossS' }
     ];
 
     signalIntersections.forEach(sig => {
-      const pole = this.factory.createTrafficSignalPole(sig.street);
-      pole.position.set(-6.2, 0, sig.z);
+      const pole = this.factory.createTrafficSignalPole('忠孝大道', sig.street);
+      pole.position.set(0, 0, sig.z);
       this.scene.add(pole);
 
       this.trafficSignals.push({
         mesh: pole,
         interZ: sig.z,
+        roadKey: sig.roadKey,
         state: 'RED',
         timer: 35.0,
         jumpStartAwarded: false,
@@ -1676,6 +1677,8 @@ export class TrafficSystem {
   update(dt, playerController, countyId = null, hookTurnBoxes = []) {
     const playerPos = playerController.position;
     const playerSpeed = playerController.getSpeedKmH();
+    this.player = playerController;
+    this.tryStartPursuit();
 
     // 1. Update Alphard hazard doors & collision
     this.alphards.forEach(car => {
@@ -2392,8 +2395,7 @@ export class TrafficSystem {
           this.sobrietyStationChecked = true;
           this.sound?.speak?.('嗶嗶！停車受檢！竟然強行衝卡！');
           this.triggerCombo('【強行衝破酒測臨檢站】！', 900);
-          this.wantedHeat = Math.min(3, this.wantedHeat + 2);
-          if (this.onWantedChange) this.onWantedChange(this.wantedHeat);
+          this.addWantedHeat(2);
         }
       } else if (distToSobriety > 35) {
         this.sobrietyStationChecked = false;
@@ -2451,7 +2453,7 @@ export class TrafficSystem {
         hog.mesh.position.y = 0.1;
         hog.mesh.position.x += (hog.mesh.position.x > playerPos.x ? 0.6 : -0.6);
 
-        this.sound?.playCrash(4);
+        this.sound?.playCrash(0.6);
         this.sound?.speak('路霸退散！');
         this.triggerCombo('掃除違規路霸！', 400);
 
@@ -3177,8 +3179,11 @@ export class TrafficSystem {
 
       const dist = p.pos.distanceTo(playerPos);
 
-      // Hit pedestrian collision
-      if (dist < 1.15) {
+      // Hit pedestrian collision. One hit is one crash and one fine: this used to
+      // fire every frame while touching, stacking fines and emptying the cargo.
+      if (p.hitCooldown > 0) p.hitCooldown -= dt;
+      if (dist < 1.15 && !(p.hitCooldown > 0) && !playerController.isCrashed) {
+        p.hitCooldown = 4;
         playerController.triggerCrash(10);
         this.sound?.playCrash();
         this.sound?.speak('哎唷喂呀！撞到路人了！');
@@ -3237,8 +3242,14 @@ export class TrafficSystem {
       this.pursuitCruiser.position.copy(this.pursuitPos);
       this.pursuitCruiser.rotation.y = dirZ > 0 ? 0 : Math.PI;
 
-      // Interception / Ramming
-      if (dist < 2.5) {
+      // Pulled over as told: a small ticket instead of being rammed.
+      if (dist < 7 && Math.abs(playerSpeed) < 5 && !playerController.isCrashed) {
+        this.sound?.speak('有配合受檢，這次開單三百，下次小心騎！');
+        if (this.onFineEvent) this.onFineEvent('【配合攔檢】靠邊停車受檢', 300);
+        this.wantedHeat = 0;
+        this.stopPursuit();
+      } else if (dist < 2.5) {
+        // Interception / Ramming
         playerController.triggerCrash(15);
         this.sound?.speak('下車受檢！拒檢現行犯逮捕！');
         if (this.onFineEvent) {
@@ -4503,26 +4514,42 @@ export class TrafficSystem {
   }
 
   addWantedHeat(amount) {
-    this.wantedHeat = Math.min(3, this.wantedHeat + amount);
+    // `policeLenient` (a rider's very first delivery): the police take note but do not chase.
+    this.wantedHeat = Math.min(this.policeLenient ? 1 : 3, this.wantedHeat + amount);
     this.wantedDecayTimer = 0;
     if (this.onWantedChange) this.onWantedChange(this.wantedHeat);
-    if (this.wantedHeat >= 2 && !this.pursuitActive && this.pursuitCruiser) {
-      this.startPursuit();
-    }
+    this.tryStartPursuit();
+  }
+
+  // The cruiser only patrols the main avenue. Starting a chase anywhere else used
+  // to count as "escaped" a few seconds later, so it waits until the rider is there.
+  tryStartPursuit() {
+    if (this.wantedHeat < 2 || this.pursuitActive || !this.pursuitCruiser || this.policeLenient) return;
+    const p = this.player;
+    if (p && Math.abs(p.position.x) > 5.8) return;
+    this.startPursuit();
   }
 
   startPursuit() {
     this.pursuitActive = true;
     if (this.pursuitCruiser) {
       this.pursuitCruiser.visible = true;
-      // Position behind player
-      this.pursuitPos.set(0, 0, -170);
+      // Pull out 32 m behind the rider (it used to appear at a fixed spot up north,
+      // usually far enough away to be "lost" at once).
+      const p = this.player;
+      if (p) {
+        const behind = Math.cos(p.heading) >= 0 ? -1 : 1;
+        this.pursuitPos.set(THREE.MathUtils.clamp(p.position.x, -5.5, 5.5), 0, p.position.z + behind * 32);
+      } else {
+        this.pursuitPos.set(0, 0, -170);
+      }
       this.pursuitCruiser.position.copy(this.pursuitPos);
     }
     this.pursuitSpeed = 16;
     this.pursuitLoseSightTimer = 0;
     this.sound?.playPoliceSiren();
     this.sound?.speak('警告！前方機車立即靠邊停車受檢！');
+    if (this.onWantedChange) this.onWantedChange(this.wantedHeat);
   }
 
   stopPursuit() {

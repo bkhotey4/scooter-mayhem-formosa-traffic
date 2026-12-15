@@ -479,22 +479,22 @@ export class ScooterController {
 
     // Road thermal plastic marking check (雙黃線、外側白線、斑馬線、減速標線)
     const onMainYellow = Math.abs(this.position.x) < 0.45;
-    const onCrossYellow = (Math.abs(this.position.z - (-90)) < 0.45 || Math.abs(this.position.z - 0) < 0.45 || Math.abs(this.position.z - 90) < 0.45) && (Math.abs(this.position.x) > 6.5 && Math.abs(this.position.x) < 34);
+    const onCrossYellow = (Math.abs(this.position.z - (-115)) < 0.45 || Math.abs(this.position.z - 0) < 0.45 || Math.abs(this.position.z - 115) < 0.45) && (Math.abs(this.position.x) > 6.5 && Math.abs(this.position.x) < 34);
     const onDoubleYellow = onMainYellow || onCrossYellow;
 
     const onMainWhite = Math.abs(Math.abs(this.position.x) - 5.5) < 0.45;
-    const onCrossWhite = (Math.abs(Math.abs(this.position.z - (-90)) - 4.5) < 0.45 || Math.abs(Math.abs(this.position.z - 0) - 4.5) < 0.45 || Math.abs(Math.abs(this.position.z - 90) - 4.5) < 0.45) && (Math.abs(this.position.x) > 6.5 && Math.abs(this.position.x) < 34);
+    const onCrossWhite = (Math.abs(Math.abs(this.position.z - (-115)) - 4.5) < 0.45 || Math.abs(Math.abs(this.position.z - 0) - 4.5) < 0.45 || Math.abs(Math.abs(this.position.z - 115) - 4.5) < 0.45) && (Math.abs(this.position.x) > 6.5 && Math.abs(this.position.x) < 34);
     const onWhiteBorder = onMainWhite || onCrossWhite;
 
-    const onMainCrosswalk = (Math.abs(this.position.z - (-90)) < 4.5 || Math.abs(this.position.z - 0) < 4.5 || Math.abs(this.position.z - 90) < 4.5) && Math.abs(this.position.x) < 5.5;
-    const onCrossCrosswalk = (Math.abs(Math.abs(this.position.x) - 6.5) < 2.0) && (Math.abs(this.position.z - (-90)) < 4.5 || Math.abs(this.position.z - 0) < 4.5 || Math.abs(this.position.z - 90) < 4.5);
+    const onMainCrosswalk = (Math.abs(this.position.z - (-115)) < 4.5 || Math.abs(this.position.z - 0) < 4.5 || Math.abs(this.position.z - 115) < 4.5) && Math.abs(this.position.x) < 5.5;
+    const onCrossCrosswalk = (Math.abs(Math.abs(this.position.x) - 6.5) < 2.0) && (Math.abs(this.position.z - (-115)) < 4.5 || Math.abs(this.position.z - 0) < 4.5 || Math.abs(this.position.z - 115) < 4.5);
     const onCrosswalk = onMainCrosswalk || onCrossCrosswalk;
 
-    const isNearInter = Math.abs(this.position.z - (-90)) < 26 || Math.abs(this.position.z - 0) < 26 || Math.abs(this.position.z - 90) < 26;
+    const isNearInter = Math.abs(this.position.z - (-115)) < 26 || Math.abs(this.position.z - 0) < 26 || Math.abs(this.position.z - 115) < 26;
     const onDecelStripes = isNearInter && (
-      Math.abs(Math.abs(this.position.z - (-90)) - 22) < 2.8 ||
+      Math.abs(Math.abs(this.position.z - (-115)) - 22) < 2.8 ||
       Math.abs(Math.abs(this.position.z - 0) - 22) < 2.8 ||
-      Math.abs(Math.abs(this.position.z - 90) - 22) < 2.8
+      Math.abs(Math.abs(this.position.z - 115) - 22) < 2.8
     ) && Math.abs(this.position.x) < 5.5;
     const onRumbleMarkings = onCrosswalk || onDecelStripes;
     const onMarking = onDoubleYellow || onWhiteBorder || onRumbleMarkings;
@@ -654,7 +654,7 @@ export class ScooterController {
 
     // 3.5. Kaohsiung Left Turn (高雄式左轉) Maneuver Detection
     if (this.kaohsiungTurnEnabled && Math.abs(this.speed) > 8) {
-      const nearIntersection = Math.abs(this.position.z - (-90)) < 15 || Math.abs(this.position.z - 0) < 15 || Math.abs(this.position.z - 90) < 15;
+      const nearIntersection = Math.abs(this.position.z - (-115)) < 15 || Math.abs(this.position.z - 0) < 15 || Math.abs(this.position.z - 115) < 15;
       if (nearIntersection && steer < -0.7) { // cutting hard left!
         this.kaohsiungTimer += dt;
         if (this.kaohsiungTimer > 0.6 && this.kaohsiungStep === 0) {
@@ -1204,12 +1204,14 @@ export class ScooterController {
     const normalDot = (forward.x * nx + forward.z * nz) * Math.sign(this.speed);
     if (normalDot < -0.65 && Math.abs(this.speed) > 5) {
       if (Math.abs(this.speed) > 13 && !soft) {
+        const impact = Math.abs(this.speed) / 16;
         this.triggerCrash(12);
-        this.sound?.playCrash();
+        this.sound?.playCrash(impact);
         this.sound?.speak('碰！撞牆啦！');
       } else {
+        // Stopped dead at low speed: a bump, not a wreck.
+        this.sound?.playCrash(Math.abs(this.speed) / 16);
         this.speed = 0;
-        this.sound?.playCrash();
       }
       this.bumpJolt = 0.45;
     } else if (normalDot < -0.01 && Math.abs(this.speed) > 2) {
@@ -1283,9 +1285,11 @@ export class ScooterController {
     this.collisionCooldown = 1.6;
     this.crashTimer = 0;
     const force = knockbackForce * (this.crashResistance || 1.0);
+    // How hard it sounds: the rider's own speed, or how hard whatever hit them shoves.
+    const impact = Math.max(Math.abs(this.speed) / 16, knockbackForce / 17.5);
     this.speed = -force * 0.3; // bounce back
     this.rollAngle = (Math.random() > 0.5 ? 1 : -1) * (1.2 * (this.crashResistance || 1.0)); // fall sideways
-    this.sound?.playCrash();
+    this.sound?.playCrash(impact);
     this.sound?.speak(Math.random() > 0.5 ? '幹！開車不看路喔！' : '看三小啦！');
   }
 
@@ -1508,7 +1512,9 @@ export class ScooterController {
   }
 
   // Handlebar GPS Delivery Navigator (機車龍頭外送導航即時轉向儀)
-  updateGpsNavigation(targetPos, targetName = '外送顧客') {
+  // `hint` ({ arrow, text }) is the street route's next turn; without it the
+  // screen falls back to the straight-line bearing.
+  updateGpsNavigation(targetPos, targetName = '外送顧客', hint = null) {
     const phoneMount = this.steeringStem?.getObjectByName('phoneMount') || this.mesh?.getObjectByName('phoneMount');
     if (!phoneMount) return;
     const ud = phoneMount.userData;
@@ -1545,6 +1551,10 @@ export class ScooterController {
         arrow = '↑';
         dirText = '保持直行';
       }
+      if (hint && distMeters >= 12) {
+        arrow = hint.arrow;
+        dirText = hint.text;
+      }
     } else {
       arrow = '🛵';
       dirText = '等待接單中';
@@ -1555,11 +1565,12 @@ export class ScooterController {
     ud.currentDist = distMeters;
     ud.currentText = dirText;
 
-    if (ud.lastArrow === arrow && ud.lastDist === distMeters) {
+    if (ud.lastArrow === arrow && ud.lastDist === distMeters && ud.lastText === dirText) {
       return;
     }
     ud.lastArrow = arrow;
     ud.lastDist = distMeters;
+    ud.lastText = dirText;
 
     if (!ud.canvas) return;
     const ctx = ud.canvas.getContext?.('2d');

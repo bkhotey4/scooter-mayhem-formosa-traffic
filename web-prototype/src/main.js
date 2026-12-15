@@ -1,3 +1,4 @@
+import { RoutePlanner, RouteGuide, guidanceText, pointAt } from './game/RoutePlanner.js';
 import { WorldMap } from './game/WorldMap.js';
 // main.js - Central Game Coordinator & Three.js Engine
 import * as THREE from 'three';
@@ -33,12 +34,14 @@ import { RealTraffic } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
 import { RIVAL_SPEAKER } from './game/StoryScript.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
-import { batchStaticStreet } from './city/StreetLife.js';
+import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
-import { nearestVehicle } from './audio/Ambience.js';
+import { nearbyVehicles } from './audio/Ambience.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
+
+const RIDE_WARMUP_METRES = 30;
 
 class GameApp {
   constructor() {
@@ -423,6 +426,8 @@ class GameApp {
   // Merge the rigid ones per material; parts the game moves keep their own mesh.
   flattenTrafficModels() {
     let merged = 0;
+    // Plain paints that differ only in colour or finish share one mesh per prop.
+    const look = vertexLook(Object.values(this.factory.materials));
     for (const value of Object.values(this.traffic)) {
       if (!Array.isArray(value)) continue;
       for (const entry of value) {
@@ -430,7 +435,7 @@ class GameApp {
         if (!root || root.parent !== this.scene) continue;
         const keep = entry === root ? [] : Object.values(entry).flat(2).filter(v => v?.isObject3D && v !== root);
         // Commuter scooters reuse the player model but only ever slide along the road.
-        merged += flattenRigid(root, keep, { wholeBody: value === this.traffic.commuterScooters });
+        merged += flattenRigid(root, keep, { wholeBody: value === this.traffic.commuterScooters, look });
       }
     }
     this.flattenedMeshCount = merged;
@@ -541,8 +546,9 @@ class GameApp {
       if (!this.canScoreStunts()) return;
       this.gameMode.addCombo(title, pts);
       if (title.includes('台北橋')) this.achievementManager?.addProgress('TAIPEI_SWARM', 1);
-      if (title.includes('酒測')) this.achievementManager?.addProgress('SOBRIETY_KING', 1);
-      if (title.includes('土窯雞') || title.includes('發財車')) this.achievementManager?.addProgress('CHICKEN_FRIEND', 1);
+      if (title.includes('酒測零檢出')) this.achievementManager?.addProgress('SOBRIETY_KING', 1);
+      // Its description asks for a honk, so merely riding past the truck does not count.
+      if (title.includes('土窯雞打招呼') && (this.controller.keys['h'] || this.controller.hornPressed)) this.achievementManager?.addProgress('CHICKEN_FRIEND', 1);
       if (title.includes('翹孤輪')) this.achievementManager?.addProgress('WHEELIE_GHOST', 1);
       if (title.includes('高雄式左轉')) this.achievementManager?.addProgress('KAOHSIUNG_KING', 1);
       if (title.includes('掃除違規路霸')) this.achievementManager?.addProgress('STREET_CLEANER', 1);
@@ -591,9 +597,9 @@ class GameApp {
       if (title.includes('二重疏洪道') || title.includes('極限大騰空')) this.achievementManager?.addProgress('FLOODWAY_AIRTIME_KING', 1);
       if (title.includes('南港') || title.includes('半導體科技超頻')) this.achievementManager?.addProgress('NANGANG_TECH_PIONEER', 1);
       if (title.includes('遊覽車') || title.includes('吸尾流')) this.achievementManager?.addProgress('TOUR_BUS_SLIPSTREAM', 1);
-      if (title.includes('土窯雞') || title.includes('發財車')) this.achievementManager?.addProgress('FACAI_CHICKEN_FEAST', 1);
+      if (title.includes('行動發財車')) this.achievementManager?.addProgress('FACAI_CHICKEN_FEAST', 1);
       if (title.includes('官將首') || title.includes('神將護體')) this.achievementManager?.addProgress('GUAN_JIANG_SHOU_WARD', 1);
-      if (title.includes('高鐵') || title.includes('700T')) this.achievementManager?.addProgress('THSR_SONIC_CHASE', 1);
+      if (title.includes('700T')) this.achievementManager?.addProgress('THSR_SONIC_CHASE', 1);
       if (title.includes('微笑單車') || title.includes('YouBike')) this.achievementManager?.addProgress('YOUBIKE_ECO_COMMUTER', 1);
       if (title.includes('夾娃娃機') || title.includes('保夾')) this.achievementManager?.addProgress('CLAW_ARCADE_JACKPOT', 1);
       if (title.includes('eTag') || title.includes('電子收費')) this.achievementManager?.addProgress('ETAG_SPEED_PASS', 1);
@@ -611,7 +617,10 @@ class GameApp {
     this.traffic.onWantedChange = (heat) => {
       if (this.ui.wantedBadge) {
         if (heat > 0) {
-          this.ui.wantedBadge.innerText = `🚨 警車追捕中！通緝 ${'★'.repeat(heat)} 🚨`;
+          // Stars alone mean the police have noticed; the chase wording waits for the cruiser.
+          this.ui.wantedBadge.innerText = this.traffic.pursuitActive
+            ? `🚨 警車追捕中 ${'★'.repeat(heat)}`
+            : `👮 警方注意中 ${'★'.repeat(heat)}`;
           this.ui.wantedBadge.classList.add('active');
         } else {
           this.ui.wantedBadge.classList.remove('active');
@@ -631,7 +640,7 @@ class GameApp {
       if (this.gameMode.state !== 'DELIVERING') return;
       this.boba.sealHp = this.boba.sealMaxHp;
       this.boba.isSealBroken = false;
-      this.achievementManager?.addProgress('MAZU_BLESSING', 1);
+      if (this.canScoreStunts()) this.achievementManager?.addProgress('MAZU_BLESSING', 1);
       this.updateHUD();
     };
 
@@ -757,9 +766,9 @@ class GameApp {
       if (title.includes('二重疏洪道') || title.includes('極限大騰空')) this.achievementManager?.addProgress('FLOODWAY_AIRTIME_KING', 1);
       if (title.includes('南港') || title.includes('半導體科技超頻')) this.achievementManager?.addProgress('NANGANG_TECH_PIONEER', 1);
       if (title.includes('遊覽車') || title.includes('吸尾流')) this.achievementManager?.addProgress('TOUR_BUS_SLIPSTREAM', 1);
-      if (title.includes('土窯雞') || title.includes('發財車')) this.achievementManager?.addProgress('FACAI_CHICKEN_FEAST', 1);
+      if (title.includes('行動發財車')) this.achievementManager?.addProgress('FACAI_CHICKEN_FEAST', 1);
       if (title.includes('官將首') || title.includes('神將護體')) this.achievementManager?.addProgress('GUAN_JIANG_SHOU_WARD', 1);
-      if (title.includes('高鐵') || title.includes('700T')) this.achievementManager?.addProgress('THSR_SONIC_CHASE', 1);
+      if (title.includes('700T')) this.achievementManager?.addProgress('THSR_SONIC_CHASE', 1);
       if (title.includes('微笑單車') || title.includes('YouBike')) this.achievementManager?.addProgress('YOUBIKE_ECO_COMMUTER', 1);
       if (title.includes('夾娃娃機') || title.includes('保夾')) this.achievementManager?.addProgress('CLAW_ARCADE_JACKPOT', 1);
       if (title.includes('eTag') || title.includes('電子收費')) this.achievementManager?.addProgress('ETAG_SPEED_PASS', 1);
@@ -855,6 +864,8 @@ class GameApp {
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
+    this.story.ringRace = this.ringRace;
+    this.story.weather = () => this.timeWeather?.currentMode;
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {
@@ -908,6 +919,23 @@ class GameApp {
     document.getElementById('btn-pause')?.addEventListener('click', () => this.setPaused(true));
     document.getElementById('btn-rotate-dismiss')?.addEventListener('click', () => document.body.classList.add('rotate-dismissed'));
     document.getElementById('btn-resume')?.addEventListener('click', () => this.setPaused(false));
+    // Restart the story: asks once more on the same button before doing it.
+    const btnStory = document.getElementById('btn-restart-story');
+    const storyLabel = btnStory?.textContent;
+    let storyArmed = 0;
+    btnStory?.addEventListener('click', () => {
+      clearTimeout(storyArmed);
+      if (btnStory.dataset.armed) {
+        delete btnStory.dataset.armed;
+        this.story?.restart();
+        btnStory.textContent = '✅ 劇情已重新開始，表哥等等會再打來';
+        storyArmed = setTimeout(() => { btnStory.textContent = storyLabel; }, 3000);
+        return;
+      }
+      btnStory.dataset.armed = '1';
+      btnStory.textContent = '⚠️ 再按一次確認：主線從頭開始（收益與等級不變）';
+      storyArmed = setTimeout(() => { delete btnStory.dataset.armed; btnStory.textContent = storyLabel; }, 4000);
+    });
     this.ui.btnHudQuit?.addEventListener('click', () => this.setPaused(true));
     this.ui.btnReturnMenu?.addEventListener('click', () => this.returnToMainMenu());
     this.ui.btnQuitGame?.addEventListener('click', () => this.quitGame());
@@ -1680,9 +1708,12 @@ class GameApp {
   }
 
   // Riding stunts only count while actually on a vehicle outside the on-foot prologue.
+  // Tricks only count once the rider is properly under way: the first metres after
+  // getting on pass parked trucks and taxis that used to hand out combos for free.
   canScoreStunts() {
     const sb = this.taiwanSandbox;
-    return this.gameMode.state === 'DELIVERING' && !sb?.prologueActive && sb?.playerMode !== 'on_foot';
+    return this.gameMode.state === 'DELIVERING' && !sb?.prologueActive && sb?.playerMode !== 'on_foot'
+      && (this.rideDistance || 0) >= RIDE_WARMUP_METRES;
   }
 
   // Order-type line under the order card: rush tag, multi-drop stop count, rival race bar.
@@ -1843,6 +1874,7 @@ class GameApp {
     const story = storyPlaces(county.id);
     this.taiwanSandbox?.setStoryPlaces(story);
     if (this.story) this.story.places = story;
+    this.traffic?.trafficSignals?.forEach(sig => sig.mesh.userData.setNames?.(story.roads.main, story.roads[sig.roadKey]));
   }
 
   updateCamera(dt) {
@@ -1974,8 +2006,9 @@ class GameApp {
   }
 
   updateHUD() {
-    document.getElementById('delivery-guidance').textContent = this.gameMode.getDeliveryGuidance(
-      this.controller.position, this.controller.heading, this.controller.speed);
+    const guidanceEl = document.getElementById('delivery-guidance');
+    const guidance = this.deliveryGuidance();
+    if (guidanceEl.textContent !== guidance) guidanceEl.textContent = guidance;
     const deliveryProgress = document.getElementById('delivery-progress');
     deliveryProgress.value = this.gameMode.arrivalProgress;
     deliveryProgress.hidden = this.gameMode.state !== 'DELIVERING' || this.gameMode.arrivalProgress <= 0;
@@ -2332,6 +2365,27 @@ class GameApp {
       drawRadarRoad(r.x1, r.z1, r.x2, r.z2, 'rgba(180, 220, 210, 0.25)', r.width);
     }
 
+    // Street route to the target, so the radar shows which way to turn.
+    const route = this.gameMode.state === 'DELIVERING' ? this.routeGuide?.path : null;
+    if (route) {
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.9)';
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      const here = worldToRadar(pPos.x, pPos.z);
+      ctx.moveTo(here.x, here.y);
+      const s0 = this.routeGuide.s;
+      let acc = 0;
+      for (let i = 1; i < route.length; i++) {
+        acc += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z);
+        if (acc <= s0) continue;
+        const p = worldToRadar(route[i].x, route[i].z);
+        ctx.lineTo(p.x, p.y);
+        if (Math.hypot(route[i].x - pPos.x, route[i].z - pPos.z) > 90) break;
+      }
+      ctx.stroke();
+    }
+
     ctx.restore();
 
     // 1. Draw Destination Beacon (Pulsing Green dot or Edge Chevron Pointer)
@@ -2659,7 +2713,7 @@ class GameApp {
   }
 
   // Street ambience, passing traffic and menu ducking follow the rider every frame;
-  // the nearest-vehicle scan only runs every few frames.
+  // the nearby-vehicle scan only runs every few frames.
   updateAudioListener(dt, active) {
     if (!this.sound?.initialized) return;
     if (!this.audioZonesSet && this.cityData?.landmarks) {
@@ -2668,9 +2722,14 @@ class GameApp {
     }
     this.audioScanFrame = ((this.audioScanFrame || 0) + 1) % 4;
     if (this.audioScanFrame === 0) {
-      this.audioNearest = active
-        ? nearestVehicle(this.traffic, this.controller.position, this.controller.heading, VEHICLE_LISTS)
-        : null;
+      const onFootNow = this.taiwanSandbox?.playerMode === 'on_foot';
+      this.audioNearby = active
+        ? nearbyVehicles(
+          this.traffic,
+          onFootNow ? this.taiwanSandbox.footPos : this.controller.position,
+          onFootNow ? this.taiwanSandbox.footHeading : this.controller.heading,
+          VEHICLE_LISTS, this.outerTraffic)
+        : [];
     }
     const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
     const t = this.traffic;
@@ -2684,7 +2743,10 @@ class GameApp {
       active,
       speedKmH: active ? (this.controller.getSpeedKmH?.() ?? 0) : 0,
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
-      nearest: this.audioNearest
+      nearby: this.audioNearby || [],
+      signals: t?.trafficSignals?.map(sig => ({
+        x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
+      }))
     });
   }
 
@@ -2715,17 +2777,19 @@ class GameApp {
     if (this.running) this.updateHudFocus(dt, active);
     if (this.running && document.body.classList.contains('touch-enabled')) this.updateTouchInteract();
     this.artDirection.update(dt, this.controller.position);
+    this.timeWeather?.updateSky(dt, this.camera, this.artDirection);
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
     this.worldMap.update(active);
     // Keep the high-resolution shadow area around the player, not the whole map.
-    this.dirLight.position.set(this.controller.position.x + 25, 45, this.controller.position.z - 22);
-    this.dirLight.target.position.copy(this.controller.position);
+    // The light sits on the sun (or moon) side so shadows agree with the sky.
+    this.timeWeather?.placeLight(this.controller.position);
 
     if (active) {
       const isOnFoot = this.taiwanSandbox?.playerMode === 'on_foot';
       // Apply wind before collision resolution so gusts cannot push through walls.
       this.countySystem?.update(dt);
+      this.rideDistance = isOnFoot ? 0 : (this.rideDistance || 0) + Math.abs(this.controller.speed) * dt;
       if (!isOnFoot) {
         // 1. Vehicle Physics (with solid obstacle & wall colliders, road patches & speed bumps)
         this.controller.update(
@@ -2760,7 +2824,8 @@ class GameApp {
         // Update 3D Handlebar Smartphone GPS Turn-by-Turn Navigation Screen
         this.controller.updateGpsNavigation?.(
           this.gameMode.currentTarget?.pos,
-          this.gameMode.currentTarget?.name
+          this.gameMode.currentTarget?.name,
+          this.routeTurnHint()
         );
       } else {
         // Silence parked scooter engine while walking on foot
@@ -2808,10 +2873,13 @@ class GameApp {
       this.wasCrashed = this.controller.isCrashed;
 
       // 4. Game Mission Loop (Paused during GTA prologue walk until scooter is boarded)
+      // No police chase until the rider has finished the delivery lesson once.
+      this.traffic.policeLenient = !this.tutorial?.completed.has('deliver');
       if (!this.taiwanSandbox?.prologueActive) {
         const missionPos = isOnFoot ? this.taiwanSandbox.footPos : this.controller.position;
         this.gameMode.update(dt, missionPos, isOnFoot ? 0 : this.controller.speed);
       }
+      this.updateRoute(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
       this.updateRouteChevrons(dt);
 
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
@@ -2822,6 +2890,7 @@ class GameApp {
       const playerPos = sb?.playerMode === 'on_foot' ? sb.footPos : this.controller.position;
       this.city?.dressing?.checkCurbHits(playerPos, this.controller.getForwardVector(), isOnFoot ? 0 : this.controller.getSpeedKmH());
       this.city?.dressing?.updateCurb(dt, playerPos);
+      this.city?.dressing?.updateScooterLod(this.camera.position);
 
       // 5. Camera Follow
       this.updateCamera(dt);
@@ -3021,7 +3090,7 @@ class GameApp {
     this.routeChevronsGroup.visible = false;
     this.routeChevrons = [];
 
-    const chevronMat = new THREE.MeshBasicMaterial({
+    const baseChevronMat = new THREE.MeshBasicMaterial({
       color: 0x00f0ff,
       transparent: true,
       opacity: 0.75,
@@ -3029,8 +3098,9 @@ class GameApp {
       depthWrite: false
     });
 
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 10; i++) {
       const chev = new THREE.Group();
+      const chevronMat = baseChevronMat.clone();
       const barGeo = new THREE.PlaneGeometry(0.32, 1.1);
       barGeo.rotateX(-Math.PI / 2);
 
@@ -3050,37 +3120,72 @@ class GameApp {
     this.scene.add(this.routeChevronsGroup);
   }
 
+  // Street route to the current delivery target (see game/RoutePlanner.js).
+  updateRoute(dt, pos) {
+    const target = this.gameMode.state === 'DELIVERING' && !this.taiwanSandbox?.prologueActive ? this.gameMode.currentTarget?.pos : null;
+    if (!target) { this.routeGuide?.clear(); return; }
+    if (!this.routeGuide) {
+      // Built on first use so every static collider is already in place.
+      this.routeGuide = new RouteGuide(new RoutePlanner({
+        bounds: this.cityData.bounds, colliders: this.cityData.colliders, roads: this.cityData.roads,
+        roadOffset: this.cityData.roadOffset
+      }));
+    }
+    this.routeGuide.update(dt, pos, target);
+  }
+
+  deliveryGuidance() {
+    const g = this.gameMode;
+    if (g.state !== 'DELIVERING' || !g.currentTarget) return '';
+    const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+    const pos = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
+    const heading = onFoot ? (this.taiwanSandbox.footHeading ?? this.controller.heading) : this.controller.heading;
+    return guidanceText({
+      distance: Math.hypot(g.currentTarget.pos.x - pos.x, g.currentTarget.pos.z - pos.z),
+      radius: g.deliveryRadius,
+      speed: onFoot ? 0 : this.controller.speed,
+      heading,
+      guide: this.routeGuide?.path ? this.routeGuide : null
+    });
+  }
+
+  // Next-turn arrow for the handlebar phone; null lets it fall back to the bearing.
+  routeTurnHint() {
+    const guide = this.routeGuide;
+    if (!guide?.path) return null;
+    const diff = Math.atan2(Math.sin(guide.startAngle() - this.controller.heading), Math.cos(guide.startAngle() - this.controller.heading));
+    if (Math.abs(diff) > Math.PI * 0.72) return { arrow: '↩', text: '找路口迴轉' };
+    const turn = guide.turn;
+    if (!turn) return { arrow: '↑', text: '保持直行' };
+    const near = turn.dist < 30;
+    if (turn.side === 'left') return { arrow: near ? '↰' : '↑', text: near ? '前方左轉' : `${Math.round(turn.dist / 10) * 10}m 後左轉` };
+    return { arrow: near ? '↱' : '↑', text: near ? '前方右轉' : `${Math.round(turn.dist / 10) * 10}m 後右轉` };
+  }
+
   updateRouteChevrons(dt) {
     if (!this.routeChevronsGroup) return;
-    const isDelivering = this.gameMode.state === 'DELIVERING' && Boolean(this.gameMode.currentTarget?.pos);
+    const path = this.routeGuide?.path;
+    const isDelivering = this.gameMode.state === 'DELIVERING' && Boolean(this.gameMode.currentTarget?.pos) && Boolean(path);
     this.routeChevronsGroup.visible = isDelivering;
     if (!isDelivering) return;
 
-    const playerPos = this.controller.position;
-    const targetPos = this.gameMode.currentTarget.pos;
-    const dir = new THREE.Vector3().subVectors(targetPos, playerPos);
-    const totalDist = dir.length();
-    if (totalDist < 0.1) return;
-    dir.normalize();
-
-    this.chevronAnim = ((this.chevronAnim || 0) + dt * 14.0) % 24.0;
-    const headingAngle = Math.atan2(dir.x, dir.z);
-
+    // Chevrons flow along the street route, bending round the next corner.
+    const spacing = 4.2;
+    this.chevronAnim = ((this.chevronAnim || 0) + dt * 5) % spacing;
+    const s0 = this.routeGuide.s;
+    const remaining = this.routeGuide.remaining;
+    const count = this.routeChevrons.length;
     this.routeChevrons.forEach((chev, idx) => {
-      const distOffset = 3.5 + idx * 4.2 + (this.chevronAnim * 0.35);
-      if (distOffset < totalDist) {
-        chev.visible = true;
-        chev.position.x = playerPos.x + dir.x * distOffset;
-        chev.position.z = playerPos.z + dir.z * distOffset;
-        chev.position.y = 0.04;
-        chev.rotation.y = headingAngle;
-        const fade = Math.sin((idx / 6) * Math.PI);
-        chev.children.forEach(c => {
-          if (c.material) c.material.opacity = Math.max(0.15, fade * 0.85);
-        });
-      } else {
-        chev.visible = false;
-      }
+      const offset = 3.5 + idx * spacing + this.chevronAnim;
+      if (offset >= remaining - 1.5) { chev.visible = false; return; }
+      const p = pointAt(path, s0 + offset);
+      chev.visible = true;
+      chev.position.set(p.x, 0.06, p.z);
+      chev.rotation.y = p.angle;
+      // Fade in at the rider and out at the far end so the loop does not pop.
+      const t = (idx * spacing + this.chevronAnim) / (count * spacing);
+      const opacity = Math.max(0.12, Math.sin(Math.min(1, t) * Math.PI) * 0.9);
+      chev.children.forEach(c => { c.material.opacity = opacity; });
     });
   }
 
