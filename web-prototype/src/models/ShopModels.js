@@ -111,6 +111,72 @@ function finish(g, keep, type, name) {
 }
 
 // 傳統男子理髮: mirrors, two reclining chairs, product shelf, checkered floor, spinning pole outside.
+// Covered arcade (騎樓) along the foot of a shophouse row: terrazzo floor, square columns
+// with tiled feet, beam and ceiling, a sign fascia facing the road and three shopfronts on
+// the inner wall. Runs along Z (18 m), open towards +X; 2.6 m wide so it sits on a pavement.
+export function createArcadeCorridorModel(factory) {
+  const g = new THREE.Group();
+  g.name = 'arcadeCorridor';
+  g.userData = { type: 'arcadeCorridor', columns: [] };
+  const L = 18, HW = 1.3, CH = 3.45;
+  const concrete = paint(0xc9c6bb, 0.85), tile = paint(0x8d9aa0, 0.6), terrazzo = paint(0xb7b3a6, 0.7), band = paint(0x9c3b2e, 0.7);
+  const wall = paint(0xd8d3c4, 0.8), shutter = paint(0x8e979c, 0.45, 0.5), rib = paint(0x737c81, 0.5, 0.5), frame = paint(0x4a5257, 0.6);
+  const lamp = paint(0xfbf8ea, 0.4), glass = paint(0x26363c, 0.2, 0.4), warm = paint(0xe9c98a, 0.7);
+  box(g, HW * 2, 0.06, L, terrazzo, 0, 0.09, 0);
+  for (let z = -L / 2 + 1.5; z < L / 2; z += 1.5) box(g, HW * 2 - 0.1, 0.004, 0.02, tile, 0, 0.122, z);   // brass strips of the terrazzo
+  box(g, 0.14, 0.12, L, band, HW - 0.07, 0.06, 0);                                                      // red kerb edge
+  [-6.75, -2.25, 2.25, 6.75].forEach((z, i) => {
+    box(g, 0.44, CH, 0.44, concrete, 1.0, CH / 2 + 0.1, z);
+    box(g, 0.48, 1.05, 0.48, tile, 1.0, 0.63, z);
+    box(g, 0.5, 0.08, 0.5, band, 1.0, 1.19, z);
+    g.userData.columns.push(new THREE.Vector3(1.0, 0, z));
+  });
+  box(g, 0.5, 0.42, L, concrete, 1.0, CH + 0.31, 0);                 // beam on the columns
+  box(g, HW * 2, 0.16, L, concrete, 0, CH + 0.6, 0);                 // ceiling slab
+  box(g, 0.14, 1.0, L, wall, HW - 0.07, CH + 1.18, 0);               // sign fascia above the beam
+  box(g, HW * 2, 0.08, L, tile, 0, CH + 1.7, 0);                     // parapet cap
+  box(g, 0.14, CH + 0.5, L, wall, -HW + 0.07, (CH + 0.5) / 2 + 0.1, 0);   // inner wall
+  box(g, 0.16, 0.95, L, tile, -HW + 0.08, 0.58, 0);                       // tiled dado
+  const fronts = [
+    { z: -5.4, kind: 'shutter' }, { z: 0, kind: 'open' }, { z: 5.4, kind: 'shutter' }
+  ];
+  for (const f of fronts) {
+    const x = -HW + 0.17;
+    box(g, 0.06, 2.75, 3.9, frame, x, 1.48, f.z);
+    if (f.kind === 'shutter') {
+      box(g, 0.05, 2.6, 3.7, shutter, x + 0.03, 1.42, f.z);
+      for (let y = 0.3; y < 2.7; y += 0.22) box(g, 0.02, 0.03, 3.7, rib, x + 0.065, y, f.z);
+      box(g, 0.2, 0.24, 3.8, frame, x + 0.05, 2.84, f.z);
+    } else {
+      box(g, 0.04, 2.6, 3.7, glass, x + 0.03, 1.42, f.z);
+      box(g, 0.03, 1.9, 1.5, warm, x + 0.06, 1.2, f.z - 0.9);        // lit shop interior through the door
+      box(g, 0.05, 2.6, 0.06, frame, x + 0.06, 1.42, f.z);
+      box(g, 0.05, 0.06, 3.7, frame, x + 0.06, 2.2, f.z);
+    }
+  }
+  // What lives in every arcade: a row of post boxes, the meter cupboard, tube lights, hanging shop signs.
+  for (let i = 0; i < 4; i++) box(g, 0.1, 0.3, 0.24, paint(0x2e7d5b, 0.5, 0.3), -HW + 0.2, 1.55, 2.3 + i * 0.3);
+  box(g, 0.14, 0.7, 0.5, paint(0xaeb5b8, 0.5, 0.4), -HW + 0.2, 1.6, -2.75);
+  for (const z of [-6.75, -2.25, 2.25, 6.75]) box(g, 0.08, 0.05, 1.2, lamp, 0.1, CH + 0.49, z);
+  const hang = [[-4.5, 0xc62828], [0, 0x1565c0], [4.5, 0x2e7d32]];
+  for (const [z, colour] of hang) {
+    box(g, 0.95, 0.5, 0.09, paint(colour, 0.5), -0.1, 2.95, z);
+    box(g, 0.75, 0.3, 0.1, paint(0xf5f1e3, 0.5), -0.1, 2.95, z);
+    for (const sx of [-0.35, 0.35]) rod(g, [-0.1 + sx, 3.2, z], [-0.1 + sx, CH + 0.52, z], 0.012, frame);
+  }
+  bakePlain(g);
+  // The columns are baked into the shell; empty markers keep their names findable.
+  g.userData.columns.forEach((c, i) => { const mark = new THREE.Object3D(); mark.name = `arcadeCol_${i}`; mark.position.copy(c); g.add(mark); });
+  // Shop names on the fascia, facing the road.
+  const names = [
+    ['arcadeA', '老蔡水煎包', '#d50000', '#ffffff', 30, '正宗老字號 肉包菜包'],
+    ['arcadeB', '阿宏排氣管', '#1565c0', '#ffd600', 30, '專業改裝 回壓加速管'],
+    ['arcadeC', '大安鎖匙刻印', '#2e7d32', '#ffffff', 30, '遙控器 配鎖開鎖']
+  ];
+  names.forEach(([key, ...text], i) => board(g, signMaterial(factory, key, ...text), 3.9, 0.82, HW + 0.005, CH + 1.2, (i - 1) * 4.5, Math.PI / 2));
+  return g;
+}
+
 export function createBarberShopModel(factory) {
   const g = shell({ wall: 0xb9d4cc, trim: 0x54616b, floor: 0xcfd0c8, awning: [0xc62828, 0xf5f2e8], sign: signMaterial(factory, 'barber', '傳統男子理髮', '#ffffff', '#d32f2f', 32, '專業理容 修面刮鬍 電熱毛巾') });
   // Checkered lino: dark tiles on the pale slab.

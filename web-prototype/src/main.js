@@ -497,7 +497,7 @@ class GameApp {
     for (const c of this.cityData.colliders) taken.mark(c.minX, c.maxX, c.minZ, c.maxZ);
     for (const list of Object.values(this.traffic || {})) {
       if (!Array.isArray(list)) continue;
-      for (const it of list) { const p = it?.pos || it?.mesh?.position; if (p?.isVector3) taken.mark(p.x - 3.5, p.x + 3.5, p.z - 3.5, p.z + 3.5); }
+      for (const it of list) { const p = it?.pos || it?.mesh?.position; const [hx, hz] = it?.clearHalf || [3.5, 3.5]; if (p?.isVector3) taken.mark(p.x - hx, p.x + hx, p.z - hz, p.z + hz); }
     }
     for (const [x, z] of outerLampSpots()) taken.mark(x - 2.5, x + 2.5, z - 2.5, z + 2.5);
     // Street trees on the wide outer roads and pot plants along the narrower ones; both join the static batches.
