@@ -341,3 +341,11 @@ export function guidanceText({ distance, radius, speed, heading, guide }) {
   if (turn.dist < 30) return `前方路口${side}`;
   return `直走 ${Math.round(turn.dist / 10) * 10}m 後${side}`;
 }
+
+// A racer riding a street route on a clock: where he is when `frac` (0..1) of
+// the time has gone, 1.6 m to the right of the route line. { x, z, angle }.
+export function pacerOnRoute(path, frac, right = 1.6) {
+  const p = pointAt(path, pathLength(path) * Math.min(1, Math.max(0, frac)));
+  // Right of a heading (sin a, cos a) is (-cos a, sin a).
+  return { x: p.x - Math.cos(p.angle) * right, z: p.z + Math.sin(p.angle) * right, angle: p.angle };
+}
