@@ -84,7 +84,9 @@ export class WorldMap {
     ctx.fillStyle = '#142728';
     ctx.fillRect(0, 0, w, h);
 
+    if (cityData.real) this.dialog.querySelector('#world-map-title').textContent = `${cityData.name}・${cityData.subtitle}`;
     // Western Tamsui River (淡水河水岸藍色公路)
+    if (!cityData.real) {
     const [riverX1, riverY1] = point(-261, -440);
     const [riverX2, riverY2] = point(-229, 440);
     ctx.fillStyle = '#1b4b59';
@@ -95,6 +97,7 @@ export class WorldMap {
     ctx.textAlign = 'center';
     ctx.fillText([...`${countyPlaces(this.app.countySystem?.currentCounty?.id).river}藍色公路`].join(' '), (riverX1 + riverX2) / 2, h / 2);
     ctx.restore();
+    }
 
     // Parks and building footprints
     ctx.fillStyle = '#2f5a3a';
@@ -112,7 +115,7 @@ export class WorldMap {
     ctx.strokeStyle = '#52726b';
     ctx.lineCap = 'round';
     for (const r of cityData.roads) {
-      ctx.lineWidth = Math.max(3, r.width * scale * 0.85);
+      ctx.lineWidth = cityData.real ? Math.max(1.2, r.width * scale) : Math.max(3, r.width * scale * 0.85);
       ctx.beginPath();
       ctx.moveTo(...point(r.x1, r.z1));
       ctx.lineTo(...point(r.x2, r.z2));
@@ -122,7 +125,7 @@ export class WorldMap {
     // 4 District Badges & Region Labels (Expanded to 9 Major Districts)
     ctx.font = 'bold 12px sans-serif';
     const countyId = this.app.countySystem?.currentCounty?.id || 'TAIPEI';
-    const districtLabels = worldMapLabels(countyId);
+    const districtLabels = cityData.real ? [] : worldMapLabels(countyId);
     districtLabels.forEach(dl => {
       const [lx, ly] = point(dl.x, dl.z);
       ctx.fillStyle = dl.color;
@@ -135,6 +138,11 @@ export class WorldMap {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ede2c2';
     ctx.fillText('北 ↑', 20, 28);
+    if (cityData.attribution) {
+      ctx.font = '11px sans-serif';
+      ctx.fillStyle = 'rgba(237, 226, 194, 0.75)';
+      ctx.fillText(`地圖資料 ${cityData.attribution}`, 20, h - 12);
+    }
 
     // Active Delivery Route (Glowing dashed GPS line)
     if (gameMode.state === 'DELIVERING' && gameMode.currentTarget) {

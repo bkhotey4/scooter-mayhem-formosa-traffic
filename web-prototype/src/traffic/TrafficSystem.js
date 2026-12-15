@@ -140,6 +140,16 @@ export class TrafficSystem {
     this.onBonusCash = null; // callback (amount)
   }
 
+  // Real-street districts (city/real/RealDistrict.js) have none of the hand-placed
+  // events of the original avenue: nothing is spawned, and the checks tied to
+  // its fixed junctions and stations are switched off.
+  useRealStreets() {
+    this.realStreets = true;
+    this.intersectionCheckers = [];
+    this.airPitstopPos = null;
+    this.sobrietyStationPos = null;
+  }
+
   // Populate street with parked cars & dynamic hazards
   spawnTrafficGrid(streetSegments = []) {
     streetSegments.forEach(seg => {
