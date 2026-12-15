@@ -7055,3 +7055,30 @@ test('stamp posts are not solid: they stand on roads the delivery routes use', a
     assert.equal(post, undefined, `${p.name} post at (${p.x}, ${p.z}) must not block the road`);
   }
 });
+
+test('the street route steers round a small solid prop standing in the road', async () => {
+  const { RoutePlanner, pointAt, pathLength } = await import('../src/game/RoutePlanner.js');
+  const base = { bounds: { minX: -60, maxX: 60, minZ: -20, maxZ: 20 }, roads: [{ x1: -60, z1: 0, x2: 60, z2: 0, width: 12 }] };
+  const from = { x: -50, z: 3 }, to = { x: 50, z: 3 };
+  const plain = new RoutePlanner({ ...base, colliders: [] }).plan(from, to);
+  // A pillar right on the line the route takes today.
+  const mid = pointAt(plain, pathLength(plain) / 2);
+  const pillar = { minX: mid.x - 0.6, maxX: mid.x + 0.6, minZ: mid.z - 0.6, maxZ: mid.z + 0.6, type: 'box' };
+  const clearance = path => {
+    let best = Infinity;
+    for (let i = 1; i < path.length; i++) {
+      for (let t = 0; t <= 1; t += 0.02) {
+        const x = path[i - 1].x + (path[i].x - path[i - 1].x) * t, z = path[i - 1].z + (path[i].z - path[i - 1].z) * t;
+        best = Math.min(best, Math.hypot(Math.max(pillar.minX - x, 0, x - pillar.maxX), Math.max(pillar.minZ - z, 0, z - pillar.maxZ)));
+      }
+    }
+    return best;
+  };
+  assert.equal(clearance(plain), 0, 'the pillar stands on the plain route');
+  const withProp = new RoutePlanner({ ...base, colliders: [pillar] }).plan(from, to);
+  assert.ok(clearance(withProp) >= 1, `route passes ${clearance(withProp).toFixed(1)} m clear of the pillar`);
+  // Large non-wall areas are left alone.
+  const zone = { minX: -30, maxX: 30, minZ: -6, maxZ: 6, type: 'zone' };
+  const withZone = new RoutePlanner({ ...base, colliders: [zone] }).plan(from, to);
+  assert.equal(clearance(withZone), 0);
+});
