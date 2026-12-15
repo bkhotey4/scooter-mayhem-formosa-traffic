@@ -4229,3 +4229,31 @@ body.touch-enabled .pause-help-details { display: none; }
   .pause-box .pause-quick { margin: 0 0 6px; gap: 4px; }
   .pause-box .pause-quick-btn { padding: 5px 8px; font-size: 11.5px; }
 }
+
+/* ===== Phone landscape: result screens and the map fit without scrolling ===== */
+@media (orientation: landscape) and (max-height: 500px) {
+  .modal-box.shift-box, .modal-box.gameover-box { padding: 10px 18px; max-width: 640px; width: 92vw; }
+  .shift-box .retro-badge { display: none; }
+  .shift-box h2 { font-size: 16px; margin: 0 0 2px; }
+  .shift-box .shift-rank { font-size: 18px; margin: 0 0 6px; }
+  .shift-box .shift-stats { grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 6px; }
+  .shift-box .shift-stats div { padding: 4px 8px; font-size: 11px; }
+  .shift-box .shift-stats b { font-size: 12px; }
+  .shift-box .shift-records, .shift-box .shift-challenge, .shift-box .shift-xp { font-size: 11px; margin: 2px 0; }
+  .gameover-box .gameover-title { font-size: 22px; margin-bottom: 2px; }
+  .gameover-box .gameover-reason { font-size: 12px; margin-bottom: 6px; }
+  .gameover-box .summary-details { padding: 6px 12px; margin-bottom: 6px; }
+  /* The two buttons sit side by side. */
+  .shift-box, .gameover-box { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+  .shift-box > :not(button), .gameover-box > :not(button) { grid-column: 1 / -1; }
+  .shift-box > button, .gameover-box > button { margin-top: 4px !important; padding-top: 9px; padding-bottom: 9px; font-size: 14px; }
+
+  #world-map { padding: 10px 14px; width: 96vw; max-height: 96dvh; }
+  #world-map header h2 { font-size: 17px; margin: 0; }
+  #world-map header p { display: none; }
+  .world-map-body { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 12px; }
+  .world-map-body canvas { max-height: calc(100dvh - 70px); }
+  .world-map-body aside { max-height: calc(100dvh - 70px); overflow-y: auto; font-size: 12px; }
+  .world-map-body aside h3 { font-size: 14px; margin: 0; }
+  #exploration-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; font-size: 11.5px; }
+}

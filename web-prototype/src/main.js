@@ -1556,9 +1556,7 @@ class GameApp {
     if (r.records.orders && r.orders > 0) recs.push('🏆 單數新紀錄');
     if (r.records.bestChain && r.bestChain > 0) recs.push('🏆 連段新紀錄');
     set('shift-records', recs.join('　') || `個人最佳：$${Math.max(r.best.earnings, r.earnings)} · ${Math.max(r.best.orders, r.orders)} 單`);
-    set('shift-challenge', r.challengeDone
-      ? `📅 今日挑戰「${r.challenge.title}」✅ 已完成`
-      : `📅 今日挑戰「${r.challenge.title}」${r.challengeProgress} / ${r.challenge.target} — ${r.challenge.desc}`);
+    set('shift-challenge', `📅 ${challengeLabel(r.challenge, r.challengeProgress, r.challengeDone)}`);
     const endXp = XP.shift(r.earnings);
     this.career.addXp(endXp);
     this.shiftXp = (this.shiftXp || 0) + endXp;
@@ -1627,8 +1625,8 @@ class GameApp {
     if (!el || !this.shift) return;
     const ch = this.shift.challenge;
     el.textContent = this.shift.isChallengeDoneToday()
-      ? `📅 今日挑戰「${ch.title}」✅ 已完成，明天再來！`
-      : `📅 今日挑戰「${ch.title}」${ch.desc} · 獎金 $${ch.reward}`;
+      ? `📅 今日挑戰 ✅ 已完成，明天再來！`
+      : `📅 今日挑戰：${ch.desc} · 獎金 $${ch.reward}`;
   }
 
   // Riding stunts only count while actually on a vehicle outside the on-foot prologue.
