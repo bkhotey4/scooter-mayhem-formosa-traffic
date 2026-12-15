@@ -5563,3 +5563,26 @@ test('small talk moves on with the story and customer notes match the food', asy
   assert.ok(QUIRKY_CUSTOMER_NOTES.includes(customerNote('eggs', () => 0.9)));
   assert.ok(QUIRKY_CUSTOMER_NOTES.includes(customerNote(undefined, () => 0.1)));
 });
+
+test('colour grade follows the sky: warm at golden hour, cool at night, flat in a storm', async () => {
+  const { PostFX } = await import('../src/game/PostFX.js');
+  const { clearPalette, weatherPalette } = await import('../src/game/SkyAtmosphere.js');
+  const gradeFor = sky => {
+    const uniforms = { contrast: { value: 0 }, saturation: { value: 0 }, lift: { value: new THREE.Vector3() }, vignette: { value: 0 } };
+    PostFX.prototype.setGradeFromSky.call({ grade: { uniforms } }, sky);
+    return uniforms;
+  };
+  const noon = gradeFor(clearPalette(12.5));
+  const golden = gradeFor(clearPalette(17.55));
+  const night = gradeFor(clearPalette(23));
+  const storm = gradeFor(weatherPalette('STORM', 14.5));
+  assert.ok(golden.lift.value.x > noon.lift.value.x && golden.lift.value.z < noon.lift.value.z, 'golden hour leans warm');
+  assert.ok(night.lift.value.z > noon.lift.value.z && night.lift.value.x < noon.lift.value.x, 'night leans cool');
+  assert.ok(night.contrast.value > noon.contrast.value, 'night has deeper contrast');
+  assert.ok(storm.saturation.value < noon.saturation.value - 0.1, 'storm is washed out');
+  for (const g of [noon, golden, night, storm]) {
+    assert.ok(g.contrast.value > 0.95 && g.contrast.value < 1.2 && g.saturation.value > 0.85 && g.saturation.value < 1.25, 'grade stays subtle');
+  }
+  // Without a grade pass (post-processing off) the call is a no-op.
+  PostFX.prototype.setGradeFromSky.call({ grade: null }, clearPalette(12));
+});
