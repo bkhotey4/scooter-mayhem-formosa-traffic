@@ -43,6 +43,9 @@ export function forTouch(text, touch = typeof document !== 'undefined' && docume
     .replace(/按 \[F\] /, '按左下「上車」');
 }
 
+// How far behind the parked scooter the player stands when the shift opens on foot.
+export const PROLOGUE_STAND_BACK = 2;
+
 export class TaiwanSandboxSystem {
   constructor(scene, factory, sound, controller, traffic, gameMode) {
     this.scene = scene;
@@ -871,8 +874,10 @@ export class TaiwanSandboxSystem {
       this.controller.mesh.visible = true;
     }
     // Stand right beside the scooter, facing it, so [F] works straight away.
-    // A step ahead and to the kerb side; if that is inside a wall, the other side, else right in front.
-    const spots = [-1.5, 1.5, 0].map(side => ({ x: start.x + fx * 2.5 + fz * side, z: start.z + fz * 2.5 - fx * side }));
+    // A step behind and to the kerb side, so facing the scooter is nearly facing down the road and
+    // the camera barely turns on boarding (standing ahead of it meant a 150° swing).
+    // If that is inside a wall, the other side, else right behind.
+    const spots = [-1.5, 1.5, 0].map(side => ({ x: start.x - fx * PROLOGUE_STAND_BACK + fz * side, z: start.z - fz * PROLOGUE_STAND_BACK - fx * side }));
     const spot = spots.find(sp => !blocked?.(sp.x, sp.z)) || spots[2];
     this.footPos.set(spot.x, 0, spot.z);
     this.footHeading = Math.atan2(scooterPos.x - this.footPos.x, scooterPos.z - this.footPos.z);
