@@ -6,6 +6,7 @@ import { createShophouse } from './BuildingModels.js';
 import { createStreetPedestrian } from './PeopleModels.js';
 import { bodyShell, createDetailedCar, createDetailedRider, polishScooter } from './VehicleModels.js';
 import { createConcreteMixerModel, createPostScooterModel, createTourBusModel, createTowTruckModel, createWeddingCarModel } from './HeavyVehicleModels.js';
+import { createBlackDogModel, createBusStopShelterModel, createCitizenSnitchModel, createStreetCatModel, createTracksidePhotographerModel } from './CharacterModels.js';
 import { createBapuTricycleModel, createCardboardTricycleModel, createFaCaiTruckModel, createPinkSupercarMazuModel, createPolicePatrolCarModel, createGasCylinderScooterModel, createTaipowerBucketTruckModel } from './WorkVehicleModels.js';
 import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
@@ -1144,89 +1145,7 @@ export class ModelFactory {
 
   // 6. Taiwanese Black Dog (正宗台灣土狗/小黑狗 - 胸前白毛與鐮刀尾)
   createBlackDog() {
-    const dog = new THREE.Group();
-    dog.userData = { type: 'dog', state: 'idle', barkTimer: 0 };
-
-    const dogMat = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.75 });
-    const whiteChestMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.8 });
-
-    // Sculpted Muscular Chest & Torso
-    const bodyGeo = new RoundedBoxGeometry(0.26, 0.30, 0.62, 3, 0.08);
-    const body = new THREE.Mesh(bodyGeo, dogMat);
-    body.position.set(0, 0.36, 0);
-    dog.add(body);
-
-    // Iconic Formosan Mountain Dog White Crescent Chest Blaze (胸前V字白毛)
-    const chestBlaze = new THREE.Mesh(
-      new RoundedBoxGeometry(0.16, 0.18, 0.06, 2, 0.02),
-      whiteChestMat
-    );
-    chestBlaze.position.set(0, 0.34, 0.30);
-    chestBlaze.name = 'dogChestBlaze';
-    dog.add(chestBlaze);
-
-    // Head with pointy triangular ears
-    const headGeo = new RoundedBoxGeometry(0.21, 0.22, 0.25, 3, 0.06);
-    const head = new THREE.Mesh(headGeo, dogMat);
-    head.position.set(0, 0.53, 0.32);
-    dog.add(head);
-
-    // Snout & Panting Pink Tongue
-    const snoutGeo = new RoundedBoxGeometry(0.12, 0.1, 0.16, 2, 0.03);
-    const snout = new THREE.Mesh(snoutGeo, dogMat);
-    snout.position.set(0, 0.48, 0.48);
-    dog.add(snout);
-
-    const tongue = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.02, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0xf06292, roughness: 0.4 })
-    );
-    tongue.position.set(0, 0.43, 0.54);
-    tongue.rotation.x = 0.35;
-    dog.add(tongue);
-
-    // Glowing Amber Eyes
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffb300 });
-    [-0.065, 0.065].forEach(ex => {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), eyeMat);
-      eye.position.set(ex, 0.56, 0.44);
-      dog.add(eye);
-    });
-
-    // Red Collar with Golden Bell (紅項圈與金鈴鐺)
-    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.045, 0.23), new THREE.MeshStandardMaterial({ color: 0xe53935 }));
-    collar.position.set(0, 0.44, 0.25);
-    const bell = new THREE.Mesh(
-      new THREE.SphereGeometry(0.032, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.7, roughness: 0.2 })
-    );
-    bell.position.set(0, 0.40, 0.37);
-    dog.add(collar, bell);
-
-    // Pointed Ears (立耳)
-    [-0.08, 0.08].forEach(x => {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 5), dogMat);
-      ear.position.set(x, 0.67, 0.28);
-      dog.add(ear);
-    });
-
-    // Sickle Tail (台灣土狗招牌鐮刀尾)
-    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.032, 0.28, 8), dogMat);
-    tail.position.set(0, 0.48, -0.38);
-    tail.rotation.x = -0.65;
-    tail.name = 'tail';
-    dog.add(tail);
-
-    // Legs
-    [-0.1, 0.1].forEach(x => {
-      [-0.2, 0.2].forEach(z => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.26, 8), dogMat);
-        leg.position.set(x, 0.13, z);
-        dog.add(leg);
-      });
-    });
-
-    return dog;
+    return createBlackDogModel(this);
   }
 
   // 7. Shophouse Building with Arcade (透天厝騎樓店面、冷氣、鐵皮屋頂、霓虹招牌)
@@ -1444,138 +1363,7 @@ export class ModelFactory {
 
   // 12. Citizen Snitch NPC (檢舉魔人 - 隱蔽變電箱後方、專業長焦大砲鏡頭、開單紀錄本)
   createCitizenSnitch() {
-    const snitch = new THREE.Group();
-    snitch.userData = { type: 'snitch', flashTimer: 0 };
-
-    // 1. Miniature Taipower Green Transformer Box (經典台電綠色變電箱掩蔽物)
-    const boxGroup = new THREE.Group();
-    boxGroup.name = 'taipowerBox';
-    boxGroup.position.set(-0.48, 0, 0.1);
-
-    // Concrete Foundation
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x9e9e9e, roughness: 0.9 });
-    const concreteBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.58), concreteMat);
-    concreteBase.position.set(0, 0.08, 0);
-    boxGroup.add(concreteBase);
-
-    // Dark Green Metal Transformer Body
-    const transformerMat = new THREE.MeshStandardMaterial({ color: 0x1b4332, roughness: 0.6, metalness: 0.3 });
-    const transformerBody = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.88, 0.48), transformerMat);
-    transformerBody.position.set(0, 0.6, 0);
-    boxGroup.add(transformerBody);
-
-    // Yellow Hazard Warning Decal ("有電危險")
-    const hazardTex = this.createTextTexture('⚡ 有電危險', '#fbc02d', '#b71c1c', 28, '小心感電');
-    const hazardPlate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.18, 0.02),
-      new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.4 })
-    );
-    hazardPlate.position.set(0, 0.72, 0.25);
-    boxGroup.add(hazardPlate);
-    snitch.add(boxGroup);
-
-    // 2. Crouching Spy Body (半蹲潛伏姿態)
-    const personGroup = new THREE.Group();
-    personGroup.name = 'snitchPerson';
-    personGroup.position.set(0.12, 0, 0);
-
-    // Torso in High-Vis Orange/Yellow Vest (反光背心 - 往前傾斜)
-    const torsoGeo = new THREE.BoxGeometry(0.36, 0.52, 0.25);
-    const torsoMat = new THREE.MeshStandardMaterial({ color: 0xff6d00, roughness: 0.5 });
-    const torso = new THREE.Mesh(torsoGeo, torsoMat);
-    torso.position.set(0, 0.82, 0);
-    torso.rotation.x = 0.18; // Crouched lean
-    personGroup.add(torso);
-
-    // Reflective stripes on vest
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.37, 0.08, 0.26),
-      new THREE.MeshStandardMaterial({ color: 0xeeff41, emissive: 0xaeea00, emissiveIntensity: 0.5 })
-    );
-    stripe.position.set(0, 0.82, 0);
-    stripe.rotation.x = 0.18;
-    personGroup.add(stripe);
-
-    // Head with Bucket Hat (遮陽漁夫帽)
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), this.materials.skin);
-    head.position.set(0, 1.2, 0.08);
-    personGroup.add(head);
-
-    const hat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.18, 0.1, 12),
-      new THREE.MeshStandardMaterial({ color: 0x4e342e })
-    );
-    hat.position.set(0, 1.29, 0.08);
-    personGroup.add(hat);
-
-    // 3. Telephoto Zoom Lens DSLR Camera (長焦打鳥大砲鏡頭)
-    const camGeo = new THREE.BoxGeometry(0.2, 0.14, 0.12);
-    const cam = new THREE.Mesh(camGeo, this.materials.blackPlastic);
-    cam.position.set(0, 1.05, 0.32);
-    personGroup.add(cam);
-
-    // White Telephoto Lens Barrel with Zoom Rings
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.26, 12), new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.3 }));
-    lens.rotation.x = Math.PI / 2;
-    lens.position.set(0, 1.05, 0.48);
-    personGroup.add(lens);
-
-    // Red lens ring & hood
-    const lensHood = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.08, 12), this.materials.blackPlastic);
-    lensHood.rotation.x = Math.PI / 2;
-    lensHood.position.set(0, 1.05, 0.63);
-    personGroup.add(lensHood);
-
-    // Red Blinking REC Tally LED
-    const recLed = new THREE.Mesh(
-      new THREE.SphereGeometry(0.025, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xff1744 })
-    );
-    recLed.name = 'snitchRecLed';
-    recLed.position.set(0.06, 1.13, 0.35);
-    personGroup.add(recLed);
-
-    // Camera flash bulb
-    const flashBulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.05, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, visible: false })
-    );
-    flashBulb.position.set(-0.05, 1.14, 0.36);
-    flashBulb.name = 'flashBulb';
-    personGroup.add(flashBulb);
-
-    // 4. Yellow Violation Citation Notepad (黃色違規檢舉開單筆記本)
-    const notepadGroup = new THREE.Group();
-    notepadGroup.name = 'snitchNotepad';
-    notepadGroup.position.set(-0.22, 0.76, 0.15);
-    notepadGroup.rotation.set(0.2, 0.4, -0.3);
-
-    const padBase = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.02), new THREE.MeshStandardMaterial({ color: 0x5d4037 }));
-    const padPaper = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.022), new THREE.MeshStandardMaterial({ color: 0xffeb3b }));
-    notepadGroup.add(padBase, padPaper);
-    personGroup.add(notepadGroup);
-
-    // Crouched Legs (微蹲雙腿)
-    [-0.1, 0.1].forEach(x => {
-      const upperLeg = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.34, 0.14),
-        new THREE.MeshStandardMaterial({ color: 0x37474f })
-      );
-      upperLeg.position.set(x, 0.46, -0.04);
-      upperLeg.rotation.x = 0.35;
-
-      const lowerLeg = new THREE.Mesh(
-        new THREE.BoxGeometry(0.11, 0.34, 0.13),
-        new THREE.MeshStandardMaterial({ color: 0x263238 })
-      );
-      lowerLeg.position.set(x, 0.18, 0.05);
-      lowerLeg.rotation.x = -0.25;
-
-      personGroup.add(upperLeg, lowerLeg);
-    });
-
-    snitch.add(personGroup);
-    return snitch;
+    return createCitizenSnitchModel(this);
   }
 
   // 13. Temple Fair Palanquin (宮廟陣頭神轎 - 雕花金柱、紅燈籠與香爐)
@@ -1942,84 +1730,7 @@ export class ModelFactory {
 
   // 19. Trackside Photographer NPC (北宜九彎十八拐追焦大砲手)
   createTracksidePhotographer() {
-    const group = new THREE.Group();
-    group.userData = { type: 'photographer' };
-
-    // Folding Camp Chair (折疊椅)
-    const chairGeo = new THREE.BoxGeometry(0.55, 0.45, 0.5);
-    const chairMat = new THREE.MeshStandardMaterial({ color: 0x0277bd, roughness: 0.8 });
-    const chair = new THREE.Mesh(chairGeo, chairMat);
-    chair.position.set(0, 0.25, 0);
-    group.add(chair);
-
-    // Photographer Body sitting down
-    const bodyGeo = new THREE.BoxGeometry(0.42, 0.6, 0.3);
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.7 });
-    const body = new THREE.Mesh(bodyGeo, bodyMat);
-    body.position.set(0, 0.75, 0.05);
-    group.add(body);
-
-    // Head with Baseball Cap turned backwards
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), this.materials.skin);
-    head.position.set(0, 1.15, 0.08);
-    group.add(head);
-
-    const capGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.08, 10);
-    const cap = new THREE.Mesh(capGeo, new THREE.MeshStandardMaterial({ color: 0xd50000 }));
-    cap.position.set(0, 1.24, 0.05);
-    group.add(cap);
-
-    // Tripod (三腳架)
-    const tripodGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.1, 6);
-    const tripodMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8 });
-    const tripodCenter = new THREE.Mesh(tripodGeo, tripodMat);
-    tripodCenter.position.set(0, 0.55, 0.5);
-    group.add(tripodCenter);
-
-    // Canon "White Bazooka" Telephoto Lens (大砲神鏡 - 70-200mm / 400mm 白鏡)
-    const lensGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.5, 14);
-    lensGeo.rotateX(Math.PI / 2);
-    const lensMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.25, metalness: 0.3 });
-    const bigLens = new THREE.Mesh(lensGeo, lensMat);
-    bigLens.position.set(0, 1.1, 0.65);
-    group.add(bigLens);
-
-    // Red luxury ring on lens (L 鏡標誌紅圈)
-    const redRingGeo = new THREE.CylinderGeometry(0.132, 0.132, 0.03, 14);
-    redRingGeo.rotateX(Math.PI / 2);
-    const redRing = new THREE.Mesh(redRingGeo, new THREE.MeshBasicMaterial({ color: 0xd50000 }));
-    redRing.position.set(0, 1.1, 0.82);
-    group.add(redRing);
-
-    // DSLR Camera Body
-    const camGeo = new THREE.BoxGeometry(0.24, 0.18, 0.15);
-    const cam = new THREE.Mesh(camGeo, this.materials.blackPlastic);
-    cam.position.set(0, 1.1, 0.35);
-    group.add(cam);
-
-    // Strobe Speedlite Flash (機頂大閃光燈)
-    const flashHeadGeo = new THREE.BoxGeometry(0.12, 0.14, 0.1);
-    const flashHead = new THREE.Mesh(flashHeadGeo, this.materials.blackPlastic);
-    flashHead.position.set(0, 1.26, 0.35);
-    group.add(flashHead);
-
-    const flashBulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.08, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, visible: false })
-    );
-    flashBulb.name = 'flashBulb';
-    flashBulb.position.set(0, 1.26, 0.42);
-    group.add(flashBulb);
-
-    // Cooler box beside chair (冰桶與手搖杯)
-    const cooler = new THREE.Mesh(
-      new THREE.BoxGeometry(0.35, 0.3, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.5 })
-    );
-    cooler.position.set(0.45, 0.15, 0.1);
-    group.add(cooler);
-
-    return group;
+    return createTracksidePhotographerModel(this);
   }
 
   // 20. Betel Nut Kiosk & Iced Water Nitro Station (雙子星檳榔攤 ＆ 結冰水氮氣補給站)
@@ -4095,63 +3806,7 @@ export class ModelFactory {
 
   // 33. Taipei Smart Bus Stop Shelter (都會智慧型公車候車亭)
   createBusStopShelter() {
-    const group = new THREE.Group();
-    group.name = 'busStopShelter';
-    group.userData = { type: 'busStop', approached: false };
-
-    // Steel Support Pillars
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.8, roughness: 0.3 });
-    [-1.8, 1.8].forEach(px => {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 10), pillarMat);
-      pillar.position.set(px, 1.3, -0.6);
-      group.add(pillar);
-    });
-
-    // Cantilever Roof Canopy (弧形防雨玻璃頂篷)
-    const canopyGeo = new THREE.BoxGeometry(4.2, 0.08, 1.6);
-    const canopyMat = new THREE.MeshStandardMaterial({
-      color: 0x006064,
-      transparent: true,
-      opacity: 0.7,
-      roughness: 0.1
-    });
-    const canopy = new THREE.Mesh(canopyGeo, canopyMat);
-    canopy.position.set(0, 2.65, 0);
-    group.add(canopy);
-
-    // Waiting Bench (不鏽鋼候車長椅)
-    const bench = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 0.06, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.7, roughness: 0.2 })
-    );
-    bench.position.set(0, 0.45, -0.5);
-    group.add(bench);
-
-    // Dynamic LED Bus Route Arrival Display Screen (動態公車路線到站顯示看板)
-    const ledTex = this.createTextTexture('307 往板橋 即將進站', '#000000', '#ffd600', 28, '299 往輔大 3分');
-    const ledScreen = new THREE.Mesh(
-      new THREE.BoxGeometry(1.4, 0.38, 0.08),
-      new THREE.MeshStandardMaterial({ map: ledTex, emissive: 0xffd600, emissiveIntensity: 0.6 })
-    );
-    ledScreen.name = 'busDynamicLed';
-    ledScreen.position.set(0, 2.2, -0.55);
-    group.add(ledScreen);
-
-    // Waiting Commuter NPC with Umbrella (等公車站客)
-    const passenger = new THREE.Group();
-    passenger.name = 'shelterPassenger';
-    passenger.position.set(0.8, 0, -0.45);
-
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0x1565c0 }));
-    body.position.y = 0.95;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), this.materials.skin);
-    head.position.y = 1.55;
-    const umbrella = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.22, 10), new THREE.MeshStandardMaterial({ color: 0xf57c00 }));
-    umbrella.position.set(0.15, 1.78, 0.08);
-    passenger.add(body, head, umbrella);
-    group.add(passenger);
-
-    return group;
+    return createBusStopShelterModel(this);
   }
 
   // 34. Taiwanese Gas Cylinder Motorcycle & Gas Master Uncle (瓦斯行阿伯載鋼瓶野狼機車)
@@ -5108,85 +4763,7 @@ export class ModelFactory {
 
   // 46. Taiwan Night Market Ginger Street Cat (夜市街頭萌橘貓與水果紙箱)
   createStreetCat() {
-    const group = new THREE.Group();
-    group.name = 'streetCat';
-    group.userData = { type: 'streetCat' };
-
-    // Kraft fruit cardboard box
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.8 });
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.42), boxMat);
-    box.position.y = 0.13;
-    group.add(box);
-
-    // Box side stamp: "特級 產地直送"
-    const stampTex = this.createTextTexture('特級水果', '#8d6e63', '#d32f2f', 24, '產地直送 嚴選');
-    [-0.265, 0.265].forEach(sx => {
-      const stamp = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16), new THREE.MeshStandardMaterial({ map: stampTex }));
-      stamp.position.set(sx, 0.13, 0);
-      stamp.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
-      group.add(stamp);
-    });
-
-    // Cat Group perched on box
-    const cat = new THREE.Group();
-    cat.name = 'catBody';
-    cat.position.set(0, 0.26, 0);
-
-    const gingerMat = new THREE.MeshStandardMaterial({ color: 0xf57c00, roughness: 0.6 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfffde7, roughness: 0.5 });
-    const pinkMat = new THREE.MeshStandardMaterial({ color: 0xff80ab, roughness: 0.4 });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00c853, emissiveIntensity: 0.4 });
-
-    // Loaf Torso
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.32), gingerMat);
-    torso.position.y = 0.08;
-    cat.add(torso);
-
-    // White Chest Bib
-    const bib = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.04), whiteMat);
-    bib.position.set(0, 0.07, 0.16);
-    cat.add(bib);
-
-    // Cat Head
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.15, 0.16), gingerMat);
-    head.position.set(0, 0.17, 0.15);
-    cat.add(head);
-
-    // Pointed Ears
-    [-0.06, 0.06].forEach(ex => {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.07, 4), gingerMat);
-      ear.position.set(ex, 0.27, 0.14);
-      ear.rotation.y = Math.PI / 4;
-      cat.add(ear);
-
-      const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.05, 4), pinkMat);
-      innerEar.position.set(ex, 0.265, 0.15);
-      innerEar.rotation.y = Math.PI / 4;
-      cat.add(innerEar);
-    });
-
-    // Emerald Green Eyes & Pink Nose
-    [-0.045, 0.045].forEach(eyeX => {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), eyeMat);
-      eye.position.set(eyeX, 0.18, 0.23);
-      cat.add(eye);
-    });
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.015, 0.015), pinkMat);
-    nose.position.set(0, 0.15, 0.235);
-    cat.add(nose);
-
-    // Articulated Tail (可擺動貓尾巴)
-    const tailGroup = new THREE.Group();
-    tailGroup.name = 'catTail';
-    tailGroup.position.set(0, 0.08, -0.16);
-    const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.24, 8), gingerMat);
-    tailMesh.position.set(0, 0.1, -0.06);
-    tailMesh.rotation.x = -0.65;
-    tailGroup.add(tailMesh);
-    cat.add(tailGroup);
-
-    group.add(cat);
-    return group;
+    return createStreetCatModel(this);
   }
 
   // 38. Dadaocheng Riverside Floodgate & Leap Ramp (大稻埕淡水河防汛水門與極限越堤跳台)
