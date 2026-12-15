@@ -6203,6 +6203,45 @@ test('getting off and back on keeps the chosen ride\'s top speed', async () => {
   assert.equal(c.maxSpeed, 36, 'the buff ends at the bike\'s own top speed');
 });
 
+test('a fall costs every kind of cargo something, more at speed and less in a better box', () => {
+  const hit = (type, speed, box) => {
+    const b = new BobaPhysics(null);
+    b.setCargoType?.(type); b.cargoType = type; b.reset(type);
+    if (box) { b.boxEquipment = box; b.applyHandlingModifiers(); }
+    b.applyCrash(speed);
+    return b;
+  };
+  assert.ok(hit('boba', 16).sealHp <= 80);
+  assert.ok(hit('boba', 16).sealHp > 60, 'one fall does not burst a fresh seal');
+  assert.ok(hit('boba', 5).sealHp > hit('boba', 16).sealHp, 'a slow tumble hurts less');
+  assert.ok(hit('boba', 16, 'gyro').sealHp > hit('boba', 16).sealHp, 'the gyro box protects');
+  assert.equal(hit('eggs', 16).eggsIntact, 8);
+  assert.equal(hit('eggs', 16).eggsState.filter(e => e === 'cracked').length, 2);
+  assert.ok(hit('shaved_ice', 16).iceVolume < 95);
+  assert.ok(hit('fried_chicken', 16).crispiness < 95);
+  assert.ok(hit('beef_noodles', 16).soupVolume < 95);
+  const balls = hit('sweet_potato_balls', 16).ballsIntact;
+  assert.ok(balls < 12 && balls >= 8, `some balls, not all twelve: ${balls}`);
+  const b = hit('boba', 16); for (let i = 0; i < 6; i++) b.applyCrash(16);
+  assert.equal(b.isSealBroken, true);
+});
+
+test('the crash jolt is an impulse: one wall hit no longer crushes every taro ball', () => {
+  const c = controller();
+  const b = new BobaPhysics(null); b.cargoType = 'sweet_potato_balls'; b.reset('sweet_potato_balls');
+  c.speed = 18; c.triggerCrash(12); c.bumpJolt = 0.45;
+  assert.equal(c.lastCrashSpeed, 18);
+  for (let i = 0; i < 90; i++) { c.update(1 / 60, null, [], []); b.update(1 / 60, c.speed, c.rollAngle, c.yawRate, c.bumpJolt); }
+  assert.ok(c.bumpJolt < 0.05);
+  assert.ok(b.ballsIntact >= 9, `${b.ballsIntact} of 12 left before the crash hit itself is applied`);
+});
+
+test('the Mazu palanquin is ridden under, not crashed into', async () => {
+  const { VEHICLE_LISTS } = await import('../src/physics/SolidBodies.js');
+  assert.ok(!VEHICLE_LISTS.includes('pinkSupercars'));
+  assert.ok(VEHICLE_LISTS.includes('towTrucks'));
+});
+
 test('street carts: rebuilt push carts within budget, animated parts kept, parked at the kerb', async () => {
   const { ModelFactory } = await import('../src/models/ModelFactory.js');
   const factory = new ModelFactory();

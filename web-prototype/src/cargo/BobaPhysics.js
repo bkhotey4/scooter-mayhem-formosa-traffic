@@ -200,6 +200,44 @@ export class BobaPhysics {
     this.updateStatusMessage();
   }
 
+  // The rider went down at `speed` m/s. Every cargo takes one hit, sized by the speed
+  // and softened by a better box. Falls in traffic used to leave eggs, fried chicken
+  // and taro balls untouched while one wall hit crushed all twelve balls.
+  applyCrash(speed = 12) {
+    const sev = THREE.MathUtils.clamp(speed / 16, 0.35, 1.25) * (this.bumpFactor ?? 1);
+    switch (this.cargoType) {
+      case 'boba':
+        this.sealHp = Math.max(0, this.sealHp - 22 * sev);
+        if (this.sealHp <= 0 && !this.isSealBroken) {
+          this.isSealBroken = true;
+          this.sound?.playBobaSpill?.();
+          this.sound?.speak?.('封膜爆開啦！');
+        }
+        break;
+      case 'eggs': {
+        let crack = Math.min(this.eggsIntact, Math.max(1, Math.round(2 * sev)));
+        for (let i = 0; i < this.eggsState.length && crack > 0; i++) {
+          if (this.eggsState[i] === 'intact') { this.eggsState[i] = 'cracked'; this.eggsIntact--; crack--; }
+        }
+        this.eggCrackCooldown = 0.7;
+        break;
+      }
+      case 'shaved_ice':
+        this.iceVolume = Math.max(0, this.iceVolume - 9 * sev);
+        break;
+      case 'fried_chicken':
+        this.crispiness = Math.max(10, this.crispiness - 9 * sev);
+        break;
+      case 'beef_noodles':
+        this.soupVolume = Math.max(0, this.soupVolume - 9 * sev);
+        break;
+      case 'sweet_potato_balls':
+        this.ballsIntact = Math.max(0, this.ballsIntact - Math.max(1, Math.round(3 * sev)));
+        break;
+    }
+    this.updateStatusMessage();
+  }
+
   updateBeefNoodles(dt, scooterSpeed, rollAngle, yawRate, bumpJolt) {
     // Broth thermal dissipation
     const windChill = (scooterSpeed / 10) * 0.3;
