@@ -3,6 +3,7 @@
 // there) and a ticket board opens. Nothing is shown on the riding HUD.
 import * as THREE from 'three';
 import { ColorParts } from '../models/ColorMerge.js';
+import { DwellGate } from './DwellGate.js';
 
 const TAU = Math.PI * 2;
 
@@ -30,22 +31,9 @@ export function stationPlot() {
 
 export function stationName(city) { return `${city}車站`; }
 
-// Decides when the ticket board should open. Pure logic so it can be tested.
-export class StationGate {
-  constructor() { this.dwell = 0; this.armed = true; }
-  inZone(pos) {
-    return Math.hypot(pos.x - STATION.board.x, pos.z - STATION.board.z) < STATION.board.r;
-  }
-  // Returns true on the frame the board should open by itself.
-  update(dt, pos, speedKmh) {
-    if (!this.inZone(pos)) { this.dwell = 0; this.armed = true; return false; }
-    if (!this.armed) return false;
-    this.dwell = speedKmh < 4 ? this.dwell + dt : 0;
-    if (this.dwell < 0.8) return false;
-    this.armed = false; // must leave the tiles before it opens by itself again
-    this.dwell = 0;
-    return true;
-  }
+// Decides when the ticket board should open: stopped on the boarding tiles.
+export class StationGate extends DwellGate {
+  constructor() { super(STATION.board); }
 }
 
 // Upright triangle (base 2*halfW on y=0, apex at height h), extruded `depth` along +Z.

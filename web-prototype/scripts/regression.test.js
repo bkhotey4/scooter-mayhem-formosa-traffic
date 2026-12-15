@@ -3578,6 +3578,7 @@ test('Phase 26: Taiwanese tour bus drafting, mobile Fa-Cai food truck, and Guan 
   // 4. ScooterController Divine Ward Crash Absorption
   const c = controller();
   c.divineWardCharges = 2;
+  c.speed = 10; // a real crash: a standing rider is only jolted
   c.isCrashed = false;
 
   // First crash absorbed
@@ -5217,6 +5218,54 @@ test('chatter pool follows county, rain and night, and every line fits the subti
   for (const line of all) assert.ok(line.length <= 26, line);
 });
 
+test('red lights: warning ahead, side street not judged, standing riders are not knocked over', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), null, null);
+  const fines = [];
+  traffic.onFineEvent = (reason, amount) => fines.push(reason);
+  traffic.trafficSignals.push({ interZ: 0, state: 'RED', timer: 30, mesh: new THREE.Group() });
+
+  const c = controller();
+  c.position.set(0, 0, -40);
+  c.heading = 0;
+  const red = traffic.redLightAhead(c);
+  assert.ok(red && Math.abs(red.dist - 34.5) < 0.01 && red.seconds === 30, 'red light 34.5 m before the stop line');
+  c.heading = Math.PI;
+  assert.equal(traffic.redLightAhead(c), null, 'riding away from it');
+  c.heading = 0;
+  c.position.set(0, 0, 20);
+  assert.equal(traffic.redLightAhead(c), null, 'already past it');
+  c.position.set(30, 0, -40);
+  assert.equal(traffic.redLightAhead(c), null, 'not on the avenue');
+  traffic.trafficSignals[0].state = 'GREEN';
+  c.position.set(0, 0, -40);
+  assert.equal(traffic.redLightAhead(c), null, 'green');
+
+  // Crossing the avenue on the side street during the avenue's red is legal.
+  traffic.trafficSignals[0].state = 'RED';
+  traffic.trafficSignals[0].timer = 30;
+  c.position.set(0, 0, 0);
+  c.heading = Math.PI / 2;
+  c.speed = 12;
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(fines.filter(f => f.includes('闖紅燈')).length, 0);
+  // Riding along the avenue through the same red is fined.
+  c.heading = 0;
+  traffic.update(1 / 60, c, 'TAIPEI', []);
+  assert.equal(fines.filter(f => f.includes('闖紅燈')).length, 1);
+
+  // A rider standing still is jolted, not crashed; a moving one crashes.
+  const s = controller();
+  s.speed = 0;
+  s.triggerCrash(9);
+  assert.equal(s.isCrashed, false);
+  assert.ok(s.collisionCooldown > 0);
+  const m = controller();
+  m.speed = 8;
+  m.triggerCrash(9);
+  assert.equal(m.isCrashed, true);
+});
+
 test('Ah-Qiang\'s crew changes its tone on rival orders and cheers on the ring once they are friends', async () => {
   const { rivalStage, RIVAL_TALK, ringCheer, reactionFor } = await import('../src/game/StoryScript.js');
   const { StoryDirector } = await import('../src/game/StoryDirector.js');
@@ -5395,4 +5444,51 @@ test('act 3: the southbound race mirrors the pacer and has its call, lines and t
   assert.ok(Math.abs(p.z * m - target.z) < 2, `arrives with the clock (${p.z * m})`);
   assert.ok(p.x * m < 0, 'on the southbound side');
   assert.ok(minGap > 1.5, 'around the parked car');
+});
+
+// --- Landmark viewing deck ---
+import { ObservationDeck, DECK_RISE_SECONDS, deckHeight, deckCaption } from '../src/game/ObservationDeck.js';
+import { LIFT_ZONE } from '../src/models/CountyLandmarks.js';
+import { DwellGate } from '../src/game/DwellGate.js';
+
+test('the lift rises to each county deck, then looks out over the city and turns', () => {
+  for (const id of Object.keys(ALL_COUNTIES)) {
+    const g = towerGeometries(id);
+    g.body.computeBoundingBox();
+    assert.ok(deckHeight(id) > 40 && deckHeight(id) < g.body.boundingBox.max.y, `${id} deck must be on the tower`);
+    assert.match(deckCaption(id), new RegExp(COUNTY_TOWERS[id].name));
+  }
+  const deck = new ObservationDeck();
+  deck.start('KEELUNG');
+  const start = deck.pose();
+  assert.ok(start.position[1] < 6, 'starts at street level');
+  assert.ok(start.position[0] < LANDMARK_PLOT.x, 'starts on the road side');
+  for (let t = 0; t < DECK_RISE_SECONDS + 1; t += 0.1) deck.update(0.1);
+  const up = deck.pose();
+  assert.ok(Math.abs(up.position[1] - (deckHeight('KEELUNG') + 3)) < 0.01);
+  assert.ok(up.target[1] < up.position[1], 'looks down at the city');
+  const away = Math.hypot(up.target[0] - LANDMARK_PLOT.x, up.target[2] - LANDMARK_PLOT.z);
+  assert.ok(away > Math.hypot(up.position[0] - LANDMARK_PLOT.x, up.position[2] - LANDMARK_PLOT.z), 'looks outward, not at the tower');
+  const before = deck.turn;
+  deck.update(1, 1);
+  assert.ok(deck.turn > before + 0.9, 'steering looks around faster');
+  deck.stop();
+  assert.equal(deck.active, false);
+});
+
+test('the lift tiles are off the roads and need a full stop', () => {
+  for (const r of ROADS) {
+    const half = r.width / 2 + LIFT_ZONE.r;
+    const hit = r.x1 === r.x2
+      ? Math.abs(LIFT_ZONE.x - r.x1) < half && LIFT_ZONE.z >= r.z1 && LIFT_ZONE.z <= r.z2
+      : Math.abs(LIFT_ZONE.z - r.z1) < half && LIFT_ZONE.x >= r.x1 && LIFT_ZONE.x <= r.x2;
+    assert.ok(!hit);
+  }
+  assert.ok(LIFT_ZONE.x + LIFT_ZONE.r < LANDMARK_PLOT.x - LANDMARK_PLOT.half, 'tiles are outside the tower collider');
+  const gate = new DwellGate(LIFT_ZONE);
+  let opened = 0;
+  for (let i = 0; i < 30; i++) if (gate.update(0.1, LIFT_ZONE, 20)) opened++;
+  assert.equal(opened, 0);
+  for (let i = 0; i < 30; i++) if (gate.update(0.1, LIFT_ZONE, 0)) opened++;
+  assert.equal(opened, 1);
 });
