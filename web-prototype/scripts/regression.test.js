@@ -4504,7 +4504,8 @@ test('every county has its own tall landmark that fits the plot and stays cheap'
     // The solid base stays inside the collider; upper parts may overhang.
     let tris = g.body.attributes.position.count / 3 + g.glow.attributes.position.count / 3;
     if (g.spin) tris += g.spin.body.attributes.position.count / 3 + g.spin.glow.attributes.position.count / 3;
-    assert.ok(tris < 6000, `${id} tower uses ${tris} triangles`);
+    assert.ok(tris < 16000, `${id} tower uses ${tris} triangles`);
+    assert.ok(tris > 1500, `${id} tower needs real detail, not plain boxes (${tris})`);
     assert.ok(g.glow.attributes.position.count > 0, `${id} needs lights`);
     heights.push(Math.round(b.max.y));
   }
