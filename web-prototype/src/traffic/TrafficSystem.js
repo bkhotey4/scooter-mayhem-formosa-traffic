@@ -1583,6 +1583,7 @@ export class TrafficSystem {
     if (this.factory.createGuanJiangShouEnsemble) {
       const ens = this.factory.createGuanJiangShouEnsemble();
       ens.position.set(-160, 0, 15);
+      ens.rotation.y = Math.PI;   // face the cross street to the north, not the empty lot
       this.scene.add(ens);
       this.guanJiangShous.push({
         id: 'guanjiang_0',
@@ -1676,7 +1677,7 @@ export class TrafficSystem {
     if (this.factory.createLionDanceTroupe) {
       const troupe = this.factory.createLionDanceTroupe();
       troupe.position.set(185, 0, 130);
-      troupe.rotation.y = -Math.PI / 2;
+      troupe.rotation.y = Math.PI;   // audience side toward the street to the north
       this.scene.add(troupe);
       this.lionDanceTroupes.push({
         id: 'lion_0',
