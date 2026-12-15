@@ -5,7 +5,7 @@
 // 4. Meme Horn & Taiwanese Voice Shoutouts (台味迷因按喇叭與街頭喊話)
 
 import * as THREE from 'three';
-import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -551,6 +551,32 @@ export class TaiwanSandboxSystem {
     }
     const r = REMATCH(this.storyPlaces, quest.rematchRound);
     Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: r.timeLimit, rewardMoney: REMATCH_REWARD, repeatable: true });
+  }
+
+  // Ah-Qiang on the road during his race: a purple rival scooter that rides
+  // the clock (see racePacerPos), so the player can see who is ahead.
+  updateRacePacer() {
+    const q = this.activeQuest?.id === 'strong_race' ? this.activeQuest : null;
+    if (!q) {
+      if (this.racePacer) this.racePacer.visible = false;
+      return;
+    }
+    if (!this.racePacer) {
+      const m = this.factory?.createRivalDeliveryMonkey?.();
+      if (!m) return;
+      m.name = 'racePacer';
+      m.rotation.y = Math.PI; // the model faces +z; the race runs north (-z)
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.factory.createTextTexture('阿強', '#06b6d4', '#ffffff', 44), depthWrite: false }));
+      tag.scale.set(1.2, 0.6, 1);
+      tag.position.y = 2.3;
+      m.add(tag);
+      this.scene.add(m);
+      this.racePacer = m;
+    }
+    const frac = 1 - this.questTimer / (q.timeLimit || 1);
+    const pos = racePacerPos(q.pos, q.targetPos, frac);
+    this.racePacer.position.set(pos.x, 0, pos.z);
+    this.racePacer.visible = true;
   }
 
   // Mid-run lines (subtitle only): halfway, nearly there, or running late.
@@ -1369,6 +1395,8 @@ export class TaiwanSandboxSystem {
         this.activeQuest = null;
       }
     }
+
+    this.updateRacePacer();
 
     // 4. Crazy Taxi Passengers & Active Fare Update
     const isDrivingTaxi = (this.playerMode === 'driving' && this.drivenVehicleType === 'taxi');

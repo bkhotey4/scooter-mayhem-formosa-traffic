@@ -224,6 +224,11 @@ export const MING_REACTIONS = p => ({
   qiang_taunt_lost: { who: '陌生來電', text: `哈，聽說你的單被我的人送走了？在${p.town}跑外送，先打聽一下過彎王是誰啦。` }
 });
 
+// Ming's text when a saved story is picked up again in a new session.
+export const RESUME_LINE = objective => (objective
+  ? `表弟，回來啦！上次講到哪……對，${objective}。`
+  : '表弟，回來啦！今天也衝一波！');
+
 // Ah-Qiang's call that follows Ming's text about a 搶單 order (pre-race only).
 export function tauntFor(reaction, raceDone) {
   if (raceDone) return null;
@@ -259,6 +264,16 @@ export const REMATCH_REWARD = 800;
 export function rematchClock(round) {
   return Math.max(34, 50 - round * 4);
 }
+// Where Ah-Qiang is during the race. He rides the clock: he leaves his corner,
+// holds the northbound lane and reaches the finish exactly as time runs out,
+// so being ahead of him on the road means being ahead of the clock.
+export function racePacerPos(start, target, frac) {
+  const t = Math.min(1, Math.max(0, frac));
+  const lane = target.x + 3;
+  const merge = Math.min(1, t / 0.06); // pulls out of his corner in the first few seconds
+  return { x: start.x + (lane - start.x) * merge, z: start.z + (target.z - start.z) * t };
+}
+
 export const REMATCH = (p, round) => {
   const secs = rematchClock(round);
   const wins = ['……又輸了？我回去調一下化油器。', '你到底是人還是機車？', '好啦好啦，你是老大，我服了。下次再來！'];

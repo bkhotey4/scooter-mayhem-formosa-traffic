@@ -4485,3 +4485,50 @@ test('pause menu puts resume first and keeps key help folded', () => {
   assert.match(box, /<details class="pause-help-details">/);
   assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
 });
+
+test('the story is saved and picked up again in a new session', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { RESUME_LINE } = await import('../src/game/StoryScript.js');
+  const data = new Map();
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  const mkQuests = () => ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: false, pos: new THREE.Vector3() }));
+  const mk = (quests, gameMode, said = []) => {
+    const applied = [];
+    const story = new StoryDirector({ sandbox: { quests, prologueActive: false, applyRematch: q => applied.push(q.id) }, gameMode, tutorial: { say: (who, text) => said.push(text) }, sound: null, storage });
+    story.startCall = ch => { story.activeObjective = ch.questId ? ch : null; };
+    return { story, applied };
+  };
+  const q1 = mkQuests();
+  const a = mk(q1, { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 1 }).story;
+  a.update(1, new THREE.Vector3()); // ch1 rings
+  q1[0].completed = true; a.update(1, new THREE.Vector3()); // ch2 rings
+  q1[1].completed = true; q1[1].rematchRound = 2;
+  a.update(1, new THREE.Vector3()); // ch3 rings
+  a.update(1, new THREE.Vector3());
+  assert.equal(a.chapterIdx, 3);
+
+  const q2 = mkQuests(), said = [];
+  const { story: b, applied } = mk(q2, { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 0 }, said);
+  assert.equal(b.chapterIdx, 3, 'chapter carried over');
+  assert.deepEqual(q2.map(q => q.completed), [true, true, false]);
+  assert.equal(q2[1].rematchRound, 2);
+  assert.deepEqual(applied, ['xiaomei_betelnut'], 'repeat runs are set up again');
+  assert.equal(b.activeObjective?.id, 'ch3_race', 'the open objective is back without replaying the call');
+  b.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [RESUME_LINE(b.script(b.activeObjective).objective)], 'Ming says where things stand, once');
+
+  b.resetProgress();
+  assert.equal(mk(mkQuests(), { state: 'DELIVERING', ordersCompleted: 0 }).story.chapterIdx, 0);
+  data.set('formosa.story.v1', '{broken');
+  assert.equal(mk(mkQuests(), { state: 'DELIVERING', ordersCompleted: 0 }).story.chapterIdx, 0, 'a broken save starts over');
+});
+
+test('Ah-Qiang rides the race clock up the northbound lane', async () => {
+  const { racePacerPos } = await import('../src/game/StoryScript.js');
+  const start = { x: 6.5, z: 110 }, target = { x: 0, z: -212 };
+  assert.deepEqual(racePacerPos(start, target, 0), { x: 6.5, z: 110 });
+  const mid = racePacerPos(start, target, 0.5);
+  assert.equal(mid.x, 3);
+  assert.equal(mid.z, -51);
+  assert.deepEqual(racePacerPos(start, target, 1.4), { x: 3, z: -212 }, 'he waits at the finish');
+});

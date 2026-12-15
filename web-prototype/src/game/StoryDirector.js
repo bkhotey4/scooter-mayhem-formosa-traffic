@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -16,8 +16,14 @@ export const STORY_CHAPTERS = [
   { id: 'ch6_legend', trigger: c => c.ringLaps >= 1 && c.ordersSinceFinale >= 1, reward: 2000 }
 ];
 
+// The story carries over between sessions: chapter, finished quests and
+// rematch rounds, and the one-off lines already said.
+const SAVE_KEY = 'formosa.story.v1';
+function defaultStorage() { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } }
+
 export class StoryDirector {
-  constructor({ sandbox, gameMode, tutorial, sound, isHeld = () => false }) {
+  constructor({ sandbox, gameMode, tutorial, sound, isHeld = () => false, storage = defaultStorage() }) {
+    this.storage = storage;
     this.sandbox = sandbox;
     // While a menu or result dialog is up the call holds: no new subtitle lines.
     this.isHeld = isHeld;
@@ -29,6 +35,55 @@ export class StoryDirector {
     this.callCooldown = 0;
     this.activeObjective = null;
     this.buildDom();
+    this.load();
+  }
+
+  snapshot() {
+    const quests = {};
+    for (const q of this.sandbox?.quests || []) if (q.completed) quests[q.id] = q.rematchRound || 0;
+    const since = this.context().ordersSinceFinale;
+    return {
+      chapter: this.chapterIdx,
+      quests,
+      sinceFinale: since < 0 ? null : since,
+      said: [...(this.said || [])],
+      tipped: [...(this.tippedCounties || [])]
+    };
+  }
+
+  // Written only when something changed (checked about once a second).
+  save() {
+    if (!this.storage) return;
+    const json = JSON.stringify(this.snapshot());
+    if (json === this.savedJson) return;
+    this.savedJson = json;
+    try { this.storage.setItem(SAVE_KEY, json); } catch { /* stays for this session */ }
+  }
+
+  load() {
+    let data = null;
+    try { data = JSON.parse(this.storage?.getItem(SAVE_KEY) || 'null'); } catch { /* start over */ }
+    if (!data || typeof data !== 'object') return;
+    for (const q of this.sandbox?.quests || []) {
+      if (!(q.id in (data.quests || {}))) continue;
+      q.completed = true;
+      const round = Number(data.quests[q.id]) || 0;
+      if (round) { q.rematchRound = round; this.sandbox.applyRematch?.(q); }
+    }
+    this.chapterIdx = Math.min(STORY_CHAPTERS.length, Math.max(0, Number(data.chapter) || 0));
+    if (data.sinceFinale != null) this.ordersAtFinale = (this.gameMode.ordersCompleted || 0) - (Number(data.sinceFinale) || 0);
+    this.said = new Set(Array.isArray(data.said) ? data.said : []);
+    this.tippedCounties = new Set(Array.isArray(data.tipped) ? data.tipped : []);
+    // The last call's objective is still open: show it again without replaying the call.
+    const last = STORY_CHAPTERS[this.chapterIdx - 1];
+    if (last?.goal || (last?.questId && !this.context().questDone(last.questId))) this.activeObjective = last;
+    if (this.chapterIdx > 0) this.resumed = true;
+  }
+
+  // Start the story over (used by tests and a future "new story" button).
+  resetProgress() {
+    try { this.storage?.removeItem(SAVE_KEY); } catch { /* nothing saved */ }
+    this.savedJson = null;
   }
 
   buildDom() {
@@ -131,7 +186,15 @@ export class StoryDirector {
       && !(typeof document !== 'undefined' && document.body?.classList?.contains('order-popup-open'));
     const quiet = canRing && !(ch && ch.trigger(this.context()));
     this.watchWeather();
-    if (quiet && this.pending?.length) {
+    this.saveClock = (this.saveClock || 0) + dt;
+    if (this.saveClock >= 1) { this.saveClock = 0; this.save(); }
+    if (quiet && this.resumed) {
+      // Back in a saved story: one line from Ming to say where things stand.
+      this.resumed = false;
+      const obj = this.activeObjective;
+      this.tutorial?.say('表哥阿明（訊息）', RESUME_LINE(obj ? this.script(obj).objective : ''), 4.5);
+      this.callCooldown = 8;
+    } else if (quiet && this.pending?.length) {
       const line = MING_REACTIONS(this.places)[this.pending.shift()];
       const text = line.text || line;
       this.tutorial?.say(line.who || '表哥阿明（訊息）', text, Math.max(4, text.length * 0.13));
