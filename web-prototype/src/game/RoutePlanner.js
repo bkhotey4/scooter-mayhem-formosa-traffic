@@ -68,6 +68,23 @@ export class RoutePlanner {
       }
     }
 
+    // Small solid props the grid does not block (pillars, planters, parked cars, kiosks):
+    // the rider would be stopped by them, so the cells they touch are made dear and the
+    // route steers round instead of straight into them.
+    const PROP_MARGIN = 1.1;
+    for (const c of colliders) {
+      if (SOLID_TYPES.has(c.type) || c.minX === undefined) continue;
+      if (c.maxX - c.minX > 6 || c.maxZ - c.minZ > 6) continue;
+      const [c0, c1] = this.span(c.minX - PROP_MARGIN, c.maxX + PROP_MARGIN, this.minX, this.cols);
+      const [r0, r1] = this.span(c.minZ - PROP_MARGIN, c.maxZ + PROP_MARGIN, this.minZ, this.rows);
+      for (let row = r0; row <= r1; row++) {
+        for (let col = c0; col <= c1; col++) {
+          const x = this.cx(col), z = this.cz(row);
+          if (x >= c.minX - PROP_MARGIN && x <= c.maxX + PROP_MARGIN && z >= c.minZ - PROP_MARGIN && z <= c.maxZ + PROP_MARGIN) this.cost[row * this.cols + col] += hazardCost;
+        }
+      }
+    }
+
     // Roadside hazards (a banquet tent in the lane): passable, but dear enough that
     // the route swings round them instead of leading the rider straight in.
     for (const hz of hazards) {
