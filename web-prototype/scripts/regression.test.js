@@ -6836,3 +6836,11 @@ test('the Maokong tea house stands beside its road, with the landmark point and 
   traffic.update(0.05, rider);
   assert.ok(traffic.maokongTeaHouses[0].cooldown > 0, 'riding through the landmark point still gets the tea bonus');
 });
+
+test('landscape phones keep the story subtitle left of the tutorial tip card', () => {
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  const rule = css.match(/body\.touch-enabled:has\(\.tut-tip:not\(\.hidden\)\) \.tut-subtitle \{([^}]*)\}/);
+  assert.ok(rule, 'subtitle is repositioned while a tip card shows');
+  assert.match(rule[1], /left: calc\(\(100vw - min\(260px, 36vw\) - 20px\) \/ 2\)/);
+  assert.match(rule[1], /max-width: calc\(100vw - min\(260px, 36vw\) - 44px\)/);
+});
