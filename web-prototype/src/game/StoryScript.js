@@ -161,6 +161,46 @@ export const RIVAL_LINES = {
   lost: '🏁 被阿強車隊搶先送達！客人取消了你的單'
 };
 
+// How Ah-Qiang's crew talks on 搶單 orders as the story moves: enemies, then
+// sore losers once their boss is beaten, then friends after the crew quest.
+export function rivalStage({ raceDone = false, convoyDone = false } = {}) {
+  return convoyDone ? 'allied' : raceDone ? 'beaten' : 'rival';
+}
+export const RIVAL_TALK = {
+  rival: { early: RIVAL_LINES.early, late: RIVAL_LINES.late },
+  beaten: {
+    early: ['老大輸你不代表我也輸你！', '這次換我幫車隊討回來！', '不要以為贏過阿強就了不起！'],
+    late: ['可惡，你怎麼還跟得上！', '客人在門口了，這單我的！', '至少讓我贏一單啦！']
+  },
+  allied: {
+    early: ['欸老大的朋友！這單比一下，輸的請飲料！', '群組說今天誰搶贏你有獎金耶！', '友誼賽啦，不要太認真喔～'],
+    late: ['我快到了喔，飲料我要大杯的！', '差一點點而已，衝啊！', '老大在群組看直播，不要讓我漏氣！']
+  }
+};
+
+// The crew keeps Ah-Qiang's promise from the ending: once the crew quest is
+// done they stand at the ring checkpoints and cheer (subtitles only).
+export const RING_CHEERS = p => ({
+  start: { who: `${p.pass}過彎王阿強`, text: '車隊都在檢查點等你了。衝，不要丟我們的臉！' },
+  checkpoints: [
+    '第一站到！你比我們老大上次還快！',
+    '便當那次謝啦！加油加油！',
+    '一半了！群組在開賭盤，我押你破紀錄！',
+    '後面沒車，放心催下去！',
+    '最後一站！老大在終點等你！'
+  ],
+  crew: '阿強車隊',
+  record: { who: `${p.pass}過彎王阿強`, text: '……比我的紀錄還快。好啦，今天宵夜我請全隊。' },
+  finish: { who: `${p.pass}過彎王阿強`, text: '跑完了喔？不錯啦。下次我跟你並排跑。' }
+});
+export function ringCheer(p, kind, index = 0, record = false) {
+  const c = RING_CHEERS(p);
+  if (kind === 'start') return c.start;
+  if (kind === 'finish') return record ? c.record : c.finish;
+  const text = c.checkpoints[(index - 1) % c.checkpoints.length];
+  return text ? { who: c.crew, text } : null;
+}
+
 export function pick(list, rng = Math.random) {
   return list[Math.floor(rng() * list.length) % list.length];
 }
@@ -259,6 +299,7 @@ export const TAXI_LINES = {
 export const MING_REACTIONS = p => ({
   rival_win: '剛剛那單從阿強車隊手上搶回來？幹得好！',
   rival_win_after: '阿強車隊又被你搶一單，他們快哭了啦。',
+  rival_win_allied: '阿強車隊現在是用搶單在跟你打招呼啦，贏了記得請他們飲料。',
   rival_lost: '被阿強車隊搶走喔？他們都抄小巷，下次你也鑽一下！',
   five_star_3: '連三單五星！平台都在問這個外送員是誰了。',
   one_star: '客人給一星？貨要顧好啦，過彎跟壓坑都慢一點。',
@@ -298,7 +339,7 @@ export function weatherReaction(mode) {
 // Which reaction (if any) an order result or a failed order earns.
 export function reactionFor(event, s) {
   if (event === 'order') {
-    if (s.orderType === 'rival') return s.raceDone ? 'rival_win_after' : 'rival_win';
+    if (s.orderType === 'rival') return s.allied ? 'rival_win_allied' : s.raceDone ? 'rival_win_after' : 'rival_win';
     if (s.fiveStarRun >= 3) return 'five_star_3';
     if (s.stars <= 1) return 'one_star';
     if (s.ordersDone >= 25) return 'orders_25';

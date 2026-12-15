@@ -1006,6 +1006,11 @@ class GameApp {
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
     this.story.ringRace = this.ringRace;
+    this.gameMode.rivalStage = () => this.story.rivalStage();
+    if (this.ringRace) this.ringRace.onCheckpoint = (kind, index, record) => {
+      const line = this.story.ringCheer(kind, index, record);
+      if (line) this.tutorial?.say(line.who, line.text, 3.5);
+    };
     this.story.weather = () => this.timeWeather?.currentMode;
 
     // Apply initial equipped visual upgrades & character outfit styling

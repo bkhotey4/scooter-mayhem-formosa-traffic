@@ -5211,3 +5211,37 @@ test('chatter pool follows county, rain and night, and every line fits the subti
   assert.equal(new Set(all).size, all.length);
   for (const line of all) assert.ok(line.length <= 26, line);
 });
+
+test('Ah-Qiang\'s crew changes its tone on rival orders and cheers on the ring once they are friends', async () => {
+  const { rivalStage, RIVAL_TALK, ringCheer, reactionFor } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  assert.equal(rivalStage({}), 'rival');
+  assert.equal(rivalStage({ raceDone: true }), 'beaten');
+  assert.equal(rivalStage({ raceDone: true, convoyDone: true }), 'allied');
+  const all = Object.values(RIVAL_TALK).flatMap(t => [...t.early, ...t.late]);
+  assert.equal(new Set(all).size, all.length, 'no line is shared between stages');
+  assert.equal(reactionFor('order', { orderType: 'rival', raceDone: true, allied: true }), 'rival_win_allied');
+
+  const p = storyPlaces('YILAN');
+  assert.match(ringCheer(p, 'start').who, /阿強/);
+  assert.notEqual(ringCheer(p, 'finish', 6, true).text, ringCheer(p, 'finish', 6, false).text);
+  assert.equal(new Set([1, 2, 3, 4, 5].map(i => ringCheer(p, 'checkpoint', i).text)).size, 5);
+
+  const quests = ['strong_race', 'crew_convoy'].map(id => ({ id, completed: false, pos: new THREE.Vector3() }));
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode: { state: 'DELIVERING', ordersCompleted: 0 }, tutorial: null, sound: null });
+  assert.equal(story.ringCheer('checkpoint', 1), null, 'no cheering before the crew quest');
+  assert.equal(story.rivalStage(), 'rival');
+  quests.forEach(q => { q.completed = true; });
+  assert.equal(story.rivalStage(), 'allied');
+  assert.equal(story.ringCheer('checkpoint', 1).who, '阿強車隊');
+
+  const { RingRace } = await import('../src/game/OuterChallenges.js').catch(() => ({}));
+  if (RingRace && typeof document !== 'undefined') {
+    const seen = [];
+    const race = new RingRace(new THREE.Scene(), null);
+    race.onCheckpoint = (kind, i) => seen.push(`${kind}${i}`);
+    for (let i = 0; i < 7; i++) race.reach();
+    assert.deepEqual(seen, ['start0', 'checkpoint1', 'checkpoint2', 'checkpoint3', 'checkpoint4', 'checkpoint5', 'finish6']);
+  }
+});

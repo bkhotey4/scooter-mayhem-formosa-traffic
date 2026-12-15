@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -260,7 +260,8 @@ export class StoryDirector {
         ...gm.lastOrder,
         ordersDone: gm.ordersCompleted || 0,
         fiveStarRun: this.fiveStarRun,
-        raceDone
+        raceDone,
+        allied: this.context().questDone('crew_convoy')
       }));
     }
     if (gm.lastFail && gm.lastFail !== this.seenFail) {
@@ -268,6 +269,18 @@ export class StoryDirector {
       this.fiveStarRun = 0;
       queue(reactionFor('fail', gm.lastFail));
     }
+  }
+
+  // Where the story stands with Ah-Qiang's crew (for 搶單 lines).
+  rivalStage() {
+    const c = this.context();
+    return rivalStage({ raceDone: c.questDone('strong_race'), convoyDone: c.questDone('crew_convoy') });
+  }
+
+  // The crew's cheer at a ring checkpoint, once they are friends; else null.
+  ringCheer(kind, index, record) {
+    if (!this.context().questDone('crew_convoy')) return null;
+    return ringCheer(this.places, kind, index, record);
   }
 
   // Each one-off line plays once per session, in the order it was earned.
