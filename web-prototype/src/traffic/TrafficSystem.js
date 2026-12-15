@@ -1434,14 +1434,17 @@ export class TrafficSystem {
     let maokongMesh = this.scene.getObjectByName('maokongGondolaTeaHouse');
     if (!maokongMesh && this.factory.createMaokongGondolaTeaHouse) {
       maokongMesh = this.factory.createMaokongGondolaTeaHouse();
-      maokongMesh.position.set(-120, 0, 540);
+      maokongMesh.position.set(-120, 0, 556);
+      maokongMesh.rotation.y = Math.PI;
       this.scene.add(maokongMesh);
     }
     if (maokongMesh) {
       this.maokongTeaHouses.push({
         id: 'maokong_0',
         mesh: maokongMesh,
-        pos: maokongMesh.position,
+        // The bonus is still earned on the road at the landmark point; the tea house stands beside it.
+        pos: new THREE.Vector3(-120, 0, 540),
+        clearHalf: [0, 0],
         cabin1: maokongMesh.userData?.cabin1,
         cabin2: maokongMesh.userData?.cabin2,
         cooldown: 0

@@ -6781,3 +6781,26 @@ test('the zoo plaza stands beside its road, with the landmark point and bonus st
   traffic.update(0.05, rider);
   assert.ok(traffic.zooPlazas[0].cooldown > 0, 'riding through the landmark point still gets the bear blessing');
 });
+
+test('the Maokong tea house stands beside its road, with the landmark point and bonus still on it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS, LANDMARKS, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const scene = new THREE.Scene(), factory = new ModelFactory(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const road = ROADS.find(r => r.z1 === 540 && r.z2 === 540), edge = 540 + road.width / 2;
+  const point = LANDMARKS.find(l => l.id === 'maokong');
+  assert.deepEqual([point.x, point.z], [-120, 540]);
+  const solid = colliders.filter(c => c.maxZ > 540 - road.width / 2 && c.minZ < edge && c.maxX > -135 && c.minX < -105);
+  assert.ok(solid.every(c => c.maxX - c.minX < 1), 'only the landmark sign post is left on the carriageway');
+  const house = scene.getObjectByName('maokongGondolaTeaHouse');
+  // The gondola cables (9 m up) may reach the kerb; the pavilion deck must be behind the pavement.
+  assert.ok(colliders.some(c => c.type === 'wall' && c.minX === -123.5 && c.minZ > edge + 2.6), 'pavilion collider is behind the pavement');
+  assert.ok(new THREE.Box3().setFromObject(house).min.z >= edge - 0.1, 'nothing of the tea house hangs over the lanes');
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.equal(traffic.maokongTeaHouses[0].mesh, house);
+  const rider = { position: new THREE.Vector3(-120, 0, 543.5), getSpeedKmH: () => 40, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  traffic.update(0.05, rider);
+  assert.ok(traffic.maokongTeaHouses[0].cooldown > 0, 'riding through the landmark point still gets the tea bonus');
+});
