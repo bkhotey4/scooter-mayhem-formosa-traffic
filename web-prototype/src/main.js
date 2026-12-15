@@ -40,7 +40,7 @@ import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './gam
 import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
-import { signalPhase, crossedStopLine } from './city/real/RealMapData.js';
+import { signalPhase, crossedStopLine, eventSegment } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
@@ -815,7 +815,11 @@ class GameApp {
     if (real) {
       // The hand-placed street events, police car and stations belong to the
       // old layout; on real streets only ambient traffic runs for now.
-      this.traffic.useRealStreets();
+      this.traffic.useRealStreets({ offCarriageway: (x, z) => !this.cityData.isRoad(x, z) });
+      // The street events that work anywhere (parked vans, potholes, stalls, the
+      // snitch...) are placed along the real roads; the moving parades wait.
+      this.traffic.spawnRealEvents(this.cityData.streetEvents.map(eventSegment).filter(Boolean));
+      this.flattenTrafficModels();
     } else {
       this.traffic.spawnTrafficGrid(this.cityData.segments);
       this.flattenTrafficModels();
@@ -828,7 +832,8 @@ class GameApp {
       ? new RealTraffic(this.scene, this.factory, {
           lanes: this.cityData.lanes, roads: this.city.map.ground, start: this.cityData.bobaShop,
           isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z),
-          signalStops: this.cityData.signalStops
+          signalStops: this.cityData.signalStops,
+          obstacles: this.cityData.streetEvents.filter(e => e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)).map(e => ({ x: e.x, z: e.z, r: 1.1 }))
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
