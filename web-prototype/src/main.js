@@ -1467,12 +1467,14 @@ class GameApp {
         this.shiftStartLevel = this.career.level.level;
       }
       if (this.selectedMode !== 'practice') {
-        if (this.cityData.real || TaiwanSandboxSystem.hasCompletedPrologue()) {
+        if (TaiwanSandboxSystem.hasCompletedPrologue()) {
           this.taiwanSandbox?.startOnScooter();
           // Ming's $500 is a one-time gift now that the wallet persists.
           if (!this.career.starterCash) this.gameMode.totalEarnings += 500;
         } else {
-          this.taiwanSandbox?.initPrologue();
+          // Real districts start wherever their shop is; the avenue keeps its own spot.
+          if (this.cityData.real) this.taiwanSandbox?.initPrologue(this.shopStart(), (x, z) => !!this.cityData.isBuilding?.(x, z));
+          else this.taiwanSandbox?.initPrologue();
         }
         this.career.starterCash = true;
         this.saveCareer();
