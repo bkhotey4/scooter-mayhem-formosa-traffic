@@ -4532,3 +4532,56 @@ test('Ah-Qiang rides the race clock up the northbound lane', async () => {
   assert.equal(mid.z, -51);
   assert.deepEqual(racePacerPos(start, target, 1.4), { x: 3, z: -212 }, 'he waits at the finish');
 });
+
+test('Ah-Qiang swerves around traffic, pauses at a red, and gets back on the clock', async () => {
+  const { createPacer, stepPacer } = await import('../src/game/RacePacer.js');
+  const start = { x: 6.5, z: 110 }, finishZ = -212, limit = 50, base = (110 - finishZ) / limit;
+  const run = (blockers, signals, until = limit) => {
+    const p = createPacer(start);
+    const log = { minGap: Infinity, stops: 0, lanes: new Set() };
+    let wasStopped = false;
+    for (let t = 0; t < until; t += 1 / 60) {
+      const clockZ = start.z + (finishZ - start.z) * Math.min(1, t / limit);
+      stepPacer(p, 1 / 60, { clockZ, finishZ, base, blockers, signals });
+      for (const b of blockers) if (Math.abs(b.z - p.z) < 2.2) log.minGap = Math.min(log.minGap, Math.abs(b.x - p.x));
+      if (p.stopped && !wasStopped) log.stops++;
+      wasStopped = p.stopped;
+      log.lanes.add(p.lane);
+    }
+    return { p, log };
+  };
+  const clear = run([], []);
+  assert.ok(Math.abs(clear.p.z - finishZ) < 1, 'on an empty road he arrives with the clock');
+  assert.equal(clear.p.x, 3);
+
+  const parked = run([{ x: 3, z: 40 }, { x: 3.4, z: -120 }], []);
+  assert.ok(parked.log.minGap > 1.5, `passes beside parked cars, not through them (${parked.log.minGap})`);
+  assert.ok(parked.log.lanes.size > 1);
+  assert.equal(parked.p.lane, 3, 'returns to his lane');
+
+  const red = run([], [{ z: 90, state: 'RED' }, { z: 0, state: 'GREEN' }, { z: -90, state: 'YELLOW' }]);
+  assert.equal(red.log.stops, 2, 'stops to look at the red and the yellow, not at the green');
+  assert.ok(Math.abs(red.p.z - finishZ) < 2, 'and still makes the clock');
+
+  const jam = run([-3.2, -1.2, 1.1, 3, 4.9].map(x => ({ x, z: 60 })), [], 9);
+  assert.ok(jam.p.z > 62, 'waits behind a wall of cars while he can afford to');
+});
+
+test('restarting the story clears the save, the chapters and the quests', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const data = new Map();
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  let reset = 0;
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
+  const sandbox = { quests, prologueActive: false, resetQuests: () => { reset++; quests.forEach(q => { q.completed = false; }); } };
+  const story = new StoryDirector({ sandbox, gameMode: { state: 'SUMMARY', ordersCompleted: 5 }, tutorial: null, sound: null, storage });
+  story.chapterIdx = 4; story.ordersAtFinale = 3; story.said = new Set(['rain']);
+  story.update(1, new THREE.Vector3());
+  assert.ok(data.has('formosa.story.v1'));
+  story.restart();
+  assert.equal(reset, 1);
+  assert.equal(story.chapterIdx, 0);
+  assert.equal(story.said.size, 0);
+  assert.equal(data.has('formosa.story.v1'), false);
+  assert.equal(new StoryDirector({ sandbox, gameMode: { state: 'SUMMARY', ordersCompleted: 0 }, tutorial: null, sound: null, storage }).chapterIdx, 0);
+});

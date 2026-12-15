@@ -5,6 +5,7 @@
 // 4. Meme Horn & Taiwanese Voice Shoutouts (台味迷因按喇叭與街頭喊話)
 
 import * as THREE from 'three';
+import { createPacer, stepPacer } from './RacePacer.js';
 import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
@@ -103,6 +104,8 @@ export class TaiwanSandboxSystem {
       }
     ];
 
+    // What each quest starts as, before rematches change its clock and reward.
+    for (const q of this.quests) q.base = { rewardText: q.rewardText, rewardMoney: q.rewardMoney, timeLimit: q.timeLimit };
     this.setStoryPlaces(storyPlaces('TAIPEI'));
 
     this.activeQuest = null;
@@ -555,7 +558,38 @@ export class TaiwanSandboxSystem {
 
   // Ah-Qiang on the road during his race: a purple rival scooter that rides
   // the clock (see racePacerPos), so the player can see who is ahead.
-  updateRacePacer() {
+  // Everything standing or driving on the main road just ahead of z (north).
+  roadBlockers(z) {
+    const t = this.traffic;
+    if (!t) return [];
+    // Every list of things on the road, minus the flat ones he can ride over.
+    const flat = /droplet|pothole|manhole|steelPlate|puddle|firecracker|Signal|spike/i;
+    this.blockerLists ??= Object.entries(t)
+      .filter(([k, v]) => !flat.test(k) && Array.isArray(v) && v.length && (v[0]?.mesh?.isObject3D || v[0]?.pos?.isVector3))
+      .map(([, v]) => v);
+    const out = [];
+    for (const list of this.blockerLists) {
+      for (const it of list) {
+        const pos = it.pos || it.mesh?.position;
+        if (!pos || it.mesh?.visible === false) continue;
+        if (Math.abs(pos.x) < 6.3 && z - pos.z > -3 && z - pos.z < 16) out.push({ x: pos.x, z: pos.z });
+      }
+    }
+    const me = this.controller?.position;
+    if (me && this.playerMode === 'driving' && z - me.z > -3 && z - me.z < 16) out.push({ x: me.x, z: me.z });
+    return out;
+  }
+
+  // Start the story's quests over (the pause menu's "restart story").
+  resetQuests() {
+    for (const q of this.quests) {
+      Object.assign(q, q.base, { completed: false, rematchRound: 0, repeatable: false, chatIdx: undefined });
+    }
+    this.activeQuest = null;
+    this.setStoryPlaces(this.storyPlaces);
+  }
+
+  updateRacePacer(dt = 0) {
     const q = this.activeQuest?.id === 'strong_race' ? this.activeQuest : null;
     if (!q) {
       if (this.racePacer) this.racePacer.visible = false;
@@ -573,9 +607,24 @@ export class TaiwanSandboxSystem {
       this.scene.add(m);
       this.racePacer = m;
     }
+    // New race: back to his corner.
+    if (this.pacerQuestRun !== this.questSaid) {
+      this.pacerQuestRun = this.questSaid;
+      this.pacerState = createPacer(q.pos);
+    }
     const frac = 1 - this.questTimer / (q.timeLimit || 1);
-    const pos = racePacerPos(q.pos, q.targetPos, frac);
-    this.racePacer.position.set(pos.x, 0, pos.z);
+    const clock = racePacerPos(q.pos, q.targetPos, frac);
+    const st = stepPacer(this.pacerState, dt, {
+      clockZ: clock.z,
+      finishZ: q.targetPos.z,
+      base: Math.abs(q.targetPos.z - q.pos.z) / (q.timeLimit || 1),
+      blockers: this.roadBlockers(this.pacerState.z),
+      signals: (this.traffic?.trafficSignals || []).map(sig => ({ z: sig.interZ, state: sig.state }))
+    });
+    // Lean into lane changes a little.
+    const lean = Math.max(-0.3, Math.min(0.3, (st.lane - st.x) * 0.25));
+    this.racePacer.rotation.set(0, Math.PI - lean, lean * 0.6);
+    this.racePacer.position.set(st.x, 0, st.z);
     this.racePacer.visible = true;
   }
 
@@ -1396,7 +1445,7 @@ export class TaiwanSandboxSystem {
       }
     }
 
-    this.updateRacePacer();
+    this.updateRacePacer(dt);
 
     // 4. Crazy Taxi Passengers & Active Fare Update
     const isDrivingTaxi = (this.playerMode === 'driving' && this.drivenVehicleType === 'taxi');

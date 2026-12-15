@@ -80,10 +80,26 @@ export class StoryDirector {
     if (this.chapterIdx > 0) this.resumed = true;
   }
 
-  // Start the story over (used by tests and a future "new story" button).
+  // Forget the saved story.
   resetProgress() {
     try { this.storage?.removeItem(SAVE_KEY); } catch { /* nothing saved */ }
     this.savedJson = null;
+  }
+
+  // The pause menu's "restart story": back to before Ming's first call.
+  // Money, level and gear are the career's and are not touched.
+  restart() {
+    this.resetProgress();
+    this.sandbox?.resetQuests?.();
+    this.chapterIdx = 0;
+    this.ordersAtFinale = undefined;
+    this.activeObjective = null;
+    this.said = new Set();
+    this.tippedCounties = new Set();
+    this.pending = [];
+    this.resumed = false;
+    this.fiveStarRun = 0;
+    this.callCooldown = 6;
   }
 
   buildDom() {

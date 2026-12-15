@@ -887,6 +887,23 @@ class GameApp {
     document.getElementById('btn-pause')?.addEventListener('click', () => this.setPaused(true));
     document.getElementById('btn-rotate-dismiss')?.addEventListener('click', () => document.body.classList.add('rotate-dismissed'));
     document.getElementById('btn-resume')?.addEventListener('click', () => this.setPaused(false));
+    // Restart the story: asks once more on the same button before doing it.
+    const btnStory = document.getElementById('btn-restart-story');
+    const storyLabel = btnStory?.textContent;
+    let storyArmed = 0;
+    btnStory?.addEventListener('click', () => {
+      clearTimeout(storyArmed);
+      if (btnStory.dataset.armed) {
+        delete btnStory.dataset.armed;
+        this.story?.restart();
+        btnStory.textContent = '✅ 劇情已重新開始，表哥等等會再打來';
+        storyArmed = setTimeout(() => { btnStory.textContent = storyLabel; }, 3000);
+        return;
+      }
+      btnStory.dataset.armed = '1';
+      btnStory.textContent = '⚠️ 再按一次確認：主線從頭開始（收益與等級不變）';
+      storyArmed = setTimeout(() => { delete btnStory.dataset.armed; btnStory.textContent = storyLabel; }, 4000);
+    });
     this.ui.btnHudQuit?.addEventListener('click', () => this.setPaused(true));
     this.ui.btnReturnMenu?.addEventListener('click', () => this.returnToMainMenu());
     this.ui.btnQuitGame?.addEventListener('click', () => this.quitGame());
