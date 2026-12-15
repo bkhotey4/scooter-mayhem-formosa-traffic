@@ -5483,3 +5483,37 @@ test('the lift tiles are off the roads and need a full stop', () => {
   for (let i = 0; i < 30; i++) if (gate.update(0.1, LIFT_ZONE, 0)) opened++;
   assert.equal(opened, 1);
 });
+
+test('heavy bikes: selectable from level 1, each with its own speed, handling and drink trade-off', async () => {
+  const { Career, unlockLevel } = await import('../src/game/Career.js');
+  const { RIDE_FEEL } = await import('../src/game/UpgradeShop.js');
+  const career = new Career({ getItem: () => null, setItem: () => {} });
+  const starters = ['cygnus', 'haomai', 'many', 'bike_naked', 'bike_sport', 'bike_cruiser'];
+  for (const id of starters) {
+    assert.equal(unlockLevel('vehicle', id), 1, `${id} is a starting ride`);
+    assert.ok(career.isUnlocked('vehicle', id));
+  }
+  for (const id of ['vespa', 'gas_tank', 'breeze50', 'wolf125']) assert.equal(career.isUnlocked('vehicle', id), false, `${id} is still earned`);
+
+  const c = controller(), boba = new BobaPhysics(null);
+  const shop = new UpgradeShop(null, boba, c);
+  career.applyTo(shop);
+  assert.equal(shop.equipped.vehicle, 'cygnus', 'a new save still starts on the scooter');
+  const ride = id => {
+    shop.equipped.vehicle = id;
+    shop.applyUpgrades();
+    return { top: c.maxSpeed, accel: c.acceleration, crash: c.crashResistance, lean: c.maxLean, agility: c.steerAgility, bump: boba.bumpFactor };
+  };
+  const scooter = ride('cygnus'), sport = ride('bike_sport'), naked = ride('bike_naked'), cruiser = ride('bike_cruiser');
+  for (const id of Object.keys(RIDE_FEEL)) assert.ok(shop.items.vehicle.some(v => v.id === id), `${id} is in the shop`);
+  assert.ok(sport.top > naked.top && naked.top > cruiser.top && cruiser.top > scooter.top, 'top speed: sport > naked > cruiser > scooter');
+  assert.ok(sport.accel > naked.accel && naked.accel > cruiser.accel);
+  assert.ok(sport.lean > naked.lean && naked.lean > scooter.lean && scooter.lean > cruiser.lean, 'lean angle by type');
+  // The price of speed: the scooter turns tighter in traffic, and stiff bikes shake the drink more.
+  assert.ok(scooter.agility > naked.agility && naked.agility > sport.agility);
+  assert.ok(sport.bump > naked.bump && naked.bump > scooter.bump && scooter.bump > cruiser.bump);
+  assert.ok(sport.crash > scooter.crash && cruiser.crash < scooter.crash, 'sport falls hardest, cruiser is sturdy');
+  // Going back to a scooter restores the stock feel.
+  const again = ride('cygnus');
+  assert.deepEqual(again, scooter);
+});
