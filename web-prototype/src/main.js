@@ -509,7 +509,8 @@ class GameApp {
     if (shrine) {
       this.shrines.markFound(shrine.id);
       this.gameMode.totalEarnings += SHRINE_TIP + (this.shrineHunt.complete ? SHRINE_FULL_BONUS : 0);
-      this.sound?.playAppNotification?.();
+      (this.sound?.playShrineFound || this.sound?.playAppNotification)?.call(this.sound);
+      this.audioZonesSet = false; // the found shrine stops calling
       this.showOuterToast(shrineToast(this.shrineHunt));
     }
     const t = this.traffic;
@@ -595,6 +596,7 @@ class GameApp {
 
   openStationDialog() {
     if (!this.stationModal || this.stationOpen || !this.running || this.paused) return;
+    this.sound?.playStationChime?.();
     const here = this.countySystem?.currentCounty?.id;
     this.stationModal.querySelectorAll('.station-dest').forEach(b => {
       const current = b.dataset.county === here;
@@ -1029,7 +1031,7 @@ class GameApp {
       };
     }
     this.hudFocus = new HudFocus();
-    this.policeRadio = new PoliceRadio({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
+    this.policeRadio = new PoliceRadio({ say: (who, text, sec) => { this.sound?.playRadioSquelch?.(); return this.tutorial?.say(who, text, sec); } });
     this.streetChatter = new StreetChatter({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
     this.buildStationDialog();
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
@@ -2903,7 +2905,12 @@ class GameApp {
   updateAudioListener(dt, active) {
     if (!this.sound?.initialized) return;
     if (!this.audioZonesSet && this.cityData?.landmarks) {
-      this.sound.setZones(this.cityData.landmarks);
+      this.sound.setZones(this.cityData.landmarks, [
+        { id: 'station', x: STATION.x, z: STATION.z, kind: 'station', radius: 60 },
+        // Unfound shrines can be heard from a few metres away: a hint for the hunt.
+        ...SHRINES.filter(s => this.shrineHunt && !this.shrineHunt.found.has(s.id))
+          .map(s => ({ id: s.id, x: s.x, z: s.z, kind: 'shrine', radius: 26 }))
+      ]);
       this.audioZonesSet = true;
     }
     this.audioScanFrame = ((this.audioScanFrame || 0) + 1) % 4;
