@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -7,7 +8,7 @@ import { GameMode, CARGO_TYPES, firstOrderAhead } from '../src/game/GameMode.js'
 import { UpgradeShop } from '../src/game/UpgradeShop.js';
 import { CountySystem } from '../src/game/CountySystem.js';
 import { bodyShell, createDetailedCar } from '../src/models/VehicleModels.js';
-import { dampedSpring, cameraProfile, isTypingTarget } from '../src/game/RideFeedback.js';
+import { dampedSpring, cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from '../src/game/RideFeedback.js';
 import { CHARACTER_OUTFITS, getOutfit } from '../src/game/CharacterOutfits.js';
 
 // These tests simulate physics/state directly, with no browser or audio device.
@@ -4276,4 +4277,211 @@ test('blade sign slots stay clear of window cages and balconies', () => {
       assert.ok(Math.abs(slot) < width / 2 - 0.2, 'on the façade');
     }
   }
+});
+
+test('Audio polish: mixer settings, ambience helpers and sfx repeat guard', async () => {
+  const { normalizeAudioSettings, faderToGain, DEFAULT_AUDIO_SETTINGS } = await import('../src/audio/AudioSettings.js');
+  const { passByGain, dopplerRatio, weatherAmbience, nearestVehicle } = await import('../src/audio/Ambience.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+
+  // Settings are clamped and fall back to defaults.
+  const s = normalizeAudioSettings({ master: 2, music: -1, sfx: 'x', voice: 0.3, muted: 1 });
+  assert.equal(s.master, 1);
+  assert.equal(s.music, 0);
+  assert.equal(s.sfx, DEFAULT_AUDIO_SETTINGS.sfx);
+  assert.equal(s.voice, 0.3);
+  assert.equal(s.muted, true);
+  assert.ok(faderToGain(0.5) < 0.5 && faderToGain(1) === 1 && faderToGain(0) === 0, 'fader curve is perceptual');
+
+  // Passing vehicles get louder as they close in, silent far away; Doppler raises pitch on approach.
+  assert.equal(passByGain(30), 0);
+  assert.ok(passByGain(4) > passByGain(12));
+  assert.ok(dopplerRatio(15) > 1 && dopplerRatio(-15) < 1);
+  assert.ok(weatherAmbience('TYPHOON').rain > weatherAmbience('RAIN_NIGHT').rain);
+  assert.equal(weatherAmbience('UNKNOWN').rain, 0);
+
+  // Nearest vehicle: at heading 0 a car at world +X is on the rider's screen-left (negative pan).
+  const traffic = { tourBuses: [{ mesh: { position: { x: 5, z: 0 }, visible: true } }], grandmas: [{ mesh: { position: { x: 0, z: 40 }, visible: true } }] };
+  const near = nearestVehicle(traffic, { x: 0, z: 0 }, 0, ['tourBuses', 'grandmas']);
+  assert.ok(near && Math.abs(near.dist - 5) < 1e-6, 'finds the bus 5 m away');
+  assert.ok(near.side < -0.9, 'bus at +X pans left');
+  assert.equal(near.heavy, true);
+  assert.equal(nearestVehicle(traffic, { x: 100, z: 100 }, 0, ['tourBuses']), null);
+
+  // Methods the game calls exist, and same-sound repeats within the guard window are dropped.
+  const sound = new SoundManager();
+  for (const m of ['playCoinPickup', 'playCash', 'playCrashThud', 'playThunderRumble', 'setVolume', 'tick', 'setWeather']) {
+    assert.equal(typeof sound[m], 'function', `SoundManager has ${m}`);
+  }
+  let calls = 0;
+  const proto = Object.getPrototypeOf(sound);
+  const original = proto.playDogBark;
+  proto.playDogBark = function () { calls++; };
+  const fresh = new SoundManager();
+  fresh.ctx = { currentTime: 0 };
+  fresh.playDogBark();
+  fresh.playDogBark();
+  fresh.ctx.currentTime = 1;
+  fresh.playDogBark();
+  proto.playDogBark = original;
+  assert.equal(calls, 2, 'second bark within 0.6 s is dropped, later bark plays');
+
+  // Noise bursts are cached: at most 3 variants per sound, then reused.
+  let made = 0;
+  const cacheSound = new SoundManager();
+  cacheSound.ctx = { sampleRate: 100, createBuffer: (c, n) => { made++; const d = new Float32Array(n); return { getChannelData: () => d }; } };
+  for (let k = 0; k < 10; k++) cacheSound.cachedNoise('x', 10, () => 0.5);
+  assert.equal(made, 3, 'only three noise variants are generated');
+
+  // Positional sounds: +X is the rider's screen-left at heading 0, and distance muffles and quiets.
+  const pos = new SoundManager();
+  pos.listener = { pos: { x: 0, z: 0 }, heading: 0 };
+  const leftNear = pos.spatialParams({ x: 5, z: 0 });
+  const rightFar = pos.spatialParams({ x: -40, z: 0 });
+  assert.ok(leftNear.pan < -0.8 && rightFar.pan > 0.8, 'pans to the correct side');
+  assert.ok(rightFar.gain < leftNear.gain && rightFar.cutoff < leftNear.cutoff, 'far sounds are quieter and duller');
+  pos.listener.heading = Math.PI; // facing -Z flips sides
+  assert.ok(pos.spatialParams({ x: 5, z: 0 }).pan > 0.8);
+  // Horn helpers are safe before audio starts.
+  pos.hornDown();
+  pos.hornUp();
+
+  // Adaptive music: mood by weather, intensity clamps, tempo rises with urgency.
+  const { CityPopBGM, moodForWeather, INTENSITY_BPM } = await import('../src/audio/CityPopBGM.js');
+  assert.equal(moodForWeather('MIDNIGHT'), 'night');
+  assert.equal(moodForWeather('TYPHOON'), 'rain');
+  assert.equal(moodForWeather('DUSK'), 'day');
+  const bgm = new CityPopBGM(null, null, null);
+  bgm.setIntensity(9);
+  assert.equal(bgm.intensity, 3);
+  assert.ok(INTENSITY_BPM[3] > INTENSITY_BPM[1] && INTENSITY_BPM[1] > INTENSITY_BPM[0]);
+
+  // Countdown: one tick per whole second inside the last 10 s, nothing while paused.
+  const cd = new SoundManager();
+  const ticks = [];
+  cd.playCountdownTick = (sec) => ticks.push(sec);
+  for (let t = 12; t > 0; t -= 0.25) cd.updateCountdown(t, true);
+  assert.deepEqual(ticks, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  ticks.length = 0;
+  cd.updateCountdown(5, false);
+  cd.updateCountdown(4.5, true); // resuming mid-second stays quiet until the next second
+  cd.updateCountdown(3.9, true);
+  assert.deepEqual(ticks, [4]);
+
+  // Place ambience: landmarks map to kinds and fade in smoothly toward the centre.
+  const { buildZones, zoneLevel, ZONE_RADIUS } = await import('../src/audio/Ambience.js');
+  const zones = buildZones([{ id: 'market', x: 1, z: 2 }, { id: 'ciyou', x: 0, z: 0 }, { id: 'nope', x: 0, z: 0 }]);
+  assert.deepEqual(zones.map(z => z.kind), ['market', 'temple']);
+  assert.equal(zoneLevel(ZONE_RADIUS + 1), 0);
+  assert.equal(zoneLevel(0), 1);
+  assert.ok(zoneLevel(10) > zoneLevel(40) && zoneLevel(40) > 0);
+});
+
+test('combo badges never double the 【】 brackets or show +0', () => {
+  assert.equal(comboBadgeText('【粉紅超跑神力加持】媽祖保庇大吉！', 1500, 2.5), '【粉紅超跑神力加持】媽祖保庇大吉！ +1500 ×2.5');
+  assert.equal(comboBadgeText('【粉紅超跑大吉大利】', 5400, 3), '【粉紅超跑大吉大利】 +5400 ×3');
+  assert.equal(comboBadgeText('水溝蓋跑法', 300), '【水溝蓋跑法】 +300');
+  assert.equal(comboBadgeText('📍 第 1 站送達！', 0), '【📍 第 1 站送達！】');
+  assert.ok(MAX_COMBO_BADGES >= 2 && MAX_COMBO_BADGES <= 4);
+});
+
+test('story call lines hold while a menu is open', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  let held = true;
+  const story = new StoryDirector({ sandbox: { quests: [], prologueActive: false }, gameMode: { state: 'DELIVERING' }, tutorial: null, sound: null, isHeld: () => held });
+  let done = false;
+  story.wait(200).then(() => { done = true; });
+  await new Promise(r => setTimeout(r, 450));
+  assert.equal(done, false, 'no time passes while held');
+  held = false;
+  await new Promise(r => setTimeout(r, 450));
+  assert.equal(done, true);
+});
+
+test('HUD cargo gauge labels and next-order button exist in the page', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const id of ['cargo-title', 'cargo-stat1-label', 'cargo-stat2-label']) assert.match(html, new RegExp(`id="${id}"`));
+  assert.doesNotMatch(html, /時間加成 \+35秒/, 'button must not promise a time bonus the game does not give');
+});
+
+test('riding tutorial steps have touch wording without keyboard keys', async () => {
+  const { TUTORIAL_STEPS } = await import('../src/game/TutorialGuide.js');
+  for (const id of ['throttle', 'steer', 'brake', 'chain']) {
+    const step = TUTORIAL_STEPS.find(s => s.id === id);
+    assert.ok(step.touch, `${id} has a touch variant`);
+    assert.doesNotMatch(step.touch.text, /\b[WASD]\b|空白鍵|Shift/, `${id} touch text names no keyboard key`);
+  }
+});
+
+test('phone landscape layout and rotate hint are styled', () => {
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /orientation: landscape\) and \(max-height: 500px\)/);
+  assert.match(css, /\.summary-box \{ display: grid; grid-template-columns: 1fr 1fr/);
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="rotate-hint"/);
+  assert.match(html, /id="btn-rotate-dismiss"/);
+});
+
+test('minimal HUD shows money, cargo, shift and ring panels only when they matter', async () => {
+  const { HudFocus, FOCUS_SECONDS } = await import('../src/game/HudFocus.js');
+  const f = new HudFocus();
+  const base = { riding: true, earnings: 500, cargoPct: 100, shiftActive: true, shiftRemaining: 300, shiftGoal: '0/false', ringActive: false, ringDist: 400 };
+  let v = f.update(0.1, base);
+  assert.equal(v.money, false); assert.equal(v.cargo, false); assert.equal(v.ring, false);
+  assert.equal(v.shift, true, 'shift clock shows when the shift starts');
+  assert.equal(v.keyHint, true);
+  for (let i = 0; i < 110; i++) v = f.update(0.1, base);
+  assert.equal(v.shift, false, 'then fades'); assert.equal(v.keyHint, false);
+  v = f.update(0.1, { ...base, earnings: 900 });
+  assert.equal(v.money, true, 'money shows when it changes');
+  v = f.update(0.1, { ...base, earnings: 900, cargoPct: 90 });
+  assert.equal(v.cargo, true, 'cargo shows after damage');
+  for (let i = 0; i < 60; i++) v = f.update(0.1, { ...base, earnings: 900, cargoPct: 90 });
+  assert.equal(v.money, false); assert.equal(v.cargo, false);
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 40 }).cargo, true, 'badly damaged cargo stays up');
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 90, shiftRemaining: 50 }).shift, true, 'last minute of the shift');
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 90, ringDist: 100 }).ring, true, 'near the ring start');
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 90, ringActive: true }).ring, true, 'while racing');
+  assert.ok(FOCUS_SECONDS.money > 0);
+});
+
+test('notice lane shows one centre notice at a time, in order', async () => {
+  const { NoticeLane } = await import('../src/game/HudFocus.js');
+  const pending = [];
+  const lane = new NoticeLane({ schedule: (fn) => pending.push(fn), maxQueue: 2 });
+  const log = [];
+  const mk = (id) => ({ show: () => log.push(`+${id}`), hide: () => log.push(`-${id}`), seconds: 1 });
+  lane.push(mk('a')); lane.push(mk('b')); lane.push(mk('c')); lane.push(mk('d'));
+  assert.deepEqual(log, ['+a'], 'only the first is up');
+  while (pending.length) pending.shift()();
+  assert.deepEqual(log, ['+a', '-a', '+c', '-c', '+d', '-d'], 'never two at once; backlog drops the oldest waiting');
+});
+
+test('tricks add time to an order only up to the cap, and say so', async () => {
+  const { GameMode, COMBO_TIME_BONUS, COMBO_TIME_CAP } = await import('../src/game/GameMode.js');
+  const gm = Object.create(GameMode.prototype);
+  Object.assign(gm, { state: 'DELIVERING', chainCount: 0, chainWindow: 4, bestChain: 0, score: 0, chainBank: 0, timeRemaining: 40, sound: null });
+  gm.resetChain = () => {};
+  gm.orderTimeBonus = 0;
+  const gains = [];
+  gm.onTimeBonus = s => gains.push(s);
+  for (let i = 0; i < 20; i++) gm.addCombo('翹孤輪', 100);
+  assert.equal(gm.timeRemaining, 40 + COMBO_TIME_CAP);
+  assert.equal(gains.reduce((a, b) => a + b, 0), COMBO_TIME_CAP);
+  assert.ok(gains.every(g => g <= COMBO_TIME_BONUS));
+});
+
+test('shift clock spells out the daily challenge goal', async () => {
+  const { challengeLabel } = await import('../src/game/ShiftManager.js');
+  assert.equal(challengeLabel({ desc: '深夜班賺進 $3000', target: 3000, money: true }, 1200, false), '今日挑戰：深夜班賺進 $3000 · $1200 / $3000');
+  assert.equal(challengeLabel({ desc: '只送雞蛋，完成 4 單', target: 4 }, 1, false), '今日挑戰：只送雞蛋，完成 4 單 · 1 / 4');
+  assert.match(challengeLabel({ desc: 'x', target: 1 }, 1, true), /已完成/);
+});
+
+test('pause menu puts resume first and keeps key help folded', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const box = html.slice(html.indexOf('id="pause-modal"'), html.indexOf('Multiplayer Connection Hub'));
+  assert.ok(box.indexOf('btn-resume') < box.indexOf('pause-quick'), 'resume comes before settings');
+  assert.match(box, /<details class="pause-help-details">/);
+  assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
 });

@@ -1787,7 +1787,8 @@ export class TrafficSystem {
         if (dist < 12 && playerSpeed > 15) {
           d.state = 'chasing';
           d.timer = 0;
-          this.sound?.playDogBark();
+          if (this.sound?.playAt) this.sound.playAt(d.mesh.position, 'playDogBark');
+          else this.sound?.playDogBark();
         }
       } else if (d.state === 'chasing') {
         d.timer += dt;
@@ -1802,7 +1803,8 @@ export class TrafficSystem {
 
         // Periodically bark
         if (Math.random() < 0.03) {
-          this.sound?.playDogBark();
+          if (this.sound?.playAt) this.sound.playAt(d.mesh.position, 'playDogBark');
+          else this.sound?.playDogBark();
         }
 
         // If player honks horn, dog gets scared and retreats!
@@ -3659,7 +3661,8 @@ export class TrafficSystem {
         if (truck.musicTimer > 2.6) {
           truck.musicTimer = 0;
           const volFactor = 1.0 - (dist / 48);
-          this.sound?.playGarbageTruckMelody?.(volFactor);
+          if (this.sound?.playAt) this.sound.playAt(truck.pos, 'playGarbageTruckMelody', Math.sqrt(volFactor));
+          else this.sound?.playGarbageTruckMelody?.(volFactor);
         }
       }
 

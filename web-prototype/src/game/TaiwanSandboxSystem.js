@@ -908,6 +908,30 @@ export class TaiwanSandboxSystem {
   /**
    * Toggle on-foot or hijack nearby vehicle
    */
+  scooterRiderMesh() {
+    const mesh = this.controller.mesh;
+    return mesh?.getObjectByName('scooterRider') || mesh?.getObjectByName('rider') || null;
+  }
+
+  // A shop door or quest giver within reach of the walker.
+  nearInteractable() {
+    if (this.playerMode !== 'on_foot') return false;
+    const pos = this.footPos;
+    if (this.stores?.some(s => s.pos.distanceTo(pos) < 4.0)) return true;
+    return this.quests.some(q => q.pos.distanceTo(pos) < 4.0 && (!this.prologueActive || (this.prologueStage === 'find_ming' && q.id === 'ming_tea')));
+  }
+
+  // Touch players get one context button for F (get on/off) and E (talk/shop).
+  touchInteract() {
+    if (this.nearInteractable()) this.handleInteractKey();
+    else this.handleHijackOrDismount();
+  }
+
+  touchInteractLabel() {
+    if (this.playerMode !== 'on_foot') return '🚶 下車';
+    return this.nearInteractable() ? '💬 對話' : '🛵 上車';
+  }
+
   handleHijackOrDismount() {
     if (this.playerMode === 'driving') {
       // Dismount to on-foot
@@ -944,8 +968,8 @@ export class TaiwanSandboxSystem {
     this.footRider.rotation.y = this.footHeading;
     this.footRider.visible = true;
 
-    // Hide rider on scooter
-    const scooterRider = this.controller.mesh?.getObjectByName('scooterRider');
+    // Hide rider on scooter (the factory names it 'rider')
+    const scooterRider = this.scooterRiderMesh();
     if (scooterRider) scooterRider.visible = false;
 
     if (this.dom.btnHijack) this.dom.btnHijack.textContent = '🛵 上車 (F)';
@@ -976,7 +1000,7 @@ export class TaiwanSandboxSystem {
     }
 
     // Restore rider on scooter
-    const scooterRider = this.controller.mesh?.getObjectByName('scooterRider');
+    const scooterRider = this.scooterRiderMesh();
     if (scooterRider) scooterRider.visible = true;
 
     // Remove hijacked car if any
@@ -1120,8 +1144,8 @@ export class TaiwanSandboxSystem {
     const playerPos = this.playerMode === 'on_foot' ? this.footPos : this.controller.position;
     if (this.traffic?.pedestrians) {
       this.traffic.pedestrians.forEach(ped => {
-        const pGrp = ped.group || ped;
-        if (pGrp && pGrp.position.distanceTo(playerPos) < 14) {
+        const pGrp = ped.group || ped.mesh || ped;
+        if (pGrp?.position && pGrp.position.distanceTo(playerPos) < 14) {
           // Panic hop!
           pGrp.position.y += 0.45;
           setTimeout(() => { if (pGrp) pGrp.position.y = 0; }, 350);
@@ -1144,6 +1168,10 @@ export class TaiwanSandboxSystem {
   }
 
   speakVoice(text) {
+    if (this.sound?.speak) {
+      this.sound.speak(text, { rate: 1.25, pitch: 1.15 });
+      return;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -1200,6 +1228,10 @@ export class TaiwanSandboxSystem {
 
         // Walk Animation (Swing limbs)
         this.walkAnimPhase += dt * (isSprint ? 16 : 10) * move;
+        // One footstep each time a leg passes through (every half swing).
+        const stepIdx = Math.floor(this.walkAnimPhase / Math.PI);
+        if (stepIdx !== this.lastStepIdx && this.isFootGrounded) this.sound?.playFootstep?.(isSprint);
+        this.lastStepIdx = stepIdx;
         this.animateWalkingCharacter(this.footRider, this.walkAnimPhase, true, isSprint, dt);
       } else if (turn !== 0) {
         this.footSpeed = THREE.MathUtils.lerp(this.footSpeed, 0, dt * 14);

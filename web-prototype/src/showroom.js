@@ -44,7 +44,7 @@ const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 150);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.enablePan = false;
 controls.minPolarAngle = 0.22; controls.maxPolarAngle = Math.PI / 2 - 0.02;
-controls.minDistance = 1.8; controls.maxDistance = 11; controls.autoRotateSpeed = 0.8;
+controls.minDistance = 1.8; controls.maxDistance = 14; controls.autoRotateSpeed = 0.8;
 
 const factory = new ModelFactory();
 const models = new Map();
@@ -116,8 +116,10 @@ async function selectModel(id) {
   document.querySelectorAll('[data-model]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.model === id)));
   
   const small = SCOOTER_IDS.has(id) || id === 'rival' || id === 'grandma';
-  controls.target.set(0, small ? 0.8 : 0.95, 0);
-  camera.position.set(small ? 2.2 : 5, small ? 1.65 : 3.0, small ? 2.8 : 6);
+  const big = id === 'garbage';
+  controls.target.set(0, small ? 0.8 : big ? 1.4 : 0.95, 0);
+  if (big) camera.position.set(7, 4.2, 8.5);
+  else camera.position.set(small ? 2.2 : 5, small ? 1.65 : 3.0, small ? 2.8 : 6);
   controls.update();
 }
 

@@ -17,8 +17,10 @@ export const STORY_CHAPTERS = [
 ];
 
 export class StoryDirector {
-  constructor({ sandbox, gameMode, tutorial, sound }) {
+  constructor({ sandbox, gameMode, tutorial, sound, isHeld = () => false }) {
     this.sandbox = sandbox;
+    // While a menu or result dialog is up the call holds: no new subtitle lines.
+    this.isHeld = isHeld;
     this.gameMode = gameMode;
     this.tutorial = tutorial;
     this.sound = sound;
@@ -94,8 +96,18 @@ export class StoryDirector {
     this.callCooldown = 6;
   }
 
+  // Waits ms of un-held time, so a call doesn't talk over the pause menu.
   wait(ms) {
-    return new Promise(r => setTimeout(r, ms));
+    return new Promise(resolve => {
+      let left = ms;
+      const step = 100;
+      const tick = () => {
+        if (!this.isHeld()) left -= step;
+        if (left <= 0) resolve();
+        else setTimeout(tick, step);
+      };
+      setTimeout(tick, step);
+    });
   }
 
   update(dt, playerPos) {

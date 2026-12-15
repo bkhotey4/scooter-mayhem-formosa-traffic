@@ -428,7 +428,9 @@ export class NetworkManager {
     this.showHornBubble(rp);
 
     // Play 3D horn beep
-    if (this.sound) {
+    if (this.sound?.playAt && rp.mesh) {
+      this.sound.playAt(rp.mesh.position, 'playHorn');
+    } else if (this.sound) {
       this.sound.playHorn();
     }
     if (this.onRemoteHorn) {
