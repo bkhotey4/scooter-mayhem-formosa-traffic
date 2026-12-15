@@ -1,6 +1,7 @@
 // GameMode.js - Crazy Taxi Style Multi-Cargo Delivery Loop, Streak & Scoring
 import * as THREE from 'three';
 import { ORDER_TYPES, rollOrderType, rivalEta, RIVAL_TAUNTS } from './OrderTypes.js';
+import { RIVAL_LINES, pick, customerReview } from './StoryScript.js';
 
 export const CARGO_TYPES = [
   { id: 'boba', name: '黑糖珍珠鮮奶兩杯', icon: '🧋', prep: '現煮珍珠波濤洶湧，小心封膜！' },
@@ -53,41 +54,20 @@ export const QUIRKY_CUSTOMER_NOTES = [
   '天氣好熱！八寶挫冰如果融成水，我就要拿去冰冷凍庫了！',
   '請從後門防火巷鑽進來，正門房東阿姨在收租我不敢出去！',
   '外送員辛苦了！門口鞋櫃上有放一罐冰麥香紅茶請自取！',
-  '請停在白線內，對面二樓檢舉魔人正在架大砲鏡頭！'
+  '請停在白線內，對面二樓檢舉魔人正在架大砲鏡頭！',
+  '我在開線上會議，到了請把餐放門口，不要說話！',
+  '樓下那台白色機車是我的，可以掛在後照鏡上～',
+  '我家阿嬤耳朵不好，按電鈴請按三長一短！',
+  '餐點是要給加班的同事，請送到大樓櫃台說是「十二樓的宵夜」。',
+  '請幫我多拿兩包胡椒鹽，沒有的話我會哭。',
+  '巷子很窄，請不要騎進來，停巷口我自己出去拿！',
+  '今天是我生日，可以的話跟我說聲生日快樂嗎？',
+  '如果看到一隻橘貓坐在門口，牠是警衛，請跟牠打招呼。'
 ];
 
-export function getCustomerReview(cargoId, stars) {
-  if (stars >= 5) {
-    const list = {
-      boba: '天啊！送到我家珍奶一滴都沒灑！吸管直接插好太神啦！五星推爆！',
-      eggs: '神級避震！十顆紅殼土雞蛋完好如初！今晚可以加菜了！',
-      shaved_ice: '挫冰山完全沒塌！一口吃下去透心涼！外送車神無誤！',
-      fried_chicken: '大雞排燙到拿不住！外皮酥脆卡滋卡滋！神速送達！',
-      beef_noodles: '太美味了！紅燒湯頭滾燙濃郁、半筋半肉超嫩，麵條彈牙吸飽湯汁！五星吹捧！',
-      sweet_potato_balls: '地瓜球圓滾滾一顆都沒壓扁！外酥內Q金黃香甜，配梅子粉絕配！五星好評！'
-    };
-    return list[cargoId] || '活著送到就是五星好評！太神啦！';
-  } else if (stars >= 3) {
-    const list = {
-      boba: '稍微有點晃出來，封膜微凸，但珍珠還是很Q啦，給過！',
-      eggs: '破了一兩顆，還好大部分都健在，騎士辛苦了～',
-      shaved_ice: '融化了一點變成八寶甜湯，不過甜度剛剛好！',
-      fried_chicken: '溫度稍微降了一點，但還是蠻香的，下次再騎快點！',
-      beef_noodles: '稍微灑了一點在塑膠袋底，但牛肉還是很大塊，吃得很過癮！',
-      sweet_potato_balls: '壓扁了兩三顆，不過還是很酥脆，很香！'
-    };
-    return list[cargoId] || '送得很快，路況辛苦了！四星好評！';
-  } else {
-    const list = {
-      boba: '封膜直接爆開噴滿袋！整杯珍奶只剩半杯！差評！',
-      eggs: '整袋蛋液蛋花湯！安全帽鏡片還都是蛋黃！給一星退錢！',
-      shaved_ice: '挫冰融成洗碗水！外送員你是騎去環島順便送的嗎？！',
-      fried_chicken: '雞排冷掉外皮像泡水抹布！完全不酥脆了啦！',
-      beef_noodles: '湯全灑光了只剩一團發脹的麵糰！是要我乾吃牛肉麵乾拌坨是不是？！一星退錢！',
-      sweet_potato_balls: '整包被壓成實心地瓜泥餅乾！根本不是地瓜球了！大差評！'
-    };
-    return list[cargoId] || '路上都在狂飆超速，東西都撞爛了！一星負評！';
-  }
+// Lines live in StoryScript.js (several per cargo and tier, picked at random).
+export function getCustomerReview(cargoId, stars, rng) {
+  return customerReview(cargoId, stars, rng);
 }
 
 export class GameMode {
@@ -324,11 +304,11 @@ export class GameMode {
       const taunt = RIVAL_TAUNTS[this.rival.taunted];
       if (taunt && this.rivalProgress >= taunt[0]) {
         this.rival.taunted++;
-        this.onRivalTaunt?.(taunt[1]);
+        this.onRivalTaunt?.(pick(taunt[1]));
       }
       if (this.rivalProgress >= 1) {
         this.streak = 0;
-        this.gameOver('🏁 被對手外送員搶先送達！客人取消了你的單');
+        this.gameOver(RIVAL_LINES.lost);
         return;
       }
     }
@@ -412,6 +392,7 @@ export class GameMode {
 
     // Generate personalized customer feedback review
     result.comment = getCustomerReview(this.currentCargo.id, result.stars);
+    this.lastOrder = { stars: result.stars, orderType: this.orderType.id, at: this.ordersCompleted };
 
     // Calculate delivery earnings
     const baseTip = result.stars * 85;
@@ -522,6 +503,7 @@ export class GameMode {
   }
 
   gameOver(reason) {
+    this.lastFail = { reason, count: (this.lastFail?.count || 0) + 1 };
     this.resetChain();
     this.state = 'GAME_OVER';
     this.sound?.playGameOverSound?.();
