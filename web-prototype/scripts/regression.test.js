@@ -6659,3 +6659,36 @@ test('the arcade corridor sits on the pavement and is ridden through from there'
   for (let z = arcade.pos.z - 12; z < arcade.pos.z + 12; z += 0.4) { rider.position.set(arcade.pos.x - 0.1, 0, z); traffic.update(0.05, rider); }
   assert.ok(combos.some(c => c.includes('騎樓')), 'riding the corridor scores');
 });
+
+test('gas station, shrine, repair shop and tea shop stand off the road and still trigger', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), new ModelFactory(), null);
+  traffic.spawnTrafficGrid([]);
+  const items = { gas: traffic.gasStations[0], shrine: traffic.earthGodShrines[0], repair: traffic.scooterRepairShops[0], tea: traffic.herbalTeaShops[0] };
+  for (const [name, it] of Object.entries(items)) {
+    const b = new THREE.Box3().setFromObject(it.mesh);
+    for (const r of ROADS) {
+      const half = r.width / 2;
+      const overlaps = r.x1 === r.x2
+        ? b.min.x < r.x1 + half && b.max.x > r.x1 - half && b.max.z > Math.min(r.z1, r.z2) && b.min.z < Math.max(r.z1, r.z2)
+        : b.min.z < r.z1 + half && b.max.z > r.z1 - half && b.max.x > Math.min(r.x1, r.x2) && b.min.x < Math.max(r.x1, r.x2);
+      assert.ok(!overlaps, `${name} overlaps the road ${JSON.stringify(r)}`);
+    }
+  }
+  let speed = 10;
+  const rider = { position: new THREE.Vector3(), getSpeedKmH: () => speed, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  // Pull onto the forecourt slowly.
+  rider.position.copy(items.gas.pos).add(new THREE.Vector3(-2, 0, 1)); traffic.update(0.05, rider);
+  assert.ok(items.gas.cooldown > 0, 'refuel on the forecourt');
+  // Shrine: a slow pass in the kerb lane of the x=210 road.
+  for (let z = -170; z > -190; z -= 0.4) { rider.position.set(215.25, 0, z); traffic.update(0.05, rider); }
+  assert.ok(items.shrine.cooldown > 0, 'shrine blesses a slow kerb-lane rider');
+  // Repair shop and tea shop: a normal pass in the near lane.
+  speed = 30;
+  for (let x = -150; x > -170; x -= 0.4) { rider.position.set(x, 0, -118); traffic.update(0.05, rider); }
+  assert.ok(items.repair.cooldown > 0, 'repair shop services a passing rider');
+  for (let z = 272; z > 252; z -= 0.4) { rider.position.set(68, 0, z); traffic.update(0.05, rider); }
+  assert.ok(items.tea.cooldown > 0, 'tea shop serves a passing rider');
+});
