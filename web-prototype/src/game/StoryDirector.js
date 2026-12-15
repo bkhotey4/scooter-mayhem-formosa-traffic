@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, COUNTY_TIPS } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -111,10 +111,20 @@ export class StoryDirector {
     const ch = this.chapter;
     const canRing = !this.calling && this.callCooldown <= 0 && state === 'DELIVERING' && !this.sandbox?.prologueActive
       && !(typeof document !== 'undefined' && document.body?.classList?.contains('order-popup-open'));
-    if (canRing && this.pendingReaction && !(ch && ch.trigger(this.context()))) {
+    const quiet = canRing && !(ch && ch.trigger(this.context()));
+    if (quiet && this.pendingReaction) {
       this.tutorial?.say('表哥阿明（訊息）', MING_REACTIONS(this.places)[this.pendingReaction], 4);
       this.pendingReaction = null;
       this.callCooldown = 8;
+    } else if (quiet && this.context().ordersDone >= 1) {
+      // First ride in a county (after the first order, so the tutorial goes first).
+      this.tippedCounties ??= new Set();
+      const id = this.places.id;
+      if (COUNTY_TIPS[id] && !this.tippedCounties.has(id)) {
+        this.tippedCounties.add(id);
+        this.tutorial?.say('表哥阿明（訊息）', COUNTY_TIPS[id], 4);
+        this.callCooldown = 8;
+      }
     }
     if (ch && canRing && ch.trigger(this.context())) {
       this.chapterIdx++;

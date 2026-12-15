@@ -613,6 +613,7 @@ test('story director rings Ming after the first order and walks the quest chain,
   const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: null, sound: null });
   const calls = [];
   story.startCall = ch => { calls.push(ch.id); story.activeObjective = ch.questId ? ch : null; };
+  story.tippedCounties = new Set(['TAIPEI']); // county tip covered in its own test
   const tick = () => story.update(0.1, new THREE.Vector3());
 
   tick();
@@ -681,6 +682,7 @@ test('Ming texts once about how the shift is going, between rides', async () => 
   const tutorial = { say: (who, text) => said.push([who, text]) };
   const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial, sound: null });
   story.chapterIdx = 3; // ch3 already rung; ch4 waits for the race
+  story.tippedCounties = new Set(['TAIPEI']);
   story.startCall = () => {};
   gameMode.lastOrder = { stars: 5, orderType: 'rival', at: 3 };
   story.update(0.1, new THREE.Vector3());
@@ -701,6 +703,27 @@ test('Ah-Qiang offers rematches on a shorter clock after the story race', async 
   const r = REMATCH(storyPlaces('KEELUNG'), 2);
   assert.match(r.dialogue, /42 秒內到基隆港東岸圓環/);
   assert.notEqual(REMATCH(storyPlaces('KEELUNG'), 1).win, r.win, 'he says something new each time');
+});
+
+test('Ming gives each county\'s riding tip once, and Xiaomei sends repeat runs', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { COUNTY_TIPS, XIAOMEI_RUN } = await import('../src/game/StoryScript.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  for (const id of COUNTY_PLACE_IDS) assert.ok(COUNTY_TIPS[id], `${id} has a tip`);
+  const quests = [{ id: 'ming_tea', completed: true, pos: new THREE.Vector3() }];
+  const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 1 };
+  const said = [];
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: { say: (w, t) => said.push(t) }, sound: null });
+  story.chapterIdx = 99;
+  story.places = storyPlaces('KEELUNG');
+  story.update(0.1, new THREE.Vector3());
+  story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [COUNTY_TIPS.KEELUNG], 'once per county');
+  story.places = storyPlaces('HUALIEN');
+  story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  assert.equal(said.at(-1), COUNTY_TIPS.HUALIEN);
+  const runs = [1, 2, 3].map(r => XIAOMEI_RUN(storyPlaces('TAIPEI'), r).target);
+  assert.equal(new Set(runs).size, 3, 'each run goes to a different person');
 });
 
 test('rival courier taunts come from Ah-Qiang\'s crew and vary', async () => {

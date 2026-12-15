@@ -5,7 +5,7 @@
 // 4. Meme Horn & Taiwanese Voice Shoutouts (台味迷因按喇叭與街頭喊話)
 
 import * as THREE from 'three';
-import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -542,7 +542,13 @@ export class TaiwanSandboxSystem {
   }
 
   // After the story race, Ah-Qiang keeps offering rematches on a shorter clock.
+  // Xiaomei keeps sending small runs to Ming's shop the same way.
   applyRematch(quest) {
+    if (quest.id === 'xiaomei_betelnut') {
+      const r = XIAOMEI_RUN(this.storyPlaces, quest.rematchRound);
+      Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: r.timeLimit, cargo: r.cargo, targetName: r.target, rewardMoney: XIAOMEI_RUN_REWARD, repeatable: true });
+      return;
+    }
     const r = REMATCH(this.storyPlaces, quest.rematchRound);
     Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: r.timeLimit, rewardMoney: REMATCH_REWARD, repeatable: true });
   }
@@ -1403,7 +1409,7 @@ export class TaiwanSandboxSystem {
     this.speakVoice('讚啦！任務完成了！');
     quest.completed = true;
     this.activeQuest = null;
-    if (quest.id === 'strong_race') {
+    if (quest.id === 'strong_race' || quest.id === 'xiaomei_betelnut') {
       quest.rematchRound = (quest.rematchRound || 0) + 1;
       this.applyRematch(quest);
     }

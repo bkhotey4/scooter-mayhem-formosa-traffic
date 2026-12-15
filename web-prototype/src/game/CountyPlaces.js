@@ -197,6 +197,7 @@ export function countyRoads(countyId) {
 export function storyPlaces(countyId) {
   const p = countyPlaces(countyId);
   return {
+    id: RAW[countyId] ? countyId : 'TAIPEI',
     city: p.city, town: p.town, pass: p.pass, region: p.region,
     ring: p.ring[0].replace(/起點$/, ''),
     roads: { ...TAIPEI_ROADS, ...(p.roads || {}) }

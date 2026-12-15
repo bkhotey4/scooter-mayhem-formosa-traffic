@@ -240,3 +240,36 @@ export const REMATCH = (p, round) => {
     timeLimit: secs
   };
 };
+
+// Xiaomei's stand keeps sending small runs to Ming's shop after her quest.
+export const XIAOMEI_RUN_REWARD = 500;
+export const XIAOMEI_RUN = (p, round) => {
+  const runs = [
+    { who: '阿國師', what: '兩瓶結冰保力達', why: '他說今天要修到半夜' },
+    { who: '表哥阿明', what: '一袋鹹酥雞', why: '他忙到忘記吃晚餐' },
+    { who: '車行學徒小胖', what: '三杯全糖綠茶', why: '他第一天上班，請他喝的' }
+  ];
+  const r = runs[(round - 1) % runs.length];
+  return {
+    dialogue: `「又要麻煩你了～幫我把${r.what}送去阿明車行給${r.who}，${r.why}。60 秒內到喔，小費照算～」`,
+    voice: `${r.what}送去給${r.who}喔～`,
+    win: `${r.who}說謝謝～你真的很可靠耶！`,
+    fail: '沒關係啦，飲料我再重裝一份，等等再來～',
+    rewardText: `現金 $${XIAOMEI_RUN_REWARD}`,
+    cargo: r.what,
+    target: `阿明車行・${r.who}`,
+    timeLimit: 60
+  };
+};
+
+// Ming's riding tip for each county, said once the first time you ride there.
+export const COUNTY_TIPS = {
+  TAIPEI: '台北尖峰時間雷達常常亂飄，看不懂就看路牌啦。',
+  HSINCHU: '新竹風很大，側風來的時候車身往風那邊壓一點。',
+  TAICHUNG: '台中路上豪車多，不要亂按喇叭，惹不起。',
+  TAINAN: '台南的飲料都全糖，杯子很重，過彎要慢一點才不會灑。',
+  KAOHSIUNG: '高雄可以兩段式左轉，輕軌軌道很滑，壓過去不要煞車。',
+  KEELUNG: '基隆又在下雨了，煞車距離要抓兩倍，標線很滑！',
+  YILAN: '宜蘭路邊都是拍照的，過彎壓漂亮一點，說不定會上粉專。',
+  HUALIEN: '花蓮路長車少，砂石車很多，跟它保持距離啦。'
+};
