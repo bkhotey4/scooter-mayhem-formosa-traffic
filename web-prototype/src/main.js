@@ -987,11 +987,18 @@ class GameApp {
     if (real) this.outerTraffic.guests = this.traffic.putOnRails(this.outerTraffic.lanes, advanceRail);
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     const outerCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
-    if (!real) {
-      this.ringRace = new RingRace(this.scene);
-      this.ringCheckpoints = RING_CHECKPOINTS;
+    // The ring challenge: the outer ring road, or a lap of the real district's wide streets.
+    const realRing = real ? this.cityData.ringCheckpoints || [] : null;
+    if (!real || realRing.length) {
+      this.ringRace = real
+        ? new RingRace(this.scene, undefined, { checkpoints: realRing, bestKey: `formosa.ringRace.best.${this.cityData.id}` })
+        : new RingRace(this.scene);
+      this.ringCheckpoints = real ? realRing : RING_CHECKPOINTS;
+      if (real) this.ringRace.region = this.cityData.name;
       this.ringRace.onCombo = outerCombo;
       this.ringRace.onMessage = (text) => this.showOuterToast(text);
+    }
+    if (!real) {
       this.districtDiscovery = new DistrictDiscovery();
       this.districtDiscovery.onCombo = outerCombo;
       this.districtDiscovery.onMessage = (text) => this.showOuterToast(text);

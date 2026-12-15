@@ -10,7 +10,7 @@ import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from './RealStory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots } from './RealMapData.js';
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
 import { createTree } from '../../models/StreetsceneModels.js';
@@ -229,7 +229,8 @@ export class RealDistrictCity {
       roads: roadSegments(map.ground),
       landmarks,
       mapLabels: landmarks.map(l => ({ text: l.name, x: l.x, z: l.z, color: '#ffe082' })),
-      gutters: [], segments: [], streetEvents: this.streetEvents, story: this.story, hookTurnBoxes: this.hookTurnBoxes || [], roadPatches: [], speedBumps: [],
+      gutters: [], segments: [], streetEvents: this.streetEvents, story: this.story, hookTurnBoxes: this.hookTurnBoxes || [],
+      ringCheckpoints: ringLoop(map.ground, B, { start, clear: 170, isRoad: (x, z) => !!grid.at(this.roadMask, x, z) }), roadPatches: [], speedBumps: [],
       bobaShop: new THREE.Vector3(start.x, 0, start.z),
       startHeading: start.heading,
       destinations,

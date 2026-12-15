@@ -5,7 +5,7 @@ import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
   drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
   groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES,
-  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots
+  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
@@ -449,4 +449,27 @@ test('hook turn boxes: past the stop line, on the kerb side, only on wide street
   assert.equal(hookTurnBoxSpots([{ ...stop, road: { ...road, name: '仁愛敦南圓環' } }], { isRoad: () => true }).length, 0, 'roundabout: no box');
   assert.equal(hookTurnBoxSpots([stop], { isRoad: () => true, bounds: { minX: -50, maxX: 50, minZ: -50, maxZ: 10 } }).length, 0, 'in the map margin: no box');
   assert.equal(hookTurnBoxSpots([stop, { ...stop, x: 1 }], { isRoad: () => true }).length, 1, 'no two boxes on top of each other');
+});
+
+test('ring challenge: a lap of wide streets round the district, back to its start', () => {
+  const { isRoad } = districtMasks();
+  const start = { x: -211, z: 12 };
+  const loop = ringLoop(map.ground, map.bounds, { start, clear: 170, isRoad }); // beyond the 150 m at which the HUD hint appears
+  assert.ok(loop.length >= 5 && loop.length <= 6, `${loop.length} checkpoints`);
+  assert.deepEqual([loop.at(-1).x, loop.at(-1).z], [loop[0].x, loop[0].z], 'finishes where it starts');
+  const fromRider = Math.hypot(loop[0].x - start.x, loop[0].z - start.z);
+  assert.ok(fromRider >= 170 && fromRider < 260, `starts near the rider but not on top of them (${Math.round(fromRider)} m)`);
+  const cx = (map.bounds.minX + map.bounds.maxX) / 2, cz = (map.bounds.minZ + map.bounds.maxZ) / 2;
+  let swept = 0;
+  for (let i = 0; i < loop.length - 1; i++) {
+    const a = loop[i], b = loop[i + 1];
+    assert.ok(isRoad(a.x, a.z), `${a.name} is on the road`);
+    assert.ok(a.x > map.bounds.minX + 25 && a.x < map.bounds.maxX - 25 && a.z > map.bounds.minZ + 25 && a.z < map.bounds.maxZ - 25, `${a.name} is reachable`);
+    assert.ok(a.name && Math.hypot(a.x - b.x, a.z - b.z) >= 90, `${a.name} to ${b.name} is a real leg`);
+    let d = Math.atan2(b.z - cz, b.x - cx) - Math.atan2(a.z - cz, a.x - cx);
+    while (d <= -Math.PI) d += Math.PI * 2; while (d > Math.PI) d -= Math.PI * 2;
+    swept += d;
+  }
+  assert.ok(Math.abs(Math.abs(swept) - Math.PI * 2) < 0.01, 'goes once round the district');
+  assert.deepEqual(ringLoop([], map.bounds, { start }), [], 'no wide streets: no lap');
 });
