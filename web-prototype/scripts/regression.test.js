@@ -5287,3 +5287,24 @@ test('the station yard (platform, track, train) stays on its block and within bu
   const tris = (g.body.attributes.position.count + g.glow.attributes.position.count) / 3;
   assert.ok(tris > 3000 && tris < 14000, `station uses ${tris} triangles`);
 });
+
+test('taxi passengers each have their own ride and goodbye lines, and the radio follows the story', async () => {
+  const { TAXI_PASSENGERS, RADIO_ALERTS, radioAlerts } = await import('../src/game/StoryScript.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  assert.ok(TAXI_PASSENGERS.length >= 10);
+  assert.equal(new Set(TAXI_PASSENGERS.map(t => t.name)).size, TAXI_PASSENGERS.length);
+  for (const t of TAXI_PASSENGERS) {
+    assert.match(t.line('車站'), /車站/, `${t.name} names the real destination`);
+    for (const k of ['mid', 'win', 'fail']) assert.ok(t[k] && t[k].length <= 34, `${t.name} ${k} fits a subtitle`);
+  }
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = storyPlaces(id);
+    const base = RADIO_ALERTS(p);
+    assert.ok(base.length >= 12);
+    assert.equal(radioAlerts(p).length, base.length, 'no story bulletins before the race');
+    const all = radioAlerts(p, { raceDone: true, convoyDone: true });
+    assert.equal(all.length, base.length + 4);
+    assert.equal(new Set(all).size, all.length);
+    if (id !== 'TAIPEI') assert.doesNotMatch(JSON.stringify(all), /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+  }
+});

@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
-import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -317,7 +317,8 @@ export class TaiwanSandboxSystem {
   setupTrafficRadioBroadcasts() {
     if (this.sound) {
       this.sound.onTrafficBroadcast = () => {
-        const alerts = RADIO_ALERTS(this.storyPlaces);
+        const done = id => !!this.quests.find(q => q.id === id)?.completed;
+        const alerts = radioAlerts(this.storyPlaces, { raceDone: done('strong_race'), convoyDone: done('crew_convoy') });
         const alert = alerts[Math.floor(Math.random() * alerts.length)];
         this.speakVoice(alert);
       };
@@ -866,6 +867,9 @@ export class TaiwanSandboxSystem {
         pos: loc.pos,
         name: loc.name,
         line: loc.line,
+        mid: loc.mid,
+        win: loc.win,
+        fail: loc.fail,
         active: true
       });
     });
@@ -901,6 +905,13 @@ export class TaiwanSandboxSystem {
     arrowGroup.visible = false;
     this.scene.add(arrowGroup);
     this.navArrow = arrowGroup;
+  }
+
+  // After a fare the hailing spot gets someone new, never the same person twice in a row.
+  nextTaxiPassenger(p) {
+    const others = TAXI_PASSENGERS.filter(t => t.name !== p.name && !this.taxiPassengers.some(o => o !== p && o.name === t.name));
+    const t = pick(others.length ? others : TAXI_PASSENGERS);
+    Object.assign(p, { name: t.name, line: t.line, mid: t.mid, win: t.win, fail: t.fail, active: true });
   }
 
   pickupTaxiPassenger(p) {
@@ -941,27 +952,31 @@ export class TaiwanSandboxSystem {
     if (this.gameMode) this.gameMode.totalEarnings += total;
 
     this.showActionToast(`💰 乘客到達目的地！車資 $${finalMeter} + 小費 $${tip} = 總計 +$${total}！`);
-    this.speakVoice(pick(TAXI_LINES.win));
+    const bye = fare.passenger?.win || pick(TAXI_LINES.win);
+    this.onSubtitle?.(fare.passenger?.name || '乘客', bye, 3.5);
+    this.speakVoice(bye);
 
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
     this.activeTaxiFare = null;
 
     // Respawn passenger after 6s
     setTimeout(() => {
-      if (fare.passenger) fare.passenger.active = true;
+      if (fare.passenger) this.nextTaxiPassenger(fare.passenger);
     }, 6000);
   }
 
   failTaxiFare(fare) {
     this.showActionToast(`⏱️ 載客逾時！乘客生氣下車，僅獲得基本車資 $85！`);
-    this.speakVoice(pick(TAXI_LINES.fail));
+    const bye = fare.passenger?.fail || pick(TAXI_LINES.fail);
+    this.onSubtitle?.(fare.passenger?.name || '乘客', bye, 3.5);
+    this.speakVoice(bye);
     if (this.gameMode) this.gameMode.totalEarnings += 85;
 
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
     this.activeTaxiFare = null;
 
     setTimeout(() => {
-      if (fare.passenger) fare.passenger.active = true;
+      if (fare.passenger) this.nextTaxiPassenger(fare.passenger);
     }, 6000);
   }
 
@@ -1526,6 +1541,12 @@ export class TaiwanSandboxSystem {
     if (this.activeTaxiFare) {
       this.activeTaxiFare.timer -= dt;
       this.activeTaxiFare.meter += dt * 4.2; // ~$4.2/sec meter ticking
+      // Halfway through the ride the passenger says something (once).
+      const fare = this.activeTaxiFare;
+      if (!fare.midSaid && fare.timer < 34 && fare.passenger?.mid) {
+        fare.midSaid = true;
+        this.onSubtitle?.(fare.passenger.name, fare.passenger.mid, 3.5);
+      }
 
       if (this.dom.taxiTimer) {
         this.dom.taxiTimer.textContent = `⏱️ ${Math.max(0, Math.ceil(this.activeTaxiFare.timer))}s`;
