@@ -16,6 +16,7 @@ import { TimeWeatherSystem } from './game/TimeWeatherSystem.js';
 import { ArtDirection } from './game/ArtDirection.js';
 import { NightLights } from './game/NightLights.js';
 import { WetRoad } from './game/WetRoad.js';
+import { placeOuterLamps } from './city/OuterLamps.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -483,7 +484,9 @@ class GameApp {
     }
     const plot = stationPlot();
     occupancy.mark(plot.minX, plot.maxX, plot.minZ, plot.maxZ);
+    const outerLamps = placeOuterLamps(this.scene, this.factory, occupancy);
     const { roots, buildings, parks } = buildOuterDistricts(this.scene, this.factory, this.cityData.colliders, occupancy);
+    roots.push(outerLamps);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
     this.outerDistrictStats = { buildings, parks: parks.length };
     this.cityData.parks = parks;

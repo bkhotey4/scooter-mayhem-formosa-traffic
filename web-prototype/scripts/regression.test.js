@@ -6060,3 +6060,20 @@ test('the shop interior is two vertex-coloured meshes parked under the map', asy
   assert.ok(body.boundingBox.max.x <= SHOP_ROOM.halfX + 0.3 && body.boundingBox.min.x >= -SHOP_ROOM.halfX - 0.3);
   assert.ok(SHOP_ORIGIN.y < -100, 'far below the streets so the city never shows through');
 });
+
+test('outer lamps: kerb-side spots on the outer avenues, clear of junctions and the lit centre', async () => {
+  const { outerLampSpots } = await import('../src/city/OuterLamps.js');
+  const { BLOCK_ZS } = await import('../src/city/OuterDistricts.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const spots = outerLampSpots();
+  assert.ok(spots.length > 120 && spots.length < 260, `sensible lamp count (${spots.length})`);
+  for (const [x, z, side] of spots) {
+    assert.ok(BLOCK_ZS.every(c => Math.abs(z - c) >= 15), 'not in a junction');
+    const road = ROADS.find(r => r.x1 === r.x2 && Math.abs(x - r.x1) < r.width / 2 + 2);
+    assert.ok(road, 'beside a north-south road');
+    assert.ok(Math.abs(x - road.x1) > road.width / 2, 'off the carriageway');
+    assert.equal(Math.sign(x - road.x1), side);
+    if (road.x1 === 0) assert.ok(Math.abs(z) >= 400, 'main avenue centre already has lamps');
+    else assert.ok(Math.abs(road.x1) >= 125, 'only outer avenues');
+  }
+});
