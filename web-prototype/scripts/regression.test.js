@@ -6882,3 +6882,20 @@ test('the tutorial tip card fades in in place instead of borrowing the centred r
   const frames = css.match(/@keyframes tutTipIn \{(.*)\}\n/)[1];
   assert.doesNotMatch(frames, /-50%/, 'no sideways jump');
 });
+
+test('map labels that straddle the edge of the view are pulled inside it', async () => {
+  const { labelX } = await import('../src/game/WorldMap.js');
+  assert.equal(labelX(100, 40, 'center', 0, 300), 100, 'a label well inside stays put');
+  assert.equal(labelX(10, 60, 'center', 0, 300), 34, 'left edge: text starts 4 px in');
+  assert.equal(labelX(290, 60, 'center', 0, 300), 266, 'right edge: text ends 4 px in');
+  assert.equal(labelX(280, 50, 'left', 0, 300), 246);
+  assert.equal(labelX(30, 50, 'right', 0, 300), 54);
+  assert.equal(labelX(130, 60, 'center', 120, 420), 154, 'a zoomed view clamps to its own slice');
+  assert.equal(labelX(-80, 50, 'center', 0, 300), -80, 'text wholly off screen is not dragged in');
+  assert.equal(labelX(10, 400, 'center', 0, 300), 10, 'text wider than the view is left alone');
+  const { labelFits } = await import('../src/game/WorldMap.js');
+  const placed = [{ x0: 100, x1: 180, y0: 40, y1: 55 }];
+  assert.equal(labelFits({ x0: 170, x1: 240, y0: 45, y1: 60 }, placed), false, 'a name on top of another is dropped');
+  assert.equal(labelFits({ x0: 190, x1: 260, y0: 40, y1: 55 }, placed), true, 'side by side is fine');
+  assert.equal(labelFits({ x0: 100, x1: 180, y0: 60, y1: 75 }, placed), true, 'the next line is fine');
+});
