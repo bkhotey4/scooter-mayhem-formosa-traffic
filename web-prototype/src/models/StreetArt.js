@@ -105,18 +105,6 @@ export function createFoodStall(factory, title, color = 0xb65240) {
   return g;
 }
 
-export function createTree() {
-  const g = new THREE.Group();
-  box(g, 1.2, 0.45, 1.2, paint(0xc1b399), 0, 0.3, 0, 0.08);
-  rod(g, [0, 0.5, 0], [0.12, 3.6, 0], 0.14, paint(0x795d46));
-  for (let i = 0; i < 5; i++) {
-    const a = i * 2.4;
-    const crown = part(g, new THREE.IcosahedronGeometry(1.1, 1), paint([0x557b52, 0x78975f, 0x3e6c57][i % 3]), Math.cos(a) * 0.55, 3.3 + (i % 2) * 0.65, Math.sin(a) * 0.55);
-    crown.scale.y = 0.85;
-  }
-  return g;
-}
-
 export function createLantern() {
   const g = new THREE.Group();
   const glow = new THREE.MeshStandardMaterial({ color: 0xdf5941, emissive: 0xe85222, emissiveIntensity: 0.45, roughness: 0.65 });

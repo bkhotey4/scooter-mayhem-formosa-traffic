@@ -3,7 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildAtlases } from './TextureAtlas.js';
 import { bakeGeometry, isMergeableMesh } from '../models/Flatten.js';
 import { outerDistrictAt } from './OuterDistricts.js';
-import { box, part, rod, paint, sign, createTree, createFoodStall, createLantern, createTempleGate } from '../models/StreetArt.js';
+import { box, part, rod, paint, sign, createFoodStall, createLantern, createTempleGate } from '../models/StreetArt.js';
+import { createTree, createStreetLamp } from '../models/StreetsceneModels.js';
 
 export const DISTRICTS = [
   { name: '民生早餐街', sub: '豆漿香・騎樓晨光', maxZ: -60 },
@@ -13,17 +14,16 @@ export const DISTRICTS = [
 
 export function enrichStreet(scene, factory, colliders) {
   const steel = paint(0x384c4c, 0.45, 0.5);
-  for (let z = -162; z < 176; z += 28) {
-    if (Math.abs(z - (-90)) < 12 || Math.abs(z - 0) < 12 || Math.abs(z - 90) < 12) continue;
+  // Lamp posts and street trees share the kerb strip; each block keeps to one species, as planted streets do.
+  let n = 0;
+  for (let z = -386; z < 400; z += 28) {
+    if (CROSS_STREETS.some(c => Math.abs(z - c) < 16) || CROSS_STREETS.some(c => Math.abs(z + 5 - c) < 16)) continue;
+    const kind = Math.floor((z + 420) / 115) % 2 ? 'camphor' : 'banyan';
     for (const side of [-1, 1]) {
-      const lamp = new THREE.Group();
-      rod(lamp, [0, 0.3, 0], [0, 6.2, 0], 0.065, steel);
-      rod(lamp, [0, 6.2, 0], [-side * 1.7, 6.2, 0], 0.055, steel);
-      box(lamp, 1.05, 0.13, 0.42, factory.materials.windowWarm, -side * 1.5, 6.1, 0, 0.04);
+      const lamp = createStreetLamp(factory, -side);
       lamp.position.set(side * 8.6, 0, z);
       scene.add(lamp);
-      // Planters are outside the driving corridor; give their bases solid bounds.
-      const tree = createTree();
+      const tree = createTree({ kind, seed: ++n, lean: [-side * 0.9, 0] });
       tree.position.set(side * 8.8, 0, z + 5);
       scene.add(tree);
       colliders.push({ minX: side * 8.8 - 0.6, maxX: side * 8.8 + 0.6, minZ: z + 4.4, maxZ: z + 5.6, type: 'box' });
@@ -148,6 +148,8 @@ export function materialSignature(material, shared, atlas = null) {
   const parts = [material.type, surface ? 'vsurf' : ''];
   for (const key of MATERIAL_KEYS) {
     if (surface && PER_VERTEX_SURFACE.has(key)) continue;
+    // Every batch material is vertex-coloured, so a mesh that already was can join the rest.
+    if (key === 'vertexColors') continue;
     const v = atlas && (key === 'map' || (key === 'emissiveMap' && material.emissiveMap)) ? atlas : material[key];
     if (v === undefined || v === null) parts.push('-');
     else if (v.isColor) parts.push(v.getHexString());

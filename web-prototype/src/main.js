@@ -1822,6 +1822,7 @@ class GameApp {
     const story = storyPlaces(county.id);
     this.taiwanSandbox?.setStoryPlaces(story);
     if (this.story) this.story.places = story;
+    this.traffic?.trafficSignals?.forEach(sig => sig.mesh.userData.setNames?.(story.roads.main, story.roads[sig.roadKey]));
   }
 
   updateCamera(dt) {

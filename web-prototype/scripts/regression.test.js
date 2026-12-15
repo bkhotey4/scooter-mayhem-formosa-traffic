@@ -4438,3 +4438,23 @@ test('parked scooters: detailed model stays light and distant rows use the block
   assert.ok(tris(scooterGeometry()) <= 420, `detailed parked scooter is ${tris(scooterGeometry())} triangles`);
   assert.ok(tris(scooterFarGeometry()) <= 150, 'far model is the cheap one');
 });
+
+test('street trees stay one light mesh each and junction faces follow the avenue phase', async () => {
+  const { createTree, junctionPhases } = await import('../src/models/StreetsceneModels.js');
+  for (const kind of ['banyan', 'camphor', 'palm']) {
+    const tree = createTree({ kind, seed: 3 });
+    const meshes = [];
+    tree.traverse(o => { if (o.isMesh) meshes.push(o); });
+    assert.equal(meshes.length, 1, `${kind} is a single mesh`);
+    const tris = meshes[0].geometry.attributes.position.count / 3;
+    assert.ok(tris > 150 && tris < 1300, `${kind} triangle budget (${tris})`);
+  }
+  // Avenue red: the cross street runs, then clears on yellow; walkers cross the avenue.
+  assert.deepEqual(junctionPhases('RED', 20), { main: 'RED', mainCount: 20, cross: 'GREEN', crossCount: 16, pedX: 16, pedZ: null });
+  assert.equal(junctionPhases('RED', 2).cross, 'YELLOW');
+  assert.equal(junctionPhases('RED', 2).pedX, null);
+  // Avenue green or yellow: the cross street and the walkers over the avenue hold.
+  const green = junctionPhases('GREEN', 10);
+  assert.deepEqual([green.cross, green.pedX, green.pedZ], ['RED', null, 10]);
+  assert.deepEqual([junctionPhases('YELLOW', 3).cross, junctionPhases('YELLOW', 3).pedZ], ['RED', null]);
+});

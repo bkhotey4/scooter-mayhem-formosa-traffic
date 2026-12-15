@@ -56,6 +56,22 @@ export class CityGenerator {
     };
   }
 
+  // Painted straight-ahead arrow, pointing +z, shared by every lane.
+  laneArrowGeometry() {
+    if (!this._laneArrow) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([
+        -0.09, 0, -1.6, 0.09, 0, -1.6, 0.09, 0, 0.5, -0.09, 0, 0.5,
+        -0.38, 0, 0.5, 0.38, 0, 0.5, 0, 0, 1.6
+      ], 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(7).fill([0, 1, 0]).flat(), 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(14), 2));
+      g.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5]);
+      this._laneArrow = g;
+    }
+    return this._laneArrow;
+  }
+
   createGroundAndRoads() {
     // 1. Asphalt Ground (expanded to 760m x 1260m)
     const groundGeo = new THREE.PlaneGeometry(760, 1260);
@@ -99,6 +115,21 @@ export class CityGenerator {
         const line = new THREE.Mesh(lineGeo, whiteMat);
         line.position.set(x, 0.02, seg.centerZ);
         this.scene.add(line);
+      });
+
+      // Dashed lane dividers, turning solid on the approach to each junction
+      [-2.85, 2.85].forEach(x => {
+        const start = seg.centerZ - seg.len / 2, end = seg.centerZ + seg.len / 2, solid = Math.min(14, seg.len / 3);
+        const strip = (z0, z1) => {
+          const g = new THREE.PlaneGeometry(0.12, z1 - z0);
+          g.rotateX(-Math.PI / 2);
+          const m = new THREE.Mesh(g, whiteMat);
+          m.position.set(x, 0.02, (z0 + z1) / 2);
+          this.scene.add(m);
+        };
+        strip(start + 2, start + solid);
+        strip(end - solid, end - 2);
+        for (let z = start + solid + 4; z + 4 < end - solid; z += 10) strip(z, z + 4);
       });
 
       // Red Curb Lines
@@ -202,6 +233,33 @@ export class CityGenerator {
         });
       });
 
+      // Corner pavements joining the avenue's sidewalk to the cross street's
+      [-1, 1].forEach(sx => [-1, 1].forEach(sz => {
+        [[6.9, 13, 5.2, 7.8], [6.9, 9.7, 7.8, 10.5]].forEach(([x0, x1, z0, z1]) => {
+          const corner = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.25, z1 - z0), this.factory.materials.sidewalk);
+          corner.position.set(sx * (x0 + x1) / 2, 0.12, z + sz * (z0 + z1) / 2);
+          corner.receiveShadow = true;
+          this.scene.add(corner);
+        });
+      }));
+
+      // Stop lines ahead of every crosswalk, one per approach (traffic keeps right)
+      [[-2.85, z - 8.5, 5.1, 0.4], [2.85, z + 8.5, 5.1, 0.4], [-9.0, z + 2.4, 0.4, 4.2], [9.0, z - 2.4, 0.4, 4.2]].forEach(([x, lz, w, d]) => {
+        const g = new THREE.PlaneGeometry(w, d);
+        g.rotateX(-Math.PI / 2);
+        const line = new THREE.Mesh(g, whiteMat);
+        line.position.set(x, 0.022, lz);
+        this.scene.add(line);
+      });
+
+      // Straight-ahead arrows in both lanes of each avenue approach
+      [[-1, 1], [1, -1]].forEach(([sx, dir]) => [1.45, 4.2].forEach(lane => {
+        const arrow = new THREE.Mesh(this.laneArrowGeometry(), whiteMat);
+        arrow.position.set(sx * lane, 0.022, z - dir * 15);
+        if (dir < 0) arrow.rotation.y = Math.PI;
+        this.scene.add(arrow);
+      }));
+
       // Main Road Crosswalk stripes (North and South of intersection)
       for (let x = -5; x <= 5; x += 1.0) {
         const stripeGeo = new THREE.PlaneGeometry(0.5, 3.5);
@@ -230,30 +288,31 @@ export class CityGenerator {
 
       // Scooter Waiting Box (兩段式左轉待轉區)
       const box1 = this.factory.createScooterWaitingBox();
-      box1.position.set(5.2, 0.03, z + 4.5);
+      box1.position.set(-3.4, 0.03, z + 2.4);
+      box1.rotation.y = -Math.PI / 2;
       this.scene.add(box1);
 
       const box2 = this.factory.createScooterWaitingBox();
-      box2.position.set(-5.2, 0.03, z - 4.5);
-      box2.rotation.y = Math.PI;
+      box2.position.set(3.4, 0.03, z - 2.4);
+      box2.rotation.y = Math.PI / 2;
       this.scene.add(box2);
 
       // 4.1. Transverse Deceleration Stripes (橫向減速標線)
       [-18, 18].forEach(offsetZ => {
         const decelCenterZ = z + offsetZ;
         for (let s = -2.2; s <= 2.2; s += 1.1) {
-          const decelGeo = new THREE.PlaneGeometry(10.2, 0.22);
+          // White rumble lines, laid only across the lanes that approach the junction
+          const decelGeo = new THREE.PlaneGeometry(5.0, 0.15);
           decelGeo.rotateX(-Math.PI / 2);
-          const decelMat = new THREE.MeshBasicMaterial({ color: 0xffea00 });
-          const decelLine = new THREE.Mesh(decelGeo, decelMat);
-          decelLine.position.set(0, 0.024, decelCenterZ + s);
+          const decelLine = new THREE.Mesh(decelGeo, whiteMat);
+          decelLine.position.set(offsetZ < 0 ? -2.85 : 2.85, 0.024, decelCenterZ + s);
           this.scene.add(decelLine);
         }
       });
 
       this.hookTurnBoxes.push(
-        { x: 5.2, z: z + 4.5, interZ: z, id: `box1_${z}`, radius: 2.2, completed: false },
-        { x: -5.2, z: z - 4.5, interZ: z, id: `box2_${z}`, radius: 2.2, completed: false }
+        { x: -3.4, z: z + 2.4, interZ: z, id: `box1_${z}`, radius: 2.2, completed: false },
+        { x: 3.4, z: z - 2.4, interZ: z, id: `box2_${z}`, radius: 2.2, completed: false }
       );
     });
 

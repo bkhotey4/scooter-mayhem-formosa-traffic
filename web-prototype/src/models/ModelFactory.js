@@ -9,6 +9,7 @@ import { createConcreteMixerModel, createPostScooterModel, createTourBusModel, c
 import { createBlackDogModel, createBusStopShelterModel, createCitizenSnitchModel, createStreetCatModel, createTracksidePhotographerModel } from './CharacterModels.js';
 import { createBapuTricycleModel, createCardboardTricycleModel, createFaCaiTruckModel, createPinkSupercarMazuModel, createPolicePatrolCarModel, createGasCylinderScooterModel, createTaipowerBucketTruckModel } from './WorkVehicleModels.js';
 import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
+import { createSignalJunction } from './StreetsceneModels.js';
 import { createFlowerPotsModel, createPigeonModel, createStreetHogModel, createTaipowerBoxModel } from './SidewalkModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
@@ -1204,22 +1205,27 @@ export class ModelFactory {
   // 10. Two-Stage Left Turn Waiting Box (機車待轉區 + 3D 貓眼反光釘與導引光框)
   createScooterWaitingBox() {
     const box = new THREE.Group();
-    const planeGeo = new THREE.PlaneGeometry(2.8, 2.8);
+    // Painted as on the road: a white frame with the scooter pictogram, read
+    // from the side the rider will leave by. 3.0 m across, 2.4 m deep.
+    const planeGeo = new THREE.PlaneGeometry(3.0, 2.4);
     planeGeo.rotateX(-Math.PI / 2);
 
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
+    canvas.width = 320;
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = '#f4f4f0';
+    ctx.fillStyle = '#f4f4f0';
     ctx.lineWidth = 14;
-    ctx.strokeRect(10, 10, 236, 236);
-
-    // Text "機車待轉區"
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 36px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('機車待轉區', 128, 140);
+    ctx.strokeRect(8, 8, 304, 240);
+    // Scooter seen from the side
+    ctx.lineWidth = 12;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const x of [104, 222]) { ctx.beginPath(); ctx.arc(x, 172, 24, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(104, 172); ctx.lineTo(126, 92); ctx.lineTo(102, 86); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(120, 118); ctx.lineTo(150, 164); ctx.lineTo(196, 164); ctx.lineTo(206, 128); ctx.lineTo(240, 128); ctx.stroke();
+    ctx.fillRect(176, 112, 62, 16);
 
     const tex = new THREE.CanvasTexture(canvas);
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.9 });
@@ -1237,8 +1243,8 @@ export class ModelFactory {
       metalness: 0.6,
       roughness: 0.2
     });
-    [-1.32, 1.32].forEach(sx => {
-      [-1.32, 1.32].forEach(sz => {
+    [-1.42, 1.42].forEach(sx => {
+      [-1.12, 1.12].forEach(sz => {
         const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.035, 8), studMat);
         stud.position.set(sx, 0.04, sz);
         studsGroup.add(stud);
@@ -2575,147 +2581,10 @@ export class ModelFactory {
   }
 
   // 30. Authentic Taiwanese Countdown Traffic Signal Pole (99秒超長倒數紅綠燈桿)
-  createTrafficSignalPole(streetName = '中正路') {
-    const poleGroup = new THREE.Group();
-    poleGroup.name = 'trafficSignalPole';
-
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x455a64, metalness: 0.8, roughness: 0.3 });
-
-    // Vertical Mast Pole (5.8m tall)
-    const vertPole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 5.8, 12), steelMat);
-    vertPole.position.y = 2.9;
-    poleGroup.add(vertPole);
-
-    // Cantilever Horizontal Mast Arm (Overhanging across traffic lanes)
-    const armGeo = new THREE.CylinderGeometry(0.09, 0.11, 4.6, 12);
-    armGeo.rotateZ(Math.PI / 2);
-    const arm = new THREE.Mesh(armGeo, steelMat);
-    arm.position.set(2.3, 5.4, 0);
-    poleGroup.add(arm);
-
-    // Diagonal support strut
-    const strutGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.8, 8);
-    strutGeo.rotateZ(Math.PI / 4);
-    const strut = new THREE.Mesh(strutGeo, steelMat);
-    strut.position.set(0.65, 4.75, 0);
-    poleGroup.add(strut);
-
-    // 3-Aspect Traffic Signal Head Box
-    const boxGeo = new THREE.BoxGeometry(1.6, 0.6, 0.35);
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.5 });
-    const headBox = new THREE.Mesh(boxGeo, boxMat);
-    headBox.position.set(2.6, 5.3, 0);
-    poleGroup.add(headBox);
-
-    // Three Lights: Red, Yellow, Green
-    const redLight = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0xd50000, emissive: 0xff1744, emissiveIntensity: 2.2 })
-    );
-    redLight.position.set(2.1, 5.3, 0.16);
-    poleGroup.add(redLight);
-
-    const yellowLight = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0x332200, emissive: 0x000000, emissiveIntensity: 0.1 })
-    );
-    yellowLight.position.set(2.6, 5.3, 0.16);
-    poleGroup.add(yellowLight);
-
-    const greenLight = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0x003311, emissive: 0x000000, emissiveIntensity: 0.1 })
-    );
-    greenLight.position.set(3.1, 5.3, 0.16);
-    poleGroup.add(greenLight);
-
-    // Digital 7-Segment Countdown Timer Box beside lights
-    const timerBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 0.6, 0.35),
-      new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 })
-    );
-    timerBox.position.set(3.8, 5.3, 0);
-    poleGroup.add(timerBox);
-
-    // Dynamic 2D Canvas for Countdown Number
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#0a0a0a';
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = '#ff1744';
-    ctx.font = 'bold 84px monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('99', 64, 64);
-
-    const timerTex = new THREE.CanvasTexture(canvas);
-    const timerMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.55, 0.52),
-      new THREE.MeshBasicMaterial({ map: timerTex })
-    );
-    timerMesh.position.set(3.8, 5.3, 0.18);
-    poleGroup.add(timerMesh);
-
-    // Street Name Banner Sign (e.g. "中正路")
-    const signTex = this.createTextTexture(streetName, '#00e5ff', '#ffffff', 36, 'ZHONGZHENG RD');
-    const streetSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.6, 0.45),
-      new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.4 })
-    );
-    streetSign.position.set(2.6, 4.65, 0.05);
-    poleGroup.add(streetSign);
-
-    poleGroup.userData = {
-      redLight,
-      yellowLight,
-      greenLight,
-      timerCanvas: canvas,
-      timerCtx: ctx,
-      timerTex,
-      timerMesh,
-      updateSignal: (seconds, state) => {
-        // state: 'RED', 'YELLOW', 'GREEN'
-        if (state === 'RED') {
-          redLight.material.emissive.setHex(0xff1744);
-          redLight.material.emissiveIntensity = 2.4;
-          yellowLight.material.emissive.setHex(0x000000);
-          yellowLight.material.emissiveIntensity = 0.1;
-          greenLight.material.emissive.setHex(0x000000);
-          greenLight.material.emissiveIntensity = 0.1;
-          ctx.fillStyle = '#0a0a0a';
-          ctx.fillRect(0, 0, 128, 128);
-          ctx.fillStyle = seconds <= 3 ? '#ffea00' : '#ff1744';
-          ctx.fillText(String(Math.max(1, Math.floor(seconds))).padStart(2, '0'), 64, 64);
-        } else if (state === 'YELLOW') {
-          redLight.material.emissive.setHex(0x000000);
-          redLight.material.emissiveIntensity = 0.1;
-          yellowLight.material.emissive.setHex(0xffea00);
-          yellowLight.material.emissiveIntensity = 2.5;
-          greenLight.material.emissive.setHex(0x000000);
-          greenLight.material.emissiveIntensity = 0.1;
-          ctx.fillStyle = '#0a0a0a';
-          ctx.fillRect(0, 0, 128, 128);
-          ctx.fillStyle = '#ffea00';
-          ctx.fillText(String(Math.max(1, Math.floor(seconds))).padStart(2, '0'), 64, 64);
-        } else {
-          redLight.material.emissive.setHex(0x000000);
-          redLight.material.emissiveIntensity = 0.1;
-          yellowLight.material.emissive.setHex(0x000000);
-          yellowLight.material.emissiveIntensity = 0.1;
-          greenLight.material.emissive.setHex(0x00e676);
-          greenLight.material.emissiveIntensity = 2.4;
-          ctx.fillStyle = '#0a0a0a';
-          ctx.fillRect(0, 0, 128, 128);
-          ctx.fillStyle = '#00e676';
-          ctx.fillText(String(Math.max(1, Math.floor(seconds))).padStart(2, '0'), 64, 64);
-        }
-        timerTex.needsUpdate = true;
-      }
-    };
-
-    return poleGroup;
+  // One whole junction: four far-side masts with horizontal heads, countdowns,
+  // street-name plates and pedestrian signals (models/StreetsceneModels.js).
+  createTrafficSignalPole(mainName = '忠孝大道', crossName = '中正大道') {
+    return createSignalJunction(this, { mainName, crossName });
   }
 
   // 31. Tainan Dongmen Roundabout Central Island (台南東門圓環綠島與七路放射指標)

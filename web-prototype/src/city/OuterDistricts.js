@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { box, rod, paint, createTree } from '../models/StreetArt.js';
+import { box, rod, paint } from '../models/StreetArt.js';
+import { createTree } from '../models/StreetsceneModels.js';
 import { WORLD_BOUNDS, LANDMARKS } from './ExplorationWorld.js';
 
 // The Greater Taipei map is 720 x 1200 m, but outside the central grid most of
@@ -207,8 +208,8 @@ export function buildOuterDistricts(scene, factory, colliders, occupancy) {
           for (let z = z0 + 6; z < z1 - 4; z += 11) {
             if (Math.abs(x - (x0 + x1) / 2) < 4 || Math.abs(z - (z0 + z1) / 2) < 4) continue;
             if (rand() < 0.3) continue;
-            const tree = createTree();
-            const s = 0.9 + rand() * 0.6;
+            const tree = createTree({ pit: false, seed: Math.floor(rand() * 1e6) });
+            const s = 0.85 + rand() * 0.35;
             tree.scale.setScalar(s);
             tree.position.set(x + (rand() - 0.5) * 3, 0.05, z + (rand() - 0.5) * 3);
             add(tree);
