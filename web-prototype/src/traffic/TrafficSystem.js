@@ -150,6 +150,17 @@ export class TrafficSystem {
     this.sobrietyStationPos = null;
   }
 
+  // Police for a real-street district: `chase` (traffic/RealChase.js) drives the
+  // cruiser along the streets instead of the old straight avenue.
+  useRealPolice(chase) {
+    this.realChase = chase;
+    if (!this.pursuitCruiser) {
+      this.pursuitCruiser = this.factory.createPolicePatrolCar();
+      this.pursuitCruiser.visible = false;
+      this.scene.add(this.pursuitCruiser);
+    }
+  }
+
   // Populate street with parked cars & dynamic hazards
   spawnTrafficGrid(streetSegments = []) {
     streetSegments.forEach(seg => {
@@ -3230,19 +3241,32 @@ export class TrafficSystem {
         if (ud.lightbarBlue) ud.lightbarBlue.visible = !strobeState;
       }
 
-      // Steering towards player X
-      this.pursuitPos.x = THREE.MathUtils.lerp(this.pursuitPos.x, THREE.MathUtils.clamp(playerPos.x, -5.5, 5.5), dt * 3.5);
-
-      // Accelerate towards player Z
       const targetSpeed = Math.min(27, Math.abs(playerController.speed) + 4.0);
       this.pursuitSpeed = THREE.MathUtils.lerp(this.pursuitSpeed, targetSpeed, dt * 2.0);
-      const toPlayer = playerPos.clone().sub(this.pursuitPos);
-      const dist = toPlayer.length();
-      const dirZ = Math.sign(toPlayer.z || 1);
-      this.pursuitPos.z += dirZ * this.pursuitSpeed * dt;
+      let dist, offRoad;
+      if (this.realChase) {
+        // Real streets: follow the street route to the rider.
+        const c = this.realChase.update(dt, { x: playerPos.x, z: playerPos.z }, this.pursuitSpeed);
+        this.pursuitPos.set(c.x, 0, c.z);
+        this.pursuitCruiser.position.copy(this.pursuitPos);
+        this.pursuitCruiser.rotation.y = c.heading;
+        dist = c.dist;
+        // Cutting across pavements and parks, or getting a long way ahead by street, shakes it off.
+        offRoad = !this.realChase.isRoad(playerPos.x, playerPos.z) || c.route > 90;
+      } else {
+        // Steering towards player X
+        this.pursuitPos.x = THREE.MathUtils.lerp(this.pursuitPos.x, THREE.MathUtils.clamp(playerPos.x, -5.5, 5.5), dt * 3.5);
 
-      this.pursuitCruiser.position.copy(this.pursuitPos);
-      this.pursuitCruiser.rotation.y = dirZ > 0 ? 0 : Math.PI;
+        // Accelerate towards player Z
+        const toPlayer = playerPos.clone().sub(this.pursuitPos);
+        dist = toPlayer.length();
+        const dirZ = Math.sign(toPlayer.z || 1);
+        this.pursuitPos.z += dirZ * this.pursuitSpeed * dt;
+
+        this.pursuitCruiser.position.copy(this.pursuitPos);
+        this.pursuitCruiser.rotation.y = dirZ > 0 ? 0 : Math.PI;
+        offRoad = Math.abs(playerPos.x) > 5.8;
+      }
 
       // Pulled over as told: a small ticket instead of being rammed.
       if (dist < 7 && Math.abs(playerSpeed) < 5 && !playerController.isCrashed) {
@@ -3263,7 +3287,7 @@ export class TrafficSystem {
       }
 
       // Losing police pursuit (Evading through sidewalks/gutters, high speed escape, or wheelie)
-      const onSidewalkOrGutter = Math.abs(playerPos.x) > 5.8;
+      const onSidewalkOrGutter = offRoad;
       const isEvading = dist > 44 || onSidewalkOrGutter || playerController.isPlateHidden;
       if (isEvading) {
         this.pursuitLoseSightTimer += dt;
@@ -4547,7 +4571,7 @@ export class TrafficSystem {
   tryStartPursuit() {
     if (this.wantedHeat < 2 || this.pursuitActive || !this.pursuitCruiser || this.policeLenient) return;
     const p = this.player;
-    if (p && Math.abs(p.position.x) > 5.8) return;
+    if (!this.realChase && p && Math.abs(p.position.x) > 5.8) return;
     this.startPursuit();
   }
 
@@ -4559,7 +4583,11 @@ export class TrafficSystem {
       // Pull out 32 m behind the rider (it used to appear at a fixed spot up north,
       // usually far enough away to be "lost" at once).
       const p = this.player;
-      if (p) {
+      if (p && this.realChase) {
+        const at = this.realChase.begin({ x: p.position.x, z: p.position.z, heading: p.heading });
+        this.pursuitPos.set(at.x, 0, at.z);
+        this.pursuitCruiser.rotation.y = this.realChase.heading;
+      } else if (p) {
         const behind = Math.cos(p.heading) >= 0 ? -1 : 1;
         this.pursuitPos.set(THREE.MathUtils.clamp(p.position.x, -5.5, 5.5), 0, p.position.z + behind * 32);
       } else {

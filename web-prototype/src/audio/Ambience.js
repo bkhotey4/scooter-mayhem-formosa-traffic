@@ -490,11 +490,15 @@ export function nearbyVehicles(traffic, pos, heading = 0, lists = [], outer = nu
     }
   }
   for (const group of outer?.kinds || []) {
-    const kind = (group.spec?.radius ?? 1) < 0.8 ? 'scooter' : 'car';
+    const spec = group.spec || {};
+    const kind = spec.slim || (spec.radius ?? 1) < 0.8 ? 'scooter' : spec.wide ? 'heavy' : 'car';
     for (const v of group.items || []) {
       const lane = v.lane;
       if (!lane) continue;
-      consider(v, lane.vertical ? lane.fixed : v.s, lane.vertical ? v.s : lane.fixed, kind);
+      // Grid lanes (outer districts) store one fixed coordinate; real-street lanes are
+      // polylines, so those vehicles carry their own x/z.
+      if (Number.isFinite(lane.fixed)) consider(v, lane.vertical ? lane.fixed : v.s, lane.vertical ? v.s : lane.fixed, kind);
+      else consider(v, v.x, v.z, kind);
     }
   }
   // Rider faces +Z at heading 0 and sees world +X on screen LEFT.
@@ -655,6 +659,24 @@ export class TrafficVoices {
 // can hear the green coming without looking at the countdown.
 export const CROSSING_RANGE = 45;
 export const CROSSING_HURRY = 5;
+// Real-street junctions have a stop line per approach. The rider hears the crossing in
+// front of them: stops within `range` whose direction of travel (dx, dz) matches the way
+// the rider faces. `phaseOf(stop)` returns { state, left }. Output feeds crossingCue().
+export function signalsForRider(stops, pos, heading = 0, phaseOf = null, range = CROSSING_RANGE) {
+  if (!stops || !pos) return [];
+  const fx = Math.sin(heading), fz = Math.cos(heading); // rider faces +Z at heading 0
+  const out = [];
+  for (const stop of stops) {
+    const dx = stop.x - pos.x, dz = stop.z - pos.z;
+    if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
+    if ((stop.dx || 0) * fx + (stop.dz || 0) * fz < 0.5) continue; // another approach's light
+    if (dx * fx + dz * fz < -6) continue;                           // already behind the rider
+    const phase = phaseOf ? phaseOf(stop) : null;
+    out.push({ x: stop.x, z: stop.z, state: phase?.state || stop.state, timer: phase?.left ?? Infinity });
+  }
+  return out;
+}
+
 // `signals` = [{ x, z, state, timer }]. Returns the nearest red crossing in range as
 // { x, z, dist, level (0..1), interval (s between chirps) }, or null.
 export function crossingCue(signals, pos, range = CROSSING_RANGE) {

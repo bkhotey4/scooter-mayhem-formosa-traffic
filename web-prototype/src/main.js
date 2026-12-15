@@ -23,13 +23,13 @@ import { StoryDirector } from './game/StoryDirector.js';
 import { ShiftManager, challengeLabel } from './game/ShiftManager.js';
 import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
-import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from './game/RideFeedback.js';
+import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES, failTip } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
 import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
-import { CountyLandmark, LIFT_ZONE } from './models/CountyLandmarks.js';
+import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
 import { ObservationDeck, DECK_FOG_DENSITY, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
@@ -41,6 +41,7 @@ import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
 import { signalPhase, crossedStopLine } from './city/real/RealMapData.js';
+import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
 import { RIVAL_SPEAKER } from './game/StoryScript.js';
@@ -49,7 +50,7 @@ import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
-import { nearbyVehicles } from './audio/Ambience.js';
+import { nearbyVehicles, signalsForRider } from './audio/Ambience.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
@@ -526,9 +527,34 @@ class GameApp {
       if (!crossedStopLine(stop, last.x, last.z, p.x, p.z)) continue;
       this.redLightCooldown = 6;
       this.redLightsRun = (this.redLightsRun || 0) + 1;
+      this.sound?.playPoliceWhistle?.();
       if (this.redLightsRun === 1) this.showOuterToast(`🚦 闖紅燈！這次先警告，下次罰 $${RED_LIGHT_FINE}`);
-      else this.traffic.onFineEvent?.('【科技執法：闖紅燈】', RED_LIGHT_FINE);
+      else { this.traffic.onFineEvent?.('【科技執法：闖紅燈】', RED_LIGHT_FINE); this.traffic.addWantedHeat(1); }
       break;
+    }
+  }
+
+  // Police on real streets: riding against a one-way street draws their
+  // attention (one notice, then heat every few seconds while it goes on).
+  updateRealPolice(dt) {
+    if (!this.traffic.realChase) {
+      const index = this.cityData.roadIndex;
+      this.traffic.useRealPolice(new RealChase({
+        plan: (from, to) => this.streetPlanner().plan(from, to),
+        nearestRoad: (x, z) => index.nearest(x, z, 40),
+        isRoad: this.cityData.isRoad
+      }));
+    }
+    const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+    const c = this.controller, p = c.position;
+    const near = onFoot ? null : this.cityData.roadIndex.nearest(p.x, p.z, 12);
+    const wrong = !!near && this.gameMode.state === 'DELIVERING'
+      && ridingWrongWay({ dx: near.dx, dz: near.dz, dist: near.dist, half: near.road.w / 2, oneway: near.road.oneway }, c.heading, Math.abs(c.getSpeedKmH()));
+    this.wrongWayTime = wrong ? (this.wrongWayTime || 0) + dt : 0;
+    if (this.wrongWayTime > 2.5) {
+      this.wrongWayTime = -6; // a few seconds to turn round before it counts again
+      this.showOuterToast('⛔ 逆向行駛！警察注意到你了');
+      this.traffic.addWantedHeat(1);
     }
   }
 
@@ -555,7 +581,14 @@ class GameApp {
     });
 
     const hello = this.landmark?.update(dt, pos);
-    if (hello) this.showOuterToast(hello);
+    if (hello) this.showOuterToast(`${hello}。停在藍色圓圈可以上觀景台`);
+    // One-time pointer the first time the rider comes near the station.
+    if (this.station && !this.stationHintShown && Math.hypot(pos.x - STATION.board.x, pos.z - STATION.board.z) < 45) {
+      this.stationHintShown = true;
+      let seen = false;
+      try { seen = localStorage.getItem('formosa.hint.station') === '1'; localStorage.setItem('formosa.hint.station', '1'); } catch (_) {}
+      if (!seen) this.showOuterToast('🚉 火車站：停在黃色圓圈上，可以搭車去別的縣市');
+    }
 
     const speedKmh = onFoot ? 0 : Math.abs(this.controller.getSpeedKmH());
     const prologue = !!this.taiwanSandbox?.prologueActive;
@@ -576,6 +609,16 @@ class GameApp {
         county: this.countySystem?.currentCounty?.id, rain: !!mode?.rain, night: !!mode?.night
       });
     }
+  }
+
+  // Places worth finding, for the world map (not the riding HUD).
+  mapPois() {
+    if (!this.station || !this.landmark) return [];
+    const county = this.countySystem?.currentCounty?.id;
+    return [
+      { x: STATION.x, z: STATION.z, icon: '🚉', label: `${countyPlaces(county).city}車站` },
+      { x: LANDMARK_PLOT.x, z: LANDMARK_PLOT.z, icon: '🏙️', label: `${(COUNTY_TOWERS[county] || COUNTY_TOWERS.TAIPEI).name}觀景台` }
+    ];
   }
 
   // Same as picking a region on the start screen: one place that keeps the labels in step.
@@ -2092,7 +2135,11 @@ class GameApp {
       this.ui.summaryModal.classList.remove('hidden');
     } else if (state === 'GAME_OVER') {
       if (this.ui.goReason) this.ui.goReason.innerText = data?.reason || '外送失敗！';
-      if (this.ui.goScore) this.ui.goScore.innerText = data?.score ?? 0;
+      const failTarget = this.gameMode.currentTarget?.pos;
+      const failPos = this.taiwanSandbox?.playerMode === 'on_foot' ? this.taiwanSandbox.footPos : this.controller.position;
+      const failDist = failTarget ? Math.round(Math.hypot(failTarget.x - failPos.x, failTarget.z - failPos.z)) : 0;
+      document.getElementById('go-distance').innerText = `${failDist} m`;
+      document.getElementById('gameover-tip').innerText = `💡 ${failTip(data?.reason, failDist)}`;
       if (this.ui.goEarnings) this.ui.goEarnings.innerText = `$ ${data?.earnings ?? 0}`;
       this.shift.recordFail();
       this.ui.btnRetry.innerHTML = (this.shift.active ? '📦 接下一單（班表繼續）' : '🔄 重新挑戰！') + '<span class="key-hint">Enter</span>';
@@ -3020,9 +3067,12 @@ class GameApp {
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
       nearby: this.audioNearby || [],
       hour: this.timeWeather?.hour,
-      signals: t?.trafficSignals?.map(sig => ({
-        x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
-      }))
+      signals: this.cityData?.signalStops
+        ? signalsForRider(this.cityData.signalStops, this.controller.position, this.controller.heading,
+          stop => signalPhase(stop, this.city.signalTime))
+        : t?.trafficSignals?.map(sig => ({
+          x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
+        }))
     });
   }
 
@@ -3056,12 +3106,12 @@ class GameApp {
     this.timeWeather?.updateSky(dt, this.camera, this.artDirection);
     if (this.timeWeather && this.scooter) {
       this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads);
-      this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running);
+      this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running, this.traffic);
     }
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
     if (active) this.updateShrinesAndRadio(dt);
-    if (active && this.cityData.real) this.updateRealSignals(dt);
+    if (active && this.cityData.real) { this.updateRealSignals(dt); this.updateRealPolice(dt); }
     this.worldMap.update(active);
     // Keep the high-resolution shadow area around the player, not the whole map.
     // The light sits on the sun (or moon) side so shadows agree with the sky.
@@ -3409,17 +3459,21 @@ class GameApp {
     this.scene.add(this.routeChevronsGroup);
   }
 
+  // One street planner for the delivery route and the police. Built on first
+  // use so every static collider is already in place.
+  streetPlanner() {
+    this.routePlanner ||= new RoutePlanner({
+      bounds: this.cityData.bounds, colliders: this.cityData.colliders, roads: this.cityData.roads,
+      roadOffset: this.cityData.roadOffset
+    });
+    return this.routePlanner;
+  }
+
   // Street route to the current delivery target (see game/RoutePlanner.js).
   updateRoute(dt, pos) {
     const target = this.gameMode.state === 'DELIVERING' && !this.taiwanSandbox?.prologueActive ? this.gameMode.currentTarget?.pos : null;
     if (!target) { this.routeGuide?.clear(); return; }
-    if (!this.routeGuide) {
-      // Built on first use so every static collider is already in place.
-      this.routeGuide = new RouteGuide(new RoutePlanner({
-        bounds: this.cityData.bounds, colliders: this.cityData.colliders, roads: this.cityData.roads,
-        roadOffset: this.cityData.roadOffset
-      }));
-    }
+    if (!this.routeGuide) this.routeGuide = new RouteGuide(this.streetPlanner());
     this.routeGuide.update(dt, pos, target);
   }
 
