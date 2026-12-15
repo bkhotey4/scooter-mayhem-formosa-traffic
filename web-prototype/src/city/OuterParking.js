@@ -44,3 +44,46 @@ export function parkedRows(roads, { seed = 20261216, density = 1 } = {}) {
   }
   return out;
 }
+
+// streetTrees(roads) -> [{ x, z, seed }]: a tree every 17-24 m in the kerb strip of the wide
+// (14 m) outer roads, the two sides staggered, clear of junctions.
+export function streetTrees(roads, { seed = 1216 } = {}) {
+  const rnd = mulberry(seed), out = [];
+  for (const road of roads) {
+    if (!isOuterRoad(road) || road.width < 14) continue;
+    const vertical = road.x1 === road.x2, c = vertical ? road.x1 : road.z1, half = road.width / 2;
+    for (const [from, to] of openStretches(road, roads)) {
+      for (const side of [-1, 1]) {
+        const across = c + side * (half + KERB + 0.6);
+        for (let s = from + 9 + (side > 0 ? 10 : 0) + rnd() * 3; s < to - 9; s += 17 + rnd() * 7) {
+          const x = vertical ? across : s, z = vertical ? s : across;
+          if (!vertical && Math.abs(x) <= INNER) continue;
+          out.push({ x, z, seed: 1 + Math.floor(rnd() * 1e6) });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// pavementPots(roads) -> [{ x, z, yaw }]: clusters of plant pots against the buildings on the
+// narrower outer streets, where residents line the arcade edge with them.
+export function pavementPots(roads, { seed = 1217 } = {}) {
+  const rnd = mulberry(seed), out = [];
+  for (const road of roads) {
+    if (!isOuterRoad(road) || road.width >= 14) continue;
+    const vertical = road.x1 === road.x2, c = vertical ? road.x1 : road.z1, half = road.width / 2;
+    for (const [from, to] of openStretches(road, roads)) {
+      for (const side of [-1, 1]) {
+        const across = c + side * (half + KERB + 2.2);
+        for (let s = from + 8 + rnd() * 16; s < to - 8; s += 9 + rnd() * rnd() * 44) {
+          const x = vertical ? across : s, z = vertical ? s : across;
+          if (!vertical && Math.abs(x) <= INNER) continue;
+          // The pot row runs along local x and its plants face local +z: turn that towards the road.
+          out.push({ x, z, yaw: vertical ? -side * Math.PI / 2 : (side > 0 ? Math.PI : 0) });
+        }
+      }
+    }
+  }
+  return out;
+}
