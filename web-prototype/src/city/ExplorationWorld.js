@@ -245,11 +245,14 @@ export function expandWorld(scene, factory, colliders) {
 
   if (factory.createMaokongGondolaTeaHouse) {
     const maokongModel = factory.createMaokongGondolaTeaHouse();
-    maokongModel.position.set(-120, 0, 540);
+    // South of the z=540 road, tea house facing it. The landmark point stays on the road at
+    // (-120, 540); the pavilion used to stand on the carriageway.
+    maokongModel.position.set(-120, 0, 556);
+    maokongModel.rotation.y = Math.PI;
     scene.add(maokongModel);
     // Teahouse wooden pavilion & cableway pylon
-    colliders.push({ minX: -123.5, maxX: -116.5, minZ: 537.5, maxZ: 542.5, type: 'wall' });
-    colliders.push({ minX: -127.0, maxX: -126.0, minZ: 539.5, maxZ: 540.5, type: 'box' });
+    colliders.push({ minX: -123.5, maxX: -116.5, minZ: 553.5, maxZ: 558.5, type: 'wall' });
+    colliders.push({ minX: -114.0, maxX: -113.0, minZ: 555.5, maxZ: 556.5, type: 'box' });
   }
 
   if (factory.createSanchongFloodwayBridgeMarket) {
