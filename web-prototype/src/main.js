@@ -14,6 +14,7 @@ import { CountySystem, COUNTIES } from './game/CountySystem.js';
 import { AchievementManager } from './game/AchievementManager.js';
 import { TimeWeatherSystem } from './game/TimeWeatherSystem.js';
 import { ArtDirection } from './game/ArtDirection.js';
+import { NightLights } from './game/NightLights.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -539,7 +540,8 @@ class GameApp {
     if (shrine) {
       this.shrines.markFound(shrine.id);
       this.gameMode.totalEarnings += SHRINE_TIP + (this.shrineHunt.complete ? SHRINE_FULL_BONUS : 0);
-      this.sound?.playAppNotification?.();
+      (this.sound?.playShrineFound || this.sound?.playAppNotification)?.call(this.sound);
+      this.audioZonesSet = false; // the found shrine stops calling
       this.showOuterToast(shrineToast(this.shrineHunt));
     }
     const t = this.traffic;
@@ -667,6 +669,7 @@ class GameApp {
 
   openStationDialog() {
     if (!this.stationModal || this.stationOpen || !this.running || this.paused) return;
+    this.sound?.playStationChime?.();
     const here = this.countySystem?.currentCounty?.id;
     this.stationModal.querySelectorAll('.station-dest').forEach(b => {
       const current = b.dataset.county === here;
@@ -1102,7 +1105,7 @@ class GameApp {
       };
     }
     this.hudFocus = new HudFocus();
-    this.policeRadio = new PoliceRadio({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
+    this.policeRadio = new PoliceRadio({ say: (who, text, sec) => { this.sound?.playRadioSquelch?.(); return this.tutorial?.say(who, text, sec); } });
     this.streetChatter = new StreetChatter({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
     this.buildStationDialog();
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
@@ -2984,7 +2987,12 @@ class GameApp {
   updateAudioListener(dt, active) {
     if (!this.sound?.initialized) return;
     if (!this.audioZonesSet && this.cityData?.landmarks) {
-      this.sound.setZones(this.cityData.landmarks);
+      this.sound.setZones(this.cityData.landmarks, [
+        { id: 'station', x: STATION.x, z: STATION.z, kind: 'station', radius: 60 },
+        // Unfound shrines can be heard from a few metres away: a hint for the hunt.
+        ...SHRINES.filter(s => this.shrineHunt && !this.shrineHunt.found.has(s.id))
+          .map(s => ({ id: s.id, x: s.x, z: s.z, kind: 'shrine', radius: 26 }))
+      ]);
       this.audioZonesSet = true;
     }
     this.audioScanFrame = ((this.audioScanFrame || 0) + 1) % 4;
@@ -3046,6 +3054,10 @@ class GameApp {
     if (this.running && document.body.classList.contains('touch-enabled')) this.updateTouchInteract();
     this.artDirection.update(dt, this.controller.position);
     this.timeWeather?.updateSky(dt, this.camera, this.artDirection);
+    if (this.timeWeather && this.scooter) {
+      this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads);
+      this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running);
+    }
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
     if (active) this.updateShrinesAndRadio(dt);
