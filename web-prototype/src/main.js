@@ -22,7 +22,7 @@ import { StoryDirector } from './game/StoryDirector.js';
 import { ShiftManager, challengeLabel } from './game/ShiftManager.js';
 import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
-import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from './game/RideFeedback.js';
+import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES, failTip } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
@@ -2008,7 +2008,11 @@ class GameApp {
       this.ui.summaryModal.classList.remove('hidden');
     } else if (state === 'GAME_OVER') {
       if (this.ui.goReason) this.ui.goReason.innerText = data?.reason || '外送失敗！';
-      if (this.ui.goScore) this.ui.goScore.innerText = data?.score ?? 0;
+      const failTarget = this.gameMode.currentTarget?.pos;
+      const failPos = this.taiwanSandbox?.playerMode === 'on_foot' ? this.taiwanSandbox.footPos : this.controller.position;
+      const failDist = failTarget ? Math.round(Math.hypot(failTarget.x - failPos.x, failTarget.z - failPos.z)) : 0;
+      document.getElementById('go-distance').innerText = `${failDist} m`;
+      document.getElementById('gameover-tip').innerText = `💡 ${failTip(data?.reason, failDist)}`;
       if (this.ui.goEarnings) this.ui.goEarnings.innerText = `$ ${data?.earnings ?? 0}`;
       this.shift.recordFail();
       this.ui.btnRetry.innerHTML = (this.shift.active ? '📦 接下一單（班表繼續）' : '🔄 重新挑戰！') + '<span class="key-hint">Enter</span>';

@@ -5402,3 +5402,16 @@ test('pause menu story line, story achievements and Ming\'s tip after two failed
   again.update(0.1, new THREE.Vector3());
   assert.deepEqual(earned2, []);
 });
+
+test('failure dialog advice matches why the order failed', async () => {
+  const { failTip } = await import('../src/game/RideFeedback.js');
+  const { RIVAL_LINES } = await import('../src/game/StoryScript.js');
+  assert.match(failTip('時間到！外送逾時，顧客取消訂單！', 12), /只差一點/);
+  assert.match(failTip('時間到！外送逾時，顧客取消訂單！', 180), /紅燈停等不扣時間/);
+  assert.match(failTip(RIVAL_LINES.lost, 80), /喇叭/);
+  assert.match(failTip('珍奶全灑光了！顧客憤怒退單！', 80), /減速/);
+  assert.match(failTip('整箱雞蛋全破成蛋花湯！顧客拒收退單！', 80), /減速/);
+  assert.match(failTip('挫冰化成洗碗水！顧客拒收退單！', 80), /融化/);
+  assert.match(failTip('雞排徹底冷掉軟爛！顧客憤怒退單！', 80), /變涼/);
+  assert.ok(failTip('', 0).length > 0);
+});
