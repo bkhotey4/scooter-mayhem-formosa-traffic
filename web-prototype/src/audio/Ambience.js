@@ -490,11 +490,15 @@ export function nearbyVehicles(traffic, pos, heading = 0, lists = [], outer = nu
     }
   }
   for (const group of outer?.kinds || []) {
-    const kind = (group.spec?.radius ?? 1) < 0.8 ? 'scooter' : 'car';
+    const spec = group.spec || {};
+    const kind = spec.slim || (spec.radius ?? 1) < 0.8 ? 'scooter' : spec.wide ? 'heavy' : 'car';
     for (const v of group.items || []) {
       const lane = v.lane;
       if (!lane) continue;
-      consider(v, lane.vertical ? lane.fixed : v.s, lane.vertical ? v.s : lane.fixed, kind);
+      // Grid lanes (outer districts) store one fixed coordinate; real-street lanes are
+      // polylines, so those vehicles carry their own x/z.
+      if (Number.isFinite(lane.fixed)) consider(v, lane.vertical ? lane.fixed : v.s, lane.vertical ? v.s : lane.fixed, kind);
+      else consider(v, v.x, v.z, kind);
     }
   }
   // Rider faces +Z at heading 0 and sees world +X on screen LEFT.
@@ -655,6 +659,24 @@ export class TrafficVoices {
 // can hear the green coming without looking at the countdown.
 export const CROSSING_RANGE = 45;
 export const CROSSING_HURRY = 5;
+// Real-street junctions have a stop line per approach. The rider hears the crossing in
+// front of them: stops within `range` whose direction of travel (dx, dz) matches the way
+// the rider faces. `phaseOf(stop)` returns { state, left }. Output feeds crossingCue().
+export function signalsForRider(stops, pos, heading = 0, phaseOf = null, range = CROSSING_RANGE) {
+  if (!stops || !pos) return [];
+  const fx = Math.sin(heading), fz = Math.cos(heading); // rider faces +Z at heading 0
+  const out = [];
+  for (const stop of stops) {
+    const dx = stop.x - pos.x, dz = stop.z - pos.z;
+    if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
+    if ((stop.dx || 0) * fx + (stop.dz || 0) * fz < 0.5) continue; // another approach's light
+    if (dx * fx + dz * fz < -6) continue;                           // already behind the rider
+    const phase = phaseOf ? phaseOf(stop) : null;
+    out.push({ x: stop.x, z: stop.z, state: phase?.state || stop.state, timer: phase?.left ?? Infinity });
+  }
+  return out;
+}
+
 // `signals` = [{ x, z, state, timer }]. Returns the nearest red crossing in range as
 // { x, z, dist, level (0..1), interval (s between chirps) }, or null.
 export function crossingCue(signals, pos, range = CROSSING_RANGE) {
@@ -689,10 +711,29 @@ export function zoneLevel(dist, radius = ZONE_RADIUS) {
   return t * t * (3 - 2 * t);
 }
 
-export function buildZones(landmarks = []) {
+// `extra` = places that are not landmarks: [{ id, x, z, kind, radius? }]
+// (the train station, hidden shrines not yet found).
+export const ZONE_KINDS = ['market', 'temple', 'water', 'park', 'plaza', 'concert', 'station', 'shrine'];
+export function buildZones(landmarks = [], extra = []) {
+  const ok = l => l && Number.isFinite(l.x) && Number.isFinite(l.z);
   return landmarks
-    .filter(l => ZONE_KIND_BY_LANDMARK[l.id] && Number.isFinite(l.x) && Number.isFinite(l.z))
-    .map(l => ({ id: l.id, x: l.x, z: l.z, kind: ZONE_KIND_BY_LANDMARK[l.id] }));
+    .filter(l => ZONE_KIND_BY_LANDMARK[l.id] && ok(l))
+    .map(l => ({ id: l.id, x: l.x, z: l.z, kind: ZONE_KIND_BY_LANDMARK[l.id] }))
+    .concat(extra.filter(z => ok(z) && ZONE_KINDS.includes(z.kind))
+      .map(z => ({ id: z.id, x: z.x, z: z.z, kind: z.kind, radius: z.radius > 0 ? z.radius : ZONE_RADIUS })));
+}
+
+// The zone heard at a position: the one with the highest level (each fades over its own
+// radius), so a small shrine right beside you wins over a big market further away.
+export function loudestZone(zones, pos) {
+  let best = null;
+  if (!pos) return null;
+  for (const z of zones || []) {
+    const dist = Math.hypot(z.x - pos.x, z.z - pos.z);
+    const level = zoneLevel(dist, z.radius || ZONE_RADIUS);
+    if (level > 0 && (!best || level > best.level)) best = { zone: z, dist, level };
+  }
+  return best;
 }
 
 export class ZoneAmbience {
@@ -762,6 +803,13 @@ export class ZoneAmbience {
       loop(this.noise, 'bandpass', 900, 0.8, 0.18);
     } else if (kind === 'concert') {
       loop(this.noise, 'bandpass', 1000, 0.8, 0.15);
+    } else if (kind === 'station') {
+      // Concourse crowd under a hard roof, plus the idling train behind the hall.
+      const crowd = loop(this.noise, 'bandpass', 800, 0.7, 0.4);
+      swell(crowd.lg.gain, 0.19, 0.12);
+      loop(this.noise, 'lowpass', 140, 0, 0.9);
+    } else if (kind === 'shrine') {
+      loop(this.white, 'bandpass', 2400, 0.5, 0.03); // incense burner and leaves
     }
     this.beds[kind] = g;
     return g;
@@ -770,14 +818,10 @@ export class ZoneAmbience {
   update(dt, listenerPos, heading, active = true) {
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    let best = null, bestD = Infinity;
-    if (listenerPos) {
-      for (const z of this.zones) {
-        const d = Math.hypot(z.x - listenerPos.x, z.z - listenerPos.z);
-        if (d < bestD) { bestD = d; best = z; }
-      }
-    }
-    const level = best ? zoneLevel(bestD) : 0;
+    const heard = loudestZone(this.zones, listenerPos);
+    const best = heard?.zone || null;
+    const bestD = heard ? heard.dist : Infinity;
+    const level = heard ? heard.level : 0;
     const kind = level > 0 ? best.kind : null;
     if (kind !== this.current) {
       if (this.current && this.beds[this.current]) this.beds[this.current].gain.setTargetAtTime(0, now, 0.6);
@@ -858,6 +902,31 @@ export class ZoneAmbience {
     } else if (kind === 'water') {
       if (Math.random() < 0.6) this.chirp(now);
       else this.tone(180 + Math.random() * 120, now, 0.15, 0.12); // water plop
+    } else if (kind === 'station') {
+      const r = Math.random();
+      if (r < 0.4) {
+        // Platform announcement chime: four rising notes.
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => this.tone(f, now + k * 0.32, 0.3, 0.9));
+        this.eventTimer = Math.max(this.eventTimer, 5);
+      } else if (r < 0.65) {
+        // Departure whistle from the platform.
+        const o = this.tone(2350, now, 0.12, 0.7);
+        o.frequency.setValueAtTime(2350, now + 0.45);
+        o.frequency.linearRampToValueAtTime(2100, now + 0.7);
+      } else {
+        // Ticket gate beep.
+        this.tone(1800, now, 0.1, 0.08, 'square');
+      }
+    } else if (kind === 'shrine') {
+      if (Math.random() < 0.5) {
+        // Small brass bell at the door.
+        [[1, 0.5], [2.71, 0.2], [5.2, 0.08]].forEach(([r, p]) => this.tone(1320 * r, now, p, 1.4 / Math.sqrt(r)));
+      } else {
+        // A few knocks on the wooden fish.
+        const n = 3 + Math.floor(Math.random() * 3);
+        for (let k = 0; k < n; k++) this.tone(840, now + k * 0.5, 0.5, 0.06);
+        this.eventTimer = Math.max(this.eventTimer, n * 0.5 + 1);
+      }
     } else if (kind === 'park' || kind === 'plaza') {
       const n = 1 + Math.floor(Math.random() * 3);
       for (let k = 0; k < n; k++) this.chirp(now + k * 0.13);
