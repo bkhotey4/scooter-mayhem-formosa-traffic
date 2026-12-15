@@ -143,8 +143,9 @@ export class TrafficSystem {
   // Real-street districts (city/real/RealDistrict.js) have none of the hand-placed
   // events of the original avenue: nothing is spawned, and the checks tied to
   // its fixed junctions and stations are switched off.
-  useRealStreets() {
+  useRealStreets({ offCarriageway = null } = {}) {
     this.realStreets = true;
+    this.offCarriageway = offCarriageway;
     this.intersectionCheckers = [];
     this.airPitstopPos = null;
     this.sobrietyStationPos = null;
@@ -163,6 +164,27 @@ export class TrafficSystem {
 
   // Populate street with parked cars & dynamic hazards
   spawnTrafficGrid(streetSegments = []) {
+    this.spawnSegmentEvents(streetSegments);
+    this.spawnAvenueEvents();
+  }
+
+  // Street events for a real-street district: the same per-segment spawning,
+  // one event per record, then turned to `face` where the record gives it
+  // (the old city only ever faced things east or west).
+  spawnRealEvents(segments = []) {
+    const lists = Object.values(this).filter(Array.isArray);
+    for (const seg of segments) {
+      const before = lists.map(l => l.length);
+      this.spawnSegmentEvents([seg]);
+      if (seg.face === undefined) continue;
+      lists.forEach((l, i) => {
+        for (let k = before[i]; k < l.length; k++) if (l[k]?.mesh?.isObject3D) l[k].mesh.rotation.y = seg.face;
+      });
+    }
+  }
+
+  // The events described by street-segment records (positions come from the records).
+  spawnSegmentEvents(streetSegments = []) {
     streetSegments.forEach(seg => {
       // 1. Double-Parked Alphard / Van with dynamic opening doors
       if (seg.hasAlphard) {
@@ -658,7 +680,10 @@ export class TrafficSystem {
         });
       }
     });
+  }
 
+  // Events hand-placed on the original city's avenue.
+  spawnAvenueEvents() {
     // 18. Commuter Scooter Swarm (台北橋機車瀑布通勤大潮)
     for (let c = 0; c < 5; c++) {
       const commuter = this.factory.createPlayerScooter({ lights: false });
@@ -1962,7 +1987,7 @@ export class TrafficSystem {
       const dist = s.pos.distanceTo(playerPos);
       if (dist < 12) {
         // Snitch takes photo if player is riding on sidewalk!
-        const isOnSidewalk = Math.abs(playerPos.x) > 6.8;
+        const isOnSidewalk = this.offCarriageway ? this.offCarriageway(playerPos.x, playerPos.z) : Math.abs(playerPos.x) > 6.8;
         if (isOnSidewalk && !s.triggered && playerSpeed > 10) {
           s.triggered = true;
           if (s.flashBulb) {

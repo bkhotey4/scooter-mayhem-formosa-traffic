@@ -5603,3 +5603,17 @@ test('checkpoint and crosswalk cues appear only when the rider is about to be fi
   traffic.pedestrians[0].pos.set(1, 0, 40); // too far to matter yet
   assert.equal(traffic.ruleAhead(c), null);
 });
+
+test('Ming remarks on the shift report and the start button says where the story stands', async () => {
+  const { shiftRemark, SHIFT_REMARKS, startBlurb } = await import('../src/game/StoryScript.js');
+  const base = { orders: 4, knocked: 0, fails: 0, avgStars: 3, earnings: 1000, bestChain: 2 };
+  assert.match(shiftRemark({ ...base, orders: 0 }), /兜風/);
+  assert.match(shiftRemark({ ...base, fails: 3 }), /客訴/);
+  assert.match(shiftRemark({ ...base, avgStars: 4.8 }), /明天還跑不跑/);
+  assert.match(shiftRemark(base), /辛苦了/);
+  for (const [, line] of SHIFT_REMARKS) assert.ok(line.length <= 24, line);
+  assert.match(startBlurb({ firstTime: true, city: '花蓮' }), /剛到花蓮/);
+  assert.equal(startBlurb({ storyLine: '📖 第二幕・車行與車隊：去車行對面找阿國師' }), '繼續第二幕・車行與車隊：去車行對面找阿國師');
+  assert.match(startBlurb({}), /直接上車接單/);
+  assert.doesNotMatch(startBlurb({ firstTime: true }), /台北/);
+});
