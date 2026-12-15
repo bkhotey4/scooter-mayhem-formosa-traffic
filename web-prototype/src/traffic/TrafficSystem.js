@@ -3221,10 +3221,15 @@ export class TrafficSystem {
       inter.timer = Math.max(0, inter.timer - dt);
       const inInterZ = Math.abs(playerPos.z - inter.z) < 7.5;
       const inCenterLane = Math.abs(playerPos.x) < 4.2;
+      if (!inInterZ) inter.entryHeading = null;
+      else if (inter.entryHeading == null) inter.entryHeading = playerController.heading;
 
       if (inInterZ && inCenterLane && playerSpeed > 22 && !playerController.isCrashed && inter.timer <= 0) {
-        // Cutting hard left without using hook turn box
-        const turningLeft = playerController.steerInput < -0.6;
+        // Cutting hard left without using hook turn box. It has to be a real turn: the
+        // heading swung left by 35 degrees or more since entering the junction. Tapping
+        // left to change lanes on the way straight through used to be fined.
+        const swing = Math.atan2(Math.sin(playerController.heading - inter.entryHeading), Math.cos(playerController.heading - inter.entryHeading));
+        const turningLeft = Math.abs(Math.cos(inter.entryHeading)) > 0.7 && swing > 0.6;
         if (turningLeft && countyId !== 'KAOHSIUNG') {
           const hasBoxCompleted = hookTurnBoxes?.some(b => b.interZ === inter.z && b.completed);
           if (!hasBoxCompleted) {
