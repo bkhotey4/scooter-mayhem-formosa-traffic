@@ -9,6 +9,7 @@ import { createConcreteMixerModel, createPostScooterModel, createTourBusModel, c
 import { createBlackDogModel, createBusStopShelterModel, createCitizenSnitchModel, createStreetCatModel, createTracksidePhotographerModel } from './CharacterModels.js';
 import { createBapuTricycleModel, createCardboardTricycleModel, createFaCaiTruckModel, createPinkSupercarMazuModel, createPolicePatrolCarModel, createGasCylinderScooterModel, createTaipowerBucketTruckModel } from './WorkVehicleModels.js';
 import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
+import { createFlowerPotsModel, createPigeonModel, createStreetHogModel, createTaipowerBoxModel } from './SidewalkModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
 export class ModelFactory {
@@ -1180,40 +1181,11 @@ export class ModelFactory {
 
   // 8. Sidewalk & Alley Clutter (盆栽陣、台電變電箱、紅色瓦斯桶、三角錐)
   createTaipowerBox() {
-    const box = new THREE.Group();
-    box.userData = { type: 'transformerBox' };
-
-    const bodyGeo = new THREE.BoxGeometry(1.2, 1.4, 0.75);
-    const tex = this.createTextTexture('台電高壓電', '#2e7d32', '#ffeb3b', 26, '危險勿近');
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
-    const mesh = new THREE.Mesh(bodyGeo, mat);
-    mesh.position.set(0, 0.7, 0);
-    box.add(mesh);
-
-    // Concrete base
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.2, 0.9), this.materials.sidewalk);
-    base.position.set(0, 0.1, 0);
-    box.add(base);
-
-    return box;
+    return createTaipowerBoxModel(this);
   }
 
   createFlowerPots() {
-    const group = new THREE.Group();
-    group.userData = { type: 'flowerPots' };
-
-    // Clustered Taiwanese red plastic pots with leafy plants (佔地為王盆栽陣)
-    [-0.45, 0, 0.45].forEach((x, i) => {
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.35, 8), this.materials.potteryRed);
-      pot.position.set(x, 0.18, (i % 2) * 0.15);
-      group.add(pot);
-
-      const plant = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 1), this.materials.plantGreen);
-      plant.position.set(x, 0.5, (i % 2) * 0.15);
-      group.add(plant);
-    });
-
-    return group;
+    return createFlowerPotsModel();
   }
 
   // 9. Metal Storm Drain Gutter Cover (水溝蓋 - 水溝蓋跑法專用加速區)
@@ -2041,134 +2013,7 @@ export class ModelFactory {
 
   // 22. Taiwanese Street Tyrant Space Hog (路霸佔位器：破辦公椅 / 水泥油漆桶 / 盆栽陣)
   createStreetHogObstacle(type = 0) {
-    const group = new THREE.Group();
-    group.name = 'streetHog';
-
-    if (type === 0) {
-      // A. Broken Swivel Office Chair (破爛辦公椅 + 紅磚塊)
-      const baseMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.35, 0.35, 0.05, 5),
-        new THREE.MeshStandardMaterial({ color: 0x212121 })
-      );
-      baseMesh.position.y = 0.08;
-      group.add(baseMesh);
-
-      // Gas lift pole
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.04, 0.45, 8),
-        this.materials.chrome
-      );
-      pole.position.y = 0.3;
-      group.add(pole);
-
-      // Seat cushion
-      const seat = new THREE.Mesh(
-        new THREE.BoxGeometry(0.5, 0.1, 0.5),
-        new THREE.MeshStandardMaterial({ color: 0x424242, roughness: 0.9 })
-      );
-      seat.position.y = 0.55;
-      group.add(seat);
-
-      // Backrest
-      const back = new THREE.Mesh(
-        new THREE.BoxGeometry(0.48, 0.55, 0.08),
-        new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.9 })
-      );
-      back.position.set(0, 0.85, -0.22);
-      back.rotation.x = -0.08;
-      group.add(back);
-
-      // Red construction brick on seat ("請勿停車")
-      const brick = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 0.12, 0.14),
-        new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.95 })
-      );
-      brick.position.set(0, 0.65, 0);
-      brick.rotation.y = 0.2;
-      group.add(brick);
-
-      // Cardboard sign "請勿停車" taped to back
-      const signTex = this.createTextTexture('請勿停車', '#ffeb3b', '#d50000', 36, '佔位自用');
-      const sign = new THREE.Mesh(
-        new THREE.BoxGeometry(0.36, 0.28, 0.02),
-        new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6 })
-      );
-      sign.position.set(0, 0.88, 0.06);
-      group.add(sign);
-    } else if (type === 1) {
-      // B. Cement-Filled Paint Bucket with Warning Rebar (灌水泥油漆桶插鐵棍)
-      const bucket = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.24, 0.2, 0.48, 12),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
-      );
-      bucket.position.y = 0.24;
-      group.add(bucket);
-
-      // Cement surface inside bucket
-      const cement = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.23, 0.23, 0.04, 12),
-        new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.95 })
-      );
-      cement.position.y = 0.46;
-      group.add(cement);
-
-      // Rusty Rebar / Bamboo pole sticking up
-      const rebar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.025, 0.025, 1.3, 8),
-        new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.8 })
-      );
-      rebar.position.set(0, 0.9, 0);
-      group.add(rebar);
-
-      // Yellow caution ribbon waving at tip
-      const ribbon = new THREE.Mesh(
-        new THREE.BoxGeometry(0.04, 0.45, 0.25),
-        new THREE.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.3 })
-      );
-      ribbon.position.set(0.12, 1.4, 0);
-      ribbon.rotation.z = -0.3;
-      group.add(ribbon);
-    } else {
-      // C. Clustered Potted Plants & Styrofoam Box (連環佔位保麗龍花盆)
-      const styroBox = new THREE.Mesh(
-        new THREE.BoxGeometry(0.65, 0.35, 0.45),
-        new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.9 })
-      );
-      styroBox.position.set(-0.25, 0.18, 0);
-      group.add(styroBox);
-
-      // Soil & green leaves
-      const soil = new THREE.Mesh(
-        new THREE.BoxGeometry(0.6, 0.04, 0.4),
-        new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 1.0 })
-      );
-      soil.position.set(-0.25, 0.34, 0);
-      group.add(soil);
-
-      const leafGroup = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.24, 1),
-        new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.8 })
-      );
-      leafGroup.position.set(-0.25, 0.48, 0);
-      group.add(leafGroup);
-
-      // Ceramic flower pot beside it
-      const pot = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.22, 0.16, 0.45, 10),
-        new THREE.MeshStandardMaterial({ color: 0xd84315, roughness: 0.7 })
-      );
-      pot.position.set(0.35, 0.22, 0);
-      group.add(pot);
-
-      const plant = new THREE.Mesh(
-        new THREE.SphereGeometry(0.26, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0x43a047, roughness: 0.8 })
-      );
-      plant.position.set(0.35, 0.55, 0);
-      group.add(plant);
-    }
-
-    return group;
+    return createStreetHogModel(this, type);
   }
 
   // 23. Taiwanese Yellow Compactor Garbage Truck (清潔隊黃色垃圾車)
@@ -4853,71 +4698,7 @@ export class ModelFactory {
 
   // 39. Temple Plaza Pigeon & Flock (廟埕廣場野鴿與群鴿驚飛物理)
   createPigeon() {
-    const pigeon = new THREE.Group();
-    pigeon.name = 'pigeon';
-
-    const pigeonMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.6 });
-    const neckMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.3, metalness: 0.4 });
-    const beakMat = new THREE.MeshStandardMaterial({ color: 0xffab91, roughness: 0.4 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x212121 });
-
-    // Torso (Cone forward tilted)
-    const body = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.22, 6), pigeonMat);
-    body.rotation.x = Math.PI / 2.3;
-    body.position.set(0, 0.1, 0);
-    pigeon.add(body);
-
-    // Neck / Breast
-    const neck = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), neckMat);
-    neck.position.set(0, 0.14, 0.07);
-    pigeon.add(neck);
-
-    // Head & Beak
-    const headGroup = new THREE.Group();
-    headGroup.name = 'pigeonHead';
-    headGroup.position.set(0, 0.18, 0.1);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), pigeonMat);
-    headGroup.add(head);
-
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.05, 4), beakMat);
-    beak.rotation.x = Math.PI / 2;
-    beak.position.set(0, 0, 0.045);
-    headGroup.add(beak);
-
-    [-0.03, 0.03].forEach(ex => {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), eyeMat);
-      eye.position.set(ex, 0.012, 0.025);
-      headGroup.add(eye);
-    });
-    pigeon.add(headGroup);
-
-    // Articulated Wings (可拍動翅膀)
-    const wingL = new THREE.Group();
-    wingL.name = 'wingL';
-    wingL.position.set(-0.065, 0.11, 0);
-    const wingMeshL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.015, 0.09), pigeonMat);
-    wingMeshL.position.set(-0.09, 0, 0);
-    wingL.add(wingMeshL);
-    pigeon.add(wingL);
-
-    const wingR = new THREE.Group();
-    wingR.name = 'wingR';
-    wingR.position.set(0.065, 0.11, 0);
-    const wingMeshR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.015, 0.09), pigeonMat);
-    wingMeshR.position.set(0.09, 0, 0);
-    wingR.add(wingMeshR);
-    pigeon.add(wingR);
-
-    // Tiny legs
-    [-0.03, 0.03].forEach(lx => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 4), beakMat);
-      leg.position.set(lx, 0.03, 0);
-      pigeon.add(leg);
-    });
-
-    pigeon.userData = { head: headGroup, wingL, wingR };
-    return pigeon;
+    return createPigeonModel();
   }
 
   createPigeonFlock(count = 7) {

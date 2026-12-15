@@ -80,8 +80,50 @@ function at(geometry, x, y, z, rx = 0, rz = 0) {
   return geometry;
 }
 
-// Parked scooter, nose along +z. White body parts are tinted per instance.
+// Box whose top face is scaled (and slid along z) relative to its base.
+function taperBox(w, h, d, topX = 1, topZ = 1, slide = 0) {
+  const g = new THREE.BoxGeometry(w, h, d), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * topX, p.getY(i), p.getZ(i) * topZ + slide);
+  return g;
+}
+
+// Parked 125cc scooter, nose along +z, ~380 triangles. Light parts are tinted
+// per instance (instance colour multiplies vertex colour); dark parts stay dark.
 export function scooterGeometry() {
+  const BODY = 0xffffff, DARK = 0x23272b, SEAT = 0x1b1d20, TYRE = 0x141414, METAL = 0x8d9499;
+  const wheel = (z) => [
+    colored(at(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 9), 0, 0.22, z, 0, Math.PI / 2), TYRE),
+    colored(at(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 6), 0, 0.22, z, 0, Math.PI / 2), METAL)
+  ];
+  const mirror = (s) => [
+    colored(at(new THREE.BoxGeometry(0.018, 0.2, 0.018), s * 0.27, 1.19, 0.25, 0, -s * 0.25), DARK),
+    colored(at(new THREE.BoxGeometry(0.1, 0.065, 0.02), s * 0.31, 1.31, 0.25), DARK)
+  ];
+  return mergeGeometries([
+    ...wheel(0.6), ...wheel(-0.6),
+    colored(at(taperBox(0.15, 0.07, 0.46, 0.8, 0.6), 0, 0.475, 0.6), BODY),                    // front fender
+    colored(at(new THREE.BoxGeometry(0.1, 0.42, 0.06), 0, 0.52, 0.5, -0.36), DARK),             // fork
+    colored(at(taperBox(0.46, 0.66, 0.1, 0.7, 1), 0, 0.68, 0.37, -0.3), BODY),                  // leg shield
+    colored(at(taperBox(0.32, 0.17, 0.28, 0.75, 0.7, -0.03), 0, 1.03, 0.27), BODY),             // headlight cowl
+    colored(at(new THREE.BoxGeometry(0.17, 0.09, 0.03), 0, 1.03, 0.415), 0xd9dde0),
+    colored(at(new THREE.BoxGeometry(0.66, 0.045, 0.05), 0, 1.08, 0.23), DARK),                 // handlebar
+    ...mirror(-1), ...mirror(1),
+    colored(at(taperBox(0.42, 0.07, 0.52, 0.95, 1), 0, 0.33, 0.08), DARK),                      // floorboard
+    colored(at(taperBox(0.42, 0.38, 0.86, 0.78, 0.92, -0.04), 0, 0.52, -0.5), BODY),            // rear body
+    colored(at(taperBox(0.3, 0.1, 0.26, 0.8, 0.7), 0, 0.74, -0.9, -0.28), BODY),                // tail upsweep
+    colored(at(taperBox(0.35, 0.09, 0.74, 0.85, 0.96), 0, 0.755, -0.4), SEAT),
+    colored(at(taperBox(0.31, 0.05, 0.3, 0.85, 0.9), 0, 0.82, -0.6), SEAT),                     // pillion step
+    colored(at(new THREE.BoxGeometry(0.3, 0.03, 0.12), 0, 0.84, -0.87), DARK),                  // grab rail
+    colored(at(new THREE.BoxGeometry(0.2, 0.07, 0.04), 0, 0.7, -1.02, -0.28), 0xc8202a),        // tail lamp
+    colored(at(new THREE.BoxGeometry(0.16, 0.3, 0.04), 0, 0.43, -0.87, 0.3), DARK),             // rear fender
+    colored(at(new THREE.BoxGeometry(0.22, 0.12, 0.02), 0, 0.5, -0.925, 0.3), 0xe9e5d7),        // plate
+    colored(at(new THREE.BoxGeometry(0.12, 0.18, 0.5), -0.17, 0.27, -0.42), DARK),              // CVT case
+    colored(at(new THREE.CylinderGeometry(0.055, 0.065, 0.5, 6), 0.19, 0.27, -0.52, Math.PI / 2), METAL)  // exhaust
+  ]);
+}
+
+// The same scooter as seven blocks (140 triangles): what distant rows are drawn with.
+export function scooterFarGeometry() {
   const wheel = () => new THREE.CylinderGeometry(0.22, 0.22, 0.1, 10);
   return mergeGeometries([
     colored(at(new THREE.BoxGeometry(0.42, 0.42, 1.1), 0, 0.5, -0.1), 0xffffff),
@@ -125,6 +167,8 @@ function brighter(a, b) {
   return lum(a) >= lum(b) ? a : b;
 }
 
+const SCOOTER_CELL = 72;   // metres per parked-scooter chunk
+const SCOOTER_LOD_NEAR = 45, SCOOTER_LOD_FAR = 55;   // metres from the chunk's edge
 const DOMINO_DELAY = 0.09, FALL_TIME = 0.4, FALLEN_ROLL = 1.35, RECOVER_AFTER = 25;
 
 export const SCOOTER_COLORS = [0xf2f2f2, 0x1f1f1f, 0xc8202a, 0x2563eb, 0x9ca3af, 0x0f766e, 0xf59e0b, 0xe5e7eb];
@@ -249,14 +293,18 @@ export class CityDressing {
     }
 
     const scooterMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
-    this.scooters = new THREE.InstancedMesh(scooterGeometry(), scooterMat, this.scooterMatrices.length);
-    this.scooterMatrices.forEach((mat, i) => {
-      this.scooters.setMatrixAt(i, mat);
-      this.scooters.setColorAt(i, new THREE.Color(SCOOTER_COLORS[Math.floor(this.rng() * SCOOTER_COLORS.length)]));
-    });
-    this.scooters.frustumCulled = false;
-    this.scooters.name = 'parkedScooters';
-    this.scene.add(this.scooters);
+    const scooterGeo = scooterGeometry();
+    this.scooterFarGeo = scooterFarGeometry();
+    this.scooterLods = [];
+    const pickColor = () => new THREE.Color(SCOOTER_COLORS[Math.floor(this.rng() * SCOOTER_COLORS.length)]);
+    this.scooterChunks = this.instanceChunks(scooterGeo, scooterMat, 'parkedScooters',
+      this.scooterMatrices.map(matrix => ({ x: matrix.elements[12], z: matrix.elements[14] })),
+      (mesh, index, i) => {
+        const local = this.scooterMatrices[i];
+        local.elements[12] -= mesh.position.x; local.elements[14] -= mesh.position.z;
+        mesh.setMatrixAt(index, local);
+        mesh.setColorAt(index, pickColor());
+      });
 
     if (this.streakGeos.length) {
       this.streaks = new THREE.Mesh(mergeGeometries(this.streakGeos), new THREE.MeshBasicMaterial({
@@ -272,15 +320,16 @@ export class CityDressing {
     }
 
     if (this.curb.length) {
-      this.curbMesh = new THREE.InstancedMesh(scooterGeometry(), scooterMat, this.curb.length);
-      this.curb.forEach(s => {
-        this.curbMesh.setColorAt(s.index, new THREE.Color(SCOOTER_COLORS[Math.floor(this.rng() * SCOOTER_COLORS.length)]));
-        this.writeCurb(s);
-      });
-      this.curbMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.curbMesh.frustumCulled = false;
-      this.curbMesh.name = 'curbScooters';
-      this.scene.add(this.curbMesh);
+      this.curbChunks = this.instanceChunks(scooterGeo, scooterMat, 'curbScooters',
+        this.curb.map(c => ({ x: c.wx, z: c.wz })),
+        (mesh, index, i) => {
+          const c = this.curb[i];
+          c.mesh = mesh; c.index = index;
+          mesh.setColorAt(index, pickColor());
+          this.writeCurb(c);
+        });
+      this.curbChunks.forEach(mesh => mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage));
+      this.curbMesh = this.curbChunks[0];
     }
 
     const person = personGeometry();
@@ -299,6 +348,56 @@ export class CityDressing {
     this.update(0);
   }
 
+  // Instanced meshes split by map cell and centred on their cell, so the
+  // frustum and the distance culler can drop the rows the camera cannot see.
+  // `place(mesh, index, i)` writes item i into its slot.
+  instanceChunks(geometry, material, name, items, place) {
+    const cells = new Map();
+    items.forEach((item, i) => {
+      const key = `${Math.floor(item.x / SCOOTER_CELL)},${Math.floor(item.z / SCOOTER_CELL)}`;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(i);
+    });
+    const meshes = [];
+    for (const [key, ids] of cells) {
+      const [cx, cz] = key.split(',').map(Number);
+      const mesh = new THREE.InstancedMesh(geometry, material, ids.length);
+      mesh.position.set((cx + 0.5) * SCOOTER_CELL, 0, (cz + 0.5) * SCOOTER_CELL);
+      mesh.updateMatrixWorld(true);
+      mesh.name = name;
+      ids.forEach((i, index) => place(mesh, index, i));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.boundingSphere.radius += 1.5;   // room for a scooter lying on its side
+      this.scene.add(mesh);
+      meshes.push(mesh);
+      // Distant twin: same instances (shared buffers), block geometry.
+      const far = new THREE.InstancedMesh(this.scooterFarGeo, material, ids.length);
+      far.instanceMatrix = mesh.instanceMatrix;
+      far.instanceColor = mesh.instanceColor;
+      far.position.copy(mesh.position);
+      far.updateMatrixWorld(true);
+      far.boundingSphere = mesh.boundingSphere.clone();
+      far.name = `${name}Far`;
+      far.visible = false;
+      this.scene.add(far);
+      const c = mesh.boundingSphere.center;
+      this.scooterLods.push({ near: mesh, far, x: c.x + mesh.position.x, z: c.z + mesh.position.z, radius: mesh.boundingSphere.radius });
+    }
+    return meshes;
+  }
+
+  // Detailed scooters near the viewer, block scooters beyond; the gap between
+  // the two distances stops a row flickering at the boundary.
+  updateScooterLod(pos) {
+    for (const lod of this.scooterLods || []) {
+      const d = Math.hypot(lod.x - pos.x, lod.z - pos.z) - lod.radius;
+      const near = lod.near.visible ? d < SCOOTER_LOD_FAR : d < SCOOTER_LOD_NEAR;
+      lod.near.visible = near;
+      lod.far.visible = !near;
+    }
+  }
+
   setRain(on) {
     if (this.streaks) this.streaks.visible = on;
   }
@@ -311,7 +410,10 @@ export class CityDressing {
     // Euler XYZ: roll about the scooter's own nose axis, then yaw.
     o.rotation.set(0, s.yaw, s.roll);
     o.updateMatrix();
-    this.curbMesh.setMatrixAt(s.index, this.curbWorld.multiplyMatrices(s.m, o.matrix));
+    const world = this.curbWorld.multiplyMatrices(s.m, o.matrix);
+    world.elements[12] -= s.mesh.position.x; world.elements[14] -= s.mesh.position.z;
+    s.mesh.setMatrixAt(s.index, world);
+    s.mesh.instanceMatrix.needsUpdate = true;
   }
 
   topple(s, dir) {
@@ -345,7 +447,6 @@ export class CityDressing {
 
   updateCurb(dt, playerPos) {
     if (!this.curbMesh) return;
-    let dirty = false;
     for (const s of this.curb) {
       if (s.pending) {
         s.pending.at -= dt;
@@ -359,7 +460,6 @@ export class CityDressing {
         s.roll = s.dir * FALLEN_ROLL * (k * k - bounce);
         if (s.t > FALL_TIME + 0.25) { s.state = 'down'; s.t = 0; s.roll = s.dir * FALLEN_ROLL; }
         this.writeCurb(s);
-        dirty = true;
       } else if (s.state === 'down') {
         s.t += dt;
         // Quietly stood back up once the player is well away.
@@ -367,11 +467,9 @@ export class CityDressing {
           s.state = 'stand';
           s.roll = 0;
           this.writeCurb(s);
-          dirty = true;
         }
       }
     }
-    if (dirty) this.curbMesh.instanceMatrix.needsUpdate = true;
     if (this.domino) {
       this.domino.quiet += dt;
       if (this.domino.quiet > 1.0 && !this.curb.some(c => c.pending || c.state === 'fall')) {

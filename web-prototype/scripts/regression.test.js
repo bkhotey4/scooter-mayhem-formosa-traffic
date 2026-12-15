@@ -4405,3 +4405,31 @@ test('pause menu puts resume first and keeps key help folded', () => {
   assert.match(box, /<details class="pause-help-details">/);
   assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
 });
+
+test('moving props merge look-alike paints into one vertex-coloured mesh', async () => {
+  const THREE = await import('three');
+  const { flattenRigid } = await import('../src/models/Flatten.js');
+  const { vertexLook } = await import('../src/city/StreetLife.js');
+  const shared = new THREE.MeshStandardMaterial({ color: 0x111111 });
+  const root = new THREE.Group();
+  const add = (material, x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material); m.position.x = x; root.add(m); return m; };
+  add(new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.3 }), 0);
+  add(new THREE.MeshStandardMaterial({ color: 0x00ff00, roughness: 0.8, emissive: 0x222222 }), 2);
+  add(shared, 4);
+  add(new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }), 6);
+  const lamp = add(new THREE.MeshStandardMaterial({ color: 0x0000ff }), 8);
+  lamp.name = 'blinker';
+  flattenRigid(root, [], { look: vertexLook([shared]) });
+  const meshes = root.children.filter(o => o.isMesh);
+  assert.equal(meshes.length, 4, 'two paints merged; runtime-shared, transparent and named parts stay apart');
+  const baked = meshes.find(o => o.material.vertexColors);
+  assert.ok(baked.geometry.attributes.color && baked.geometry.attributes.surfaceRM, 'colour and finish are baked per vertex');
+  assert.ok(meshes.some(o => o.material === shared) && meshes.includes(lamp));
+});
+
+test('parked scooters: detailed model stays light and distant rows use the block model', async () => {
+  const { scooterGeometry, scooterFarGeometry } = await import('../src/city/CityDressing.js');
+  const tris = g => g.attributes.position.count / 3;
+  assert.ok(tris(scooterGeometry()) <= 420, `detailed parked scooter is ${tris(scooterGeometry())} triangles`);
+  assert.ok(tris(scooterFarGeometry()) <= 150, 'far model is the cheap one');
+});

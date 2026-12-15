@@ -133,6 +133,28 @@ function applySurfaceShader(material) {
   material.customProgramCacheKey = () => 'vertex-surface';
 }
 
+// The same trick for moving props (see flattenRigid's `look`): opaque, untextured
+// materials that differ only in colour and finish collapse into one vertex-coloured
+// material, shared by every prop. `sharedMaterials` change at runtime and stay as they are.
+export function vertexLook(sharedMaterials = []) {
+  const shared = new Set(sharedMaterials), canonical = new Map();
+  const plain = (m) => isTintable(m, shared) && !m.transparent && !m.map && !m.emissiveMap && !m.alphaMap && !m.normalMap;
+  return {
+    key: (material) => plain(material) ? materialSignature(material, shared) : null,
+    material(signature, sample) {
+      if (!canonical.has(signature)) {
+        const material = sample.clone();
+        material.color.setRGB(1, 1, 1);
+        material.vertexColors = true;
+        if (usesVertexSurface(sample)) applySurfaceShader(material);
+        canonical.set(signature, material);
+      }
+      return canonical.get(signature);
+    },
+    options: (material) => ({ tint: material.color, surface: usesVertexSurface(material) ? material : null })
+  };
+}
+
 export function batchStaticStreet(scene, roots, sharedMaterials = []) {
   scene.updateMatrixWorld(true);
   const shared = new Set(sharedMaterials);
