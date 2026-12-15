@@ -31,7 +31,7 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { ObservationDeck, DECK_FOG_DENSITY, deckCaption } from './game/ObservationDeck.js';
+import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
@@ -642,7 +642,8 @@ class GameApp {
     this.controller.keys = {};
     this.controller.speed = 0;
     this.sound?.updateEngine(0, false);
-    this.sound?.playAppNotification?.();
+    if (this.sound?.startDeck) this.sound.startDeck(DECK_RISE_SECONDS);
+    else this.sound?.playAppNotification?.();
     document.body.classList.add('deck-view');
     if (!this.deckCaptionEl && document.body?.append) {
       this.deckCaptionEl = document.createElement('div');
@@ -658,6 +659,7 @@ class GameApp {
   closeDeck() {
     if (!this.deck?.active) return;
     this.deck.stop();
+    this.sound?.stopDeck?.();
     this.controller.keys = {};
     document.body.classList.remove('deck-view');
     this.cameraHeading = this.controller.heading;
