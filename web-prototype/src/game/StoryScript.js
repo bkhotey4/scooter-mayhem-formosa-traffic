@@ -138,7 +138,7 @@ export const STORY_CALLS = {
   ch5_ring: p => ({
     objective: `去${p.ring}參加外環挑戰`,
     call: [
-      `表弟，${p.town}已經沒人追得上你了。`,
+      `表弟，連外地來的阿豹都輸你，${p.town}已經沒人追得上你了。`,
       `${p.region}外環有一圈計時賽，起點在${p.ring}，去把紀錄刷下來，讓全${p.city}都知道你！`
     ]
   }),
@@ -170,7 +170,7 @@ export const STORY_CALLS = {
     objective: '',
     call: [
       `外環跑完了？！全${p.city}的外送群組都在傳你的影片！`,
-      { who: `${p.pass}過彎王阿強`, text: '喂，電話借我講一下。菜鳥……不對，老大。下次跑外環，我們車隊跟你一起跑。' },
+      { who: `${p.pass}過彎王阿強`, text: '喂，電話借我講一下。今天在檢查點喊到燒聲的都是我的人。下次，我自己下去跟你並排跑。' },
       `聽到沒？從今天起你就是${p.region}車神。車行招牌要換成你的照片了，這 $2000 是簽名費！`
     ]
   })
@@ -408,6 +408,7 @@ export const MING_REACTIONS = p => ({
   rival_win_after: '阿強車隊又被你搶一單，他們快哭了啦。',
   rival_win_allied: '阿強車隊現在是用搶單在跟你打招呼啦，贏了記得請他們飲料。',
   rival_lost: '被阿強車隊搶走喔？他們都抄小巷，下次你也鑽一下！',
+  rival_lost_allied: '輸給阿強車隊一單？沒關係啦，現在是自己人，下次贏回來就好。',
   five_star_3: '連三單五星！平台都在問這個外送員是誰了。',
   one_star: '客人給一星？貨要顧好啦，過彎跟壓坑都慢一點。',
   cargo_fail: '貨壞了沒差啦，表哥以前也摔過，再接一單！',
@@ -453,7 +454,7 @@ export function reactionFor(event, s) {
     if (s.ordersDone >= 10) return 'orders_10';
     return null;
   }
-  if (event === 'fail') return s.reason === RIVAL_LINES.lost ? 'rival_lost' : 'cargo_fail';
+  if (event === 'fail') return s.reason !== RIVAL_LINES.lost ? 'cargo_fail' : s.allied ? 'rival_lost_allied' : 'rival_lost';
   return null;
 }
 
