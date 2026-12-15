@@ -1442,6 +1442,10 @@ body {
 .pause-box { max-width: 480px; }
 .pause-box h2 { color: #f6e7cb; margin: 10px 0; }
 .pause-box p, .pause-box small { font-size: 12px; color: #bacfc5; }
+.pause-place { display: grid; gap: 2px; margin: 8px 0 4px; padding: 8px 10px; border-left: 3px solid #e8b04a; background: rgba(255, 255, 255, 0.06); border-radius: 6px; text-align: left; }
+.pause-place strong { font-size: 15px; color: #f6e7cb; }
+.pause-place span { font-size: 12px; color: #bacfc5; }
+.pause-place span:empty { display: none; }
 .pause-help { padding: 18px; margin: 20px 0; background: #0b222a66; border-radius: 8px; line-height: 2; font-size: 13px; color: #e0e9e1; }
 .return-menu-button { background: none; border: 1px solid #e8dfc038; padding: 11px; color: #dfd8c2; border-radius: 6px; margin: 8px 0; width: 100%; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; transition: all 0.15s ease; }
 .return-menu-button:hover { background: rgba(255, 255, 255, 0.08); border-color: #efc786; color: #ffffff; }
@@ -4232,6 +4236,9 @@ body.touch-enabled .pause-help-details { display: none; }
   .modal-box.pause-box { padding: 10px 16px; }
   .pause-box .retro-badge, .pause-box .pause-col-main p, .pause-box .pause-col-main small { display: none; }
   .pause-box h2 { font-size: 18px; margin: 2px 0 6px; }
+  .pause-place { margin: 2px 0; padding: 4px 8px; }
+  .pause-place strong { font-size: 13px; }
+  .pause-place #pause-place-intro { display: none; }
   .pause-box .pause-col-main button { padding-top: 8px; padding-bottom: 8px; font-size: 13px; margin-top: 6px; }
   .pause-box .pause-quick { margin: 0 0 6px; gap: 4px; }
   .pause-box .pause-quick-btn { padding: 5px 8px; font-size: 11.5px; }

@@ -4405,3 +4405,82 @@ test('pause menu puts resume first and keeps key help folded', () => {
   assert.match(box, /<details class="pause-help-details">/);
   assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
 });
+
+// --- Police radio, hidden shrines (ideas borrowed in spirit from open-world city games) ---
+import { PoliceRadio, RADIO_SPEAKER, headingWord } from '../src/game/PoliceRadio.js';
+import { SHRINES, ShrineHunt, shrineToast, SHRINE_FULL_BONUS } from '../src/game/HiddenShrines.js';
+import { ROADS, LANDMARKS as SHRINE_TEST_LANDMARKS } from '../src/city/ExplorationWorld.js';
+
+test('police radio speaks once at the start, paces its reports and names the outcome', () => {
+  const said = [];
+  const radio = new PoliceRadio({ say: (who, text) => said.push([who, text]), rand: () => 0 });
+  const step = (state, seconds) => { for (let t = 0; t < seconds; t += 0.1) radio.update(0.1, state); };
+  step({ active: false, road: '忠孝大道', x: 0, z: 0 }, 2);
+  assert.equal(said.length, 0, 'silent when nobody is chasing');
+  step({ active: true, road: '忠孝大道', x: 0, z: 0 }, 1);
+  assert.equal(said.length, 1);
+  assert.equal(said[0][0], RADIO_SPEAKER);
+  assert.match(said[0][1], /忠孝大道/);
+  step({ active: true, road: '忠孝大道', x: 0, z: 0 }, 4);
+  assert.equal(said.length, 1, 'no second line within the minimum gap');
+  step({ active: true, road: '南京西路', x: 60, z: 0 }, 6);
+  assert.equal(said.length, 2);
+  assert.match(said[1][1], /南京西路.*東/);
+  step({ active: true, losing: true, road: '南京西路', x: 60, z: 0 }, 20);
+  assert.equal(said.length, 3, 'losing sight is announced only once per episode');
+  step({ active: false, outcome: 'escaped', road: '南京西路', x: 60, z: 0 }, 1);
+  assert.equal(said.length, 4);
+  assert.match(said[3][1], /脫逃/);
+});
+
+test('police radio stays quiet while a phone call owns the subtitles', () => {
+  const said = [];
+  const radio = new PoliceRadio({ say: (...a) => said.push(a) });
+  for (let i = 0; i < 300; i++) radio.update(0.1, { active: i < 250, muted: true, outcome: 'caught', road: 'A', x: i, z: 0 });
+  assert.equal(said.length, 0);
+});
+
+test('compass words follow the map: north is -Z, east is +X', () => {
+  assert.equal(headingWord(0, -5), '北');
+  assert.equal(headingWord(0, 5), '南');
+  assert.equal(headingWord(5, 1), '東');
+  assert.equal(headingWord(-5, 1), '西');
+});
+
+test('hidden shrines sit on sidewalks, apart from each other and from landmarks', () => {
+  assert.equal(new Set(SHRINES.map(s => s.id)).size, SHRINES.length);
+  for (const s of SHRINES) {
+    assert.equal(Math.hypot(s.dx, s.dz), 1);
+    const onRoad = ROADS.some(r => {
+      const half = r.width / 2;
+      return r.x1 === r.x2
+        ? Math.abs(s.x - r.x1) < half && s.z >= r.z1 && s.z <= r.z2
+        : Math.abs(s.z - r.z1) < half && s.x >= r.x1 && s.x <= r.x2;
+    });
+    assert.ok(!onRoad, `${s.id} must not stand in a traffic lane`);
+    // The road it faces is within sidewalk distance.
+    const near = d => d > 0 && d <= 11;
+    const facesRoad = ROADS.some(r => r.x1 === r.x2
+      ? s.dz === 0 && near((r.x1 - s.x) * s.dx) && s.z >= r.z1 && s.z <= r.z2
+      : s.dx === 0 && near((r.z1 - s.z) * s.dz) && s.x >= r.x1 && s.x <= r.x2);
+    assert.ok(facesRoad, `${s.id} must face a road across the sidewalk`);
+    for (const l of SHRINE_TEST_LANDMARKS) assert.ok(Math.hypot(l.x - s.x, l.z - s.z) > 20, `${s.id} too close to ${l.id}`);
+    for (const o of SHRINES) if (o !== s) assert.ok(Math.hypot(o.x - s.x, o.z - s.z) > 60);
+  }
+});
+
+test('a shrine is found once, saved, and the last one announces the bonus', () => {
+  const store = new Map();
+  const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const hunt = new ShrineHunt(storage);
+  const first = SHRINES[0];
+  assert.equal(hunt.visit({ x: first.x + 50, z: first.z }), null);
+  assert.equal(hunt.visit({ x: first.x + 1, z: first.z })?.id, first.id);
+  assert.equal(hunt.visit({ x: first.x + 1, z: first.z }), null, 'no reward the second time');
+  assert.match(shrineToast(hunt), new RegExp(`1 / ${SHRINES.length}`));
+  const again = new ShrineHunt(storage);
+  assert.equal(again.count, 1, 'progress survives a reload');
+  for (const s of SHRINES) again.visit(s);
+  assert.ok(again.complete);
+  assert.match(shrineToast(again), new RegExp(String(SHRINE_FULL_BONUS)));
+});

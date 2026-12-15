@@ -24,10 +24,12 @@ import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game
 import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
+import { PoliceRadio } from './game/PoliceRadio.js';
+import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS } from './city/OuterDistricts.js';
-import { applyCountyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
+import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
 import { RIVAL_SPEAKER } from './game/StoryScript.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet } from './city/StreetLife.js';
@@ -436,6 +438,7 @@ class GameApp {
     const occupancy = new Occupancy();
     occupancy.markScene(this.scene, new Set([this.scooter, this.controller.particleGroup, this.boba.particleGroup]));
     reserveGameplaySpots(occupancy, this.cityData);
+    for (const s of SHRINES) occupancy.mark(s.x - 2, s.x + 2, s.z - 2, s.z + 2);
     const { roots, buildings, parks } = buildOuterDistricts(this.scene, this.factory, this.cityData.colliders, occupancy);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
     this.outerDistrictStats = { buildings, parks: parks.length };
@@ -468,6 +471,49 @@ class GameApp {
     this.postFx?.setPixelRatio(ratio);
     this.postFx?.setSize(window.innerWidth, window.innerHeight);
     this.refreshPauseQuickButtons?.();
+  }
+
+  // Hidden shrines and police dispatcher lines: both only speak up when something happens.
+  updateShrinesAndRadio(dt) {
+    const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+    const pos = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
+    const shrine = this.shrineHunt?.visit(pos);
+    if (shrine) {
+      this.shrines.markFound(shrine.id);
+      this.gameMode.totalEarnings += SHRINE_TIP + (this.shrineHunt.complete ? SHRINE_FULL_BONUS : 0);
+      this.sound?.playAppNotification?.();
+      this.showOuterToast(shrineToast(this.shrineHunt));
+    }
+    const t = this.traffic;
+    this.policeRadio?.update(dt, {
+      active: !!t?.pursuitActive,
+      losing: (t?.pursuitLoseSightTimer || 0) > 1.5,
+      outcome: t?.pursuitOutcome,
+      road: this.getCurrentRoadName(pos.x, pos.z).name,
+      x: pos.x, z: pos.z,
+      muted: !!this.story?.calling
+    });
+  }
+
+  // Where the player is, for the pause menu: region, district, road and a one-line intro.
+  pausePlaceInfo() {
+    const pos = this.taiwanSandbox?.playerMode === 'on_foot' ? this.taiwanSandbox.footPos : this.controller.position;
+    const county = this.countySystem?.currentCounty;
+    const district = this.streetLife?.currentDistrict;
+    const road = this.getCurrentRoadName(pos.x, pos.z).name;
+    return {
+      title: [countyPlaces(county?.id).region, district?.name].filter(Boolean).join(' · '),
+      intro: [district?.sub, road && `目前在${road}`].filter(Boolean).join('　'),
+      shrines: this.shrineHunt ? `🙏 隱藏土地公廟 ${this.shrineHunt.count} / ${this.shrineHunt.total}` : ''
+    };
+  }
+
+  refreshPausePlace() {
+    const info = this.pausePlaceInfo();
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    set('pause-place-title', `📍 ${info.title}`);
+    set('pause-place-intro', info.intro);
+    set('pause-place-shrines', info.shrines);
   }
 
   // Same toast the landmark stamps use.
@@ -503,6 +549,8 @@ class GameApp {
     this.traffic.spawnTrafficGrid(this.cityData.segments);
     this.flattenTrafficModels();
     this.buildOuterDistricts();
+    this.shrineHunt = new ShrineHunt(globalThis.localStorage);
+    this.shrines = buildShrines(this.scene, this.shrineHunt);
     this.trimTinyShadowCasters();
     this.outerTraffic = new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
@@ -829,6 +877,7 @@ class GameApp {
       };
     }
     this.hudFocus = new HudFocus();
+    this.policeRadio = new PoliceRadio({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
@@ -1336,6 +1385,7 @@ class GameApp {
     if (paused) {
       this.sound.updateEngine(0, false);
       this.refreshPauseQuickButtons();
+      this.refreshPausePlace();
     }
   }
 
@@ -2692,6 +2742,7 @@ class GameApp {
     this.artDirection.update(dt, this.controller.position);
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
+    if (active) this.updateShrinesAndRadio(dt);
     this.worldMap.update(active);
     // Keep the high-resolution shadow area around the player, not the whole map.
     this.dirLight.position.set(this.controller.position.x + 25, 45, this.controller.position.z - 22);
