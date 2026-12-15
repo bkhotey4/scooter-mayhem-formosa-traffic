@@ -56,7 +56,7 @@ import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 const RED_LIGHT_FINE = 600;
 import { RIVAL_SPEAKER, shiftRemark, startBlurb } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
-import { relabelLandmarkSigns, ROADS } from './city/ExplorationWorld.js';
+import { relabelLandmarkSigns, ROADS, CIYOU_TEMPLE } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
@@ -505,6 +505,7 @@ class GameApp {
       }
     }
     for (const [x, z] of outerLampSpots()) taken.mark(x - 2.5, x + 2.5, z - 2.5, z + 2.5);
+    taken.mark(...CIYOU_TEMPLE.forecourt); // nothing grows under the temple gate
     // Street trees on the wide outer roads and pot plants along the narrower ones; both join the static batches.
     const greenery = new THREE.Group();
     greenery.name = 'outer-greenery';
@@ -3224,7 +3225,7 @@ class GameApp {
       { x: 6.5, z: -420, color: '#4dd0e1', sym: '泉' },  // Yangmingshan Hot Spring
       { x: 58.5, z: 348.5, color: '#00e676', sym: '電' }, // 101 Battery Swap
       { x: -216.5, z: -5.5, color: '#ffb74d', sym: '跳' },// Wharf Jump Ramp
-      { x: 210, z: 123.5, color: '#ffd54f', sym: '廟' }   // Ciyou Temple Blessing
+      { x: 213, z: 96.5, color: '#ffd54f', sym: '廟' }   // Ciyou Temple Blessing
     ];
     districtHotspots.forEach(hp => {
       const hr = worldToRadar(hp.x, hp.z);

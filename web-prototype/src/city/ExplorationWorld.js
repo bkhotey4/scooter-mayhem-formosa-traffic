@@ -60,6 +60,9 @@ export const ROADS = [
   { x1: -310, z1: 540, x2: 310, z2: 540, width: 14 }
 ];
 
+// Where the Ciyou temple hall stands, and the spot on x=210 where riders pass its incense cauldron.
+export const CIYOU_TEMPLE = { x: 229.5, z: 96.5, blessX: 213, blessZ: 96.5, forecourt: [217, 223.5, 87.5, 105.5] };
+
 export const LANDMARKS = [
   // 1. Core Historic & Cultural Landmarks
   { id: 'river', name: '榕樹河堤水岸', x: -125, z: -115 },
@@ -217,12 +220,18 @@ export function expandWorld(scene, factory, colliders) {
 
   if (factory.createCiyouTemplePalace) {
     const ciyouModel = factory.createCiyouTemplePalace();
-    ciyouModel.position.set(210, 0, 115);
+    // The hall used to fill the whole x=210 / z=115 junction. It now stands in the north-east corner
+    // lot, facing west onto x=210: local (lx, lz) lands at world (229.5 - lz, 96.5 + lx). The Raohe
+    // gate moves from behind the hall to the pavement edge in front of it.
+    ciyouModel.position.set(CIYOU_TEMPLE.x, 0, CIYOU_TEMPLE.z);
+    ciyouModel.rotation.y = -Math.PI / 2;
+    const pailou = ciyouModel.getObjectByName('raohePailou');
+    if (pailou) { pailou.position.set(0, 0, 10.6); pailou.rotation.y = Math.PI; }
     scene.add(ciyouModel);
-    // Temple grand hall & entrance arch columns
-    colliders.push({ minX: 201.5, maxX: 218.5, minZ: 108.5, maxZ: 121.5, type: 'wall' });
-    colliders.push({ minX: 203.0, maxX: 204.0, minZ: 106.0, maxZ: 107.0, type: 'box' });
-    colliders.push({ minX: 216.0, maxX: 217.0, minZ: 106.0, maxZ: 107.0, type: 'box' });
+    // Temple grand hall & gate columns
+    colliders.push({ minX: 223.5, maxX: 235.5, minZ: 88.25, maxZ: 104.75, type: 'wall' });
+    colliders.push({ minX: 218.4, maxX: 219.4, minZ: 89.5, maxZ: 90.5, type: 'box' });
+    colliders.push({ minX: 218.4, maxX: 219.4, minZ: 102.5, maxZ: 103.5, type: 'box' });
   }
 
   // 3. Mega Greater Taipei Bespoke 3D Landmark Architectures

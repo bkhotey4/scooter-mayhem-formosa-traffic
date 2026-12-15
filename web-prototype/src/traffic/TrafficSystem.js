@@ -1,5 +1,6 @@
 // TrafficSystem.js - Chaotic Taiwanese Traffic Events & AI Spawner
 import * as THREE from 'three';
+import { CIYOU_TEMPLE } from '../city/ExplorationWorld.js';
 
 // Roadside shops on the 12 m back streets (x = ±65) stand against the building line
 // (x = ±75), clear of the carriageway. The rider triggers them from the near lane.
@@ -1054,7 +1055,7 @@ export class TrafficSystem {
 
     // 39. Temple Plaza Pigeon Flocks (廟埕廣場野鴿與群鴿驚飛物理)
     const pigeonConfigs = [
-      { x: 210, z: 125, count: 8 },  // Songshan Ciyou Temple plaza
+      { x: 218.3, z: 99, count: 8 },  // Songshan Ciyou Temple forecourt (pavement in front of the gate)
       { x: -210, z: -15, count: 7 }  // Dadaocheng Wharf plaza
     ];
     pigeonConfigs.forEach((cfg, idx) => {
@@ -3089,6 +3090,10 @@ export class TrafficSystem {
         });
       }
 
+    }
+    // The trigger must not depend on finding the model: the landmark meshes are merged into the
+    // static street batches in the game, so the named object only exists in tests.
+    {
       const distYM = Math.hypot(playerPos.x - 6.5, playerPos.z - (-420));
       if (distYM < 6.5 && playerSpeed < 14.0 && !this.ymSpringHealed && !playerController.isCrashed) {
         this.ymSpringHealed = true;
@@ -3115,6 +3120,10 @@ export class TrafficSystem {
         strobe.material.emissiveIntensity = ((Date.now() % 1000) < 300) ? 3.0 : 0.3;
       }
 
+    }
+    // The trigger must not depend on finding the model: the landmark meshes are merged into the
+    // static street batches in the game, so the named object only exists in tests.
+    {
       const dist101 = Math.hypot(playerPos.x - 58.5, playerPos.z - 348.5);
       if (dist101 < 4.2 && playerSpeed < 12.0 && !this.batterySwapped && !playerController.isCrashed) {
         this.batterySwapped = true;
@@ -3170,7 +3179,11 @@ export class TrafficSystem {
         });
       }
 
-      const distCiyou = Math.hypot(playerPos.x - 210, playerPos.z - 123.5);
+    }
+    // The trigger must not depend on finding the model: the landmark meshes are merged into the
+    // static street batches in the game, so the named object only exists in tests.
+    {
+      const distCiyou = Math.hypot(playerPos.x - CIYOU_TEMPLE.blessX, playerPos.z - CIYOU_TEMPLE.blessZ);
       if (distCiyou < 4.8 && !playerController.hasMazuShield && !this.ciyouBlessAwarded && !playerController.isCrashed) {
         this.ciyouBlessAwarded = true;
         playerController.hasMazuShield = true;

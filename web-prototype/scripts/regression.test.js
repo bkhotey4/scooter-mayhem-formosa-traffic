@@ -1922,7 +1922,7 @@ test('Phase 10: Bespoke 3D district landmark architectures and cultural playabil
 
   // 6.4. Songshan Ciyou Temple Mazu Blessing & Crash Shield
   comboLog = [];
-  c.position.set(210, 0, 123.5);
+  c.position.set(214, 0, 96.5);
   traffic.update(1 / 60, c, 'TAIPEI', []);
   assert.ok(comboLog.some(t => t.includes('松山慈祐宮媽祖庇佑')), 'approaching incense cauldron grants Mazu blessing');
   assert.equal(c.hasMazuShield, true, 'player receives Mazu sacred protection shield');
@@ -7142,4 +7142,30 @@ test('outer pavements have small groups of bystanders that stay off the road', a
     tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
   });
   assert.ok(meshes > 0 && tris < 2500, `a group costs ${tris} triangles`);
+});
+
+test('the Ciyou temple stands in its corner lot and leaves the x=210 / z=115 junction open', async () => {
+  const { expandWorld, CIYOU_TEMPLE, LANDMARKS } = await import('../src/city/ExplorationWorld.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const THREE = await import('three');
+  const scene = new THREE.Scene(), colliders = [];
+  expandWorld(scene, new ModelFactory(), colliders);
+  const temple = scene.getObjectByName('ciyouTemplePalace');
+  assert.deepEqual([temple.position.x, temple.position.z], [CIYOU_TEMPLE.x, CIYOU_TEMPLE.z]);
+  // Road x=210 is 14 m wide and z=115 is 12 m wide, each with a 2.6 m pavement: no wall may reach them.
+  for (const c of colliders.filter(c => c.type === 'wall')) {
+    const onNorthSouth = c.maxX > 203 && c.minX < 217 && c.maxZ > 60 && c.minZ < 170;
+    const onEastWest = c.maxZ > 109 && c.minZ < 121 && c.maxX > 170 && c.minX < 250;
+    assert.ok(!onNorthSouth && !onEastWest, `wall ${c.minX},${c.minZ} stands on the road by the temple`);
+  }
+  const spot = LANDMARKS.find(l => l.id === 'ciyou');
+  assert.deepEqual([spot.x, spot.z], [210, 115], 'the landmark point itself has not moved');
+  // The cauldron sits in front of the hall, between the gate on the pavement and the steps.
+  scene.updateMatrixWorld(true);
+  const cauldron = temple.getObjectByName('celestialIncenseCauldron').getWorldPosition(new THREE.Vector3());
+  const gate = temple.getObjectByName('raohePailou').getWorldPosition(new THREE.Vector3());
+  assert.ok(Math.abs(cauldron.x - 221) < 0.01 && Math.abs(cauldron.z - 96.5) < 0.01, `cauldron at ${cauldron.x}, ${cauldron.z}`);
+  assert.ok(gate.x > 217.5 && gate.x < 219.6, `gate at x ${gate.x} should stand on the east pavement`);
+  assert.ok(Math.hypot(CIYOU_TEMPLE.blessX - cauldron.x, CIYOU_TEMPLE.blessZ - cauldron.z) < 9, 'blessing spot is beside the cauldron');
+  assert.ok(CIYOU_TEMPLE.blessX > 203 && CIYOU_TEMPLE.blessX < 217, 'blessing spot is on the carriageway');
 });
