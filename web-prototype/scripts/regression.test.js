@@ -6899,3 +6899,26 @@ test('map labels that straddle the edge of the view are pulled inside it', async
   assert.equal(labelFits({ x0: 190, x1: 260, y0: 40, y1: 55 }, placed), true, 'side by side is fine');
   assert.equal(labelFits({ x0: 100, x1: 180, y0: 60, y1: 75 }, placed), true, 'the next line is fine');
 });
+
+test('a boba order with a battered seal loses the fifth star even when nothing spilled', async () => {
+  const { BobaPhysics, SEAL_FIVE_STAR } = await import('../src/cargo/BobaPhysics.js');
+  const boba = new BobaPhysics();
+  boba.cargoType = 'boba'; boba.liquid = 98; boba.isSealBroken = false;
+  boba.sealHp = 100;
+  assert.equal(boba.getDeliveryResult().stars, 5);
+  boba.sealHp = SEAL_FIVE_STAR;
+  assert.equal(boba.getDeliveryResult().stars, 5, 'exactly half still passes');
+  boba.sealHp = 37;
+  const battered = boba.getDeliveryResult();
+  assert.equal(battered.stars, 4, 'two hard falls: the cup arrives full but the lid is a mess');
+  assert.equal(battered.rank, 'A');
+  assert.equal(battered.why, 'seal');
+  const { customerReview, BATTERED_SEAL_REVIEWS } = await import('../src/game/StoryScript.js');
+  assert.ok(BATTERED_SEAL_REVIEWS.includes(customerReview('boba', 4, () => 0.5, battered.why)), 'the review talks about the lid');
+  assert.ok(BATTERED_SEAL_REVIEWS.every(line => /封膜/.test(line) && !/灑|晃出來/.test(line.replace('一滴都沒少', ''))));
+  boba.liquid = 80; boba.sealHp = 100;
+  assert.equal(boba.getDeliveryResult().why, null, 'a spilled cup keeps the usual reviews');
+  boba.liquid = 98;
+  boba.sealMaxHp = 300; boba.sealHp = 160;
+  assert.equal(boba.getDeliveryResult().stars, 5, 'a reinforced seal is judged by its own percentage');
+});
