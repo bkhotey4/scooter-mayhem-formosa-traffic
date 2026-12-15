@@ -1394,7 +1394,9 @@ class GameApp {
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
     this.story.ringRace = this.ringRace;
-    this.story.noRing = !!this.cityData.real;
+    // A real district has the chapter when it has a lap; its start line is the chapter's goal.
+    this.story.noRing = !this.ringRace;
+    if (this.cityData.real && this.ringCheckpoints?.[0]) this.story.goals = { ch5_ring: { x: this.ringCheckpoints[0].x, z: this.ringCheckpoints[0].z, radius: 40 } };
     this.gameMode.rivalStage = () => this.story.rivalStage();
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
     // Xiaomei's side story: Ming reacts to the second and third steps.
@@ -1417,6 +1419,8 @@ class GameApp {
     const startPlaces = storyPlaces(this.countySystem?.currentCounty?.id);
     if (!this.cityData.real) this.taiwanSandbox.setStoryPlaces(startPlaces);
     this.story.places = this.cityData.real ? this.taiwanSandbox.storyPlaces : startPlaces;
+    // The ring chapter's words on a real district: its own lap and where that starts.
+    if (this.cityData.real && this.ringCheckpoints?.[0]) Object.assign(this.story.places, { ring: this.ringCheckpoints[0].name.replace(/起點$/, ''), district: this.cityData.name });
   }
 
   setupUIEvents() {
