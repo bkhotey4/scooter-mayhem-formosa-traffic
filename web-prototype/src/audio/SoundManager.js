@@ -99,6 +99,7 @@ const SFX_MIN_GAP = {
   default: 0.06,
   playSuspensionThud: 0.12,
   playCrash: 0.25,
+  playTrainRide: 2,
   playRadioSquelch: 1.5,
   playShrineFound: 1,
   playStationChime: 2,
@@ -116,7 +117,9 @@ const SFX_MIN_GAP = {
   playTone: 0.03
 };
 // Never re-wrap these: they manage their own state or are continuous voices.
-const SFX_UNTHROTTLED = new Set(['playBrakeSqueal', 'playRadioTuningChirp']);
+// playAt only routes another play* call (which has its own guard); guarding it too would
+// drop one of two different positional sounds that happen in the same instant.
+const SFX_UNTHROTTLED = new Set(['playBrakeSqueal', 'playRadioTuningChirp', 'playAt']);
 const SFX_BURST_WINDOW = 0.25;
 const SFX_BURST_MAX = 14;
 
@@ -137,6 +140,21 @@ export function pickHonkBack(nearby, sinceLast, roll, chance = 0.4) {
   if (!nearby?.length || sinceLast < HONK_BACK_GAP || roll >= chance) return null;
   const v = nearby.find(n => n.dist <= HONK_BACK_RANGE && Number.isFinite(n.x) && Number.isFinite(n.z));
   return v || null;
+}
+
+// When the wheels cross rail joints during a ride of `total` seconds: sparse while the
+// train pulls away and brakes, about three a second at full speed.
+export function railJointTimes(total) {
+  const times = [];
+  const start = 0.55, stop = total - 0.5;
+  let t = start;
+  while (t < stop) {
+    times.push(+t.toFixed(3));
+    const p = (t - start) / Math.max(0.01, stop - start);       // 0..1 through the ride
+    const speed = Math.sin(Math.min(1, Math.max(0, p)) * Math.PI); // slow - fast - slow
+    t += 0.62 - 0.3 * speed;
+  }
+  return times;
 }
 
 // Clamp a crash strength to the range the crash sound is tuned for.
@@ -2574,6 +2592,89 @@ playGameOverSound() {
       const f = 3300 + k * 450 + Math.random() * 200;
       ping(f, now + at, 0.06, 0.09, 'triangle');
       ping(f * 1.52, now + at, 0.03, 0.06, 'triangle');
+    });
+  }
+
+  // The train between two counties, heard from inside the carriage while the screen is
+  // covered: door-closing beeps, the motor winding up, wheels over rail joints, then the
+  // arrival chime as the view opens. `seconds` is the length of the cut-scene.
+  playTrainRide(seconds = 3.15) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const total = Math.max(1.5, seconds);
+    const end = now + total;
+    const dest = this.sfxBus || this.out; // the street is faded out during the ride
+    // Door-closing beeps.
+    [0, 0.13, 0.26].forEach(at => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'square';
+      o.frequency.value = 2050;
+      g.gain.setValueAtTime(0.035, now + at);
+      g.gain.setValueAtTime(0.035, now + at + 0.06);
+      g.gain.linearRampToValueAtTime(0.0001, now + at + 0.075);
+      o.connect(g); g.connect(dest);
+      o.start(now + at); o.stop(now + at + 0.08);
+    });
+    // Traction motor: winds up, holds, winds down.
+    const motor = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const mg = ctx.createGain();
+    motor.type = 'sawtooth';
+    motor.frequency.setValueAtTime(70, now + 0.3);
+    motor.frequency.exponentialRampToValueAtTime(240, now + total * 0.45);
+    motor.frequency.setValueAtTime(240, now + total * 0.7);
+    motor.frequency.exponentialRampToValueAtTime(90, end);
+    lp.type = 'lowpass';
+    lp.frequency.value = 700;
+    mg.gain.setValueAtTime(0.0001, now + 0.3);
+    mg.gain.linearRampToValueAtTime(0.045, now + 0.7);
+    mg.gain.setValueAtTime(0.045, end - 0.5);
+    mg.gain.linearRampToValueAtTime(0.0001, end);
+    motor.connect(lp); lp.connect(mg); mg.connect(dest);
+    motor.start(now + 0.3); motor.stop(end + 0.05);
+    // Carriage rumble.
+    const rumble = ctx.createBufferSource();
+    rumble.buffer = this.whiteNoiseBuffer();
+    rumble.loop = true;
+    const rlp = ctx.createBiquadFilter();
+    rlp.type = 'lowpass';
+    rlp.frequency.value = 260;
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.0001, now + 0.3);
+    rg.gain.linearRampToValueAtTime(0.22, now + total * 0.4);
+    rg.gain.setValueAtTime(0.22, end - 0.7);
+    rg.gain.linearRampToValueAtTime(0.0001, end);
+    rumble.connect(rlp); rlp.connect(rg); rg.connect(dest);
+    rumble.start(now + 0.3, Math.random()); rumble.stop(end + 0.05);
+    // Rail joints: "ka-dunk ... ka-dunk", closer together at speed.
+    for (const t of railJointTimes(total)) {
+      [0, 0.085].forEach((gap, k) => {
+        const at = now + t + gap;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(k ? 105 : 130, at);
+        o.frequency.exponentialRampToValueAtTime(55, at + 0.05);
+        g.gain.setValueAtTime(k ? 0.16 : 0.12, at);
+        g.gain.exponentialRampToValueAtTime(0.001, at + 0.07);
+        o.connect(g); g.connect(dest);
+        o.start(at); o.stop(at + 0.08);
+      });
+    }
+    // Arrival chime as the view opens.
+    [783.99, 1046.5].forEach((f, k) => {
+      const at = end - 0.45 + k * 0.2;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(0.1, at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0004, at + 0.9);
+      o.connect(g); g.connect(dest);
+      o.start(at); o.stop(at + 0.95);
     });
   }
 
