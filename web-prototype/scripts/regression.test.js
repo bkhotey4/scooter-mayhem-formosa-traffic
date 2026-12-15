@@ -6561,3 +6561,21 @@ test('the route swings round a roadside hazard standing in its lane', () => {
   const turn = nextTurn(routed, 0);
   assert.equal(turn, null, 'the sidestep is not announced as a turn');
 });
+
+test('outer pavements get rows of parked scooters, off the carriageway', async () => {
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const { parkedRows } = await import('../src/city/OuterParking.js');
+  const rows = parkedRows(ROADS);
+  assert.deepEqual(parkedRows(ROADS), rows, 'same street every visit');
+  assert.ok(rows.length > 1500 && rows.length < 6000, `${rows.length} scooters`);
+  for (const p of rows) {
+    assert.ok(Number.isFinite(p.x + p.z + p.yaw));
+    for (const r of ROADS) {
+      const half = r.width / 2 + 0.3;
+      const onRoad = r.x1 === r.x2
+        ? Math.abs(p.x - r.x1) < half && p.z > Math.min(r.z1, r.z2) && p.z < Math.max(r.z1, r.z2)
+        : Math.abs(p.z - r.z1) < half && p.x > Math.min(r.x1, r.x2) && p.x < Math.max(r.x1, r.x2);
+      assert.ok(!onRoad, `scooter on the road at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+    }
+  }
+});
