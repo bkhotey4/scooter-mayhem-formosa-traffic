@@ -4321,3 +4321,10 @@ body.touch-enabled .vehicle-interact-prompt { display: none; }
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch-enabled .polaroid-card { top: 84px; }
 }
+
+/* Round 6: a red light ahead borrows the guidance line and turns it red. */
+.delivery-guidance.guidance-alert { color: #ff8a80; font-weight: 800; }
+@media (orientation: landscape) and (max-height: 500px) {
+  /* On a phone the radio pill and a phone-call subtitle share the same strip; the subtitle wins. */
+  body.touch-enabled:has(.tut-subtitle:not(.hidden)) .radio-banner { opacity: 0; }
+}
