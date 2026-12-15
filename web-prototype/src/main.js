@@ -39,6 +39,9 @@ import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './gam
 import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
+import { signalPhase, crossedStopLine } from './city/real/RealMapData.js';
+
+const RED_LIGHT_FINE = 600;
 import { RIVAL_SPEAKER } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
@@ -506,6 +509,28 @@ class GameApp {
     this.refreshPauseQuickButtons?.();
   }
 
+  // Real-street signals: advance the lights and catch the rider running a red.
+  // The first one each shift is a warning, so a newcomer learns before paying.
+  updateRealSignals(dt) {
+    this.city.updateSignals(dt);
+    const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+    const p = this.controller.position, last = this.signalLastPos;
+    this.signalLastPos = { x: p.x, z: p.z };
+    this.redLightCooldown = Math.max(0, (this.redLightCooldown || 0) - dt);
+    if (onFoot || !last || this.redLightCooldown > 0 || this.gameMode.state !== 'DELIVERING' || Math.abs(this.controller.getSpeedKmH()) < 8) return;
+    for (const stop of this.cityData.signalStops) {
+      if (Math.abs(stop.x - p.x) + Math.abs(stop.z - p.z) > 40) continue;
+      // A light that only just turned red is let off.
+      if (stop.state !== 'RED' || signalPhase(stop, this.city.signalTime - 1.2).state !== 'RED') continue;
+      if (!crossedStopLine(stop, last.x, last.z, p.x, p.z)) continue;
+      this.redLightCooldown = 6;
+      this.redLightsRun = (this.redLightsRun || 0) + 1;
+      if (this.redLightsRun === 1) this.showOuterToast(`🚦 闖紅燈！這次先警告，下次罰 $${RED_LIGHT_FINE}`);
+      else this.traffic.onFineEvent?.('【科技執法：闖紅燈】', RED_LIGHT_FINE);
+      break;
+    }
+  }
+
   // Hidden shrines and police dispatcher lines: both only speak up when something happens.
   updateShrinesAndRadio(dt) {
     const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
@@ -741,7 +766,8 @@ class GameApp {
     this.outerTraffic = real
       ? new RealTraffic(this.scene, this.factory, {
           lanes: this.cityData.lanes, roads: this.city.map.ground, start: this.cityData.bobaShop,
-          isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z)
+          isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z),
+          signalStops: this.cityData.signalStops
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
@@ -1805,6 +1831,8 @@ class GameApp {
 
   // Where every shift begins: at the tea shop, facing +Z up the main avenue.
   shopStart() {
+    this.redLightsRun = 0; // a new shift starts with one red-light warning again
+    this.signalLastPos = null;
     return { x: this.cityData.bobaShop.x, z: this.cityData.bobaShop.z, heading: this.cityData.startHeading || 0 };
   }
 
@@ -3021,6 +3049,7 @@ class GameApp {
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
     if (active) this.updateShrinesAndRadio(dt);
+    if (active && this.cityData.real) this.updateRealSignals(dt);
     this.worldMap.update(active);
     // Keep the high-resolution shadow area around the player, not the whole map.
     // The light sits on the sun (or moon) side so shadows agree with the sky.
