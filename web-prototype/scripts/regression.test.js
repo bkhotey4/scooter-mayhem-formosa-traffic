@@ -5765,3 +5765,31 @@ test('the train ride swaps county exactly once, only while the screen is covered
   assert.equal(once.done, true);
   assert.equal(rideCaption('台北車站', '花蓮車站'), '台北車站 → 花蓮車站');
 });
+
+test('roadside shops are real shop units, cheap to draw, and stand off the carriageway', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { kerbsideX } = await import('../src/traffic/TrafficSystem.js');
+  const factory = new ModelFactory();
+  for (const make of ['createBarberShop', 'createScooterRepairShop', 'createHerbalTeaShop', 'createBreakfastShop', 'createFruitStall']) {
+    const shop = factory[make]();
+    let meshes = 0, tris = 0;
+    shop.traverse(o => {
+      if (!o.isMesh) return;
+      meshes++;
+      tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+    });
+    assert.ok(meshes <= 12, `${make} is at most 12 draw calls (${meshes})`);
+    assert.ok(tris < 9000, `${make} stays under 9,000 triangles (${tris})`);
+    const size = new THREE.Box3().setFromObject(shop).getSize(new THREE.Vector3());
+    assert.ok(size.x > 4 && size.x < 5.2 && size.y > 3.5 && size.y < 4.6, `${make} is one shop unit wide and one storey tall`);
+  }
+  // The back streets are 12 m wide (kerb at ±71) with buildings from ±75.
+  for (const x of [-65, 65]) {
+    const centre = Math.abs(kerbsideX(x));
+    assert.ok(centre - 1.9 > 71, 'the shop front is behind the kerb line');
+    assert.ok(centre + 1.4 <= 75.01, 'the back wall does not go into the buildings');
+  }
+  // The barber pole still spins: it is the same object the traffic system turns.
+  const barber = factory.createBarberShop();
+  assert.equal(barber.userData.barberPole, barber.getObjectByName('barberHelix'));
+});

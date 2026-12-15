@@ -1,0 +1,468 @@
+import * as THREE from 'three';
+import { paint, part, box, rod } from './StreetArt.js';
+import { cached } from './TrafficModels.js';
+import { bakePlain } from './SidewalkModels.js';
+
+// Roadside shops the rider can trigger: barber, scooter repair, herbal tea,
+// breakfast shop and fruit stall. Each is a real ground-floor shop unit
+// (tiled walls, terrazzo floor, sign fascia, striped awning, shutter box,
+// strip lights) with its trade laid out inside, facing +Z. Plain-coloured
+// parts are baked into two vertex-coloured meshes, so a shop costs a handful
+// of draw calls. Named parts that game code or tests look up stay separate.
+
+const W = 4.6, D = 2.8, H = 3.7, OPEN = 2.65;   // unit width, depth, height, height of the open front
+
+const cylGeo = (rt, rb, h, sides = 12) => cached(`shop-cyl${rt}/${rb}/${h}/${sides}`, () => new THREE.CylinderGeometry(rt, rb, h, sides));
+const ballGeo = (w = 7, h = 5) => cached(`shop-ball${w}/${h}`, () => new THREE.SphereGeometry(1, w, h));
+function cyl(parent, mat, rt, rb, h, x, y, z, sides = 12) { return part(parent, cylGeo(rt, rb, h, sides), mat, x, y, z); }
+function ball(parent, mat, x, y, z, rx, ry = rx, rz = rx, w = 7, h = 5) {
+  const m = part(parent, ballGeo(w, h), mat, x, y, z);
+  m.scale.set(rx, ry, rz);
+  return m;
+}
+function signMaterial(factory, key, ...args) {
+  const slot = `_shop_${key}`;
+  return factory[slot] || (factory[slot] = new THREE.MeshStandardMaterial({ map: factory.createTextTexture(...args), roughness: 0.55 }));
+}
+function board(parent, material, w, h, x, y, z, ry = 0) {
+  const m = part(parent, cached(`shop-plane${w}/${h}`, () => new THREE.PlaneGeometry(w, h)), material, x, y, z);
+  m.rotation.y = ry;
+  m.castShadow = false;
+  return m;
+}
+
+const steel = () => paint(0xc9d1d6, 0.28, 0.75);
+const chrome = () => paint(0xe8edf0, 0.16, 0.9);
+const dark = () => paint(0x23272b, 0.6);
+const white = () => paint(0xf3f1ea, 0.6);
+const rubber = () => paint(0x18181a, 0.9);
+const wood = () => paint(0x8a6548, 0.75);
+
+// The shop unit itself. `look`: wall / trim / floor colours, awning stripe pair, sign material.
+function shell(look) {
+  const g = new THREE.Group();
+  const wall = paint(look.wall, 0.8), trim = paint(look.trim ?? 0x6d7377, 0.6), floor = paint(look.floor ?? 0x9a9c97, 0.85);
+  const t = 0.14;
+  box(g, W, 0.1, D + 0.5, floor, 0, 0.05, 0.25);                               // floor slab runs out to the arcade edge
+  box(g, W, H, t, wall, 0, H / 2, -D / 2 + t / 2);                             // back wall
+  for (const s of [-1, 1]) {
+    box(g, t, H, D, wall, s * (W / 2 - t / 2), H / 2, 0);                      // party walls
+    box(g, 0.24, OPEN, 0.24, paint(look.pillar ?? 0xd9d6cc, 0.7), s * (W / 2 - 0.12), OPEN / 2, D / 2 - 0.12);   // front pillars
+    box(g, 0.26, 0.5, 0.26, trim, s * (W / 2 - 0.12), 0.25, D / 2 - 0.12);     // scuffed pillar base
+  }
+  box(g, W, 0.12, D, white(), 0, OPEN + 0.32, 0);                              // ceiling
+  box(g, W, H - OPEN, 0.2, wall, 0, (H + OPEN) / 2, D / 2 - 0.1);              // fascia
+  box(g, W - 0.5, 0.26, 0.3, trim, 0, OPEN - 0.02, D / 2 - 0.3);               // roller-shutter box
+  for (const s of [-1, 1]) box(g, 0.05, OPEN - 0.2, 0.07, trim, s * (W / 2 - 0.27), (OPEN - 0.2) / 2, D / 2 - 0.3);   // shutter rails
+  box(g, W + 0.1, 0.08, 0.3, trim, 0, H + 0.04, D / 2 - 0.1);                  // parapet cap
+  // Sign box with the shop name, lit from inside.
+  box(g, W - 0.3, 0.86, 0.16, paint(0xe9e6dc, 0.5), 0, (H + OPEN) / 2 + 0.02, D / 2 + 0.06);
+  board(g, look.sign, W - 0.42, 0.74, 0, (H + OPEN) / 2 + 0.02, D / 2 + 0.145);
+  // Striped canvas awning on a steel frame.
+  if (look.awning) {
+    const [a, b] = look.awning.map(c => paint(c, 0.85));
+    const n = 10, sw = (W - 0.2) / n, drop = 0.34, reach = 1.05;
+    const slope = Math.atan2(drop, reach), len = Math.hypot(drop, reach);
+    for (let i = 0; i < n; i++) {
+      const x = -W / 2 + 0.1 + sw * (i + 0.5), strip = box(g, sw, 0.025, len, i % 2 ? a : b, x, OPEN + 0.22 - drop / 2, D / 2 + reach / 2);
+      strip.rotation.x = slope;
+      box(g, sw, 0.16, 0.02, i % 2 ? a : b, x, OPEN + 0.22 - drop - 0.07, D / 2 + reach);   // valance
+    }
+    for (const s of [-1, 1]) rod(g, [s * (W / 2 - 0.15), OPEN - 0.3, D / 2], [s * (W / 2 - 0.15), OPEN + 0.22 - drop, D / 2 + reach], 0.018, steel());
+  }
+  // Strip lights and an air-conditioner on the roof.
+  for (const x of [-1.1, 1.1]) {
+    box(g, 1.2, 0.05, 0.12, white(), x, OPEN + 0.22, 0.1);
+    box(g, 1.16, 0.035, 0.05, paint(0xfffbe8, 0.3), x, OPEN + 0.185, 0.1);
+  }
+  box(g, 0.8, 0.52, 0.32, paint(0xdedad0, 0.6), W / 2 - 0.75, H + 0.34, -0.2);
+  box(g, 0.44, 0.36, 0.02, paint(0x8f9498, 0.7), W / 2 - 0.75, H + 0.34, -0.03);
+  box(g, 0.9, 0.06, 0.4, paint(0x6d7377, 0.6), W / 2 - 0.75, H + 0.05, -0.2);
+  return g;
+}
+
+function stool(g, x, z, colour = 0xc62828) {
+  const m = paint(colour, 0.5);
+  cyl(g, m, 0.15, 0.15, 0.03, x, 0.52, z, 10);
+  cyl(g, m, 0.12, 0.17, 0.42, x, 0.31, z, 8);
+}
+function crate(g, x, y, z, w, d, colour) {
+  const m = paint(colour, 0.7);
+  box(g, w, 0.05, d, m, x, y, z);
+  for (const s of [-1, 1]) {
+    box(g, w, 0.2, 0.03, m, x, y + 0.12, z + s * (d / 2 - 0.015));
+    box(g, 0.03, 0.2, d, m, x + s * (w / 2 - 0.015), y + 0.12, z);
+  }
+}
+function bottleRow(g, x0, x1, y, z, colours, step = 0.11) {
+  let i = 0;
+  for (let x = x0; x <= x1 + 1e-6; x += step, i++) {
+    const m = paint(colours[i % colours.length], 0.35);
+    cyl(g, m, 0.032, 0.036, 0.16, x, y + 0.08, z, 6);
+    cyl(g, white(), 0.015, 0.02, 0.05, x, y + 0.185, z, 6);
+  }
+}
+function finish(g, keep, type, name) {
+  bakePlain(g, keep);
+  g.name = name;
+  g.userData.type = type;
+  return g;
+}
+
+// 傳統男子理髮: mirrors, two reclining chairs, product shelf, checkered floor, spinning pole outside.
+export function createBarberShopModel(factory) {
+  const g = shell({ wall: 0xb9d4cc, trim: 0x54616b, floor: 0xcfd0c8, awning: [0xc62828, 0xf5f2e8], sign: signMaterial(factory, 'barber', '傳統男子理髮', '#ffffff', '#d32f2f', 32, '專業理容 修面刮鬍 電熱毛巾') });
+  // Checkered lino: dark tiles on the pale slab.
+  for (let ix = 0; ix < 8; ix++) for (let iz = 0; iz < 5; iz++) if ((ix + iz) % 2) box(g, 0.5, 0.012, 0.5, paint(0x3b4a52, 0.6), -1.75 + ix * 0.5, 0.106, -1.0 + iz * 0.5);
+  // Mirror wall with a shelf of tonics, and the two chairs facing it.
+  box(g, 3.6, 0.06, 0.34, paint(0x6b4a34, 0.6), 0, 0.92, -D / 2 + 0.31);
+  for (const x of [-0.95, 0.95]) {
+    box(g, 1.3, 1.35, 0.05, paint(0x5d4030, 0.6), x, 1.72, -D / 2 + 0.17);
+    box(g, 1.18, 1.23, 0.02, paint(0xcfe3ea, 0.08, 0.85), x, 1.72, -D / 2 + 0.2);
+    bottleRow(g, x - 0.4, x + 0.4, 0.95, -D / 2 + 0.3, [0x2e7d32, 0x1565c0, 0xf9a825, 0xb71c1c], 0.16);
+    // Chair: hydraulic base, seat, back, headrest, arms and footrest.
+    const c = new THREE.Group();
+    c.position.set(x, 0.1, -0.25);
+    c.rotation.y = Math.PI + (x > 0 ? 0.35 : -0.2);
+    cyl(c, chrome(), 0.3, 0.34, 0.05, 0, 0.025, 0, 16);
+    cyl(c, chrome(), 0.07, 0.09, 0.42, 0, 0.26, 0, 10);
+    const leather = paint(0x7b1f24, 0.45);
+    box(c, 0.56, 0.14, 0.56, leather, 0, 0.55, 0, 0.04);
+    const back = box(c, 0.54, 0.7, 0.12, leather, 0, 0.98, -0.3, 0.04); back.rotation.x = -0.14;
+    const headrest = box(c, 0.28, 0.16, 0.1, leather, 0, 1.44, -0.37, 0.03); headrest.rotation.x = -0.14;
+    for (const s of [-1, 1]) {
+      box(c, 0.07, 0.05, 0.46, chrome(), s * 0.31, 0.78, 0.0);
+      box(c, 0.05, 0.2, 0.05, chrome(), s * 0.31, 0.68, 0.18);
+    }
+    box(c, 0.4, 0.03, 0.2, chrome(), 0, 0.3, 0.46);
+    rod(c, [0, 0.5, 0.26], [0, 0.31, 0.44], 0.02, chrome());
+    g.add(c);
+  }
+  // Waiting bench with newspapers, towel steamer, wall clock and price list.
+  box(g, 0.4, 0.06, 1.3, wood(), W / 2 - 0.4, 0.5, 0.55);
+  for (const z of [0.0, 1.1]) box(g, 0.36, 0.4, 0.05, steel(), W / 2 - 0.4, 0.3, z);
+  box(g, 0.3, 0.02, 0.4, paint(0xe8e4d6, 0.8), W / 2 - 0.4, 0.545, 0.7);
+  box(g, 0.42, 0.5, 0.38, white(), -W / 2 + 0.4, 0.35, 0.7, 0.03);
+  box(g, 0.3, 0.2, 0.02, paint(0x2b3238, 0.3), -W / 2 + 0.4, 0.42, 0.9);
+  cyl(g, white(), 0.16, 0.16, 0.03, 0, 2.55, -D / 2 + 0.17, 16).rotation.x = Math.PI / 2;
+  board(g, signMaterial(factory, 'barberPrice', '洗剪 250', '#fff8e1', '#4e342e', 30, '修面 150 ・ 染髮 600 ・ 學生優待'), 0.02 + 0.9, 0.5, W / 2 - 0.15, 1.9, 0.3, -Math.PI / 2);
+
+  // Barber pole on the right-hand pillar: a striped helix that turns inside its caps.
+  const pole = new THREE.Group();
+  pole.name = 'barberPole';
+  pole.position.set(W / 2 - 0.12, 1.55, D / 2 + 0.14);
+  const helixGeo = cached('shop-barber-helix', () => {
+    const geo = new THREE.CylinderGeometry(0.085, 0.085, 0.7, 18, 14, true).toNonIndexed();
+    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+    const bands = [new THREE.Color(0xd32f2f), new THREE.Color(0xfafafa), new THREE.Color(0x1565c0), new THREE.Color(0xfafafa)];
+    for (let i = 0; i < pos.count; i += 3) {
+      // Colour whole triangles from their centre so the stripes stay crisp.
+      const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3, cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3, cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+      const turn = (Math.atan2(cz, cx) / (Math.PI * 2) + cy / 0.7 * 1.5 + 4) % 1;
+      const c = bands[Math.floor(turn * 4) % 4];
+      for (let k = 0; k < 3; k++) c.toArray(col, (i + k) * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return geo;
+  });
+  const helix = new THREE.Mesh(helixGeo, cached('shop-barber-helix-mat', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: 0x333333 })));
+  helix.name = 'barberHelix';
+  pole.add(helix);
+  const caps = new THREE.Group();
+  for (const s of [-1, 1]) {
+    cyl(caps, chrome(), 0.1, 0.1, 0.09, 0, s * 0.395, 0, 14);
+    ball(caps, chrome(), 0, s * 0.47, 0, 0.075, 0.06, 0.075, 10, 6);
+  }
+  box(caps, 0.05, 0.05, 0.14, chrome(), 0, 0.395, -0.1);
+  box(caps, 0.05, 0.05, 0.14, chrome(), 0, -0.395, -0.1);
+  bakePlain(caps);
+  pole.add(caps);
+  g.add(pole);
+  g.userData.barberPole = helix;
+  g.userData.barberHelix = helix;
+  return finish(g, [pole], 'barberShop', 'barberShop');
+}
+
+// A simple scooter up on the lift: enough shape to read as a customer's bike.
+function liftScooter(g, x, y, z, colour) {
+  const body = paint(colour, 0.35, 0.2), s = new THREE.Group();
+  s.position.set(x, y, z);
+  s.rotation.y = Math.PI / 2;
+  for (const wz of [0.62, -0.6]) {
+    const tyre = part(s, cached('shop-tyre', () => new THREE.TorusGeometry(0.2, 0.075, 6, 14)), rubber(), 0, 0.27, wz);
+    tyre.rotation.y = Math.PI / 2;
+    cyl(s, steel(), 0.13, 0.13, 0.09, 0, 0.27, wz, 10).rotation.z = Math.PI / 2;
+  }
+  box(s, 0.34, 0.1, 0.62, dark(), 0, 0.34, 0.02);                    // floorboard
+  box(s, 0.4, 0.34, 0.74, body, 0, 0.58, -0.5, 0.08);                // tail body
+  box(s, 0.34, 0.1, 0.66, dark(), 0, 0.8, -0.46, 0.04);              // seat
+  const shield = box(s, 0.42, 0.62, 0.12, body, 0, 0.66, 0.4, 0.05); shield.rotation.x = -0.25;
+  box(s, 0.36, 0.2, 0.2, body, 0, 1.02, 0.5, 0.06);                  // headlamp cowl
+  box(s, 0.2, 0.09, 0.02, paint(0xfff6d5, 0.2), 0, 1.02, 0.605);
+  rod(s, [-0.3, 1.1, 0.42], [0.3, 1.1, 0.42], 0.016, dark());
+  for (const sx of [-1, 1]) rod(s, [sx * 0.05, 0.28, 0.62], [sx * 0.05, 0.95, 0.46], 0.022, steel());
+  box(s, 0.3, 0.05, 0.3, body, 0, 0.5, 0.62, 0.02);                  // front fender
+  cyl(s, dark(), 0.055, 0.06, 0.46, 0.2, 0.36, -0.52, 8).rotation.x = Math.PI / 2;   // exhaust
+  g.add(s);
+}
+
+// 正大機車行: open garage with a scooter on the lift, tyres, tool chest, compressor and the emission-test sign.
+export function createScooterRepairShopModel(factory) {
+  const g = shell({ wall: 0xc8c4b6, trim: 0x4b5258, floor: 0x6d6f6c, pillar: 0xbdb9aa, awning: [0x1565c0, 0xf2f2ec], sign: signMaterial(factory, 'repair', '正大機車行', '#ffffff', '#0277bd', 32, '排氣定檢合格站 免費打氣 道路救援 大小保養') });
+  // Oil stains and the yellow bay outline.
+  for (const [x, z, r] of [[-0.6, 0.5, 0.35], [0.9, -0.2, 0.25], [-1.4, -0.5, 0.2]]) cyl(g, paint(0x3c3d3b, 0.5), r, r, 0.012, x, 0.106, z, 10);
+  for (const s of [-1, 1]) box(g, 0.06, 0.012, 1.9, paint(0xf2c230, 0.7), -0.55 + s * 0.6, 0.107, 0.2);
+
+  // Scissor lift with a scooter on it.
+  const lift = new THREE.Group();
+  lift.name = 'hydraulicLift';
+  lift.position.set(-0.55, 0.1, 0.15);
+  box(lift, 0.74, 0.06, 2.0, paint(0xc62828, 0.5, 0.3), 0, 0.5, 0);
+  box(lift, 0.8, 0.05, 2.1, paint(0x7a1d1d, 0.6, 0.3), 0, 0.025, 0);
+  for (const s of [-1, 1]) {
+    rod(lift, [s * 0.3, 0.05, -0.8], [s * 0.3, 0.47, 0.7], 0.03, steel());
+    rod(lift, [s * 0.3, 0.05, 0.8], [s * 0.3, 0.47, -0.7], 0.03, steel());
+  }
+  cyl(lift, chrome(), 0.035, 0.035, 0.6, 0, 0.26, 0.1, 8).rotation.x = 1.0;
+  const ramp = box(lift, 0.7, 0.04, 0.6, paint(0xc62828, 0.5, 0.3), 0, 0.27, 1.26); ramp.rotation.x = 0.82;
+  liftScooter(lift, 0, 0.53, 0, 0xf2f2f2);
+  bakePlain(lift);
+  g.add(lift);
+  g.userData.hydraulicLift = lift;
+
+  // Wall rack of new tyres.
+  const tireRack = new THREE.Group();
+  tireRack.name = 'tireRack';
+  tireRack.position.set(W / 2 - 0.42, 0.1, -0.35);
+  for (const y of [0.05, 0.95, 1.85]) box(tireRack, 0.5, 0.04, 1.7, steel(), 0, y, 0);
+  for (const z of [-0.83, 0.83]) for (const x of [-0.23, 0.23]) box(tireRack, 0.04, 1.9, 0.04, steel(), x, 0.95, z);
+  for (const y of [0.33, 1.23]) for (let i = 0; i < 6; i++) {
+    const tyre = part(tireRack, cached('shop-rack-tyre', () => new THREE.TorusGeometry(0.2, 0.07, 6, 14)), rubber(), 0, y, -0.68 + i * 0.27);
+    tyre.rotation.x = 0.12;
+  }
+  bakePlain(tireRack);
+  g.add(tireRack);
+  g.userData.tireRack = tireRack;
+
+  // Air hose reel under the fascia with a coiled hose hanging down.
+  const airReel = new THREE.Group();
+  airReel.name = 'airHoseReel';
+  airReel.position.set(1.0, OPEN - 0.42, D / 2 - 0.5);
+  cyl(airReel, paint(0xe65100, 0.5), 0.2, 0.2, 0.1, 0, 0, 0, 14).rotation.z = Math.PI / 2;
+  cyl(airReel, dark(), 0.15, 0.15, 0.13, 0, 0, 0, 12).rotation.z = Math.PI / 2;
+  box(airReel, 0.05, 0.3, 0.05, steel(), 0, 0.2, 0);
+  for (let i = 0; i < 7; i++) {
+    const coil = part(airReel, cached('shop-coil', () => new THREE.TorusGeometry(0.05, 0.012, 5, 10)), paint(0xf2c230, 0.6), 0, -0.24 - i * 0.07, 0);
+    coil.rotation.x = Math.PI / 2 - 0.25;
+  }
+  cyl(airReel, chrome(), 0.02, 0.02, 0.14, 0, -0.8, 0, 6);
+  bakePlain(airReel);
+  g.add(airReel);
+  g.userData.airReel = airReel;
+
+  // Tool chest, compressor, oil drum, oil shelf and a stack of worn tyres out front.
+  for (let i = 0; i < 4; i++) {
+    box(g, 0.72, 0.2, 0.44, paint(0xb71c1c, 0.4, 0.3), -W / 2 + 0.52, 0.22 + i * 0.21, -0.85);
+    box(g, 0.4, 0.025, 0.02, chrome(), -W / 2 + 0.52, 0.27 + i * 0.21, -0.62);
+  }
+  box(g, 0.76, 0.03, 0.48, dark(), -W / 2 + 0.52, 0.965, -0.85);
+  cyl(g, paint(0x1e5fa8, 0.5, 0.3), 0.2, 0.2, 0.7, 1.15, 0.36, -1.0, 12).rotation.z = Math.PI / 2;
+  box(g, 0.3, 0.22, 0.26, dark(), 1.15, 0.67, -1.0);
+  for (const x of [0.9, 1.4]) box(g, 0.04, 0.16, 0.3, dark(), x, 0.18, -1.0);
+  cyl(g, paint(0x2e5d34, 0.6, 0.2), 0.25, 0.25, 0.8, 0.25, 0.5, -1.05, 12);
+  cyl(g, paint(0x8f9498, 0.4, 0.6), 0.26, 0.26, 0.03, 0.25, 0.905, -1.05, 12);
+  box(g, 1.5, 0.04, 0.22, steel(), -0.4, 1.9, -D / 2 + 0.25);
+  bottleRow(g, -1.05, 0.25, 1.92, -D / 2 + 0.25, [0xf2c230, 0x1565c0, 0xc62828, 0x2e7d32], 0.13);
+  for (let i = 0; i < 4; i++) {
+    const tyre = part(g, cached('shop-rack-tyre', () => new THREE.TorusGeometry(0.2, 0.07, 6, 14)), rubber(), -W / 2 + 0.42, 0.17 + i * 0.14, D / 2 + 0.38);
+    tyre.rotation.x = Math.PI / 2;
+  }
+  // Hanging belts, the emission-test board on the pillar and the green lamp.
+  for (let i = 0; i < 5; i++) {
+    const belt = part(g, cached('shop-belt', () => new THREE.TorusGeometry(0.16, 0.012, 4, 14)), rubber(), -1.6 + i * 0.16, 2.2, -D / 2 + 0.2);
+    belt.scale.set(0.5, 1.6, 1);
+  }
+  board(g, signMaterial(factory, 'epa', '排氣定檢站', '#ffffff', '#2e7d32', 28, 'EPA QUALIFIED STATION'), 0.9, 0.56, -W / 2 + 0.12, 1.75, D / 2 + 0.03);
+  return finish(g, [lift, tireRack, airReel], 'scooterRepairShop', 'scooterRepairShop');
+}
+
+// 萬華百年青草茶: steel counter with tea urns, brass cauldron, herb bundles under the eaves, jars and drawers behind.
+export function createHerbalTeaShopModel(factory) {
+  const g = shell({ wall: 0xd8cfb4, trim: 0x4e3b2a, floor: 0x8f8d84, pillar: 0x5a4632, awning: [0x1b5e20, 0xf3f0e4], sign: signMaterial(factory, 'herbal', '萬華百年青草茶', '#ffffff', '#1b5e20', 32, '退火生津 苦茶仙草 百草茶 生津止渴') });
+  // Counter along the front with four tea urns and stacked cups.
+  box(g, 3.0, 0.9, 0.7, paint(0x6b4a34, 0.7), -0.55, 0.55, D / 2 - 0.5);
+  box(g, 3.06, 0.04, 0.76, steel(), -0.55, 1.02, D / 2 - 0.5);
+  [0x5d4037, 0x33691e, 0x3e2723, 0x827717].forEach((tea, i) => {
+    const x = -1.7 + i * 0.62;
+    cyl(g, steel(), 0.2, 0.2, 0.5, x, 1.3, D / 2 - 0.55, 14);
+    cyl(g, steel(), 0.21, 0.21, 0.03, x, 1.56, D / 2 - 0.55, 14);
+    ball(g, dark(), x, 1.6, D / 2 - 0.55, 0.04);
+    cyl(g, chrome(), 0.02, 0.02, 0.1, x, 1.13, D / 2 - 0.33, 6).rotation.x = Math.PI / 2;
+    box(g, 0.26, 0.14, 0.01, paint(tea, 0.6), x, 1.36, D / 2 - 0.345);
+  });
+  for (let i = 0; i < 3; i++) cyl(g, paint(0xf7f4ea, 0.4), 0.05, 0.04, 0.26, 0.55 + i * 0.13, 1.17, D / 2 - 0.35, 8);
+  // Brass cauldron on a gas ring beside the counter.
+  const cauldron = new THREE.Group();
+  cauldron.name = 'teaCauldron';
+  cauldron.position.set(1.5, 0.1, D / 2 - 0.55);
+  const brass = paint(0xb8862f, 0.3, 0.8);
+  cyl(cauldron, dark(), 0.3, 0.34, 0.4, 0, 0.2, 0, 12);
+  ball(cauldron, brass, 0, 0.78, 0, 0.42, 0.38, 0.42, 14, 8);
+  cyl(cauldron, brass, 0.36, 0.4, 0.06, 0, 1.08, 0, 14);
+  cyl(cauldron, paint(0x3b2a12, 0.4), 0.33, 0.33, 0.02, 0, 1.1, 0, 14);
+  for (const s of [-1, 1]) {
+    const handle = part(cauldron, cached('shop-handle', () => new THREE.TorusGeometry(0.09, 0.02, 5, 10)), brass, s * 0.44, 0.92, 0);
+    handle.rotation.y = Math.PI / 2;
+  }
+  rod(cauldron, [0.1, 1.1, 0.05], [0.42, 1.5, 0.2], 0.015, wood());     // ladle
+  bakePlain(cauldron);
+  g.add(cauldron);
+  g.userData.teaCauldron = cauldron;
+  // Herb drawers and glass jars on the back wall.
+  box(g, 3.4, 1.1, 0.4, paint(0x5a3d28, 0.7), -0.4, 0.65, -D / 2 + 0.34);
+  for (let ix = 0; ix < 8; ix++) for (let iy = 0; iy < 3; iy++) {
+    box(g, 0.36, 0.3, 0.02, paint(0x7a5638, 0.7), -1.87 + ix * 0.42, 0.3 + iy * 0.34, -D / 2 + 0.55);
+    ball(g, brass, -1.87 + ix * 0.42, 0.3 + iy * 0.34, -D / 2 + 0.57, 0.022, 0.022, 0.022, 5, 4);
+  }
+  for (const y of [1.55, 2.05]) {
+    box(g, 3.4, 0.04, 0.3, wood(), -0.4, y, -D / 2 + 0.3);
+    for (let i = 0; i < 9; i++) {
+      const x = -1.95 + i * 0.39, herb = [0x6b7f3a, 0x8a6d3b, 0x4f6b2e, 0xa58a4a, 0x7d4b2a][(i + (y > 2 ? 2 : 0)) % 5];
+      cyl(g, paint(herb, 0.7), 0.11, 0.11, 0.26, x, y + 0.15, -D / 2 + 0.3, 8);
+      cyl(g, paint(0xb71c1c, 0.5), 0.115, 0.115, 0.04, x, y + 0.3, -D / 2 + 0.3, 8);
+    }
+  }
+  // Dried herb bundles hanging along the front, and sacks by the wall.
+  for (let i = 0; i < 9; i++) {
+    const x = -1.9 + i * 0.46, len = 0.42 + (i % 3) * 0.08;
+    const bundle = part(g, cached(`shop-bundle${len}`, () => new THREE.ConeGeometry(0.11, len, 6)), paint([0x6f7d35, 0x8b7a3c, 0x556b2f][i % 3], 0.9), x, OPEN - 0.3 - len / 2, D / 2 - 0.42);
+    bundle.rotation.z = (i % 2 ? 0.08 : -0.06);
+    rod(g, [x, OPEN - 0.3, D / 2 - 0.42], [x, OPEN - 0.14, D / 2 - 0.42], 0.006, wood());
+  }
+  rod(g, [-2.05, OPEN - 0.3, D / 2 - 0.42], [2.05, OPEN - 0.3, D / 2 - 0.42], 0.012, steel());
+  for (const [x, z] of [[1.75, -0.6], [1.45, -0.95]]) {
+    ball(g, paint(0xb59b6a, 0.95), x, 0.4, z, 0.3, 0.32, 0.26, 8, 6);
+    cyl(g, paint(0x6b7f3a, 0.9), 0.2, 0.22, 0.04, x, 0.7, z, 8);
+  }
+  stool(g, 1.0, D / 2 + 0.25, 0x1565c0);
+  return finish(g, [cauldron], 'herbalTeaShop', 'herbalTeaShop');
+}
+
+// 永和豆漿大王: griddle cart at the front, soy milk urn, steamer baskets, tables and stools inside.
+export function createBreakfastShopModel(factory) {
+  const g = shell({ wall: 0xf1e7c6, trim: 0x8a8d8f, floor: 0xb1aea2, awning: [0xf2c230, 0xc62828], sign: signMaterial(factory, 'breakfast', '永和豆漿大王', '#d32f2f', '#ffffff', 32, '傳統早點 燒餅油條 招牌大冰奶') });
+  // Steel cooking counter across the left of the front.
+  box(g, 2.7, 0.86, 0.75, steel(), -0.8, 0.53, D / 2 - 0.45);
+  box(g, 2.76, 0.04, 0.8, steel(), -0.8, 0.98, D / 2 - 0.45);
+  box(g, 2.7, 0.5, 0.02, paint(0xb7d7e8, 0.1, 0.3), -0.8, 1.4, D / 2 - 0.08);      // sneeze guard
+  for (const x of [-2.1, 0.5]) box(g, 0.03, 0.55, 0.03, steel(), x, 1.3, D / 2 - 0.08);
+  // Griddle with egg pancakes and a turnip cake row.
+  box(g, 1.1, 0.06, 0.6, dark(), -0.55, 1.03, D / 2 - 0.5);
+  for (const dx of [-0.3, 0.05]) cyl(g, paint(0xf2c15a, 0.6), 0.16, 0.16, 0.02, -0.55 + dx, 1.07, D / 2 - 0.5, 12);
+  for (let i = 0; i < 3; i++) box(g, 0.1, 0.03, 0.16, paint(0xf3ead2, 0.7), -0.2 + i * 0.12, 1.075, D / 2 - 0.5);
+  // Soy milk urn.
+  const urn = new THREE.Group();
+  urn.name = 'soyMilkCauldron';
+  urn.position.set(-1.7, 1.0, D / 2 - 0.5);
+  cyl(urn, steel(), 0.3, 0.27, 0.56, 0, 0.28, 0, 16);
+  cyl(urn, steel(), 0.31, 0.31, 0.03, 0, 0.575, 0, 16);
+  ball(urn, dark(), 0, 0.61, 0, 0.04);
+  for (const s of [-1, 1]) box(urn, 0.05, 0.03, 0.12, dark(), s * 0.32, 0.45, 0);
+  bakePlain(urn);
+  g.add(urn);
+  // Bamboo steamers of buns, and the fried dough rack.
+  for (let i = 0; i < 3; i++) {
+    cyl(g, paint(0xc9a66b, 0.8), 0.27, 0.27, 0.13, 0.2, 1.07 + i * 0.14, D / 2 - 0.5, 14);
+    cyl(g, paint(0x9a7a45, 0.8), 0.275, 0.275, 0.02, 0.2, 1.135 + i * 0.14, D / 2 - 0.5, 14);
+  }
+  ball(g, paint(0xc9a66b, 0.8), 0.2, 1.45, D / 2 - 0.5, 0.27, 0.07, 0.27, 12, 4);
+  box(g, 0.5, 0.02, 0.3, steel(), -1.15, 1.05, D / 2 - 0.62);
+  for (let i = 0; i < 4; i++) cyl(g, paint(0xd9a441, 0.7), 0.028, 0.028, 0.42, -1.3 + i * 0.1, 1.09, D / 2 - 0.62, 6).rotation.x = Math.PI / 2;
+  // The big iced milk tea on the counter.
+  const cup = new THREE.Group();
+  cup.name = 'icedMilkTeaCup';
+  cup.position.set(-0.95, 1.14, D / 2 - 0.22);
+  cyl(cup, paint(0xd7b58a, 0.4), 0.075, 0.058, 0.26, 0, 0, 0, 12);
+  cyl(cup, white(), 0.078, 0.078, 0.015, 0, 0.135, 0, 12);
+  const straw = cyl(cup, paint(0xd32f2f, 0.5), 0.009, 0.009, 0.3, 0.015, 0.17, 0, 5); straw.rotation.z = 0.2;
+  bakePlain(cup);
+  g.add(cup);
+  // Folding tables with red stools, a drinks fridge and the menu board.
+  for (const [x, z] of [[1.25, 0.35], [1.25, -0.75]]) {
+    box(g, 0.75, 0.03, 0.75, paint(0xe9e6de, 0.4), x, 0.82, z);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) rod(g, [x + sx * 0.3, 0.1, z + sz * 0.3], [x + sx * 0.3, 0.81, z + sz * 0.3], 0.016, steel());
+    stool(g, x - 0.62, z); stool(g, x + 0.1, z + 0.56);
+    cyl(g, paint(0xb71c1c, 0.5), 0.035, 0.035, 0.12, x + 0.2, 0.9, z - 0.2, 6);     // chilli sauce
+    cyl(g, paint(0x3e2723, 0.4), 0.03, 0.03, 0.13, x + 0.12, 0.9, z - 0.24, 6);      // soy paste
+    box(g, 0.12, 0.1, 0.12, steel(), x - 0.2, 0.89, z - 0.2);                         // chopstick holder
+  }
+  box(g, 0.75, 1.75, 0.6, white(), -1.6, 0.975, -D / 2 + 0.45, 0.03);
+  box(g, 0.62, 1.2, 0.02, paint(0x9fc8d8, 0.1, 0.3), -1.6, 1.1, -D / 2 + 0.76);
+  for (let i = 0; i < 3; i++) bottleRow(g, -1.83, -1.37, 0.6 + i * 0.38, -D / 2 + 0.66, [0xf5f5f5, 0x8d6e63, 0xfbc02d], 0.115);
+  board(g, signMaterial(factory, 'breakfastMenu', '蛋餅 30 豆漿 20', '#fff8e1', '#b71c1c', 26, '燒餅油條 45 ・ 飯糰 40 ・ 大冰奶 25'), 2.2, 0.8, 0.3, 2.0, -D / 2 + 0.16);
+  return finish(g, [urn, cup], 'breakfastShop', 'breakfastShop');
+}
+
+function pineapple(g, x, y, z) {
+  ball(g, paint(0xd9a21f, 0.8), x, y + 0.14, z, 0.1, 0.14, 0.1, 7, 5);
+  part(g, cached('shop-pine-top', () => new THREE.ConeGeometry(0.07, 0.2, 5)), paint(0x3f7d2c, 0.8), x, y + 0.36, z);
+}
+
+// 台灣產地青果行: stepped crates of fruit spilling onto the arcade, hanging bananas, scale, and the watermelon pile.
+export function createFruitStallModel(factory) {
+  const g = shell({ wall: 0xe3dcc4, trim: 0x5a5f58, floor: 0x9d9b90, awning: [0x2e7d32, 0xf4f1e6], sign: signMaterial(factory, 'fruit', '台灣產地青果行', '#2e7d32', '#ffffff', 32, '花蓮大西瓜 關廟金鑽鳳梨') });
+  // Three-step display running out past the pillars.
+  const kinds = [[0xf28c1e, 0.075], [0xc62828, 0.07], [0x9ccc3c, 0.08], [0xf2d13a, 0.065], [0x7b1fa2, 0.055], [0xef9a4a, 0.08]];
+  for (let row = 0; row < 3; row++) {
+    const y = 0.38 + row * 0.3, z = D / 2 + 0.3 - row * 0.52;
+    box(g, 2.5, 0.04, 0.5, wood(), -0.95, y, z);
+    for (const x of [-2.1, 0.2]) box(g, 0.06, y - 0.1, 0.46, wood(), x, (y + 0.1) / 2, z);
+    for (let c = 0; c < 4; c++) {
+      const x = -1.86 + c * 0.61, [colour, r] = kinds[(row * 4 + c) % kinds.length];
+      crate(g, x, y + 0.045, z, 0.56, 0.44, [0x1e88e5, 0xe53935, 0xfdd835, 0x43a047][(row + c) % 4]);
+      if ((row * 4 + c) % 5 === 3) { for (let i = 0; i < 4; i++) pineapple(g, x - 0.15 + (i % 2) * 0.3, y + 0.08, z - 0.1 + Math.floor(i / 2) * 0.2); continue; }
+      const m = paint(colour, 0.55);
+      for (let ix = 0; ix < 3; ix++) for (let iz = 0; iz < 2; iz++) ball(g, m, x - 0.17 + ix * 0.17, y + 0.15, z - 0.09 + iz * 0.18, r, r * 0.95, r, 6, 4);
+      for (let ix = 0; ix < 2; ix++) ball(g, m, x - 0.085 + ix * 0.17, y + 0.26, z, r, r * 0.95, r, 6, 4);
+    }
+  }
+  // Bananas and net bags of oranges hanging from a rail.
+  rod(g, [-2.0, OPEN - 0.25, D / 2 - 0.25], [2.0, OPEN - 0.25, D / 2 - 0.25], 0.012, steel());
+  for (let i = 0; i < 6; i++) {
+    const x = -1.8 + i * 0.5;
+    rod(g, [x, OPEN - 0.25, D / 2 - 0.25], [x, OPEN - 0.42, D / 2 - 0.25], 0.006, wood());
+    if (i % 2) { ball(g, paint(0xf28c1e, 0.7), x, OPEN - 0.62, D / 2 - 0.25, 0.12, 0.2, 0.12, 7, 5); continue; }
+    for (let b = 0; b < 5; b++) {
+      const banana = part(g, cached('shop-banana', () => new THREE.TorusGeometry(0.14, 0.028, 4, 6, 1.9)), paint(0xf2d13a, 0.6), x - 0.1 + b * 0.05, OPEN - 0.5, D / 2 - 0.25);
+      banana.rotation.set(0, Math.PI / 2 + (b - 2) * 0.22, -2.5);
+    }
+  }
+  // Counter with a hanging scale, a cash tin and cut-fruit boxes.
+  box(g, 1.2, 0.85, 0.55, paint(0x5d7f6a, 0.6), 1.45, 0.52, -0.3);
+  box(g, 1.26, 0.04, 0.6, steel(), 1.45, 0.96, -0.3);
+  cyl(g, paint(0xe53935, 0.5), 0.14, 0.14, 0.1, 1.2, 1.8, -0.3, 12).rotation.x = Math.PI / 2;
+  cyl(g, white(), 0.12, 0.12, 0.105, 1.2, 1.8, -0.3, 12).rotation.x = Math.PI / 2;
+  rod(g, [1.2, 1.94, -0.3], [1.2, OPEN + 0.26, -0.3], 0.008, steel());
+  cyl(g, steel(), 0.17, 0.1, 0.07, 1.2, 1.5, -0.3, 10);
+  for (const s of [-1, 1]) rod(g, [1.2 + s * 0.1, 1.7, -0.3], [1.2 + s * 0.15, 1.53, -0.3], 0.004, steel());
+  box(g, 0.22, 0.12, 0.16, paint(0x2e7d32, 0.5, 0.3), 1.8, 1.04, -0.3);
+  for (let i = 0; i < 3; i++) box(g, 0.2, 0.07, 0.14, paint([0xe53935, 0xf2d13a, 0x7cb342][i], 0.4), 1.2 + i * 0.22, 1.015, -0.12);
+  // Cardboard boxes stacked at the back.
+  for (const [x, y, z] of [[-1.5, 0.3, -0.95], [-0.9, 0.3, -1.0], [-1.2, 0.72, -0.98], [0.0, 0.3, -1.0]]) box(g, 0.56, 0.4, 0.42, paint(0xb08a5a, 0.9), x, y, z);
+  // Watermelon pile on a pallet at the kerb side: the cushion riders bounce off.
+  const melons = new THREE.Group();
+  melons.name = 'watermelonPyramid';
+  melons.position.set(0.9, 0.1, D / 2 + 0.2);
+  box(melons, 1.3, 0.1, 1.0, wood(), 0, 0.05, 0);
+  const rind = paint(0x1f6b2a, 0.45), stripe = paint(0x0f3d18, 0.45);
+  const layers = [[[-0.42, -0.26], [0, -0.26], [0.42, -0.26], [-0.42, 0.26], [0, 0.26], [0.42, 0.26]], [[-0.21, 0], [0.21, 0]], [[0, 0]]];
+  layers.forEach((layer, li) => layer.forEach(([x, z], i) => {
+    const m = ball(melons, (li + i) % 2 ? rind : stripe, x, 0.3 + li * 0.3, z, 0.24, 0.2, 0.2, 10, 6);
+    m.rotation.y = i * 0.7;
+  }));
+  ball(melons, paint(0xe53935, 0.5), 0.5, 0.2, 0.52, 0.2, 0.2, 0.03, 10, 6);        // a cut half shows the red
+  bakePlain(melons);
+  g.add(melons);
+  g.userData.watermelonBumper = melons;
+  return finish(g, [melons], 'fruitStall', 'fruitStall');
+}

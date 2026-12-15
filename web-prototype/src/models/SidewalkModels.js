@@ -16,7 +16,7 @@ const GLOSS = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.
 // Merge every plain-coloured mesh under `root` into at most two meshes (matte
 // and glossy), colours baked per vertex. Subtrees in `skip`, hidden meshes and
 // textured or unlit materials are left alone.
-function bake(root, skip = []) {
+export function bakePlain(root, skip = []) {
   const skipped = new Set();
   for (const s of skip) s.traverse(o => skipped.add(o));
   root.updateWorldMatrix(true, true);
@@ -86,7 +86,7 @@ export function createPigeonModel() {
   bill.scale.y = 0.75;
   ell(head, paint(0xf3f1ea, 0.7), 0, 0.003, 0.036, 0.01, 0.007, 0.009, 6, 4);     // cere
   for (const s of [-1, 1]) ell(head, eye, s * 0.027, 0.008, 0.016, 0.008, 0.008, 0.006, 6, 4);
-  bake(head);
+  bakePlain(head);
   pigeon.add(head);
 
   const wings = [-1, 1].map(s => {
@@ -99,11 +99,11 @@ export function createPigeonModel() {
     for (const z of [-0.045, -0.078]) box(fold, 0.066, 0.005, 0.011, dark, s * 0.046, 0.008, z);
     ell(fold, dark, s * 0.05, 0, -0.112, 0.026, 0.008, 0.028, 8, 4);
     wing.add(fold);
-    bake(wing);
+    bakePlain(wing);
     pigeon.add(wing);
     return wing;
   });
-  bake(pigeon, [head, ...wings]);
+  bakePlain(pigeon, [head, ...wings]);
   pigeon.userData = { head, wingL: wings[0], wingR: wings[1] };
   return pigeon;
 }
@@ -178,7 +178,7 @@ export function createStreetHogModel(factory, type = 0) {
     cyl(group, soil, 0.19, 0.19, 0.02, 0.35, 0.39, 0, 14);
     snakePlant(group, 0.35, 0.4, 0, 0.45);
   }
-  return bake(group);
+  return bakePlain(group);
 }
 
 function snakePlant(parent, x, y, z, height) {
