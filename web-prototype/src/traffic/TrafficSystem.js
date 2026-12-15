@@ -1,6 +1,12 @@
 // TrafficSystem.js - Chaotic Taiwanese Traffic Events & AI Spawner
 import * as THREE from 'three';
 
+// Roadside shops on the 12 m back streets (x = ±65) stand against the building line
+// (x = ±75), clear of the carriageway. The rider triggers them from the near lane.
+const SHOP_SETBACK = 8.5;
+export const kerbsideX = x => x + Math.sign(x) * SHOP_SETBACK;
+const passingPoint = cfg => new THREE.Vector3(cfg.x + Math.sign(cfg.x) * 3.2, 0, cfg.z);
+
 export class TrafficSystem {
   constructor(scene, modelFactory, soundManager) {
     this.scene = scene;
@@ -149,6 +155,54 @@ export class TrafficSystem {
     this.intersectionCheckers = [];
     this.airPitstopPos = null;
     this.sobrietyStationPos = null;
+  }
+
+  // Moves a street actor forward by `dist`. On the original avenue that is
+  // straight down z (wrapping at the far end); on a real district the actor has
+  // a `rail` (see putOnRails) and follows its lane round the corners.
+  // sway: { base, offset } sideways position (the avenue's x). Returns the
+  // heading the actor faces: 0 on the avenue.
+  rideAlong(e, pos, dist, sway = null, wrap = true) {
+    const r = e.rail;
+    if (!r) {
+      pos.z += dist;
+      if (wrap && pos.z > 175) pos.z = -175;
+      if (sway) pos.x = sway.base + sway.offset;
+      return 0;
+    }
+    const p = this.advanceRail(r, dist);
+    // Right of travel is positive here; the avenue's +x was the rider's left.
+    const off = (r.side || 0) - (sway ? sway.offset : 0);
+    pos.x = p.x - p.dz * off;
+    pos.z = p.z + p.dx * off;
+    return p.heading;
+  }
+
+  // Real districts: give the moving actors (grandmas, garbage trucks, rival
+  // riders, gas scooters, cardboard tricycles, the Mazu procession) a lane to
+  // follow. `lanes` are RealTraffic's linked lanes; advanceRail is its helper.
+  putOnRails(lanes, advanceRail) {
+    this.advanceRail = advanceRail;
+    const pick = (kinds, minWidth, i) => {
+      const fit = lanes.filter(l => kinds.includes(l.road.kind) && l.road.w >= minWidth && l.len > 80);
+      return fit.length ? fit[(i * 7 + 3) % fit.length] : null;
+    };
+    const plans = [
+      [this.grandmas, ['tertiary', 'residential'], 6, 0.8],
+      [this.garbageTrucks, ['tertiary', 'residential'], 7, 0],
+      [this.rivalMonkeys, ['primary', 'secondary'], 9, 0],
+      [this.gasScooters, ['tertiary', 'residential'], 6, 0.6],
+      [this.tricycles, ['residential', 'living_street', 'service', 'tertiary'], 5, 0.5],
+      [this.pinkSupercars, ['primary'], 12, 0]
+    ];
+    const rails = [];
+    plans.forEach(([list, kinds, minWidth, side], k) => list.forEach((e, i) => {
+      const lane = pick(kinds, minWidth, i * 3 + k);
+      if (!lane) return;
+      e.rail = { lane, s: lane.len * (0.15 + ((i * 37 + k * 11) % 70) / 100), side, minWidth, speed: 0, length: 2 };
+      rails.push(e.rail);
+    }));
+    return rails;
   }
 
   // Police for a real-street district: `chase` (traffic/RealChase.js) drives the
@@ -1040,13 +1094,13 @@ export class TrafficSystem {
     ];
     bfConfigs.forEach((cfg, idx) => {
       const shop = this.factory.createBreakfastShop();
-      shop.position.set(cfg.x, 0, cfg.z);
+      shop.position.set(kerbsideX(cfg.x), 0, cfg.z);
       shop.rotation.y = cfg.rotY;
       this.scene.add(shop);
       this.breakfastShops.push({
         id: `breakfast_${idx}`,
         mesh: shop,
-        pos: shop.position,
+        pos: passingPoint(cfg),
         cooldown: 0
       });
     });
@@ -1075,7 +1129,7 @@ export class TrafficSystem {
     ];
     fruitConfigs.forEach((cfg, idx) => {
       const fs = this.factory.createFruitStall();
-      fs.position.set(cfg.x, 0, cfg.z);
+      fs.position.set(kerbsideX(cfg.x), 0, cfg.z);
       fs.rotation.y = cfg.rotY;
       this.scene.add(fs);
       this.fruitStalls.push({
@@ -1094,13 +1148,13 @@ export class TrafficSystem {
     ];
     barberConfigs.forEach((cfg, idx) => {
       const shop = this.factory.createBarberShop();
-      shop.position.set(cfg.x, 0, cfg.z);
+      shop.position.set(kerbsideX(cfg.x), 0, cfg.z);
       shop.rotation.y = cfg.rotY;
       this.scene.add(shop);
       this.barberShops.push({
         id: `barber_${idx}`,
         mesh: shop,
-        pos: shop.position,
+        pos: passingPoint(cfg),
         pole: shop.userData.barberPole,
         cooldown: 0
       });
@@ -1163,13 +1217,13 @@ export class TrafficSystem {
     ];
     herbalConfigs.forEach((cfg, idx) => {
       const shop = this.factory.createHerbalTeaShop();
-      shop.position.set(cfg.x, 0, cfg.z);
+      shop.position.set(kerbsideX(cfg.x), 0, cfg.z);
       shop.rotation.y = cfg.rotY;
       this.scene.add(shop);
       this.herbalTeaShops.push({
         id: `herbal_${idx}`,
         mesh: shop,
-        pos: shop.position,
+        pos: passingPoint(cfg),
         cooldown: 0
       });
     });
@@ -1794,6 +1848,12 @@ export class TrafficSystem {
         this.sound?.speak('少年欸！借過啦！我要左轉！');
       }
 
+      if (g.rail) {
+        // Real streets: she follows her lane and swerves left across it, then drifts back.
+        g.cut = THREE.MathUtils.lerp(g.cut || 0, g.cutLeft ? 3.2 : 0, dt * (g.cutLeft ? 2.0 : 0.8));
+        const heading = this.rideAlong(g, g.mesh.position, g.speed * dt, { base: 0, offset: g.cut });
+        g.mesh.rotation.y = heading + (g.cutLeft && g.cut < 2.8 ? 0.55 : 0);
+      } else {
       if (g.cutLeft) {
         // Turn sharply left while right blinker is blinking!
         g.mesh.rotation.y = THREE.MathUtils.lerp(g.mesh.rotation.y, Math.PI * 0.45, dt * 2.0);
@@ -1805,6 +1865,7 @@ export class TrafficSystem {
       const forward = new THREE.Vector3(Math.sin(g.mesh.rotation.y), 0, Math.cos(g.mesh.rotation.y));
       g.mesh.position.addScaledVector(forward, g.speed * dt);
       if (g.mesh.position.z > 175) g.mesh.position.z = -175;
+      }
 
       // Collision with player
       if (dist < 1.35) {
@@ -2075,7 +2136,8 @@ export class TrafficSystem {
       }
 
       // Slowly pedal forward along road
-      t.mesh.position.z += t.speed * dt;
+      const tricycleHeading = this.rideAlong(t, t.mesh.position, t.speed * dt, null, false);
+      if (t.rail) t.mesh.rotation.y = tricycleHeading;
       t.pos.copy(t.mesh.position);
 
       const dist = t.pos.distanceTo(playerPos);
@@ -2509,9 +2571,9 @@ export class TrafficSystem {
       if (gt.beaconR) gt.beaconR.visible = !bOn;
 
       // Slow crawl forward
-      gt.pos.z += gt.speed * dt;
-      if (gt.pos.z > 175) gt.pos.z = -175;
+      const garbageHeading = this.rideAlong(gt, gt.pos, gt.speed * dt);
       gt.mesh.position.copy(gt.pos);
+      if (gt.rail) gt.mesh.rotation.y = garbageHeading;
 
       const targetRing = gt.mesh.getObjectByName('trashTargetRing');
       if (targetRing) targetRing.rotation.z += dt * 3.2;
@@ -2594,16 +2656,16 @@ export class TrafficSystem {
       const speedMult = rm.stunTimer > 0 ? 0.45 : 1.0;
 
       // Fast weaving forward (slows down and wobbles when intimidated by horn!)
-      rm.pos.z += rm.speed * speedMult * dt;
-      rm.pos.x = rm.laneX + Math.sin(rm.swayTimer) * 2.2 + (rm.stunTimer > 0 ? Math.sin(rm.swayTimer * 6) * 0.65 : 0);
+      const rivalHeading = this.rideAlong(rm, rm.pos, rm.speed * speedMult * dt,
+        { base: rm.laneX, offset: Math.sin(rm.swayTimer) * (rm.rail ? 1.2 : 2.2) + (rm.stunTimer > 0 ? Math.sin(rm.swayTimer * 6) * 0.65 : 0) }, false);
       rm.mesh.position.copy(rm.pos);
-      rm.mesh.rotation.y = Math.sin(rm.swayTimer) * 0.18;
+      rm.mesh.rotation.y = rivalHeading + Math.sin(rm.swayTimer) * 0.18;
       rm.mesh.rotation.z = rm.stunTimer > 0 ? Math.sin(rm.swayTimer * 8) * 0.22 : -Math.cos(rm.swayTimer) * 0.14;
 
       const crown = rm.mesh.getObjectByName('rivalCrownBeacon');
       if (crown) crown.rotation.y += dt * 4.2;
 
-      if (rm.pos.z > 175) rm.pos.z = -175;
+      if (!rm.rail && rm.pos.z > 175) rm.pos.z = -175;
 
       const dist = rm.pos.distanceTo(playerPos);
 
@@ -2819,9 +2881,9 @@ export class TrafficSystem {
 
     // 22.10. Update Gas Cylinder Motorcycles & Gas Master Uncle (瓦斯行阿伯載鋼瓶機車)
     this.gasScooters.forEach(gs => {
-      gs.pos.z += gs.speed * dt;
-      if (gs.pos.z > 175) gs.pos.z = -175;
+      const gasHeading = this.rideAlong(gs, gs.pos, gs.speed * dt);
       gs.mesh.position.copy(gs.pos);
+      if (gs.rail) gs.mesh.rotation.y = gasHeading;
 
       const dist = gs.pos.distanceTo(playerPos);
       const isHonking = Boolean(playerController.keys['h'] || playerController.hornPressed);
@@ -3062,11 +3124,9 @@ export class TrafficSystem {
     // 23. Update Pink Supercar Mazu Procession (大甲/白沙屯媽祖「粉紅超跑」神轎隊伍)
     this.pinkSupercars.forEach(mazu => {
       mazu.swayTimer += dt * 5.0;
-      mazu.pos.z += mazu.speed * dt;
-      mazu.pos.x = mazu.baseX + Math.sin(mazu.swayTimer) * 1.8;
-      if (mazu.pos.z > 175) mazu.pos.z = -175;
+      const mazuHeading = this.rideAlong(mazu, mazu.pos, mazu.speed * dt, { base: mazu.baseX, offset: Math.sin(mazu.swayTimer) * (mazu.rail ? 0.9 : 1.8) });
       mazu.mesh.position.copy(mazu.pos);
-      mazu.mesh.rotation.y = Math.sin(mazu.swayTimer) * 0.22;
+      mazu.mesh.rotation.y = mazuHeading + Math.sin(mazu.swayTimer) * 0.22;
       if (mazu.halo) mazu.halo.rotation.z += dt * 3.5;
 
       const dist = mazu.pos.distanceTo(playerPos);
@@ -3947,7 +4007,7 @@ export class TrafficSystem {
       if (fs.cooldown > 0) fs.cooldown -= dt;
 
       // Watermelon pyramid offset in world space
-      const bumperLocal = new THREE.Vector3(0.9, 0, 0.5);
+      const bumperLocal = new THREE.Vector3(0.9, 0, 1.6);   // the melon pile at the kerb edge of the stall
       const bumperWorld = bumperLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), fs.rotY).add(fs.pos);
       const bDist = playerPos.distanceTo(bumperWorld);
 

@@ -5,11 +5,11 @@ import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
   drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
   groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES,
-  placeStreetEvents, eventSegment, STREET_EVENTS
+  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
-import { laneBlocks } from '../src/traffic/RealTraffic.js';
+import { laneBlocks, linkLanes, advanceRail } from '../src/traffic/RealTraffic.js';
 import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from '../src/city/real/RealStory.js';
 import { storyPlaces } from '../src/game/CountyPlaces.js';
 import { QUEST_SCRIPT } from '../src/game/StoryScript.js';
@@ -386,4 +386,38 @@ test('story: the racer keeps to the right of the street route and finishes on ti
   assert.ok(Math.abs(b.x - 50) < 0.01 && Math.abs(b.z - 101.6) < 0.01);
   const end = pacerOnRoute(path, 3);
   assert.ok(Math.abs(end.x - 100) < 0.01, 'stops at the finish');
+});
+
+test('movers: every moving actor gets a spawn record at the start', () => {
+  const segs = movingActorSegments({ x: 12, z: -7 });
+  assert.equal(segs.length, Object.values(MOVING_ACTORS).reduce((a, b) => a + b, 0));
+  assert.equal(segs.filter(s => s.hasGrandma).length, MOVING_ACTORS.grandma);
+  assert.ok(segs.filter(s => s.hasGarbageTruck).every(s => s.garbageX === 12 && s.garbageZ === -7));
+  assert.equal(new Set(segs).size, segs.length, 'records are separate objects');
+});
+
+test('movers: a rail follows the real lanes round corners and stays on the carriageway', () => {
+  const lanes = linkLanes(drivingLanes(map.ground).filter(l => l.road.len >= 40));
+  const grid = new Grid(map.bounds, 1);
+  const roadMask = rasterRoads(map.ground, grid);
+  const inMap = p => p.x > map.bounds.minX + 4 && p.x < map.bounds.maxX - 4 && p.z > map.bounds.minZ + 4 && p.z < map.bounds.maxZ - 4;
+  let seed = 7; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const kind of ['primary', 'tertiary', 'residential']) {
+    const lane = lanes.find(l => l.road.kind === kind && l.len > 80);
+    assert.ok(lane, kind + ' lane to start on');
+    const rail = { lane, s: 10, minWidth: 5 }, roads = new Set();
+    let off = 0, steps = 0, jumps = 0, last = lanePoint(lane, 10);
+    for (let i = 0; i < 4000; i++) {
+      const p = advanceRail(rail, 0.5, random);
+      assert.ok(rail.s >= 0 && rail.s <= rail.lane.len, 'stays within its lane');
+      assert.ok(rail.lane.road.w >= 5 || rail.lane === lane, 'keeps to streets wide enough');
+      if (Math.hypot(p.x - last.x, p.z - last.z) > 14) jumps++;
+      last = p; roads.add(rail.lane);
+      if (!inMap(p)) continue;
+      steps++; if (!grid.at(roadMask, p.x, p.z)) off++;
+    }
+    assert.ok(off <= steps * 0.01, `${kind}: ${off} of ${steps} steps off the road`);
+    if (kind !== 'primary') assert.ok(roads.size >= 2, kind + ': carries on into another lane'); // the avenue's one-way carriageways just loop
+    assert.ok(jumps <= 40, `${kind}: ${jumps} jumps`);
+  }
 });

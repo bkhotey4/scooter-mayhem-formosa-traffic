@@ -32,7 +32,7 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { TrainRide, rideCaption } from './game/TrainRide.js';
+import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { ShopVisit, counterMenu } from './game/ShopVisit.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
 import { footInput } from './game/TaiwanSandboxSystem.js';
@@ -43,9 +43,9 @@ import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS } from './city/OuterDistricts.js';
 import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
 import { RealDistrictCity } from './city/real/RealDistrict.js';
-import { RealTraffic } from './traffic/RealTraffic.js';
+import { RealTraffic, advanceRail } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
-import { signalPhase, crossedStopLine, eventSegment } from './city/real/RealMapData.js';
+import { signalPhase, crossedStopLine, eventSegment, movingActorSegments } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
@@ -858,7 +858,8 @@ class GameApp {
     this.controller.keys = {};
     this.controller.speed = 0;
     this.sound?.updateEngine(0, false);
-    this.sound?.playStationChime?.();
+    if (this.sound?.playTrainRide) this.sound.playTrainRide(TRAIN_RIDE_SECONDS);
+    else this.sound?.playStationChime?.();
     const el = this.trainRideEl;
     el.querySelector('.train-ride-route').textContent = rideCaption(stationName(countyPlaces(from).city), stationName(countyPlaces(cid).city));
     el.querySelector('.train-ride-next').textContent = `下一站　${COUNTIES[cid].name}`;
@@ -958,6 +959,8 @@ class GameApp {
       // The street events that work anywhere (parked vans, potholes, stalls, the
       // snitch...) are placed along the real roads; the moving parades wait.
       this.traffic.spawnRealEvents(this.cityData.streetEvents.map(eventSegment).filter(Boolean));
+      // The moving ones are spawned at the start and put on their lanes once traffic exists.
+      this.traffic.spawnSegmentEvents(movingActorSegments(this.cityData.bobaShop));
       this.flattenTrafficModels();
     } else {
       this.traffic.spawnTrafficGrid(this.cityData.segments);
@@ -975,6 +978,7 @@ class GameApp {
           obstacles: this.cityData.streetEvents.filter(e => e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)).map(e => ({ x: e.x, z: e.z, r: 1.1 }))
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
+    if (real) this.outerTraffic.guests = this.traffic.putOnRails(this.outerTraffic.lanes, advanceRail);
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     const outerCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     if (!real) {
@@ -1560,12 +1564,14 @@ class GameApp {
         this.shiftStartLevel = this.career.level.level;
       }
       if (this.selectedMode !== 'practice') {
-        if (this.cityData.real || TaiwanSandboxSystem.hasCompletedPrologue()) {
+        if (TaiwanSandboxSystem.hasCompletedPrologue()) {
           this.taiwanSandbox?.startOnScooter();
           // Ming's $500 is a one-time gift now that the wallet persists.
           if (!this.career.starterCash) this.gameMode.totalEarnings += 500;
         } else {
-          this.taiwanSandbox?.initPrologue();
+          // Real districts start wherever their shop is; the avenue keeps its own spot.
+          if (this.cityData.real) this.taiwanSandbox?.initPrologue(this.shopStart(), (x, z) => !!this.cityData.isBuilding?.(x, z));
+          else this.taiwanSandbox?.initPrologue();
         }
         this.career.starterCash = true;
         this.saveCareer();

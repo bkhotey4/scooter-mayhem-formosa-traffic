@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
-import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, storeTalk, storeGreeting, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, LEOPARD_REMATCH, LEOPARD_REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, compassWord, storeTalk, storeGreeting, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { pacerOnRoute } from './RoutePlanner.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
@@ -294,7 +294,10 @@ export class TaiwanSandboxSystem {
     });
     this.taxiPassengerLocations.length = this.taxiPassengers.length;
     this.taxiDestinations = layout.taxi.destinations.map(d => ({ pos: new THREE.Vector3(d.x, 0, d.z), name: d.name }));
-    this.setStoryPlaces({ ...this.storyPlaces, ...layout.places, roads: { ...this.storyPlaces.roads, ...layout.places.roads } });
+    // Which way each run points here and how much longer its clock is, for the script's words.
+    const heading = {}, timeScale = {};
+    for (const q of this.quests) { heading[q.id] = compassWord(q.pos, q.targetPos); timeScale[q.id] = q.timeScale || 1; }
+    this.setStoryPlaces({ ...this.storyPlaces, ...layout.places, roads: { ...this.storyPlaces.roads, ...layout.places.roads }, real: true, heading, timeScale });
   }
 
   // Remove the quest givers, walk-in shops and taxi fares from the world.
@@ -717,8 +720,9 @@ export class TaiwanSandboxSystem {
       this.nameStores();
       return;
     }
-    const r = REMATCH(this.storyPlaces, quest.rematchRound);
-    Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: Math.round(r.timeLimit * (quest.timeScale || 1)), rewardMoney: REMATCH_REWARD, repeatable: true });
+    const abao = quest.id === 'leopard_race';
+    const r = (abao ? LEOPARD_REMATCH : REMATCH)(this.storyPlaces, quest.rematchRound);
+    Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: Math.round(r.timeLimit * (quest.timeScale || 1)), rewardMoney: abao ? LEOPARD_REMATCH_REWARD : REMATCH_REWARD, repeatable: true });
   }
 
   // Ah-Qiang on the road during his race: a purple rival scooter that rides
@@ -845,7 +849,9 @@ export class TaiwanSandboxSystem {
     this.taxiDestinations?.forEach((d, i) => { d.name = names[i]; });
   }
 
-  initPrologue() {
+  // `start` is where the shift begins ({ x, z, heading }); `blocked(x, z)` says
+  // where the walker cannot stand (real districts pass their buildings).
+  initPrologue(start = { x: 0, z: -138, heading: 0 }, blocked = null) {
     // The opening is just "hop on and ride": the scooter is already unlocked and
     // parked right beside the player, so there is no key to fetch first.
     this.prologueActive = true;
@@ -853,8 +859,9 @@ export class TaiwanSandboxSystem {
     this.scooterLocked = false;
 
     // Park scooter at boba shop
-    const scooterPos = new THREE.Vector3(0, 0, -138);
-    this.controller.reset(scooterPos.x, scooterPos.z, 0);
+    const scooterPos = new THREE.Vector3(start.x, 0, start.z);
+    const h = start.heading || 0, fx = Math.sin(h), fz = Math.cos(h);
+    this.controller.reset(scooterPos.x, scooterPos.z, h);
 
     // Put player on foot on the sidewalk next to the scooter
     this.dismountToOnFoot();
@@ -864,7 +871,10 @@ export class TaiwanSandboxSystem {
       this.controller.mesh.visible = true;
     }
     // Stand right beside the scooter, facing it, so [F] works straight away.
-    this.footPos.set(-1.5, 0, -135.5);
+    // A step ahead and to the kerb side; if that is inside a wall, the other side, else right in front.
+    const spots = [-1.5, 1.5, 0].map(side => ({ x: start.x + fx * 2.5 + fz * side, z: start.z + fz * 2.5 - fx * side }));
+    const spot = spots.find(sp => !blocked?.(sp.x, sp.z)) || spots[2];
+    this.footPos.set(spot.x, 0, spot.z);
     this.footHeading = Math.atan2(scooterPos.x - this.footPos.x, scooterPos.z - this.footPos.z);
     this.footRider.position.copy(this.footPos);
     this.footRider.rotation.y = this.footHeading;
@@ -1758,7 +1768,7 @@ export class TaiwanSandboxSystem {
       quest.arcStep = (quest.arcStep || 0) + 1;
       this.onXiaomeiArc?.(quest.arcStep);
       this.applyRematch(quest);
-    } else if (quest.id === 'strong_race' || quest.id === 'xiaomei_betelnut') {
+    } else if (quest.id === 'strong_race' || quest.id === 'xiaomei_betelnut' || quest.id === 'leopard_race') {
       quest.rematchRound = (quest.rematchRound || 0) + 1;
       this.applyRematch(quest);
     }

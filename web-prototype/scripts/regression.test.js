@@ -5827,6 +5827,34 @@ test('the train ride swaps county exactly once, only while the screen is covered
   assert.equal(rideCaption('台北車站', '花蓮車站'), '台北車站 → 花蓮車站');
 });
 
+test('roadside shops are real shop units, cheap to draw, and stand off the carriageway', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { kerbsideX } = await import('../src/traffic/TrafficSystem.js');
+  const factory = new ModelFactory();
+  for (const make of ['createBarberShop', 'createScooterRepairShop', 'createHerbalTeaShop', 'createBreakfastShop', 'createFruitStall']) {
+    const shop = factory[make]();
+    let meshes = 0, tris = 0;
+    shop.traverse(o => {
+      if (!o.isMesh) return;
+      meshes++;
+      tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+    });
+    assert.ok(meshes <= 12, `${make} is at most 12 draw calls (${meshes})`);
+    assert.ok(tris < 9000, `${make} stays under 9,000 triangles (${tris})`);
+    const size = new THREE.Box3().setFromObject(shop).getSize(new THREE.Vector3());
+    assert.ok(size.x > 4 && size.x < 5.2 && size.y > 3.5 && size.y < 4.6, `${make} is one shop unit wide and one storey tall`);
+  }
+  // The back streets are 12 m wide (kerb at ±71) with buildings from ±75.
+  for (const x of [-65, 65]) {
+    const centre = Math.abs(kerbsideX(x));
+    assert.ok(centre - 1.9 > 71, 'the shop front is behind the kerb line');
+    assert.ok(centre + 1.4 <= 75.01, 'the back wall does not go into the buildings');
+  }
+  // The barber pole still spins: it is the same object the traffic system turns.
+  const barber = factory.createBarberShop();
+  assert.equal(barber.userData.barberPole, barber.getObjectByName('barberHelix'));
+});
+
 test('store clerks: county names, story and weather greetings, thanks and the empty-wallet line', async () => {
   const { STORE_TALK, storeTalk, storeGreeting } = await import('../src/game/StoryScript.js');
   const { storyPlaces } = await import('../src/game/CountyPlaces.js');
@@ -5875,6 +5903,50 @@ test('store clerks: county names, story and weather greetings, thanks and the em
   assert.match(stand.name, /檳榔/);
 });
 
+test('A-Bao comes back alone for southbound rematches on a shorter clock', async () => {
+  const { LEOPARD_REMATCH, LEOPARD_REMATCH_REWARD, leopardClock, runChatterLine, afterChatLines } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+  assert.deepEqual([1, 2, 3, 4, 9].map(leopardClock), [56, 52, 48, 44, 44]);
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(id);
+    const all = [1, 2, 3, 4, 5].map(r => LEOPARD_REMATCH(p, r)).concat(afterChatLines('leopard_race', p, {}));
+    assert.doesNotMatch(JSON.stringify(all), /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+  }
+  const p = storyPlaces('YILAN');
+  assert.notEqual(LEOPARD_REMATCH(p, 1).win, LEOPARD_REMATCH(p, 2).win, 'he says something new each time');
+  assert.equal(LEOPARD_REMATCH(p, 9).dialogue, LEOPARD_REMATCH(p, 4).dialogue.replace('44', '44'));
+
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, null);
+  sb.showActionToast = () => {}; sb.speakVoice = () => {};
+  const bao = sb.quests.find(q => q.id === 'leopard_race');
+  for (const id of ['strong_race', 'guoshi_wolf', 'crew_convoy']) sb.quests.find(q => q.id === id).completed = true;
+  const target = bao.targetPos;
+  sb.completeQuest(bao);
+  assert.equal(bao.completed, true, 'the story still counts the first win');
+  assert.equal(bao.repeatable, true);
+  assert.equal(bao.timeLimit, 56);
+  assert.equal(bao.rewardMoney, LEOPARD_REMATCH_REWARD);
+  assert.equal(bao.targetPos, target, 'same road south');
+  assert.ok(bao.race, 'he still rides it');
+  assert.match(bao.dialogue, /一個人，不算違約/);
+  assert.match(runChatterLine(bao, sb.storyPlaces, 'mid').text, /練過了/);
+  sb.completeQuest(bao);
+  assert.equal(bao.timeLimit, 52);
+
+  // A save from before rematches existed (round 0) still gets him back.
+  const store = { v: JSON.stringify({ chapter: 7, next: 'ch5_ring', quests: { strong_race: 1, guoshi_wolf: 0, crew_convoy: 0, leopard_race: 0 } }), getItem() { return this.v; }, setItem(k, v) { this.v = v; }, removeItem() { this.v = null; } };
+  const sb2 = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, null);
+  new StoryDirector({ sandbox: sb2, gameMode: { ordersCompleted: 0, state: 'IDLE' }, storage: store });
+  const bao2 = sb2.quests.find(q => q.id === 'leopard_race');
+  assert.equal(bao2.repeatable, true);
+  assert.equal(bao2.timeLimit, 56);
+  sb2.resetQuests();
+  assert.equal(bao2.timeLimit, 60);
+  assert.equal(bao2.repeatable, false);
+});
+
 // --- Found shrines on the area map ---
 test('the map only learns about shrines the player has already found', async () => {
   const { ShrineHunt, SHRINES } = await import('../src/game/HiddenShrines.js');
@@ -5886,6 +5958,57 @@ test('the map only learns about shrines the player has already found', async () 
   const map = fs.readFileSync(new URL('../src/game/WorldMap.js', import.meta.url), 'utf8');
   assert.ok(map.includes('mapShrines'), 'the map draws found shrines');
   assert.ok(!map.includes('SHRINES'), 'the map must not read the full shrine list');
+});
+
+test('direction words and clocks in the script follow the map the story is on', async () => {
+  const { QUEST_SCRIPT, LEOPARD_REMATCH, REMATCH, XIAOMEI_ARC, questHint, REAL_HINTS, compassWord, way, secs } = await import('../src/game/StoryScript.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+  assert.equal(compassWord({ x: 0, z: 0 }, { x: 0, z: -50 }), '北');
+  assert.equal(compassWord({ x: 0, z: 0 }, { x: 80, z: 30 }), '東');
+  assert.equal(compassWord({ x: 0, z: 0 }, { x: -80, z: 30 }), '西');
+  assert.equal(compassWord({ x: 0, z: 0 }, { x: 10, z: 30 }), '南');
+
+  // The avenue: unchanged words.
+  const p = storyPlaces('TAIPEI');
+  assert.match(QUEST_SCRIPT.leopard_race(p).dialogue, /一路往南.*60 秒/);
+  assert.match(QUEST_SCRIPT.leopard_race(p).target, /南端/);
+  assert.match(QUEST_SCRIPT.ming_tea(p).dialogue, /65 秒內到/);
+  assert.match(questHint('guoshi_wolf', p, 2), /右轉/);
+  assert.equal(REMATCH(p, 1).timeLimit, 46);
+
+  // A real district: the race runs east and every clock is longer.
+  const real = { ...p, real: true, heading: { leopard_race: '東' }, timeScale: { leopard_race: 1.5, ming_tea: 2, strong_race: 1.5, xiaomei_betelnut: 2 } };
+  assert.equal(way(real, 'leopard_race', '南'), '東');
+  assert.equal(secs(real, 'ming_tea', 65), 130);
+  const bao = QUEST_SCRIPT.leopard_race(real);
+  assert.match(bao.dialogue, /一路往東.*90 秒/);
+  assert.doesNotMatch(JSON.stringify([bao, LEOPARD_REMATCH(real, 1), LEOPARD_REMATCH(real, 2)]), /往南|南端/);
+  assert.match(LEOPARD_REMATCH(real, 1).dialogue, /84 秒/);
+  assert.equal(LEOPARD_REMATCH(real, 1).timeLimit, 56, 'the sandbox scales the clock itself');
+  assert.match(REMATCH(real, 1).dialogue, /69 秒/);
+  assert.match(XIAOMEI_ARC(real, 0).dialogue, /150 秒內到/);
+  assert.equal(questHint('guoshi_wolf', real, 2), REAL_HINTS.run);
+  assert.equal(questHint('leopard_race', real, 2, { race: {} }), REAL_HINTS.race);
+  assert.equal(questHint('guoshi_wolf', real, 1), null);
+
+  // The sandbox works the words out from where the quests really are.
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, null);
+  const quests = Object.fromEntries(sb.quests.map(q => [q.id, { pos: { x: q.pos.x, z: q.pos.z }, target: { x: q.targetPos.x, z: q.targetPos.z } }]));
+  quests.leopard_race = { pos: { x: -100, z: 20 }, target: { x: 300, z: 25 } };
+  sb.useRealStreets({ quests, arc: {}, shops: [], taxi: { pickups: [], destinations: [] }, places: { town: '東區', roads: {} } });
+  const q = sb.quests.find(x => x.id === 'leopard_race');
+  assert.equal(sb.storyPlaces.heading.leopard_race, '東');
+  assert.match(q.dialogue, new RegExp(`一路往東.*${q.timeLimit} 秒`), 'the dialog names the clock the run really has');
+
+  // The prologue starts wherever the shift does, clear of walls.
+  sb.showActionToast = () => {}; sb.speakVoice = () => {};
+  sb.initPrologue({ x: 40, z: 10, heading: Math.PI / 2 }, (x, z) => z > 10);
+  assert.equal(sb.prologueActive, true);
+  assert.ok(Math.hypot(sb.parkedScooterPos.x - 40, sb.parkedScooterPos.z - 10) < 0.01);
+  assert.ok(sb.footPos.z <= 10 && Math.hypot(sb.footPos.x - 40, sb.footPos.z - 10) < 3.5, 'beside the scooter, not in the wall');
+  sb.initPrologue();
+  assert.ok(Math.hypot(sb.footPos.x + 1.5, sb.footPos.z + 135.5) < 0.01, 'the avenue opening is where it was');
 });
 
 // --- Walk-in convenience store ---
