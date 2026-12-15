@@ -180,3 +180,40 @@ test('Audio pass 12: viewing-deck sound starts and stops cleanly', async () => {
   assert.ok(stopped.includes('noise') && stopped.includes('osc'));
   s.stopDeck(); // second call is a no-op
 });
+
+test('Audio pass 13: the soundtrack alternates between two tunes', async () => {
+  const { SONGS, SONG_BARS, songIndex, CityPopBGM } = await import('../src/audio/CityPopBGM.js');
+  assert.equal(SONGS.length, 2);
+  assert.deepEqual([0, SONG_BARS - 1, SONG_BARS, 2 * SONG_BARS, 3 * SONG_BARS + 5].map(songIndex), [0, 0, 1, 0, 1]);
+  for (const song of SONGS) {
+    for (const part of [song.verse, song.bridge]) {
+      assert.equal(part.length, 8, `${song.name}: eight two-bar chords per 16-bar block`);
+      for (const c of part) {
+        assert.ok(c.root >= 33 && c.root <= 48, 'bass roots stay in the bass register');
+        assert.equal(c.chord.length, 4);
+        for (const n of c.chord) assert.ok(n >= 48 && n <= 66, 'chord voicing stays in the middle');
+      }
+    }
+    for (const hook of [song.hook, song.hookB]) {
+      assert.ok(hook.length >= 8);
+      for (const [pos, note] of hook) assert.ok(pos >= 0 && pos < 32 && note >= 67 && note <= 86, `${song.name} hook note in range`);
+    }
+    assert.equal(song.bass.length, 8);
+    assert.ok(song.stabs.every(p => p >= 0 && p < 8));
+    assert.ok(song.chase.every(i => song.verse[i]));
+  }
+  assert.notDeepEqual(SONGS[0].verse.map(c => c.root), SONGS[1].verse.map(c => c.root), 'the tunes really differ');
+
+  // Every step of both tunes at every intensity schedules without touching a missing chord.
+  const played = { bass: 0, keys: 0, lead: 0 };
+  const bgm = new CityPopBGM(null, null, null);
+  for (const m of ['kick', 'snare', 'hat', 'tom', 'crash', 'bell']) bgm[m] = () => {};
+  bgm.bass = f => { assert.ok(Number.isFinite(f) && f > 20); played.bass++; };
+  bgm.keys = notes => { assert.equal(notes.length, 4); played.keys++; };
+  bgm.lead = f => { assert.ok(Number.isFinite(f) && f > 100); played.lead++; };
+  for (let lvl = 0; lvl <= 3; lvl++) {
+    bgm.intensity = lvl;
+    for (let step = 0; step < 2 * SONG_BARS * 8; step++) bgm.playStep(step, step * 0.3, 0.3);
+  }
+  assert.ok(played.bass > 1000 && played.keys > 500 && played.lead > 200);
+});

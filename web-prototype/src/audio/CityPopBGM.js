@@ -87,6 +87,49 @@ const HOOK_B = [
   [16, 81], [19, 84], [20, 81], [26, 79], [28, 77], [30, 74]
 ];
 
+// Second tune, "night market": A minor, busier off-beat comping and a walking bass.
+// Am7 - Am7 - Fmaj7 - G6, then Am7 - Am7 - Dm7 - E7sus.
+const VERSE_2 = [
+  { root: 45, chord: [52, 55, 57, 60] },
+  { root: 45, chord: [52, 55, 57, 60] },
+  { root: 41, chord: [52, 53, 57, 60] },
+  { root: 43, chord: [50, 52, 55, 59] },
+  { root: 45, chord: [52, 55, 57, 60] },
+  { root: 45, chord: [52, 55, 57, 60] },
+  { root: 38, chord: [50, 53, 57, 60] },
+  { root: 40, chord: [50, 52, 57, 59] }
+];
+// Fmaj7 - G6 - Em7 - Am7, then Fmaj7 - G6 - Am7 - E7sus.
+const BRIDGE_2 = [
+  { root: 41, chord: [52, 53, 57, 60] },
+  { root: 43, chord: [50, 52, 55, 59] },
+  { root: 40, chord: [50, 52, 55, 59] },
+  { root: 45, chord: [52, 55, 57, 60] },
+  { root: 41, chord: [52, 53, 57, 60] },
+  { root: 43, chord: [50, 52, 55, 59] },
+  { root: 45, chord: [52, 55, 57, 60] },
+  { root: 40, chord: [50, 52, 57, 59] }
+];
+const HOOK_2 = [
+  [0, 69], [2, 72], [3, 74], [5, 76], [8, 74], [10, 72], [12, 69],
+  [16, 76], [18, 79], [19, 76], [22, 74], [24, 72], [26, 74], [28, 69]
+];
+const HOOK_2B = [
+  [0, 76], [4, 79], [6, 81], [8, 79], [12, 76], [14, 74],
+  [16, 72], [20, 74], [22, 76], [24, 81], [28, 79]
+];
+
+// The soundtrack alternates between these, one full 64-bar form each.
+// `chase` = the two verse chords a pursuit vamps on.
+export const SONGS = [
+  { name: 'city pop', verse: PROGRESSION, bridge: BRIDGE, hook: HOOK, hookB: HOOK_B, bass: BASS, stabs: STABS, chase: [2, 3] },
+  { name: 'night market', verse: VERSE_2, bridge: BRIDGE_2, hook: HOOK_2, hookB: HOOK_2B, bass: [0, null, 0, 7, null, 12, 10, 7], stabs: [1, 4, 7], chase: [0, 3] }
+];
+export function songIndex(bar) {
+  const n = Math.floor(Math.floor(bar) / SONG_BARS);
+  return ((n % SONGS.length) + SONGS.length) % SONGS.length;
+}
+
 export class CityPopBGM {
   constructor(ctx, destination, noiseBuffer) {
     this.ctx = ctx;
@@ -153,10 +196,11 @@ export class CityPopBGM {
     const lvl = this.intensity;
     const mood = MOOD[this.mood];
     const song = songSection(bar);
-    // Pursuits stay on a tense two-chord vamp (Dm7 / C) instead of the full progression.
+    const tune = SONGS[songIndex(bar)];
+    // Pursuits stay on a tense two-chord vamp instead of the full progression.
     const section = lvl === 3
-      ? PROGRESSION[(Math.floor(bar / 2) % 2) ? 3 : 2]
-      : (song.name === 'B' ? BRIDGE : PROGRESSION)[song.chordIndex];
+      ? tune.verse[tune.chase[Math.floor(bar / 2) % 2]]
+      : (song.name === 'B' ? tune.bridge : tune.verse)[song.chordIndex];
     const swing = barStep % 2 === 1 ? STEP * (lvl >= 2 ? 0.04 : mood.swing) : 0;
     const tt = t + swing;
     // The first half of the bridge thins out so the last verse lands harder.
@@ -183,7 +227,7 @@ export class CityPopBGM {
     else if (barStep === 7 && bar % 4 === 3 && !fill) this.hat(tt + STEP * 0.5, 0.012 * mood.hat);
 
     // Bass
-    const b = (lvl === 3 ? BASS_CHASE : BASS)[barStep];
+    const b = (lvl === 3 ? BASS_CHASE : tune.bass)[barStep];
     if (b !== null && !(quiet && barStep % 4 !== 0)) {
       this.bass(midi(section.root + b), tt, STEP * (quiet ? 3 : barStep === 0 && lvl < 3 ? 1.6 : 0.85));
     }
@@ -191,14 +235,14 @@ export class CityPopBGM {
     // Electric-piano stabs (sustained pads while cruising and in the quiet half of the bridge)
     if (lvl === 0 || quiet) {
       if (barStep === 0) this.keys(section.chord, tt, STEP * 7, mood.keysCut);
-    } else if (STABS.includes(barStep)) {
-      this.keys(section.chord, tt, barStep === 0 ? 0.55 : 0.28, mood.keysCut + (lvl >= 2 ? 800 : 0));
+    } else if (tune.stabs.includes(barStep)) {
+      this.keys(section.chord, tt, barStep === tune.stabs[0] ? 0.55 : 0.28, mood.keysCut + (lvl >= 2 ? 800 : 0));
     }
 
     // Hook: on the blocks that carry it, or every bar when time is short; none in pursuits.
     if (lvl !== 3 && (song.hook || lvl === 2)) {
       const idx = (song.inBlock % 4) * 8 + barStep;
-      for (const [pos, note] of (song.name === 'B' ? HOOK_B : HOOK)) {
+      for (const [pos, note] of (song.name === 'B' ? tune.hookB : tune.hook)) {
         if (pos !== idx) continue;
         this.lead(midi(note), tt, STEP * (song.name === 'B' ? 2.4 : 1.6));
         if (song.bell) this.bell(midi(note + 12), tt, STEP * 2);
