@@ -1198,6 +1198,14 @@ class GameApp {
     this.leftStack.append(this.orderTypeEl);
     document.getElementById('hud-container')?.appendChild(this.leftStack);
     this.gameMode.onOrderReceived = (order) => this.showOrderCardPopup(order);
+    // Order clocks follow the street distance: from the rider (or the previous stop) to the drop.
+    this.gameMode.routeMeters = (to, from = null) => {
+      const start = from || this.controller.position;
+      const a = { x: start.x, z: start.z }, b = { x: to.x, z: to.z };
+      let path = null;
+      try { path = this.cityData ? this.streetPlanner().plan(a, b) : null; } catch (_) { path = null; }
+      return path ? pathLength(path) : Math.hypot(b.x - a.x, b.z - a.z) * 1.35;
+    };
     this.streetLife = new StreetLife(this.scene, this.factory, this.gameMode);
     if (real) this.streetLife.useRealStreets(this.cityData);
     this.worldMap = new WorldMap(this);

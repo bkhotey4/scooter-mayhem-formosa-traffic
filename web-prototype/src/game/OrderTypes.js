@@ -8,6 +8,16 @@ export const ORDER_TYPES = {
   rival: { id: 'rival', badge: '🏁', label: '搶單', time: 65, bonus: 400, desc: '對手外送員也接了這單，先到先贏 +$400' }
 };
 
+// Seconds on the clock for an order whose street route is `meters` long. Short orders keep the
+// type's own time; longer ones get what a rider averaging CLOCK_PACE m/s needs (the old fixed
+// 65 s could not be met on the 900 m+ orders even flat out in a straight line).
+export const CLOCK_PACE = { normal: 7, rush: 9.5, multi: 7, rival: 7 };
+export const CLOCK_LEAD = { normal: 20, rush: 12, multi: 25, rival: 20 };
+export function orderClock(type, meters = 0) {
+  const pace = CLOCK_PACE[type.id] || 7, lead = CLOCK_LEAD[type.id] ?? 20;
+  return Math.round(Math.max(type.time, lead + Math.max(0, meters) / pace));
+}
+
 const WEIGHTS = [['normal', 50], ['rush', 20], ['multi', 15], ['rival', 15]];
 
 // The first order of a run is always a plain one so new players learn the basics.

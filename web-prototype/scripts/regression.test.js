@@ -6979,3 +6979,34 @@ test('timed cargo keeps its fifth star through a steady 35-second ride and loses
     assert.ok(ride(cargo, 62) >= 4, `${cargo}: but it is not a disaster either`);
   }
 });
+
+test('the order clock follows the street distance, and timed food spoils at a matching pace', async () => {
+  const { ORDER_TYPES, orderClock } = await import('../src/game/OrderTypes.js');
+  assert.equal(orderClock(ORDER_TYPES.normal, 0), 65, 'no route known: the old clock');
+  assert.equal(orderClock(ORDER_TYPES.normal, 260), 65, 'the short early orders keep their 65 s');
+  assert.equal(orderClock(ORDER_TYPES.rush, 190), 38);
+  assert.equal(orderClock(ORDER_TYPES.normal, 880), 146, '880 m at 7 m/s plus 20 s');
+  assert.ok(orderClock(ORDER_TYPES.rush, 880) < orderClock(ORDER_TYPES.normal, 880), 'a rush stays tighter');
+  assert.ok(orderClock(ORDER_TYPES.rush, 880) >= 880 / 16 + 30, 'but can be made at the comfort top speed with margin');
+  assert.equal(orderClock(ORDER_TYPES.multi, 300), 95);
+
+  const { GameMode } = await import('../src/game/GameMode.js');
+  const { BobaPhysics } = await import('../src/cargo/BobaPhysics.js');
+  const boba = new BobaPhysics();
+  const gm = new GameMode(new THREE.Scene(), boba, null);
+  const far = { name: 'far', pos: new THREE.Vector3(0, 0, 900) }, near = { name: 'near', pos: new THREE.Vector3(0, 0, 100) };
+  gm.orders = [far, near]; gm.currentOrderIdx = 0; gm.currentTarget = far;
+  gm.rng = () => 0; // normal
+  gm.routeMeters = (to, from) => Math.abs(to.z - (from ? from.z : 0));
+  gm.ordersIssued = 0; gm.setupOrderType();
+  assert.equal(gm.timeRemaining, orderClock(ORDER_TYPES.normal, 900));
+  assert.ok(gm.clockCap >= gm.timeRemaining, 'trick time and stop bonuses are not clipped at 99 s');
+  assert.ok(Math.abs(boba.decayScale - 65 / gm.timeRemaining) < 1e-9);
+  // Riding the long order at the pace the clock assumes still leaves shaved ice presentable.
+  boba.setCargoType('shaved_ice');
+  for (let t = 0; t < gm.timeRemaining * 0.6; t += 0.1) boba.updateShavedIce(0.1, 11, 0);
+  assert.equal(boba.getDeliveryResult().stars, 5, 'six tenths of a long clock is still five stars');
+  gm.currentTarget = near; gm.setupOrderType();
+  assert.equal(gm.timeRemaining, 65);
+  assert.equal(boba.decayScale, 1, 'short orders spoil at the normal rate');
+});
