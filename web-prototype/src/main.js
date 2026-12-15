@@ -41,11 +41,11 @@ import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './gam
 import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
-import { signalPhase, crossedStopLine } from './city/real/RealMapData.js';
+import { signalPhase, crossedStopLine, eventSegment } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
-import { RIVAL_SPEAKER } from './game/StoryScript.js';
+import { RIVAL_SPEAKER, shiftRemark, startBlurb } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
@@ -791,6 +791,19 @@ class GameApp {
     };
   }
 
+  // Under the start button: the premise for a first-timer, the open story
+  // objective for someone coming back to a saved story.
+  refreshQuickStartSub() {
+    const el = document.getElementById('quick-start-sub');
+    if (!el) return;
+    const inStory = this.story && this.story.chapterIdx > 0;
+    el.textContent = startBlurb({
+      firstTime: !TaiwanSandboxSystem.hasCompletedPrologue(),
+      storyLine: inStory ? this.story.progressLine() : '',
+      city: this.story?.places?.city
+    });
+  }
+
   refreshPausePlace() {
     const info = this.pausePlaceInfo();
     const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
@@ -836,7 +849,11 @@ class GameApp {
     if (real) {
       // The hand-placed street events, police car and stations belong to the
       // old layout; on real streets only ambient traffic runs for now.
-      this.traffic.useRealStreets();
+      this.traffic.useRealStreets({ offCarriageway: (x, z) => !this.cityData.isRoad(x, z) });
+      // The street events that work anywhere (parked vans, potholes, stalls, the
+      // snitch...) are placed along the real roads; the moving parades wait.
+      this.traffic.spawnRealEvents(this.cityData.streetEvents.map(eventSegment).filter(Boolean));
+      this.flattenTrafficModels();
     } else {
       this.traffic.spawnTrafficGrid(this.cityData.segments);
       this.flattenTrafficModels();
@@ -849,7 +866,8 @@ class GameApp {
       ? new RealTraffic(this.scene, this.factory, {
           lanes: this.cityData.lanes, roads: this.city.map.ground, start: this.cityData.bobaShop,
           isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z),
-          signalStops: this.cityData.signalStops
+          signalStops: this.cityData.signalStops,
+          obstacles: this.cityData.streetEvents.filter(e => e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)).map(e => ({ x: e.x, z: e.z, r: 1.1 }))
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
@@ -1193,6 +1211,7 @@ class GameApp {
     this.story.ringRace = this.ringRace;
     this.gameMode.rivalStage = () => this.story.rivalStage();
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
+    this.refreshQuickStartSub();
     if (this.ringRace) this.ringRace.onCheckpoint = (kind, index, record) => {
       const line = this.story.ringCheer(kind, index, record);
       if (line) this.tutorial?.say(line.who, line.text, 3.5);
@@ -1332,12 +1351,7 @@ class GameApp {
       document.querySelector('[data-play-mode="delivery"]')?.click();
       this.ui.btnStart.click();
     });
-    const quickSub = document.getElementById('quick-start-sub');
-    if (quickSub) {
-      quickSub.textContent = TaiwanSandboxSystem.hasCompletedPrologue()
-        ? '直接上車接單，地圖與造型可在下方自訂'
-        : '第一次玩從這裡開始：回到台北，找表哥阿明拿車';
-    }
+    this.refreshQuickStartSub();
     document.getElementById('btn-goto-page1')?.addEventListener('click', () => this.showStartStep(1));
     tabStartStep1?.addEventListener('click', () => this.showStartStep(1));
     tabStartStep2?.addEventListener('click', () => this.showStartStep(2));
@@ -1963,6 +1977,7 @@ class GameApp {
     this.sound?.speak(`下班囉！今天賺了 ${r.earnings} 元！`);
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set('shift-rank', r.title);
+    set('shift-title', shiftRemark(r));
     set('shift-earnings', `$${r.earnings}`);
     set('shift-orders', r.orders);
     set('shift-stars', r.orders ? `${r.avgStars.toFixed(1)} ★` : '—');
