@@ -4405,3 +4405,8 @@ body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px
   body.touch-enabled .fine-toast { top: 70px; left: 40%; max-width: 44vw; padding: 8px 14px; gap: 8px; font-size: 13px; border-width: 2px; }
   body.touch-enabled .fine-toast .fine-icon { font-size: 18px; }
 }
+
+/* Landscape phones: a story subtitle ran under the tutorial tip card; keep it in the space left of the card. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled:has(.tut-tip:not(.hidden)) .tut-subtitle { left: calc((100vw - min(260px, 36vw) - 20px) / 2); max-width: calc(100vw - min(260px, 36vw) - 44px); }
+}
