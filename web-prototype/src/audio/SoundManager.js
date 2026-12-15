@@ -162,6 +162,12 @@ export function crashImpact(impact) {
   return Number.isFinite(impact) ? Math.max(0.35, Math.min(1.4, impact)) : 1;
 }
 
+// Fridge compressor inside the store: mains hum (60 Hz in Taiwan) and two harmonics.
+export const SHOP_ROOM_HUM = [[60, 0.02], [120, 0.014], [180, 0.006]];
+export function footstepBus(indoor, worldBus, sfxBus) {
+  return (indoor ? sfxBus : worldBus) || null;
+}
+
 // World bus level: silent under menus, a little lower while a voice line plays.
 export const SPEECH_WORLD_DUCK = 0.65;
 export function worldBusLevel(active, speechDucked) {
@@ -692,8 +698,11 @@ export class SoundManager {
     if (!this.initialized || this.muted || !this.ctx) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const wet = ['RAIN_NIGHT', 'STORM', 'TYPHOON'].includes(this.weatherId);
+    const indoor = !!this.shopRoomVoice;
+    const wet = !indoor && ['RAIN_NIGHT', 'STORM', 'TYPHOON'].includes(this.weatherId);
     const loud = sprint ? 1.3 : 1;
+    // Indoors the world bus is faded out, so steps go to the effects bus (dry, on tile).
+    const stepOut = footstepBus(indoor, this.worldBus, this.sfxBus) || this.out;
     // Heel thud.
     const o = ctx.createOscillator();
     const og = ctx.createGain();
@@ -702,20 +711,20 @@ export class SoundManager {
     o.frequency.exponentialRampToValueAtTime(60, now + 0.06);
     og.gain.setValueAtTime(0.09 * loud, now);
     og.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-    o.connect(og); og.connect(this.worldBus || this.out);
+    o.connect(og); og.connect(stepOut);
     o.start(now); o.stop(now + 0.09);
     // Sole scuff on asphalt, or a splash on wet ground.
     const n = ctx.createBufferSource();
     n.buffer = this.whiteNoiseBuffer();
     const f = ctx.createBiquadFilter();
     f.type = 'bandpass';
-    f.frequency.value = wet ? 3200 + Math.random() * 800 : 1500 + Math.random() * 600;
+    f.frequency.value = wet ? 3200 + Math.random() * 800 : (indoor ? 2400 : 1500) + Math.random() * 600;
     f.Q.value = wet ? 1.2 : 0.9;
     const ng = ctx.createGain();
     const dur = wet ? 0.11 : 0.05;
     ng.gain.setValueAtTime((wet ? 0.08 : 0.05) * loud, now + 0.005);
     ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    n.connect(f); f.connect(ng); ng.connect(this.worldBus || this.out);
+    n.connect(f); f.connect(ng); ng.connect(stepOut);
     n.start(now, Math.random()); n.stop(now + dur + 0.02);
   }
 
@@ -2599,6 +2608,55 @@ playGameOverSound() {
     v.out.gain.setTargetAtTime(0, now, 0.12);
     v.nodes.forEach(n => { try { n.stop(now + 0.7); } catch (_) { /* already ended */ } });
     if (!silent) this.playTone(783.99, 0.35, 'sine', 0.1);
+  }
+
+  // Inside the walk-in store: fridge compressor hum and air-conditioning hiss.
+  // Goes to the effects bus because the world bus is faded out indoors.
+  startShopRoom() {
+    if (!this.initialized || this.muted || !this.ctx || this.shopRoomVoice) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, now);
+    out.gain.setTargetAtTime(1, now + 0.25, 0.3); // after the door chime
+    out.connect(this.sfxBus || this.out);
+    const nodes = [];
+    for (const [freq, level] of SHOP_ROOM_HUM) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      const g = ctx.createGain();
+      g.gain.value = level;
+      o.connect(g); g.connect(out);
+      o.start(now);
+      nodes.push(o);
+    }
+    const air = ctx.createBufferSource();
+    air.buffer = this.whiteNoiseBuffer();
+    air.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1400;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 250;
+    const ag = ctx.createGain();
+    ag.gain.value = 0.012;
+    air.connect(lp); lp.connect(hp); hp.connect(ag); ag.connect(out);
+    air.start(now, Math.random());
+    nodes.push(air);
+    this.shopRoomVoice = { out, nodes };
+  }
+
+  stopShopRoom() {
+    const v = this.shopRoomVoice;
+    if (!v) return;
+    this.shopRoomVoice = null;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    v.out.gain.cancelScheduledValues(now);
+    v.out.gain.setTargetAtTime(0, now, 0.1);
+    v.nodes.forEach(n => { try { n.stop(now + 0.6); } catch (_) { /* already ended */ } });
   }
 
   // Police radio keying up: a click, a burst of static, a click. Dry, like a handset speaker.

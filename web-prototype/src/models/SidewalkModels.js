@@ -26,6 +26,7 @@ export function bakePlain(root, skip = []) {
     if (skipped.has(o) || !o.visible || !isMergeableMesh(o)) return;
     const mat = o.material;
     if (mat.type !== 'MeshStandardMaterial' || mat.map || mat.transparent || mat === MATTE || mat === GLOSS) return;
+    if (mat.emissiveIntensity > 1 && mat.emissive.getHex()) return;   // neon keeps its own glowing material
     sets[mat.roughness < 0.4 || mat.metalness > 0.3 ? 'gloss' : 'matte'].push(o);
   });
   for (const [kind, meshes] of Object.entries(sets)) {

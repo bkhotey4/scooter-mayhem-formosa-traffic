@@ -375,3 +375,36 @@ test('Audio pass 18: resume after interruptions, speech duck, capped raindrops',
   assert.equal(rainDropRate(WEATHER_AMBIENCE.TYPHOON.rain), RAIN_DROP_MAX_RATE);
   assert.ok(RAIN_DROP_PANS.length <= 6 && RAIN_DROP_PANS.some(p => p < 0) && RAIN_DROP_PANS.some(p => p > 0));
 });
+
+test('Audio pass 19: the walk-in store has a room tone and audible footsteps', async () => {
+  const { SoundManager, footstepBus, SHOP_ROOM_HUM } = await import('../src/audio/SoundManager.js');
+  const fs = await import('node:fs');
+  // Indoors the world bus is silent, so steps must use the effects bus.
+  assert.equal(footstepBus(true, 'world', 'sfx'), 'sfx');
+  assert.equal(footstepBus(false, 'world', 'sfx'), 'world');
+  assert.equal(footstepBus(false, null, 'sfx'), null);
+  assert.equal(SHOP_ROOM_HUM[0][0], 60); // Taiwan mains
+  assert.ok(SHOP_ROOM_HUM.every(([, level]) => level > 0 && level <= 0.03), 'a quiet bed, not a drone');
+
+  const s = new SoundManager();
+  s.startShopRoom(); // safe before audio starts
+  s.stopShopRoom();
+  assert.equal(s.shopRoomVoice ?? null, null);
+  // Start and stop cleanly with a stub context; a second start does not stack voices.
+  let started = 0, stopped = 0;
+  const param = () => ({ value: 0, setValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+  const node = () => ({ gain: param(), frequency: param(), connect() {}, start() { started++; }, stop() { stopped++; } });
+  s.ctx = { currentTime: 0, sampleRate: 44100, createGain: node, createOscillator: node, createBufferSource: node, createBiquadFilter: node,
+    createBuffer: () => ({ getChannelData: () => new Float32Array(8) }) };
+  s.initialized = true; s.muted = false;
+  s.startShopRoom();
+  s.startShopRoom();
+  assert.equal(started, SHOP_ROOM_HUM.length + 1);
+  s.stopShopRoom();
+  assert.equal(stopped, started);
+  assert.equal(s.shopRoomVoice, null);
+
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /startShopRoom/);
+  assert.match(main, /stopShopRoom/);
+});
