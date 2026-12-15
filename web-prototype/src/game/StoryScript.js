@@ -517,3 +517,20 @@ export function runChatterLine(quest, places, stage) {
   const set = quest.rematchRound && c.again ? c.again : c;
   return set[stage] ? { speaker: c.speaker || quest.npcName, text: set[stage] } : null;
 }
+
+// Ming's route tip after a quest has been failed twice (and every second
+// failure after that), so a stuck player gets something concrete to try.
+export const QUEST_HINTS = {
+  ming_tea: p => `表弟，一路直走${p.roads.main}就好，不用轉彎。氮氣留到最後一段再開。`,
+  xiaomei_betelnut: p => `車行就在${p.roads.main}上、${p.roads.crossN}前面一點，直直往北騎，不要繞路。`,
+  strong_race: p => `跟阿強比不要跟在車後面，走中間；氮氣留給${p.roads.crossN}之後那段直線。`,
+  guoshi_wolf: p => `先沿${p.roads.main}往南衝到${p.roads.crossS}再右轉，比鑽小巷快。`,
+  crew_convoy: p => `從${p.roads.crossC}往西直走到底，到${p.roads.riverside}再右轉往北，那條路最寬。`
+};
+export function questHint(questId, places, fails) {
+  if (fails < 2 || fails % 2) return null;
+  return QUEST_HINTS[questId]?.(places) || null;
+}
+
+// One line for the pause menu: which part of the story this is.
+export const STORY_ACTS = ['第一幕・新來的外送員', '第二幕・車行與車隊', '尾聲・外環挑戰', '主線完成'];

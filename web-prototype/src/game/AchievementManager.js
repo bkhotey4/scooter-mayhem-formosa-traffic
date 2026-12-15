@@ -689,7 +689,11 @@ export const ACHIEVEMENTS = {
     progress: 0,
     target: 1,
     unlocked: false
-  }
+  },
+  // Main story beats (StoryDirector.watchMilestones).
+  STORY_RACE: { id: 'STORY_RACE', title: '【這條街的老大】', desc: '在單挑中跑贏過彎王阿強！', icon: '🏁', points: 3000, progress: 0, target: 1, unlocked: false },
+  STORY_CREW: { id: 'STORY_CREW', title: '【已加入群組】', desc: '幫阿強車隊把廟會便當準時送到！', icon: '🍱', points: 3000, progress: 0, target: 1, unlocked: false },
+  STORY_LEGEND: { id: 'STORY_LEGEND', title: '【招牌上的那個人】', desc: '跑完外環，完成主線劇情！', icon: '👑', points: 5000, progress: 0, target: 1, unlocked: false }
 };
 
 export class AchievementManager {

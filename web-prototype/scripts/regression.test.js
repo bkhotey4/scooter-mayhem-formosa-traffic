@@ -5357,3 +5357,48 @@ test('taxi passengers each have their own ride and goodbye lines, and the radio 
     if (id !== 'TAIPEI') assert.doesNotMatch(JSON.stringify(all), /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
   }
 });
+
+test('pause menu story line, story achievements and Ming\'s tip after two failed tries', async () => {
+  const { StoryDirector, STORY_CHAPTERS } = await import('../src/game/StoryDirector.js');
+  const { questHint, QUEST_HINTS, QUEST_SCRIPT } = await import('../src/game/StoryScript.js');
+  const { ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  assert.deepEqual(Object.keys(QUEST_HINTS).sort(), Object.keys(QUEST_SCRIPT).sort(), 'every quest has a tip');
+  const p = storyPlaces('TAINAN');
+  assert.equal(questHint('strong_race', p, 1), null);
+  assert.match(questHint('strong_race', p, 2), /氮氣/);
+  assert.equal(questHint('strong_race', p, 3), null);
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    assert.doesNotMatch(JSON.stringify(Object.values(QUEST_HINTS).map(f => f(storyPlaces(id)))), /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+  }
+
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race', 'guoshi_wolf', 'crew_convoy'].map(id => ({ id, completed: false, pos: new THREE.Vector3() }));
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode: { state: 'SUMMARY', ordersCompleted: 0 }, tutorial: null, sound: null });
+  const earned = [];
+  story.onMilestone = id => earned.push(id);
+  assert.match(story.progressLine(), /第一幕.*等表哥來電/);
+  story.chapterIdx = 1; story.activeObjective = STORY_CHAPTERS[0];
+  assert.match(story.progressLine(), /第一幕.*回阿明改裝車行接急件/);
+  story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(earned, []);
+  quests[2].completed = true; story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(earned, ['STORY_RACE']);
+  story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(earned, ['STORY_RACE'], 'once');
+  story.chapterIdx = 5; story.activeObjective = STORY_CHAPTERS[4];
+  assert.match(story.progressLine(), /第二幕.*阿國師/);
+  story.chapterIdx = STORY_CHAPTERS.length; story.activeObjective = null;
+  story.update(0.1, new THREE.Vector3());
+  assert.match(story.progressLine(), /主線完成/);
+  assert.deepEqual(earned, ['STORY_RACE', 'STORY_LEGEND']);
+  for (const id of ['STORY_RACE', 'STORY_CREW', 'STORY_LEGEND']) assert.ok(ACHIEVEMENTS[id]);
+
+  // A loaded save that is already past the race does not earn it again.
+  const data = new Map([['formosa.story.v1', JSON.stringify({ next: 'act2_guoshi', quests: { strong_race: 1 }, sinceFinale: 0, said: [], tipped: [] })]]);
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  const q2 = ['strong_race'].map(id => ({ id, completed: false, pos: new THREE.Vector3() }));
+  const again = new StoryDirector({ sandbox: { quests: q2, prologueActive: false }, gameMode: { state: 'SUMMARY', ordersCompleted: 0 }, tutorial: null, sound: null, storage });
+  const earned2 = []; again.onMilestone = id => earned2.push(id);
+  again.update(0.1, new THREE.Vector3());
+  assert.deepEqual(earned2, []);
+});
