@@ -6,16 +6,18 @@ import * as THREE from 'three';
 import { ColorParts } from './ColorMerge.js';
 
 export const LANDMARK_PLOT = { x: 167.5, z: 382.5, half: 13 };
+// Where the rider stops to take the lift up (on the road side of the plaza).
+export const LIFT_ZONE = { x: LANDMARK_PLOT.x - 18.5, z: LANDMARK_PLOT.z, r: 3.2 };
 
 export const COUNTY_TOWERS = {
-  TAIPEI: { name: '旋天塔', line: '一層一層轉上去的六角塔，頂上有一圈光環' },
-  HSINCHU: { name: '風城大風車', line: '九降風一來，三片葉子轉個不停' },
-  TAICHUNG: { name: '太陽環', line: '兩隻腳撐起一個大圓環，像剛出爐的太陽餅' },
-  TAINAN: { name: '紅磚望樓', line: '紅磚砌到頂，最上面蓋了一座燕尾屋頂' },
-  KAOHSIUNG: { name: '港都貨櫃塔', line: '彩色貨櫃一格一格疊上天，還伸出一支吊臂' },
-  KEELUNG: { name: '雨港燈塔', line: '紅白相間，下雨的晚上最亮' },
-  YILAN: { name: '三星蔥塔', line: '蔥白蔥綠，全宜蘭最高的一根蔥' },
-  HUALIEN: { name: '洄瀾石門', line: '兩片大理石巨岩夾著一顆藍色的海' }
+  TAIPEI: { deckY: 133.6, name: '旋天塔', line: '一層一層轉上去的六角塔，頂上有一圈光環' },
+  HSINCHU: { deckY: 120.5, name: '風城大風車', line: '九降風一來，三片葉子轉個不停' },
+  TAICHUNG: { deckY: 63, name: '太陽環', line: '兩隻腳撐起一個大圓環，像剛出爐的太陽餅' },
+  TAINAN: { deckY: 96, name: '紅磚望樓', line: '紅磚砌到頂，最上面蓋了一座燕尾屋頂' },
+  KAOHSIUNG: { deckY: 120, name: '港都貨櫃塔', line: '彩色貨櫃一格一格疊上天，還伸出一支吊臂' },
+  KEELUNG: { deckY: 104.5, name: '雨港燈塔', line: '紅白相間，下雨的晚上最亮' },
+  YILAN: { deckY: 84.6, name: '三星蔥塔', line: '蔥白蔥綠，全宜蘭最高的一根蔥' },
+  HUALIEN: { deckY: 49.6, name: '洄瀾石門', line: '兩片大理石巨岩夾著一顆藍色的海' }
 };
 
 const TAU = Math.PI * 2;
@@ -26,6 +28,12 @@ const TAU = Math.PI * 2;
 function plaza(body, glow, r = 12.5, paving = 0x9b968c) {
   body.cyl(r, r + 0.6, 0.5, paving, 0, 0.25, 0, 8, 0, Math.PI / 8, 0);
   body.cyl(r - 1.2, r - 1.2, 0.2, 0xb5afa3, 0, 0.6, 0, 8, 0, Math.PI / 8, 0);
+  // Lift tiles: stop here to ride up to the viewing deck.
+  const lx = LIFT_ZONE.x - LANDMARK_PLOT.x;
+  body.cyl(LIFT_ZONE.r, LIFT_ZONE.r, 0.06, 0x7b766d, lx, 0.03, 0, 28);
+  body.add(new THREE.TorusGeometry(LIFT_ZONE.r - 0.4, 0.14, 4, 36), 0x39c6ff, lx, 0.15, 0, Math.PI / 2, 0, 0);
+  for (let i = 0; i < 8; i++) glow.cyl(0.07, 0.07, 0.05, 0x9be7ff, lx + Math.sin(i * TAU / 8) * (LIFT_ZONE.r - 0.4), 0.2, Math.cos(i * TAU / 8) * (LIFT_ZONE.r - 0.4), 6);
+  body.box(-lx - r - LIFT_ZONE.r + 0.6, 0.05, 1.4, 0xb5afa3, (lx + LIFT_ZONE.r - r) / 2, 0.04, 0);   // path to the plaza
   for (let k = 0; k < 8; k++) {
     const a = k * TAU / 8 + Math.PI / 8, x = Math.sin(a) * (r - 1.6), z = Math.cos(a) * (r - 1.6);
     if (k % 2) {
