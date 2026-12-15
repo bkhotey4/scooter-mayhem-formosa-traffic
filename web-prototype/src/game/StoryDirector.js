@@ -17,7 +17,7 @@ export const STORY_CHAPTERS = [
   { id: 'act3_leopard', trigger: c => c.questDone('crew_convoy'), questId: 'leopard_race' },
   // Epilogue: after a couple more orders as the town's champion, Ming points
   // at the outer ring time trial so the story hands over to the open world.
-  { id: 'ch5_ring', trigger: c => c.questDone('leopard_race') && c.ordersSinceFinale >= 2, skip: c => c.ringLaps >= 1, goal: { x: 0, z: -540, radius: 40 } },
+  { id: 'ch5_ring', trigger: c => c.questDone('leopard_race') && c.ordersSinceFinale >= 2, skip: c => c.ringLaps >= 1 || c.noRing, goal: { x: 0, z: -540, radius: 40 } },
   // Ending: a finished ring lap (whenever it was ridden) closes the story.
   { id: 'ch6_legend', trigger: c => c.ringLaps >= 1 && c.ordersSinceFinale >= 1, reward: 2000 }
 ];
@@ -150,6 +150,7 @@ export class StoryDirector {
       ordersDone,
       ordersSinceFinale: this.ordersAtFinale === undefined ? -1 : ordersDone - this.ordersAtFinale,
       ringLaps: this.ringRace?.laps || 0,
+      noRing: !!this.noRing, // a district without the ring road
       questDone: id => !!quests.find(q => q.id === id)?.completed
     };
   }

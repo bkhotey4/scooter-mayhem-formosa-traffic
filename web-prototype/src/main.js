@@ -1,4 +1,4 @@
-import { RoutePlanner, RouteGuide, guidanceText, pointAt } from './game/RoutePlanner.js';
+import { RoutePlanner, RouteGuide, guidanceText, pointAt, pathLength } from './game/RoutePlanner.js';
 import { WorldMap } from './game/WorldMap.js';
 // main.js - Central Game Coordinator & Three.js Engine
 import * as THREE from 'three';
@@ -1148,7 +1148,14 @@ class GameApp {
     // Moving solids (traffic, pedestrians, the parked ride) for rider and walker.
     this.solids = new SolidBodies({ traffic: this.traffic, outerTraffic: this.outerTraffic, sandbox: this.taiwanSandbox });
     this.taiwanSandbox.solids = this.solids;
-    if (this.cityData.real) this.taiwanSandbox.clearWorldContent();
+    if (this.cityData.real) {
+      // The story moves onto the real streets: same people and lines, real spots and road names.
+      const planner = this.streetPlanner();
+      const routePath = (a, b) => planner.plan(a, b);
+      this.taiwanSandbox.useRealStreets(this.cityData.story, {
+        routePath, routeLength: (a, b) => { const path = routePath(a, b); return path ? pathLength(path) : 0; }
+      });
+    }
     this.tutorial = new TutorialGuide();
     this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
     // Riding into the curbside scooter row knocks it over like dominoes.
@@ -1175,6 +1182,7 @@ class GameApp {
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
     this.story.ringRace = this.ringRace;
+    this.story.noRing = !!this.cityData.real;
     this.gameMode.rivalStage = () => this.story.rivalStage();
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
     this.refreshQuickStartSub();
@@ -1192,8 +1200,8 @@ class GameApp {
 
     // Story lines follow the county picked before the sandbox existed.
     const startPlaces = storyPlaces(this.countySystem?.currentCounty?.id);
-    this.taiwanSandbox.setStoryPlaces(startPlaces);
-    this.story.places = startPlaces;
+    if (!this.cityData.real) this.taiwanSandbox.setStoryPlaces(startPlaces);
+    this.story.places = this.cityData.real ? this.taiwanSandbox.storyPlaces : startPlaces;
   }
 
   setupUIEvents() {
@@ -3240,7 +3248,7 @@ class GameApp {
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
       this.taiwanSandbox?.update(dt, this.controller.keys, this.cityData.colliders);
       this.tutorial?.update(dt, { sandbox: this.taiwanSandbox, controller: this.controller, gameMode: this.gameMode });
-      if (!this.cityData.real) this.story?.update(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
+      this.story?.update(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
       const sb = this.taiwanSandbox;
       const playerPos = sb?.playerMode === 'on_foot' ? sb.footPos : this.controller.position;
       this.city?.dressing?.checkCurbHits(playerPos, this.controller.getForwardVector(), isOnFoot ? 0 : this.controller.getSpeedKmH());

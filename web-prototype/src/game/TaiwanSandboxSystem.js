@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
 import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
+import { pacerOnRoute } from './RoutePlanner.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
 import { pushOutOfStatic } from '../physics/SolidBodies.js';
@@ -244,8 +245,52 @@ export class TaiwanSandboxSystem {
     this.setupTrafficRadioBroadcasts();
   }
 
-  // Real-street districts do not have the quest givers, walk-in shops and taxi
-  // fares yet: their spots belong to the original avenue.
+  // Move the story onto a real-street district: quest givers, their
+  // destinations, the shops and the taxi fares go to the spots in `layout`
+  // (city/real/RealStory.js). `routeLength(a, b)` is the distance by street,
+  // used to keep every clock as generous per metre as on the original avenue;
+  // `routePath(a, b)` gives the racer his street route.
+  useRealStreets(layout, { routeLength = null, routePath = null } = {}) {
+    this.realStory = layout;
+    this.realRoutePath = routePath;
+    const move = (group, p) => group?.position.set(p.x, group.position.y, p.z);
+    this.quests = this.quests.filter(q => {
+      const spot = layout.quests[q.id], beacon = this.beaconMeshes.find(b => b.quest === q);
+      if (!spot) { if (beacon) this.scene.remove(beacon.group); return false; }
+      const before = q.pos.distanceTo(q.targetPos);
+      q.pos.set(spot.pos.x, 0, spot.pos.z);
+      q.targetPos.set(spot.target.x, 0, spot.target.z);
+      q.realTargetName = spot.targetName || null;
+      const now = routeLength?.(spot.pos, spot.target) || q.pos.distanceTo(q.targetPos) * 1.3;
+      // Streets with turns and signals ride slower than the open avenue.
+      q.timeScale = Math.max(1, (now / Math.max(1, before)) * 1.2);
+      q.base.timeLimit = q.timeLimit = Math.round(q.base.timeLimit * q.timeScale);
+      move(beacon?.group, spot.pos);
+      return true;
+    });
+    this.beaconMeshes = this.beaconMeshes.filter(b => this.quests.includes(b.quest));
+    this.stores = this.stores.filter((store, i) => {
+      const spot = layout.shops[i], beacon = this.storeBeacons.find(b => b.store === store);
+      if (!spot) { if (beacon) this.scene.remove(beacon.group); return false; }
+      store.pos.set(spot.x, 0, spot.z);
+      store.name = store.name.replace('萬華', layout.places.town).replace('西門町', layout.places.town);
+      move(beacon?.group, spot);
+      return true;
+    });
+    this.storeBeacons = this.storeBeacons.filter(b => this.stores.includes(b.store));
+    this.taxiPassengers = this.taxiPassengers.filter((p, i) => {
+      const spot = layout.taxi.pickups[i];
+      if (!spot) { this.scene.remove(p.group); return false; }
+      this.taxiPassengerLocations[i].pos.set(spot.x, 0, spot.z);
+      move(p.group, spot);
+      return true;
+    });
+    this.taxiPassengerLocations.length = this.taxiPassengers.length;
+    this.taxiDestinations = layout.taxi.destinations.map(d => ({ pos: new THREE.Vector3(d.x, 0, d.z), name: d.name }));
+    this.setStoryPlaces({ ...this.storyPlaces, ...layout.places, roads: { ...this.storyPlaces.roads, ...layout.places.roads } });
+  }
+
+  // Remove the quest givers, walk-in shops and taxi fares from the world.
   clearWorldContent() {
     for (const b of this.beaconMeshes || []) this.scene.remove(b.group);
     for (const b of this.storeBeacons || []) this.scene.remove(b.group);
@@ -610,7 +655,7 @@ export class TaiwanSandboxSystem {
     for (const q of this.quests) {
       const t = QUEST_SCRIPT[q.id]?.(places);
       if (!t) continue;
-      Object.assign(q, { npcName: t.npcName, npcTitle: t.npcTitle, dialogue: t.dialogue, cargo: t.cargo, voice: t.voice, winLine: t.win, failLine: t.fail, targetName: t.target });
+      Object.assign(q, { npcName: t.npcName, npcTitle: t.npcTitle, dialogue: t.dialogue, cargo: t.cargo, voice: t.voice, winLine: t.win, failLine: t.fail, targetName: q.realTargetName || t.target });
       if (q.rematchRound) this.applyRematch(q);
     }
   }
@@ -620,11 +665,11 @@ export class TaiwanSandboxSystem {
   applyRematch(quest) {
     if (quest.id === 'xiaomei_betelnut') {
       const r = XIAOMEI_RUN(this.storyPlaces, quest.rematchRound);
-      Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: r.timeLimit, cargo: r.cargo, targetName: r.target, rewardMoney: XIAOMEI_RUN_REWARD, repeatable: true });
+      Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: Math.round(r.timeLimit * (quest.timeScale || 1)), cargo: r.cargo, targetName: r.target, rewardMoney: XIAOMEI_RUN_REWARD, repeatable: true });
       return;
     }
     const r = REMATCH(this.storyPlaces, quest.rematchRound);
-    Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: r.timeLimit, rewardMoney: REMATCH_REWARD, repeatable: true });
+    Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: Math.round(r.timeLimit * (quest.timeScale || 1)), rewardMoney: REMATCH_REWARD, repeatable: true });
   }
 
   // Ah-Qiang on the road during his race: a purple rival scooter that rides
@@ -686,6 +731,18 @@ export class TaiwanSandboxSystem {
       this.racePacers[q.id] = mesh;
     }
     this.racePacer = mesh;
+    if (this.realRoutePath) {
+      // Real streets: he rides the street route on the same clock, keeping right.
+      if (this.pacerQuestRun !== this.questSaid || !this.pacerPath) {
+        this.pacerQuestRun = this.questSaid;
+        this.pacerPath = this.realRoutePath(q.pos, q.targetPos) || [q.pos, q.targetPos];
+      }
+      const p = pacerOnRoute(this.pacerPath, 1 - this.questTimer / (q.timeLimit || 1));
+      mesh.rotation.set(0, p.angle, 0);
+      mesh.position.set(p.x, 0, p.z);
+      mesh.visible = true;
+      return;
+    }
     // RacePacer.js thinks northbound (toward -z, keeping to +x). A southbound
     // race is the same ride mirrored through the origin, so flip in and out.
     const m = q.targetPos.z < q.pos.z ? 1 : -1;
@@ -734,6 +791,7 @@ export class TaiwanSandboxSystem {
   }
 
   nameTaxiDestinations() {
+    if (this.realStory) return; // real districts name their own destinations
     const names = TAXI_DESTINATIONS(this.storyPlaces);
     this.taxiDestinations?.forEach((d, i) => { d.name = names[i]; });
   }

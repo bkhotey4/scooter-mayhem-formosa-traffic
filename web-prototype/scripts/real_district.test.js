@@ -10,6 +10,10 @@ import {
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
 import { laneBlocks } from '../src/traffic/RealTraffic.js';
+import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from '../src/city/real/RealStory.js';
+import { storyPlaces } from '../src/game/CountyPlaces.js';
+import { QUEST_SCRIPT } from '../src/game/StoryScript.js';
+import { pacerOnRoute } from '../src/game/RoutePlanner.js';
 import { buildDistrict, clipLine, simplify, simplifyRing, overpassQuery, DISTRICT } from './osm/build_district.mjs';
 
 // The committed district file: the game loads exactly this, with no map service at runtime.
@@ -313,4 +317,66 @@ test('street events: traffic pulls out round a double-parked van and not for one
   assert.ok(Math.abs(blocks[0].edge - (4 - 1.1 - 0.5)) < 0.01);
   assert.equal(laneBlocks(back, [van]).length, 0, 'the oncoming lane ignores it');
   assert.equal(laneBlocks(fwd, [{ x: 80, z: 30, r: 1.1 }]).length, 0, 'nothing for an obstacle off the road');
+});
+
+// ---- the story on real streets -------------------------------------------------
+
+test('story: every quest, shop and fare gets a usable spot with real road names', () => {
+  const { isRoad, isBuilding } = districtMasks();
+  const start = { x: -211, z: 12.5 };
+  const layout = realStoryLayout(map.ground, TAIPEI_EAST_CAST, { isRoad, isBuilding, bounds: map.bounds, start });
+  assert.deepEqual(Object.keys(layout.quests).sort(), ['crew_convoy', 'guoshi_wolf', 'leopard_race', 'ming_tea', 'strong_race', 'xiaomei_betelnut']);
+  const index = new RoadIndex(map.ground);
+  for (const [id, q] of Object.entries(layout.quests)) {
+    for (const p of [q.pos, q.target]) {
+      assert.ok(isRoad(p.x, p.z) && !isBuilding(p.x, p.z), `${id} is not on the road`);
+      assert.ok(p.x > map.bounds.minX + 25 && p.x < map.bounds.maxX - 25 && p.z > map.bounds.minZ + 25 && p.z < map.bounds.maxZ - 25, `${id} is at the map edge`);
+    }
+    const d = Math.hypot(q.pos.x - q.target.x, q.pos.z - q.target.z);
+    assert.ok(d > 150 && d < 700, `${id} is a ${Math.round(d)} m ride`);
+    // A giver waits at the kerb, not in the middle of the road.
+    const near = index.nearest(q.pos.x, q.pos.z, 20);
+    assert.ok(near.dist > 1.5, `${id}'s giver stands in the traffic`);
+  }
+  // The first run is the short one, straight along the road the shop is on.
+  const first = layout.quests.ming_tea;
+  assert.ok(Math.hypot(first.pos.x - start.x, first.pos.z - start.z) < 30, 'Ming is at the shop');
+  assert.ok(Math.abs(first.target.z - start.z) < 30 && first.target.x > start.x, 'first run stays on the main road');
+  assert.equal(layout.shops.length, 5);
+  for (const s of layout.shops) assert.ok(!isRoad(s.x, s.z) && !isBuilding(s.x, s.z), 'a shop front is on the pavement');
+  assert.equal(layout.taxi.pickups.length, 3);
+  assert.equal(layout.taxi.destinations.length, 4);
+  const names = new Set(map.ground.map(r => r.name));
+  for (const name of Object.values(layout.places.roads)) assert.ok(names.has(name), `${name} is not a road of this district`);
+  // Nothing shares a spot.
+  const spots = storySpots(layout);
+  for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) {
+    const d = Math.hypot(spots[i].x - spots[j].x, spots[i].z - spots[j].z);
+    // (Xiaomei's run ends at the shop, and a taxi stop is the same crossing as the first run's end.)
+    assert.ok(d > 8 || d < 0.01, `two story spots ${d.toFixed(1)} m apart`);
+  }
+});
+
+test('story: the script speaks real road names through the same quest lines', () => {
+  const { isRoad, isBuilding } = districtMasks();
+  const layout = realStoryLayout(map.ground, TAIPEI_EAST_CAST, { isRoad, isBuilding, bounds: map.bounds, start: { x: -211, z: 12.5 } });
+  const places = { ...storyPlaces('TAIPEI'), ...layout.places, roads: { ...storyPlaces('TAIPEI').roads, ...layout.places.roads } };
+  const first = QUEST_SCRIPT.ming_tea(places);
+  assert.equal(first.target, '忠孝東路四段 / 延吉街路口');
+  for (const id of Object.keys(layout.quests)) {
+    const t = QUEST_SCRIPT[id](places);
+    assert.ok(t.npcName && t.dialogue && t.target);
+    assert.ok(!/undefined/.test(JSON.stringify(t)), `${id} has a missing place name`);
+    assert.ok(!/忠孝大道|南京西路|和平西路|北門圓環/.test(JSON.stringify(t)), `${id} still names the old city's roads`);
+  }
+});
+
+test('story: the racer keeps to the right of the street route and finishes on time', () => {
+  const path = [{ x: 0, z: 0 }, { x: 0, z: 100 }, { x: 100, z: 100 }];
+  const a = pacerOnRoute(path, 0.25); // half-way up the first leg, heading +z: right is -x
+  assert.ok(Math.abs(a.z - 50) < 0.01 && Math.abs(a.x + 1.6) < 0.01 && Math.abs(a.angle) < 0.01);
+  const b = pacerOnRoute(path, 0.75); // second leg, heading +x: right is +z
+  assert.ok(Math.abs(b.x - 50) < 0.01 && Math.abs(b.z - 101.6) < 0.01);
+  const end = pacerOnRoute(path, 3);
+  assert.ok(Math.abs(end.x - 100) < 0.01, 'stops at the finish');
 });
