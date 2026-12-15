@@ -32,7 +32,7 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { TrainRide, rideCaption } from './game/TrainRide.js';
+import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
@@ -762,7 +762,8 @@ class GameApp {
     this.controller.keys = {};
     this.controller.speed = 0;
     this.sound?.updateEngine(0, false);
-    this.sound?.playStationChime?.();
+    if (this.sound?.playTrainRide) this.sound.playTrainRide(TRAIN_RIDE_SECONDS);
+    else this.sound?.playStationChime?.();
     const el = this.trainRideEl;
     el.querySelector('.train-ride-route').textContent = rideCaption(stationName(countyPlaces(from).city), stationName(countyPlaces(cid).city));
     el.querySelector('.train-ride-next').textContent = `下一站　${COUNTIES[cid].name}`;
@@ -846,6 +847,7 @@ class GameApp {
 
     this.controller = new ScooterController(this.scooter, this.sound);
     this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+    this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     this.scene.add(this.controller.particleGroup);
 
     // 3. Boba Physics System
@@ -1454,6 +1456,7 @@ class GameApp {
       this.ui.startModal.classList.add('hidden');
       this.applyShiftRules(this.selectedMode !== 'practice');
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
       this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
       this.running = true;
@@ -1492,6 +1495,7 @@ class GameApp {
         return;
       }
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
       this.boba.reset();
       this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
@@ -1817,6 +1821,7 @@ class GameApp {
     this.sound.updateEngine(0, false);
     if (this.cityData?.bobaShop) {
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     }
     this.showStartStep?.(1);
     this.updateHUD();
@@ -1959,6 +1964,7 @@ class GameApp {
     this.ui.shiftModal?.classList.add('hidden');
     this.applyShiftRules(true);
     this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+    this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     this.boba.reset();
     this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
     this.streetLife.reset();

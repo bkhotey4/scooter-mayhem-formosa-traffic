@@ -260,3 +260,74 @@ test('Audio pass 14: engine off on foot, start and stop sounds, car engines when
   e.updateEngine(0, false, false, false, 'cygnus');
   assert.deepEqual(set, [['engine', 0], ['noise', 0], ['whine', 0]]);
 });
+
+test('Audio pass 16: radio stations play arranged patterns', async () => {
+  const { technoStep, lofiStep, TECHNO_CYCLE, LOFI_CYCLE } = await import('../src/audio/RadioStations.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const count = (fn, from, to, type) => { let n = 0; for (let s = from; s < to; s++) n += fn(s).filter(e => e.type === type).length; return n; };
+  const bar = b => b * 8;
+
+  // Techno: four-on-the-floor, lead enters at bar 4, breakdown drops the kick, then everything returns.
+  assert.equal(count(technoStep, bar(0), bar(1), 'kick'), 4);
+  assert.equal(count(technoStep, bar(0), bar(4), 'lead'), 0);
+  assert.ok(count(technoStep, bar(4), bar(6), 'lead') >= 8);
+  assert.equal(count(technoStep, bar(12), bar(14), 'kick'), 0);
+  assert.equal(count(technoStep, bar(12), bar(14), 'riser'), 1);
+  assert.equal(count(technoStep, bar(14), bar(16), 'kick'), 8);
+  assert.equal(count(technoStep, bar(14), bar(15), 'crash'), 1);
+  assert.equal(count(technoStep, 0, TECHNO_CYCLE, 'bass'), TECHNO_CYCLE, 'bass on every step');
+  const low = technoStep(bar(4)).find(e => e.type === 'bass').f, high = technoStep(bar(8)).find(e => e.type === 'bass').f;
+  assert.ok(Math.abs(high / low - Math.pow(2, 5 / 12)) < 1e-9, 'bass moves up a fourth in the middle section');
+  assert.deepEqual(technoStep(TECHNO_CYCLE + 3), technoStep(3), 'cycle repeats');
+
+  // Lo-fi: two chords a bar, lazy backbeat, swung off-beats, a melody that answers itself.
+  assert.equal(count(lofiStep, bar(0), bar(1), 'chord'), 2);
+  assert.equal(count(lofiStep, bar(0), bar(1), 'kick'), 2);
+  assert.equal(count(lofiStep, bar(0), bar(1), 'snare'), 2);
+  assert.equal(count(lofiStep, bar(0), bar(1), 'hat'), 8);
+  assert.ok(lofiStep(1).find(e => e.type === 'hat').delay > 0 && !lofiStep(2).find(e => e.type === 'hat').delay, 'off-beats are late');
+  assert.ok(count(lofiStep, bar(0), bar(4), 'keys') >= 8 && count(lofiStep, bar(4), bar(8), 'keys') >= 8);
+  assert.deepEqual(lofiStep(LOFI_CYCLE + 5), lofiStep(5));
+  for (let s = 0; s < 128; s++) for (const e of [...technoStep(s), ...lofiStep(s)]) {
+    if (e.f !== undefined) assert.ok(e.f > 25 && e.f < 2000, `pitch in range (${e.type})`);
+    if (e.notes) assert.equal(e.notes.length, 4);
+  }
+
+  // Pattern events must not go through the one-shot repeat guard (which wraps every play* method
+  // and would drop all but the first note of each step).
+  assert.equal(Object.prototype.hasOwnProperty.call(new SoundManager(), 'radioEvent'), false);
+  // Unknown event types and a missing audio context are ignored.
+  const s = new SoundManager();
+  s.radioEvent({ type: 'kick' }, 0, 0.2);
+  s.radioEvent({ type: 'nope' }, 0, 0.2);
+});
+
+test('Audio pass 17: train ride sound and positional sounds that coincide', async () => {
+  const { SoundManager, railJointTimes } = await import('../src/audio/SoundManager.js');
+  const { TRAIN_RIDE_SECONDS } = await import('../src/game/TrainRide.js');
+  // Rail joints fit inside the ride, in order, closest together in the middle.
+  const joints = railJointTimes(TRAIN_RIDE_SECONDS);
+  assert.ok(joints.length >= 4 && joints.length <= 9, `joints in a ${TRAIN_RIDE_SECONDS}s ride: ${joints.length}`);
+  assert.ok(joints[0] >= 0.5 && joints[joints.length - 1] < TRAIN_RIDE_SECONDS - 0.4);
+  const gaps = joints.slice(1).map((t, i) => t - joints[i]);
+  assert.ok(gaps.every(g => g > 0.25 && g < 0.7));
+  assert.ok(Math.min(...gaps) < gaps[0], 'faster in the middle than pulling away');
+  assert.ok(railJointTimes(10).length > joints.length);
+  assert.deepEqual(railJointTimes(0.5), []);
+
+  const s = new SoundManager();
+  s.playTrainRide(3); // safe before audio starts
+  // Two different positional sounds in the same instant both play; the same one twice does not.
+  const played = [];
+  const proto = Object.getPrototypeOf(s);
+  const bark = proto.playDogBark, meow = proto.playCatMeow;
+  proto.playDogBark = function () { played.push('bark'); };
+  proto.playCatMeow = function () { played.push('meow'); };
+  const fresh = new SoundManager();
+  fresh.ctx = { currentTime: 3 };
+  fresh.playAt({ x: 1, z: 1 }, 'playDogBark');
+  fresh.playAt({ x: 2, z: 2 }, 'playCatMeow');
+  fresh.playAt({ x: 3, z: 3 }, 'playDogBark');
+  proto.playDogBark = bark; proto.playCatMeow = meow;
+  assert.deepEqual(played, ['bark', 'meow']);
+});

@@ -5675,6 +5675,44 @@ test('Ming remarks on the shift report and the start button says where the story
   assert.doesNotMatch(startBlurb({ firstTime: true }), /台北/);
 });
 
+test('a shift opens on a green wave down the avenue instead of a long red', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = Object.create(TrafficSystem.prototype);
+  traffic.trafficSignals = [-115, 0, 115].map(interZ => ({ interZ, state: 'RED', timer: 35 }));
+  traffic.greenWave(-138, 1);
+  const step = (sig, t) => {
+    // same cycle as update(): GREEN 22 -> YELLOW 3.5 -> RED 35
+    let { state, timer } = sig;
+    while (t >= timer) {
+      t -= timer;
+      [state, timer] = state === 'RED' ? ['GREEN', 22] : state === 'GREEN' ? ['YELLOW', 3.5] : ['RED', 35];
+    }
+    return state;
+  };
+  for (const speed of [7, 9, 11]) {
+    for (const sig of traffic.trafficSignals) {
+      assert.equal(step(sig, (sig.interZ + 138) / speed), 'GREEN', `green at z=${sig.interZ} for ${speed} m/s`);
+    }
+  }
+  assert.equal(traffic.trafficSignals[0].state, 'GREEN');
+  assert.ok(traffic.trafficSignals[0].timer > 15);
+  // a pedestrian caught mid-crossing at a light that is now green steps back to the kerb
+  const ped = { crossZ: -121, pos: { x: 1.5 }, dir: 1 };
+  const redPed = { crossZ: 6, pos: { x: 1.5 }, dir: 1 };
+  traffic.pedestrians = [ped, redPed];
+  traffic.greenWave(-138, 1);
+  assert.equal(ped.waiting, true);
+  assert.equal(ped.pos.x, 6.1);
+  assert.equal(ped.dir, -1);
+  assert.equal(traffic.trafficSignals[1].state, 'RED');
+  assert.equal(redPed.waiting, undefined);
+  // signals behind the rider are left alone
+  const behind = { interZ: -200, state: 'RED', timer: 35 };
+  traffic.trafficSignals = [behind];
+  traffic.greenWave(-138, 1);
+  assert.deepEqual([behind.state, behind.timer], ['RED', 35]);
+});
+
 test("Xiaomei's own story: three runs open after the race, then she owns a drink shop", async () => {
   const { XIAOMEI_ARC, XIAOMEI_ARC_STEPS, XIAOMEI_RUN, xiaomeiIdentity, afterChatLines, runChatterLine, questHint, MING_REACTIONS } = await import('../src/game/StoryScript.js');
   const { StoryDirector } = await import('../src/game/StoryDirector.js');
@@ -5835,6 +5873,50 @@ test('store clerks: county names, story and weather greetings, thanks and the em
   assert.equal(sb.storeFlags().shopOpen, true);
   sb.resetQuests();
   assert.match(stand.name, /檳榔/);
+});
+
+test('A-Bao comes back alone for southbound rematches on a shorter clock', async () => {
+  const { LEOPARD_REMATCH, LEOPARD_REMATCH_REWARD, leopardClock, runChatterLine, afterChatLines } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+  assert.deepEqual([1, 2, 3, 4, 9].map(leopardClock), [56, 52, 48, 44, 44]);
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(id);
+    const all = [1, 2, 3, 4, 5].map(r => LEOPARD_REMATCH(p, r)).concat(afterChatLines('leopard_race', p, {}));
+    assert.doesNotMatch(JSON.stringify(all), /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+  }
+  const p = storyPlaces('YILAN');
+  assert.notEqual(LEOPARD_REMATCH(p, 1).win, LEOPARD_REMATCH(p, 2).win, 'he says something new each time');
+  assert.equal(LEOPARD_REMATCH(p, 9).dialogue, LEOPARD_REMATCH(p, 4).dialogue.replace('44', '44'));
+
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, null);
+  sb.showActionToast = () => {}; sb.speakVoice = () => {};
+  const bao = sb.quests.find(q => q.id === 'leopard_race');
+  for (const id of ['strong_race', 'guoshi_wolf', 'crew_convoy']) sb.quests.find(q => q.id === id).completed = true;
+  const target = bao.targetPos;
+  sb.completeQuest(bao);
+  assert.equal(bao.completed, true, 'the story still counts the first win');
+  assert.equal(bao.repeatable, true);
+  assert.equal(bao.timeLimit, 56);
+  assert.equal(bao.rewardMoney, LEOPARD_REMATCH_REWARD);
+  assert.equal(bao.targetPos, target, 'same road south');
+  assert.ok(bao.race, 'he still rides it');
+  assert.match(bao.dialogue, /一個人，不算違約/);
+  assert.match(runChatterLine(bao, sb.storyPlaces, 'mid').text, /練過了/);
+  sb.completeQuest(bao);
+  assert.equal(bao.timeLimit, 52);
+
+  // A save from before rematches existed (round 0) still gets him back.
+  const store = { v: JSON.stringify({ chapter: 7, next: 'ch5_ring', quests: { strong_race: 1, guoshi_wolf: 0, crew_convoy: 0, leopard_race: 0 } }), getItem() { return this.v; }, setItem(k, v) { this.v = v; }, removeItem() { this.v = null; } };
+  const sb2 = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, null);
+  new StoryDirector({ sandbox: sb2, gameMode: { ordersCompleted: 0, state: 'IDLE' }, storage: store });
+  const bao2 = sb2.quests.find(q => q.id === 'leopard_race');
+  assert.equal(bao2.repeatable, true);
+  assert.equal(bao2.timeLimit, 56);
+  sb2.resetQuests();
+  assert.equal(bao2.timeLimit, 60);
+  assert.equal(bao2.repeatable, false);
 });
 
 // --- Found shrines on the area map ---
