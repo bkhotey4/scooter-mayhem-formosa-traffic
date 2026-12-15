@@ -796,7 +796,7 @@ export class CityGenerator {
       { x: 0.0, z: 80, name: '中正大道 科技新貴 (開雙黃燈阿法車主)' },
       { x: -32.0, z: -35, name: '文青老巷 手沖咖啡店長' },
       // Expanded Districts Drop-off Points
-      { x: -210.0, z: 0, name: '大稻埕碼頭 貨櫃市集韓式炸雞酒吧' },
+      { x: -203.0, z: 0, name: '大稻埕碼頭 貨櫃市集韓式炸雞酒吧' },
       { x: -125.0, z: -345, name: '陽明山麓半山腰 景觀溫泉土雞城' },
       { x: 65.0, z: 345, name: '信義都會商圈 101精品旗艦店貴婦' },
       // In front of the temple gate: the temple's own wall (z 108.5 to 121.5) covers its landmark point.
