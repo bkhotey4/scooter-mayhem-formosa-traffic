@@ -2,6 +2,9 @@
 // Supports: Boba Milk Tea, Farm Fresh Eggs, Shaved Ice Mountain, Hot Fried Chicken
 import * as THREE from 'three';
 
+// Seal durability (percent of the equipped seal) a boba order needs for five stars.
+export const SEAL_FIVE_STAR = 50;
+
 export class BobaPhysics {
   constructor(soundManager) {
     this.sound = soundManager;
@@ -826,14 +829,18 @@ export class BobaPhysics {
     let stars = 5;
     let comment = '';
     let rank = 'SSS';
+    let why = null; // what cost the fifth star, when the review should say so
 
     switch (this.cargoType) {
       case 'boba': {
-        if (this.liquid >= 90 && !this.isSealBroken) {
+        // A seal battered below half (crashes, hard bumps) costs the fifth star even if nothing spilled,
+        // so the seal meter on the HUD and the review agree.
+        if (this.liquid >= 90 && !this.isSealBroken && this.sealPercent >= SEAL_FIVE_STAR) {
           stars = 5; rank = 'SSS';
           comment = '超讚！封膜完好無缺，黑糖虎紋依舊漂亮，珍珠Q彈！給五星小費！';
         } else if (this.liquid >= 75) {
           stars = 4; rank = 'A';
+          if (this.liquid >= 90 && !this.isSealBroken) why = 'seal'; // full cup, battered lid
           comment = '封膜有點滲水，但珍珠還很多，下次騎慢一點啦！';
         } else if (this.liquid >= 50) {
           stars = 3; rank = 'B';
@@ -932,6 +939,7 @@ export class BobaPhysics {
     return {
       stars,
       rank,
+      why,
       cargoType: this.cargoType,
       liquidLeft: Math.round(this.liquid),
       sealHp: Math.round(this.sealPercent),

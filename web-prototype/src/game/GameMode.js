@@ -105,8 +105,8 @@ export function customerNote(cargoId, rng = Math.random) {
 }
 
 // Lines live in StoryScript.js (several per cargo and tier, picked at random).
-export function getCustomerReview(cargoId, stars, rng) {
-  return customerReview(cargoId, stars, rng);
+export function getCustomerReview(cargoId, stars, rng, why) {
+  return customerReview(cargoId, stars, rng, why);
 }
 
 export const COMBO_TIME_BONUS = 3;  // seconds per trick
@@ -448,7 +448,7 @@ export class GameMode {
     const result = this.boba.getDeliveryResult();
 
     // Generate personalized customer feedback review
-    result.comment = getCustomerReview(this.currentCargo.id, result.stars);
+    result.comment = getCustomerReview(this.currentCargo.id, result.stars, undefined, result.why);
     this.lastOrder = { stars: result.stars, orderType: this.orderType.id, at: this.ordersCompleted };
 
     // Calculate delivery earnings

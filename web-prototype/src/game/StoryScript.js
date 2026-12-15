@@ -410,7 +410,15 @@ export const CUSTOMER_REVIEWS = {
   fallback: { 5: '活著送到就是五星好評！太神啦！', 4: '送得很快，路況辛苦了！四星好評！', 1: '路上都在狂飆超速，東西都撞爛了！一星負評！' }
 };
 
-export function customerReview(cargoId, stars, rng = Math.random) {
+// A full cup with a battered seal: the review is about the lid, not about spilling.
+export const BATTERED_SEAL_REVIEWS = [
+  '封膜有點凸，不過味道沒跑掉，謝謝！',
+  '一滴都沒少，可是封膜皺成這樣，路上是摔過車嗎？',
+  '茶是滿的啦，但封膜凹一個洞，我插吸管都會怕。'
+];
+
+export function customerReview(cargoId, stars, rng = Math.random, why = null) {
+  if (why === 'seal') return pick(BATTERED_SEAL_REVIEWS, rng);
   const tier = stars >= 5 ? 5 : stars >= 3 ? 4 : 1;
   const lines = CUSTOMER_REVIEWS[tier][cargoId];
   return lines ? pick(lines, rng) : CUSTOMER_REVIEWS.fallback[tier];
