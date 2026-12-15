@@ -919,6 +919,8 @@ export class TaiwanSandboxSystem {
     if (this.playerMode === 'on_foot' && this.stores) {
       const nearStore = this.stores.find(s => s.pos.distanceTo(pPos) < 4.0);
       if (nearStore) {
+        // Walk-in shops take over here; everything else keeps the pop-up.
+        if (this.onEnterStore?.(nearStore)) return;
         this.openStoreModal(nearStore);
         return;
       }

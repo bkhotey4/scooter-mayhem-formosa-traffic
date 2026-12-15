@@ -33,6 +33,9 @@ import { STATION, StationGate, buildStation, stationName, stationCollider, stati
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
+import { ShopVisit, counterMenu } from './game/ShopVisit.js';
+import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
+import { footInput } from './game/TaiwanSandboxSystem.js';
 import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
@@ -646,7 +649,7 @@ class GameApp {
 
   // Landmark lift: the ride freezes and the camera goes up to the viewing deck.
   openDeck() {
-    if (this.deck.active || !this.running || this.paused || this.stationOpen || this.trainRide?.active) return;
+    if (this.deck.active || !this.running || this.paused || this.stationOpen || this.trainRide?.active || this.shopVisit?.active) return;
     this.deck.start(this.countySystem?.currentCounty?.id);
     this.controller.keys = {};
     this.controller.speed = 0;
@@ -685,6 +688,99 @@ class GameApp {
     this.camera.position.set(...pose.position);
     this.camera.lookAt(...pose.target);
     if (this.scene.fog?.density > DECK_FOG_DENSITY) this.scene.fog.density = DECK_FOG_DENSITY;
+  }
+
+  // --- Walk-in convenience store (trial: one shop) ---
+  // Returns true when the player went inside; false keeps the old pop-up
+  // (phones, other shops).
+  enterShop(store) {
+    if (!store || store.id !== 'seven_eleven' || !this.running || this.paused) return false;
+    if (typeof document === 'undefined' || document.body.classList.contains('touch-enabled')) return false;
+    this.shopVisit ||= new ShopVisit();
+    if (!this.shopVisit.start(store)) return false;
+    this.shopRoom ||= buildShopInterior(this.scene);
+    this.shopRoom.visible = true;
+    this.controller.keys = {};
+    this.sound?.playConvenienceDoorbell?.();
+    const rider = this.taiwanSandbox?.footRider;
+    this.shopRiderWasVisible = rider?.visible;
+    if (rider) rider.visible = false;
+    document.body.classList.add('indoor-view');
+    if (!this.shopPanel) {
+      const panel = document.createElement('div');
+      panel.id = 'shop-counter';
+      panel.setAttribute('role', 'status');
+      panel.addEventListener('click', (e) => {
+        const btn = e.target?.closest?.('button');
+        if (btn?.dataset.key) this.buyAtCounter(btn.dataset.key);
+        else if (btn?.dataset.leave) this.leaveShop();
+      });
+      document.body.append(panel);
+      this.shopPanel = panel;
+    }
+    this.shopZoneShown = undefined;
+    this.shopNote = '店員：「歡迎光臨！」';
+    this.renderShopPanel();
+    return true;
+  }
+
+  leaveShop() {
+    if (!this.shopVisit?.active) return;
+    this.shopVisit.stop();
+    if (this.shopRoom) this.shopRoom.visible = false;
+    const rider = this.taiwanSandbox?.footRider;
+    if (rider && this.shopRiderWasVisible !== undefined) rider.visible = this.shopRiderWasVisible;
+    this.controller.keys = {};
+    document.body.classList.remove('indoor-view');
+    this.sound?.playConvenienceDoorbell?.();
+    this.cameraHeading = this.controller.heading;
+    this.updateCamera(1);
+  }
+
+  renderShopPanel() {
+    const visit = this.shopVisit;
+    if (!this.shopPanel || !visit?.active) return;
+    const zone = visit.zone;
+    const cash = this.gameMode?.totalEarnings || 0;
+    let html = '';
+    if (zone === 'counter') {
+      html = `<div class="shop-counter-title">🧾 櫃台　現金 $${cash}</div>` + counterMenu(visit.store.items).map(m =>
+        `<button data-key="${m.key}"><b>${m.key}</b> ${m.label} <span>$${m.price}</span><small>${m.note}</small></button>`).join('');
+    } else if (zone === 'door') {
+      html = `<button data-leave="1">🚪 按 E 走出店門</button>`;
+    } else {
+      html = `<div class="shop-counter-tip">W/A/S/D 走動 · 左手邊櫃台結帳 · Esc 離開</div>`;
+    }
+    if (this.shopNote) html = `<div class="shop-counter-note">${this.shopNote}</div>` + html;
+    this.shopPanel.innerHTML = html;
+    this.shopZoneShown = zone;
+  }
+
+  buyAtCounter(key) {
+    const visit = this.shopVisit;
+    if (!visit?.active || visit.zone !== 'counter') return;
+    const item = counterMenu(visit.store.items).find(m => m.key === key);
+    if (!item) return;
+    const before = this.gameMode?.totalEarnings || 0;
+    this.taiwanSandbox?.buyStoreItem(item.type, item.price, item.id, visit.store);
+    const paid = (this.gameMode?.totalEarnings || 0) < before || item.price === 0;
+    this.shopNote = paid ? `✅ 買了 ${item.label}：${item.note}` : `⚠️ 現金不足，${item.label} 要 $${item.price}`;
+    this.saveCareer?.();
+    this.renderShopPanel();
+  }
+
+  // Every frame while inside: walk, place the camera at eye height, refresh the panel.
+  updateShopVisit(dt) {
+    const visit = this.shopVisit;
+    if (!visit?.active || this.paused) return;
+    if (visit.update(dt, footInput(this.controller.keys || {}))) this.sound?.playFootstep?.(false);
+    const pose = visit.pose();
+    this.camera.position.set(SHOP_ORIGIN.x + pose.position[0], SHOP_ORIGIN.y + pose.position[1], SHOP_ORIGIN.z + pose.position[2]);
+    this.camera.lookAt(SHOP_ORIGIN.x + pose.target[0], SHOP_ORIGIN.y + pose.target[1], SHOP_ORIGIN.z + pose.target[2]);
+    if (visit.zone !== this.shopZoneShown) {
+      if (visit.zone !== 'counter' && this.shopZoneShown === 'counter') this.shopNote = '';
+      this.renderShopPanel();
+    }
   }
 
   // Ticket board of the train station: pick a county and arrive there.
@@ -1206,6 +1302,7 @@ class GameApp {
     }
     this.tutorial = new TutorialGuide();
     this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
+    this.taiwanSandbox.onEnterStore = (store) => this.enterShop(store);
     // Riding into the curbside scooter row knocks it over like dominoes.
     const dressing = this.city?.dressing;
     if (dressing) {
@@ -1590,6 +1687,15 @@ class GameApp {
       }
       if (this.stationOpen) {
         if (e.key === 'Escape') { e.preventDefault(); this.closeStationDialog(); }
+        return;
+      }
+      if (this.shopVisit?.active) {
+        const key = e.key.toLowerCase();
+        if (this.paused) { if (key === 'escape') { e.preventDefault(); this.setPaused(false); } return; }
+        if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) { e.preventDefault(); this.controller.keys[key] = true; return; }
+        if (key === 'escape') { e.preventDefault(); this.leaveShop(); return; }
+        if (key === 'e' || key === 'enter') { e.preventDefault(); if (this.shopVisit.zone === 'door') this.leaveShop(); return; }
+        if (/^[1-9]$/.test(key)) { e.preventDefault(); this.buyAtCounter(key); }
         return;
       }
       if (this.deck?.active) {
@@ -3171,7 +3277,7 @@ class GameApp {
       dt *= 0.35;
     }
     this.lastFrameTime = now;
-    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.trainRide?.active && !this.deck?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.trainRide?.active && !this.deck?.active && !this.shopVisit?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
     this.updateAudioListener(dt, active);
     // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
     const menuUp = this.running && !active;
@@ -3350,6 +3456,7 @@ class GameApp {
     }
 
     this.updateDeckView(dt);
+    this.updateShopVisit(dt);
     this.updateTrainRide(dt);
     // Pick up objects spawned after load (remote riders, events) every ~2 s.
     if (this.culler) {
