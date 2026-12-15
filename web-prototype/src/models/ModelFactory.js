@@ -12,7 +12,7 @@ import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterMode
 import { createSignalJunction } from './StreetsceneModels.js';
 import { installRides, LAMP_LENS } from './RideModels.js';
 import { createGuanJiangShouModel, createLionDanceTroupeModel, createTempleSedanChairModel } from './FestivalModels.js';
-import { createSobrietyCheckpointModel, createSpeedCameraModel, createPoliceCheckpointModel, createNightMarketStallModel, createBetelNutKioskModel, createBetelNutGlassKioskModel, createRingTossStallModel, createRaincoatVendorModel, createShavedIceStallModel, createBbqCornStallModel, createSugarCaneCartModel, createSausageCartModel, createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
+import { createArcadeCorridorModel, createSobrietyCheckpointModel, createSpeedCameraModel, createPoliceCheckpointModel, createNightMarketStallModel, createBetelNutKioskModel, createBetelNutGlassKioskModel, createRingTossStallModel, createRaincoatVendorModel, createShavedIceStallModel, createBbqCornStallModel, createSugarCaneCartModel, createSausageCartModel, createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
 import { createFlowerPotsModel, createPigeonModel, createStreetHogModel, createTaipowerBoxModel } from './SidewalkModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
@@ -3485,58 +3485,7 @@ export class ModelFactory {
 
   // 41. Taiwanese Ting-Zai-Jiao Arcade Corridor (老街騎樓迴廊柱列)
   createArcadeCorridor() {
-    const arcade = new THREE.Group();
-    arcade.name = 'arcadeCorridor';
-    arcade.userData = { type: 'arcadeCorridor', columns: [] };
-
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, roughness: 0.8 });
-    const tileMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.6 });
-    const shutterMat = new THREE.MeshStandardMaterial({ color: 0x455a64, metalness: 0.6, roughness: 0.4 });
-
-    // 1. Sidewalk Tile Floor (騎樓抿石子/磨石子地坪)
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.15, 18.0), tileMat);
-    floor.position.set(0, 0.075, 0);
-    arcade.add(floor);
-
-    // 2. 4 Concrete Load-Bearing Columns (4根承重方柱)
-    const colZPositions = [-6.75, -2.25, 2.25, 6.75];
-    colZPositions.forEach((cz, idx) => {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.8, 0.55), concreteMat);
-      col.position.set(1.5, 1.9, cz);
-      col.castShadow = true;
-      col.name = `arcadeCol_${idx}`;
-      arcade.add(col);
-      arcade.userData.columns.push(new THREE.Vector3(1.5, 0, cz));
-    });
-
-    // 3. Overhead Arcade Header Beam (騎樓承重過樑)
-    const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 18.0), concreteMat);
-    headerBeam.position.set(1.5, 3.8, 0);
-    arcade.add(headerBeam);
-
-    // 4. Inner Wall with Roll-up Iron Shutters (內側建築立面鐵捲門)
-    const innerWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.8, 18.0), shutterMat);
-    innerWall.position.set(-1.7, 1.9, 0);
-    arcade.add(innerWall);
-
-    // 5. Hanging Retro Shop Signboards (騎樓懸掛懷舊招牌)
-    const signs = [
-      { z: -4.5, title: '老蔡水煎包', bg: '#d50000', fg: '#ffffff', sub: '正宗老字號 肉包菜包' },
-      { z: 0, title: '阿宏排氣管', bg: '#1565c0', fg: '#ffd600', sub: '專業改裝 回壓加速管' },
-      { z: 4.5, title: '大安鎖匙刻印', bg: '#2e7d32', fg: '#ffffff', sub: '遙控器 配鎖開鎖' }
-    ];
-    signs.forEach(s => {
-      const sTex = this.createTextTexture(s.title, s.bg, s.fg, 30, s.sub);
-      const signMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.6, 0.7),
-        new THREE.MeshStandardMaterial({ map: sTex })
-      );
-      signMesh.position.set(0, 3.2, s.z);
-      signMesh.rotation.y = Math.PI / 2;
-      arcade.add(signMesh);
-    });
-
-    return arcade;
+    return createArcadeCorridorModel(this);
   }
 
   // 42. Traditional Taiwanese Breakfast Shop "Yonghe Soy Milk King" (永和豆漿大王與早餐店大冰奶)
