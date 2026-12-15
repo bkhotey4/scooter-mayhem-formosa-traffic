@@ -6415,3 +6415,27 @@ test('speed camera and police checkpoint: rebuilt, parts the traffic code drives
   const car = new THREE.Box3().setFromObject(cp.getObjectByName('policePatrolCruiser')).getCenter(new THREE.Vector3());
   assert.ok(Math.abs(car.x) < 0.2 && Math.abs(car.z) < 0.4);
 });
+
+test('temple troupes: generals and lion dance rebuilt as figures, moving parts kept', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const count = root => {
+    let meshes = 0, tris = 0;
+    root.traverse(o => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    return { meshes, tris };
+  };
+  const generals = factory.createGuanJiangShouEnsemble(), g = count(generals);
+  assert.ok(g.meshes <= 10 && g.tris < 6000, `generals budget (${g.meshes} meshes, ${g.tris} tris)`);
+  assert.equal(generals.userData.trident.name, 'trident');
+  assert.equal(generals.userData.featherFan.name, 'featherFan');
+  // Both are swayed about their own z axis, so each must hang off a figure, not the mat.
+  assert.notEqual(generals.userData.trident.parent, generals);
+  const troupe = factory.createLionDanceTroupe(), t = count(troupe);
+  assert.ok(t.meshes <= 12 && t.tris < 9000, `lion troupe budget (${t.meshes} meshes, ${t.tris} tris)`);
+  const lion = troupe.userData.lionDancer;
+  assert.equal(lion.parent, troupe);
+  assert.equal(lion.position.y, 2.45, 'TrafficSystem drops the lion back to 2.45 after its jump');
+  assert.ok(troupe.userData.drum && troupe.userData.gong);
+  const size = new THREE.Box3().setFromObject(lion).getSize(new THREE.Vector3());
+  assert.ok(size.x > 1.8 && size.y > 1.6, 'a two-person lion, not a mask on a stick');
+});

@@ -1287,3 +1287,5 @@ export function createPoliceCheckpointModel(factory) {
   bakePlain(g, [cruiser, officer]);
   return g;
 }
+
+export { cyl as shopCyl, ball as shopBall, board as shopBoard, signMaterial as shopSign, steel, dark, white, wood };
