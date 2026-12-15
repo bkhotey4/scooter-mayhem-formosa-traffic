@@ -50,7 +50,7 @@ import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
-import { nearbyVehicles } from './audio/Ambience.js';
+import { nearbyVehicles, signalsForRider } from './audio/Ambience.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
@@ -527,6 +527,7 @@ class GameApp {
       if (!crossedStopLine(stop, last.x, last.z, p.x, p.z)) continue;
       this.redLightCooldown = 6;
       this.redLightsRun = (this.redLightsRun || 0) + 1;
+      this.sound?.playPoliceWhistle?.();
       if (this.redLightsRun === 1) this.showOuterToast(`🚦 闖紅燈！這次先警告，下次罰 $${RED_LIGHT_FINE}`);
       else { this.traffic.onFineEvent?.('【科技執法：闖紅燈】', RED_LIGHT_FINE); this.traffic.addWantedHeat(1); }
       break;
@@ -3066,9 +3067,12 @@ class GameApp {
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
       nearby: this.audioNearby || [],
       hour: this.timeWeather?.hour,
-      signals: t?.trafficSignals?.map(sig => ({
-        x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
-      }))
+      signals: this.cityData?.signalStops
+        ? signalsForRider(this.cityData.signalStops, this.controller.position, this.controller.heading,
+          stop => signalPhase(stop, this.city.signalTime))
+        : t?.trafficSignals?.map(sig => ({
+          x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
+        }))
     });
   }
 
