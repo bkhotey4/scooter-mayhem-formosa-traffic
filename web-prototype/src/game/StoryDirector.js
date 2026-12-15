@@ -323,7 +323,9 @@ export class StoryDirector {
 
   ringCheer(kind, index, record) {
     if (!this.context().questDone('crew_convoy')) return null;
-    return ringCheer(this.places, kind, index, record);
+    // The lap's own number of checkpoints (its list also holds the start and the finish).
+    const total = Math.max(0, (this.ringRace?.checkpoints?.length || 0) - 2);
+    return ringCheer(this.places, kind, index, record, total);
   }
 
   // Each one-off line plays once per session, in the order it was earned.
