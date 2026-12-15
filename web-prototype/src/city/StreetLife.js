@@ -23,7 +23,7 @@ export function enrichStreet(scene, factory, colliders) {
       const lamp = createStreetLamp(factory, -side);
       lamp.position.set(side * 8.6, 0, z);
       scene.add(lamp);
-      const tree = createTree({ kind, seed: ++n, lean: [-side * 0.9, 0] });
+      const tree = createTree({ kind, seed: ++n, lean: [-side * 0.9, 0], detail: 2 });
       tree.position.set(side * 8.8, 0, z + 5);
       scene.add(tree);
       colliders.push({ minX: side * 8.8 - 0.6, maxX: side * 8.8 + 0.6, minZ: z + 4.4, maxZ: z + 5.6, type: 'box' });
@@ -58,6 +58,7 @@ export function enrichStreet(scene, factory, colliders) {
   }
   // Utility lines and distant buildings give depth beyond the two street walls.
   utilityPoles(scene, colliders);
+  backstreetPoles(scene, colliders);
 }
 
 // Concrete utility poles along both kerbs of Main Avenue, staggered, with
@@ -107,6 +108,45 @@ function utilityPoles(scene, colliders) {
         for (const dx of [-0.63, 0.63]) line([x + dx, 8.45, last], [x + dx, 8.45, z], 0.55);
         line([x - side * 0.05, 6.1, last], [x - side * 0.05, 6.1, z], 0.6, 0.035);          // telecom bundle
         line([x - side * 0.05, 5.75, last], [x - side * 0.05, 5.75, z], 0.75, 0.02);
+      }
+      last = z;
+    }
+  }
+  scene.add(group);
+}
+
+// Plainer poles for the two back lanes and the outer avenues: one cross-arm,
+// three high-voltage lines, a low-voltage pair and the telecom bundle, with a
+// transformer on every third pole. `x` is the kerb the run stands on.
+const POLE_RUNS = [
+  { x: -28.3, from: -214, to: 214, offset: 0 }, { x: 28.3, from: -214, to: 214, offset: 18 },
+  { x: -71.6, from: -470, to: 470, offset: 6 }, { x: 71.6, from: -470, to: 470, offset: 24 },
+  { x: -131.6, from: -530, to: 530, offset: 12 }, { x: 131.6, from: -530, to: 530, offset: 30 },
+  { x: -202.4, from: -530, to: 530, offset: 20 }, { x: 217.6, from: -530, to: 530, offset: 2 }
+];
+const POLE_CROSSINGS = [-540, -480, -420, -345, -230, -115, 0, 115, 230, 345, 420, 480, 540];
+function backstreetPoles(scene, colliders) {
+  const concrete = paint(0x9d9a91, 0.9), arm = paint(0x4a4f4c, 0.7), wire = paint(0x161616, 0.8), can = paint(0x7e8f86, 0.5, 0.3);
+  const yellow = paint(0xf2c21a, 0.6), group = new THREE.Group();
+  const line = (a, b, sag, radius = 0.016) => {
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(...a), new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - sag * 2, (a[2] + b[2]) / 2), new THREE.Vector3(...b));
+    part(group, new THREE.TubeGeometry(curve, 4, radius, 3, false), wire);
+  };
+  for (const run of POLE_RUNS) {
+    const x = run.x, side = Math.sign(x);
+    let last = null, index = 0;
+    for (let z = run.from + run.offset; z <= run.to; z += 36) {
+      if (POLE_CROSSINGS.some(c => Math.abs(z - c) < 12)) continue;
+      index++;
+      part(group, new THREE.CylinderGeometry(0.11, 0.16, 9, 7), concrete, x, 4.5, z);
+      part(group, new THREE.CylinderGeometry(0.168, 0.172, 0.7, 7, 1, true), yellow, x, 1.2, z);
+      box(group, 1.7, 0.1, 0.1, arm, x, 8.6, z);
+      if (index % 3 === 1) part(group, new THREE.CylinderGeometry(0.33, 0.33, 0.9, 8), can, x - side * 0.48, 6.6, z);
+      colliders.push({ minX: x - 0.22, maxX: x + 0.22, minZ: z - 0.22, maxZ: z + 0.22, type: 'box' });
+      if (last !== null && z - last < 80) {
+        for (const dx of [-0.75, 0, 0.75]) line([x + dx, 8.72, last], [x + dx, 8.72, z], 0.5);
+        line([x, 7.7, last], [x, 7.7, z], 0.6);
+        line([x - side * 0.05, 5.9, last], [x - side * 0.05, 5.9, z], 0.7, 0.035);
       }
       last = z;
     }

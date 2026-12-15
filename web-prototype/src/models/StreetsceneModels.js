@@ -62,11 +62,11 @@ function limb(shape, a, b, r0, r1, sides, colour) {
   geo.dispose();
 }
 
-let clumpGeo = null;
+const clumpGeos = new Map();
 // One mass of leaves: a lumpy ellipsoid, lit top and shaded underside.
-function clump(shape, x, y, z, rx, ry, rz, light, dark, k) {
-  clumpGeo ||= new THREE.IcosahedronGeometry(1, 1);
-  const src = clumpGeo.attributes.position, centre = new THREE.Vector3(x, y, z);
+function clump(shape, x, y, z, rx, ry, rz, light, dark, k, detail = 1) {
+  if (!clumpGeos.has(detail)) clumpGeos.set(detail, new THREE.IcosahedronGeometry(1, detail));
+  const src = clumpGeos.get(detail).attributes.position, centre = new THREE.Vector3(x, y, z);
   const d = new THREE.Vector3(), tmp = new THREE.Color();
   for (let i = 0; i < src.count; i++) {
     d.fromBufferAttribute(src, i);
@@ -102,13 +102,14 @@ let treeCount = 0;
 // kind: 'banyan' | 'camphor' | 'palm' (picked in turn when omitted).
 // lean: [x, z] pushes the crown that way, e.g. away from a facade.
 // ground: height of the pavement around the trunk; pit: kerbed tree pit.
-export function createTree({ kind, seed, lean = [0, 0], ground = 0.25, pit = true } = {}) {
+// detail: 2 rounds the crown for trees the rider passes close to (four times the leaf triangles).
+export function createTree({ kind, seed, lean = [0, 0], ground = 0.25, pit = true, detail = 1 } = {}) {
   const id = seed ?? ++treeCount, rand = seeded(id * 7919 + 13);
   kind ||= ['banyan', 'camphor', 'banyan', 'camphor', 'palm'][id % 5];
   const shape = new Shape(), group = new THREE.Group();
   if (pit) treePit(shape, ground);
   if (kind === 'palm') royalPalm(shape, rand);
-  else broadleaf(shape, SPECIES[kind] || SPECIES.banyan, rand, lean);
+  else broadleaf(shape, SPECIES[kind] || SPECIES.banyan, rand, lean, detail);
   const mesh = new THREE.Mesh(shape.build(), FOLIAGE);
   mesh.castShadow = true; mesh.receiveShadow = true;
   group.add(mesh);
@@ -116,7 +117,7 @@ export function createTree({ kind, seed, lean = [0, 0], ground = 0.25, pit = tru
   return group;
 }
 
-function broadleaf(shape, sp, rand, lean) {
+function broadleaf(shape, sp, rand, lean, detail) {
   const bark = new THREE.Color(sp.bark), barkDark = bark.clone().multiplyScalar(0.72);
   const barkColour = (v, n, out) => { const k = 0.5 + 0.5 * lump(v.x * 4, v.y * 1.5, v.z * 4, 2); out[0] = THREE.MathUtils.lerp(barkDark.r, bark.r, k); out[1] = THREE.MathUtils.lerp(barkDark.g, bark.g, k); out[2] = THREE.MathUtils.lerp(barkDark.b, bark.b, k); };
   const [trunkH, trunkR] = sp.trunk;
@@ -126,16 +127,18 @@ function broadleaf(shape, sp, rand, lean) {
   limb(shape, mid, fork, trunkR, trunkR * 0.85, 7, barkColour);
   const light = new THREE.Color(sp.light), dark = new THREE.Color(sp.dark), l = new THREE.Color(), d = new THREE.Color();
   const [low, high] = sp.crown, start = rand() * 6.28, tips = [];
-  for (let i = 0; i < sp.clumps; i++) {
+  // Rounder masses can be fewer: the smooth outline no longer needs overlap to hide facets.
+  const count = detail > 1 ? sp.clumps - 3 : sp.clumps;
+  for (let i = 0; i < count; i++) {
     // Outer ring of masses plus a couple on top, so the outline is uneven.
-    const top = i >= sp.clumps - 3, a = start + i * 2.4 + (rand() - 0.5) * 0.6;
+    const top = i >= count - 2, a = start + i * 2.4 + (rand() - 0.5) * 0.6;
     const reach = top ? sp.spread * 0.4 * rand() : sp.spread * (0.55 + rand() * 0.45);
     const r = sp.size[0] + rand() * (sp.size[1] - sp.size[0]);
     const x = fork.x + Math.cos(a) * reach + lean[0], z = fork.z + Math.sin(a) * reach + lean[1];
     const y = top ? high - r * 0.5 : low + r * sp.squash * 0.6 + rand() * (high - low - r) * 0.55;
     const shade = 0.88 + rand() * 0.24;
     l.copy(light).multiplyScalar(shade); d.copy(dark).multiplyScalar(shade);
-    clump(shape, x, y, z, r * (0.9 + rand() * 0.3), r * sp.squash, r * (0.9 + rand() * 0.3), l, d, rand() * 20);
+    clump(shape, x, y, z, r * (0.9 + rand() * 0.3), r * sp.squash, r * (0.9 + rand() * 0.3), l, d, rand() * 20, detail);
     if (!top && i % 2 === 0) tips.push(new THREE.Vector3(x * 0.8 + fork.x * 0.2, y - r * 0.25, z * 0.8 + fork.z * 0.2));
   }
   for (const tip of tips) limb(shape, fork, tip, trunkR * 0.6, trunkR * 0.22, 5, barkColour);
