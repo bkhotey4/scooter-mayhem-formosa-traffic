@@ -84,7 +84,7 @@ export const TUTORIAL_STEPS = [
     text: '這是「穩定輔助」的極速。想全開：按 Esc，把「操控：穩定輔助」切成「街機挑戰」。更快，也更容易打滑。',
     touch: { keys: ['選單'], text: '這是「穩定輔助」的極速。想全開：按「選單」，把「操控：穩定輔助」切成「街機挑戰」。更快，也更容易打滑。' },
     when: c => c.riding && c.capped >= 8,
-    done: c => !c.comfortMode || c.tipAge > 10
+    done: c => !c.comfortMode || c.shownFor > 10
   }
 ];
 
@@ -210,6 +210,8 @@ export class TutorialGuide {
       ordersDone: gameMode.streak + (gameMode.state === 'SUMMARY' ? 1 : 0),
       chainCount: gameMode.chainCount,
       capped: this.capped,
+      // tipAge keeps counting while no tip is up, so a tip that times out needs its own clock
+      shownFor: this.current ? this.tipAge : 0,
       comfortMode,
       tipAge: this.tipAge
     };

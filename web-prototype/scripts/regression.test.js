@@ -6413,6 +6413,10 @@ test('a one-off tip points to the full-power handling mode after riding flat out
   assert.equal(guide.current?.id, 'fullpower');
   ctrl.handlingMode = 'sport'; ride(0.2);
   assert.equal(guide.completed.has('fullpower'), true, 'switching mode dismisses it for good');
+  guide.completed.delete('fullpower'); ctrl.handlingMode = 'comfort'; ride(0.2);
+  assert.equal(guide.current?.id, 'fullpower');
+  ride(10.5);
+  assert.equal(guide.completed.has('fullpower'), true, 'left alone it goes away after ten seconds');
   // a ride with nothing held back never triggers it
   const g2 = new TutorialGuide();
   for (const s of TUTORIAL_STEPS) if (s.id !== 'fullpower') g2.completed.add(s.id);
@@ -6420,4 +6424,23 @@ test('a one-off tip points to the full-power handling mode after riding flat out
   const slow = { ...ctrl, handlingMode: 'comfort', maxSpeed: 14, comfortTopSpeed: () => 14, speed: 14, getSpeedKmH() { return 50; } };
   for (let i = 0; i < 150; i++) g2.update(0.1, { sandbox, controller: slow, gameMode });
   assert.equal(g2.current, null);
+});
+
+test('speed camera and police checkpoint: rebuilt, parts the traffic code drives are kept', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const meshes = root => { let n = 0; root.traverse(o => { if (o.isMesh) n++; }); return n; };
+  const cam = factory.createSpeedCamera();
+  assert.ok(meshes(cam) <= 5, `speed camera is ${meshes(cam)} meshes`);
+  assert.equal(cam.userData.type, 'speedCamera');
+  const flash = cam.getObjectByName('flashMesh');
+  assert.equal(flash.visible, false, 'the flash only shows when the camera fires');
+  assert.ok(flash.position.y > 3.5 && flash.position.z > 0, 'flash sits on the front of the cabinet');
+  const cp = factory.createPoliceCheckpoint();
+  assert.equal(cp.userData.type, 'policeCheckpoint');
+  assert.ok(meshes(cp) <= 28, `checkpoint is ${meshes(cp)} meshes`);
+  for (const name of ['lightbarRed', 'lightbarBlue', 'batonArmPivot', 'trafficBaton', 'policeOfficer', 'policePatrolCruiser']) assert.ok(cp.getObjectByName(name), name);
+  // The collider in CityGenerator is 2.2 x 4.4 m round the checkpoint origin: the car must still sit there.
+  const car = new THREE.Box3().setFromObject(cp.getObjectByName('policePatrolCruiser')).getCenter(new THREE.Vector3());
+  assert.ok(Math.abs(car.x) < 0.2 && Math.abs(car.z) < 0.4);
 });

@@ -1192,3 +1192,98 @@ export function createNightMarketStallModel(factory, type = 0) {
   g.name = 'marketStall';
   return g;
 }
+
+// ---- Roadside enforcement ----------------------------------------------
+// 測速照相: galvanised pole with a hazard band, the stainless camera cabinet
+// with its lens and flash windows, and the warning plate below. Faces +Z.
+export function createSpeedCameraModel(factory) {
+  const g = new THREE.Group(), galv = paint(0x9aa3a8, 0.45, 0.6), cabinet = paint(0xd5dadd, 0.3, 0.7);
+  cyl(g, paint(0xb9b6ae, 0.85), 0.32, 0.36, 0.14, 0, 0.07, 0, 10);                    // concrete footing
+  cyl(g, galv, 0.085, 0.1, 3.7, 0, 1.99, 0, 10);
+  for (let i = 0; i < 4; i++) cyl(g, paint(i % 2 ? 0x1c1c1c : 0xf2c230, 0.6), 0.104, 0.106, 0.18, 0, 0.3 + i * 0.18, 0, 10);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; cyl(g, dark(), 0.02, 0.02, 0.03, Math.cos(a) * 0.24, 0.155, Math.sin(a) * 0.24, 6); }
+  // Cabinet on a bracket, with a rain hood.
+  box(g, 0.3, 0.06, 0.3, galv, 0, 3.86, 0);
+  box(g, 0.52, 0.62, 0.42, cabinet, 0, 4.2, 0, 0.02);
+  box(g, 0.58, 0.03, 0.56, cabinet, 0, 4.53, 0.06);
+  box(g, 0.4, 0.26, 0.012, paint(0x10161a, 0.15, 0.3), 0, 4.3, 0.212);                // lens window
+  cyl(g, paint(0x05080a, 0.1, 0.5), 0.07, 0.07, 0.03, -0.08, 4.3, 0.222, 12).rotation.x = Math.PI / 2;
+  cyl(g, paint(0x27343c, 0.1, 0.5), 0.035, 0.035, 0.034, -0.08, 4.3, 0.224, 10).rotation.x = Math.PI / 2;
+  box(g, 0.4, 0.14, 0.012, paint(0xe9edf0, 0.2, 0.2), 0, 4.02, 0.212);                // flash window
+  box(g, 0.012, 0.3, 0.2, dark(), 0.262, 4.2, 0);                                     // door hinge side
+  cyl(g, dark(), 0.015, 0.015, 0.5, 0.18, 4.75, -0.12, 5);                            // antenna
+  box(g, 0.14, 0.1, 0.02, paint(0x263238, 0.4), 0.14, 4.3, 0.215);                    // radar patch
+  // Warning plate facing oncoming riders.
+  box(g, 0.74, 0.58, 0.02, galv, 0, 3.2, 0.1);
+  board(g, signMaterial(factory, 'speedcam', '前有測速', '#ffeb3b', '#d50000', 36, '限速 60'), 0.7, 0.54, 0, 3.2, 0.112);
+  for (const y of [3.05, 3.35]) box(g, 0.05, 0.04, 0.12, galv, 0, y, 0.05);
+  const flash = part(g, cached('shop-cam-flash', () => new THREE.PlaneGeometry(0.4, 0.14)), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), 0, 4.02, 0.222);
+  flash.name = 'flashMesh';
+  flash.castShadow = false;
+  flash.visible = false;
+  g.userData = { type: 'speedCamera', flashed: false };
+  bakePlain(g, [flash]);
+  return g;
+}
+
+function cone(g, x, z) {
+  box(g, 0.3, 0.03, 0.3, paint(0x1c1c1c, 0.8), x, 0.015, z);
+  cyl(g, paint(0xf4511e, 0.6), 0.03, 0.12, 0.56, x, 0.31, z, 8);
+  cyl(g, white(), 0.062, 0.082, 0.1, x, 0.36, z, 8);
+}
+
+// 酒測臨檢站: the patrol car with its lightbar running, an officer in a
+// reflective vest waving a baton, the checkpoint board and a line of cones.
+export function createPoliceCheckpointModel(factory) {
+  const g = new THREE.Group();
+  const cruiser = factory.createPolicePatrolCar();
+  g.add(cruiser);
+  // Officer: navy uniform, fluorescent vest with reflective bands, white-topped cap.
+  const officer = new THREE.Group();
+  officer.name = 'policeOfficer';
+  officer.position.set(-2.5, 0, 1.0);
+  const navy = paint(0x1c2550, 0.7), vest = paint(0xd8f032, 0.6), skin = paint(0xe2b594, 0.7), band = paint(0xf3f3ee, 0.3);
+  for (const s of [-1, 1]) { rod(officer, [s * 0.09, 0.86, 0], [s * 0.1, 0.08, 0], 0.07, navy); box(officer, 0.11, 0.08, 0.26, dark(), s * 0.1, 0.04, 0.04); }
+  ball(officer, navy, 0, 0.9, 0, 0.19, 0.13, 0.13, 8, 5);
+  ball(officer, vest, 0, 1.2, 0, 0.21, 0.3, 0.145, 10, 7);
+  for (const y of [1.08, 1.27]) cyl(officer, band, 0.205 - (y > 1.2 ? 0.012 : 0), 0.207, 0.04, 0, y, 0, 10).scale.z = 0.7;
+  box(officer, 0.3, 0.05, 0.02, navy, 0, 0.93, 0.125);
+  rod(officer, [-0.22, 1.4, 0], [-0.27, 1.0, 0.03], 0.05, navy);                       // left arm at rest
+  ball(officer, skin, -0.275, 0.95, 0.035, 0.045, 0.055, 0.045, 6, 4);
+  cyl(officer, skin, 0.05, 0.055, 0.08, 0, 1.5, 0, 8);
+  ball(officer, skin, 0, 1.63, 0, 0.105, 0.12, 0.11, 10, 7);
+  ball(officer, paint(0x1c1a19, 0.6), 0, 1.65, -0.02, 0.108, 0.1, 0.108, 8, 5);
+  cyl(officer, navy, 0.118, 0.112, 0.05, 0, 1.72, 0, 12);
+  cyl(officer, white(), 0.15, 0.125, 0.05, 0, 1.765, 0, 12);
+  box(officer, 0.16, 0.012, 0.09, dark(), 0, 1.7, 0.13);
+  box(officer, 0.035, 0.04, 0.01, paint(0xe2b53a, 0.3, 0.7), 0, 1.75, 0.135);
+  box(officer, 0.1, 0.14, 0.05, dark(), 0.2, 0.95, 0.06);                              // radio / ticket pouch
+  // Baton arm: TrafficSystem swings this pivot about z.
+  const arm = new THREE.Group();
+  arm.name = 'batonArmPivot';
+  arm.position.set(0.26, 1.38, 0);
+  rod(arm, [0, 0, 0], [0.02, -0.42, 0.06], 0.05, navy);
+  ball(arm, skin, 0.02, -0.46, 0.07, 0.045, 0.055, 0.045, 6, 4);
+  bakePlain(arm);
+  const baton = part(arm, cached('shop-baton', () => new THREE.CylinderGeometry(0.03, 0.03, 0.55, 8)), cached('shop-baton-mat', () => new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 2.2 })), 0.02, -0.6, 0.3);
+  baton.name = 'trafficBaton';
+  baton.rotation.x = Math.PI / 3;
+  officer.add(arm);
+  bakePlain(officer, [arm]);
+  g.add(officer);
+  // Checkpoint board on a folding stand, with a flashing-lamp housing on top.
+  const post = steel();
+  for (const s of [-1, 1]) { rod(g, [-2.5 + s * 0.55, 1.25, -1.0], [-2.5 + s * 0.6, 0, -0.78], 0.018, post); rod(g, [-2.5 + s * 0.55, 1.25, -1.0], [-2.5 + s * 0.6, 0, -1.22], 0.018, post); }
+  box(g, 1.3, 0.72, 0.03, paint(0xb71c1c, 0.6), -2.5, 0.9, -1.0);
+  board(g, signMaterial(factory, 'checkpoint', '酒測臨檢', '#d50000', '#ffffff', 32, '停車受檢 違者重罰'), 1.22, 0.64, -2.5, 0.9, -0.983);
+  box(g, 0.16, 0.12, 0.1, paint(0xf2c230, 0.5), -2.5, 1.33, -1.0);
+  // Cones tapering the lane toward the officer, and a breathalyser table.
+  for (let i = 0; i < 5; i++) cone(g, -1.5 - i * 0.28, 4.2 - i * 0.9);
+  box(g, 0.8, 0.03, 0.5, white(), -3.3, 0.74, 0.2);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) rod(g, [-3.3 + sx * 0.36, 0.73, 0.2 + sz * 0.2], [-3.3 + sx * 0.3, 0, 0.2 - sz * 0.2], 0.012, post);
+  box(g, 0.16, 0.06, 0.1, dark(), -3.4, 0.785, 0.2);
+  box(g, 0.22, 0.02, 0.3, paint(0x1e63b5, 0.6), -3.1, 0.765, 0.2);
+  g.userData = { type: 'policeCheckpoint' };
+  bakePlain(g, [cruiser, officer]);
+  return g;
+}
