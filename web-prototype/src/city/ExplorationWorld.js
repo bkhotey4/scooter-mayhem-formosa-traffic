@@ -1,5 +1,6 @@
+import { roadDressing, DRESSING_LOOK } from './RoadMarkings.js';
 import * as THREE from 'three';
-import { box, paint, sign, createFoodStall } from '../models/StreetArt.js';
+import { box, paint, part, sign, createFoodStall } from '../models/StreetArt.js';
 import { createTree } from '../models/StreetsceneModels.js';
 
 export const WORLD_BOUNDS = { minX: -360, maxX: 360, minZ: -600, maxZ: 600 };
@@ -129,6 +130,21 @@ export function expandWorld(scene, factory, colliders) {
         box(scene, 3.5, 0.015, 0.15, paint(0xffeb3b), x, 0.02, r.z1);
       }
     }
+  }
+
+  // Kerbs, pavements, edge and lane lines, stop lines and zebra crossings on the outer and back streets.
+  const dressingPaint = {
+    pavement: paint(0x908c84, 0.75),   // a plain paint, so it shares the street's vertex-coloured batch
+    kerb: paint(0xbdb5a6), redLine: paint(0xc62828, 0.7),
+    edge: paint(0xf2f2f2, 0.7), lane: paint(0xf2f2f2, 0.7), stop: paint(0xf2f2f2, 0.7), zebra: paint(0xf2f2f2, 0.7)
+  };
+  for (const b of roadDressing(ROADS)) {
+    const look = DRESSING_LOOK[b.kind];
+    // Only the kerb needs sides; paint and pavement tops are single quads (2 triangles, not 12).
+    // Default shadow flags, so these join the existing street batches.
+    if (b.kind === 'kerb') { box(scene, b.w, look.h, b.d, dressingPaint[b.kind], b.x, look.y, b.z); continue; }
+    const quad = part(scene, new THREE.PlaneGeometry(b.w, b.d), dressingPaint[b.kind], b.x, look.y + look.h / 2, b.z);
+    quad.rotation.x = -Math.PI / 2;
   }
 
   // Western River & Promenade Railing along X = -230 (大稻埕淡水河水岸步道)

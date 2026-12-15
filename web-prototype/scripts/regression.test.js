@@ -6140,6 +6140,39 @@ test('claw arcade and pinball stall: rebuilt, within budget, neon and named part
   assert.ok(stall.getObjectByName('pinballLightBar').material.emissiveIntensity > 1);
 });
 
+test('outer streets get kerbs, pavements and junction paint without touching the inner city', async () => {
+  const { roadDressing, openStretches, crossings, isOuterRoad } = await import('../src/city/RoadMarkings.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const boxes = roadDressing(ROADS);
+  const kinds = k => boxes.filter(b => b.kind === k);
+  for (const k of ['pavement', 'kerb', 'redLine', 'edge', 'lane', 'stop', 'zebra']) assert.ok(kinds(k).length > 0, `${k} is laid`);
+  assert.ok(boxes.length < 9000, `paint stays cheap (${boxes.length} quads)`);
+
+  // Nothing on the main avenue, and nothing on the cross streets between the inner alleys.
+  const avenue = ROADS.find(r => r.x1 === 0 && r.x2 === 0);
+  assert.equal(isOuterRoad(avenue), false);
+  for (const b of boxes) {
+    if (b.kind === 'zebra' || b.kind === 'stop') continue;   // junction paint of crossing roads may reach the avenue's edge
+    const insideAvenue = Math.abs(b.x) + b.w / 2 < avenue.width / 2 && b.d > 20;
+    assert.ok(!insideAvenue, 'no strips along the main avenue');
+  }
+  // The inner alleys (x = ±32) run from z = -230 to 230: between them the cross streets belong to CityGenerator.
+  for (const b of kinds('pavement')) if (b.w > b.d && Math.abs(b.z) < 230) assert.ok(Math.abs(b.x) - b.w / 2 >= 32 - 0.01, `cross-street pavement at x=${b.x}, z=${b.z} stays outside the inner alleys`);
+
+  // Pavements never lie in a junction mouth.
+  const back = ROADS.find(r => r.x1 === -65 && r.x2 === -65);
+  const stretches = openStretches(back, ROADS);
+  for (const [at, half] of crossings(back, ROADS)) for (const [from, to] of stretches) assert.ok(to <= at - half + 1e-6 || from >= at + half - 1e-6);
+  // 12 m back street: kerb just outside the asphalt, red line just inside it.
+  const kerb = kinds('kerb').find(b => b.d > b.w && Math.abs(b.x + 71.11) < 0.01);
+  assert.ok(kerb, 'kerb on the west side of the x = -65 street');
+  assert.ok(kinds('redLine').some(b => Math.abs(b.x + 70.91) < 0.01));
+  // Riders keep right: approaching a junction heading +z, the stop line is on the -x half.
+  const [at, half] = crossings(back, ROADS).find(([z]) => z === 115);
+  const stop = kinds('stop').find(b => Math.abs(b.z - (at - half - 5)) < 0.01 && Math.abs(b.x + 65) < 6);
+  assert.ok(stop && stop.x < -65, 'stop line north of the junction sits on the west half');
+});
+
 test('comfort mode keeps part of a faster machine\'s top speed', () => {
   const top = (maxSpeed) => {
     const c = controller(); c.handlingMode = 'comfort'; c.maxSpeed = maxSpeed; c.acceleration = 30; c.keys.w = true;
@@ -6207,4 +6240,41 @@ test('the Mazu palanquin is ridden under, not crashed into', async () => {
   const { VEHICLE_LISTS } = await import('../src/physics/SolidBodies.js');
   assert.ok(!VEHICLE_LISTS.includes('pinkSupercars'));
   assert.ok(VEHICLE_LISTS.includes('towTrucks'));
+});
+
+test('street carts: rebuilt push carts within budget, animated parts kept, parked at the kerb', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const count = root => {
+    let meshes = 0, tris = 0;
+    root.traverse(o => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    return { meshes, tris };
+  };
+  const carts = {
+    shavedIceStall: factory.createShavedIceStall(), bbqCornStall: factory.createBbqCornStall(),
+    sugarCaneCart: factory.createSugarCaneCart(), sausageCart: factory.createSausageCart()
+  };
+  for (const [name, cart] of Object.entries(carts)) {
+    const c = count(cart), size = new THREE.Box3().setFromObject(cart).getSize(new THREE.Vector3());
+    assert.equal(cart.name, name);
+    assert.ok(c.meshes <= 8 && c.tris < 5000, `${name} budget (${c.meshes} meshes, ${c.tris} tris)`);
+    assert.ok(size.y > 1.9 && size.y < 2.6 && size.x < 3, `${name} is cart sized`);
+  }
+  assert.ok(carts.shavedIceStall.getObjectByName('shavedIceWheel'));
+  assert.equal(carts.bbqCornStall.userData.cornRotisserie.name, 'cornRotisserie');
+  assert.equal(carts.bbqCornStall.userData.bbqBrush.name, 'bbqBrush');
+  assert.equal(carts.sugarCaneCart.userData.caneGears.name, 'caneGears');
+  assert.equal(carts.sugarCaneCart.userData.caneBundle.name, 'caneBundle');
+  assert.equal(carts.sausageCart.userData.rawGarlicBunch.name, 'rawGarlicBunch');
+  assert.equal(carts.sausageCart.userData.diceBowl.name, 'diceBowl');
+  // The sausage and cane carts stand at the kerb of their road, not on the centre line or in a building.
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const src = fs.readFileSync(new URL('../src/traffic/TrafficSystem.js', import.meta.url), 'utf8');
+  for (const [key, roadX] of [['sausageConfigs', -210], ['caneConfigs', -125]]) {
+    const m = src.slice(src.indexOf(`const ${key} = [`)).match(/x: (-?[\d.]+), z: (-?[\d.]+)/), x = +m[1], z = +m[2];
+    const road = ROADS.find(r => r.x1 === roadX && r.x2 === roadX && Math.min(r.z1, r.z2) <= z && Math.max(r.z1, r.z2) >= z);
+    assert.ok(road, `${key} road exists`);
+    const off = Math.abs(x - roadX), half = road.width / 2;
+    assert.ok(off > half - 1.6 && off < half + 0.5, `${key} is at the kerb (offset ${off}, half width ${half})`);
+  }
 });

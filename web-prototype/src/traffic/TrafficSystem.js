@@ -1201,7 +1201,8 @@ export class TrafficSystem {
 
     // 47. Uncle Sausage's Charcoal Grill Cart & Raw Garlic (香腸伯炭烤香腸與生大蒜發財車)
     const sausageConfigs = [
-      { x: -210, z: 50, rotY: Math.PI }
+      // On the west kerb of the 14 m road, facing the traffic (it used to stand on the centre line).
+      { x: -216.2, z: 50, rotY: Math.PI / 2 }
     ];
     sausageConfigs.forEach((cfg, idx) => {
       const cart = this.factory.createSausageCart();
@@ -1367,7 +1368,8 @@ export class TrafficSystem {
 
     // 56. Traditional Sugarcane Juice Cart with Dual Gear Press (現榨白玉甘蔗原汁雙鋼輪攤車)
     const caneConfigs = [
-      { x: -95, z: -40, rotY: Math.PI }
+      // On the east kerb of the x=-125 road (the old spot was inside a building).
+      { x: -119.8, z: -40, rotY: -Math.PI / 2 }
     ];
     caneConfigs.forEach((cfg, idx) => {
       const cart = this.factory.createSugarCaneCart();
