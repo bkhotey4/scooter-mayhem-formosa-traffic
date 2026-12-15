@@ -1469,14 +1469,17 @@ export class TrafficSystem {
     let tmcMesh = this.scene.getObjectByName('taipeiMusicCenter');
     if (!tmcMesh && this.factory.createTaipeiMusicCenter) {
       tmcMesh = this.factory.createTaipeiMusicCenter();
-      tmcMesh.position.set(310, 0, 60);
+      tmcMesh.position.set(336, 0, 60);
+      tmcMesh.rotation.y = -Math.PI / 2;
       this.scene.add(tmcMesh);
     }
     if (tmcMesh) {
       this.musicCenters.push({
         id: 'tmc_0',
         mesh: tmcMesh,
-        pos: tmcMesh.position,
+        // The bonus is still earned on the road at the landmark point; the hall stands beside it.
+        pos: new THREE.Vector3(310, 0, 60),
+        clearHalf: [0, 0],
         bars: tmcMesh.userData?.equalizerBars,
         cooldown: 0
       });

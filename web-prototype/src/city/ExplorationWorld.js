@@ -262,10 +262,13 @@ export function expandWorld(scene, factory, colliders) {
 
   if (factory.createTaipeiMusicCenter) {
     const tmcModel = factory.createTaipeiMusicCenter();
-    tmcModel.position.set(310, 0, 60);
+    // East of the x=310 road with its stage facing the road. The landmark point stays on the
+    // road at (310, 60); the hall used to stand on it and wall off the whole carriageway.
+    tmcModel.position.set(336, 0, 60);
+    tmcModel.rotation.y = -Math.PI / 2;
     scene.add(tmcModel);
     // Crystalline shell base colliders
-    colliders.push({ minX: 302.0, maxX: 318.0, minZ: 52.0, maxZ: 68.0, type: 'wall' });
+    colliders.push({ minX: 328.0, maxX: 344.0, minZ: 52.0, maxZ: 68.0, type: 'wall' });
   }
 
   if (factory.createTaipeiZooPlaza) {
