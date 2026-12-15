@@ -4339,6 +4339,12 @@ body.touch-enabled .vehicle-interact-prompt { display: none; }
   body.touch-enabled .polaroid-card { top: 84px; }
 }
 
+/* Landmark viewing deck: the HUD steps aside, one caption stays. */
+body.deck-view #hud-container, body.deck-view .tut-tip, body.deck-view .touch-controls, body.deck-view #exploration-toast { visibility: hidden; }
+#deck-caption { display: none; position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; padding: 10px 18px; border-radius: 10px; background: rgba(10, 22, 26, 0.82); color: #f6e7cb; font-size: 15px; font-weight: 700; border: 1px solid rgba(232, 176, 74, 0.6); cursor: pointer; white-space: nowrap; }
+body.deck-view #deck-caption { display: block; }
+@media (max-width: 760px) { #deck-caption { font-size: 12px; padding: 7px 12px; bottom: 12px; } }
+
 /* Round 6: a red light ahead borrows the guidance line and turns it red. */
 .delivery-guidance.guidance-alert { color: #ff8a80; font-weight: 800; }
 @media (orientation: landscape) and (max-height: 500px) {
