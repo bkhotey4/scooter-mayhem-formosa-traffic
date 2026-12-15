@@ -6139,3 +6139,33 @@ test('claw arcade and pinball stall: rebuilt, within budget, neon and named part
   assert.ok(s.meshes <= 8 && s.tris < 5000, `pinball budget (${s.meshes} meshes, ${s.tris} tris)`);
   assert.ok(stall.getObjectByName('pinballLightBar').material.emissiveIntensity > 1);
 });
+
+test('comfort mode keeps part of a faster machine\'s top speed', () => {
+  const top = (maxSpeed) => {
+    const c = controller(); c.handlingMode = 'comfort'; c.maxSpeed = maxSpeed; c.acceleration = 30; c.keys.w = true;
+    for (let i = 0; i < 60 * 25; i++) c.update(1 / 60, []);
+    return c.speed;
+  };
+  const scooter = top(20), cruiser = top(28), sport = top(36);
+  assert.ok(Math.abs(scooter - 16) < 0.6, `scooter unchanged at about 58 km/h: ${scooter}`);
+  assert.ok(cruiser > scooter + 3 && sport > cruiser + 3, `${scooter} < ${cruiser} < ${sport}`);
+  assert.ok(sport < 25, 'still well under the sport-mode 130 km/h');
+  const slow = controller(); slow.maxSpeed = 14;
+  assert.equal(slow.comfortTopSpeed(), 14);
+});
+
+test('getting off and back on keeps the chosen ride\'s top speed', async () => {
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+  const { c, shop } = systems();
+  shop.equipped.vehicle = 'bike_sport';
+  shop.applyUpgrades();
+  assert.equal(c.maxSpeed, 36);
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, c, null, null);
+  sb.dismountToOnFoot();
+  sb.mountScooter();
+  assert.equal(c.maxSpeed, 36, 'a walk must not turn the sport bike into a 72 km/h scooter');
+  sb.bigIceMilkTeaTimer = 0.01;
+  c.maxSpeed = 40;
+  sb.update(1 / 60, {}, []);
+  assert.equal(c.maxSpeed, 36, 'the buff ends at the bike\'s own top speed');
+});

@@ -509,16 +509,17 @@ export class ScooterController {
     }
 
     // 2. Acceleration / Deceleration, CVT Torque Curve & Boosts
-    let targetMaxSpeed = comfort ? Math.min(this.maxSpeed, 16.0) : this.maxSpeed;
+    const comfortTop = this.comfortTopSpeed();
+    let targetMaxSpeed = comfort ? comfortTop : this.maxSpeed;
     if (this.isNitro) {
-      targetMaxSpeed = comfort ? 24 : this.nitroSpeed;
+      targetMaxSpeed = comfort ? Math.max(24, comfortTop + 5) : this.nitroSpeed;
       this.nitroTimer -= dt;
       this.emitNitroFlames(this.position);
       if (this.nitroTimer <= 0) {
         this.isNitro = false;
       }
     } else if (this.isOnGutter) {
-      targetMaxSpeed = comfort ? 18 : this.boostSpeed;
+      targetMaxSpeed = comfort ? Math.max(18, comfortTop + 2) : this.boostSpeed;
     }
     if (this.apexBoostTimer > 0) {
       targetMaxSpeed += 4.2;
@@ -1298,6 +1299,13 @@ export class ScooterController {
     this.rollAngle = (Math.random() > 0.5 ? 1 : -1) * (1.2 * (this.crashResistance || 1.0)); // fall sideways
     this.sound?.playCrash(impact);
     this.sound?.speak(Math.random() > 0.5 ? '幹！開車不看路喔！' : '看三小啦！');
+  }
+
+  // Top speed in the default (comfort) handling mode, m/s. Every ride used to be
+  // held to the same 58 km/h, so a 600 cc sport bike felt like the 125 cc scooter.
+  // Faster machines now keep half of their advantage over a 72 km/h scooter.
+  comfortTopSpeed() {
+    return Math.min(this.maxSpeed, 16 + Math.max(0, this.maxSpeed - 20) * 0.5);
   }
 
   getSpeedKmH() {
