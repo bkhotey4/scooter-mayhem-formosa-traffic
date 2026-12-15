@@ -653,6 +653,22 @@ test('story script speaks every county\'s own place names', async () => {
   }
 });
 
+test('customer reviews vary per cargo and finished NPCs chat in county names', async () => {
+  const { customerReview, CUSTOMER_REVIEWS, AFTER_CHATTER } = await import('../src/game/StoryScript.js');
+  const { getCustomerReview } = await import('../src/game/GameMode.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  for (const tier of [5, 4, 1]) {
+    for (const [cargo, lines] of Object.entries(CUSTOMER_REVIEWS[tier])) {
+      assert.ok(lines.length >= 2, `${cargo} ${tier}★ has variants`);
+      assert.equal(customerReview(cargo, tier, () => 0), lines[0]);
+    }
+  }
+  assert.equal(getCustomerReview('boba', 3, () => 0.99), CUSTOMER_REVIEWS[4].boba.at(-1), '3★ uses the 4★ lines');
+  assert.equal(getCustomerReview('mystery', 5), CUSTOMER_REVIEWS.fallback[5]);
+  const hualien = JSON.stringify(Object.values(AFTER_CHATTER).map(f => f(storyPlaces('HUALIEN'))));
+  assert.ok(hualien.includes('東大門') && !/undefined|西門町/.test(hualien));
+});
+
 test('rival courier taunts come from Ah-Qiang\'s crew and vary', async () => {
   const { RIVAL_TAUNTS } = await import('../src/game/OrderTypes.js');
   const { pick } = await import('../src/game/StoryScript.js');

@@ -131,3 +131,64 @@ export const TAXI_PASSENGERS = [
   { name: '逛街大包小包阿姨', line: dest => `「少年仔！送我去${dest}，開穩一點喔，袋子裡都是碗盤！」` },
   { name: '求姻緣熱血文青', line: dest => `「請問有跳錶嗎？去${dest}，我第一次約會不能遲到！」` }
 ];
+
+// What an NPC says when you pass by after their quest is done (subtitle only).
+export const AFTER_CHATTER = {
+  ming_tea: p => [
+    '表弟！車子騎起來還順嗎？有怪聲就牽回來給阿國師看。',
+    `今天${p.town}單很多喔，衝一波！`,
+    '油錢自己記得留，不要全拿去買大冰奶啦。'
+  ],
+  xiaomei_betelnut: () => [
+    '又是你喔～今天也要平安回家喔！',
+    '阿國師說你上次送得超快，他現在都指定你～',
+    '最近檢舉魔人很多，紅燈記得停一下啦～'
+  ],
+  strong_race: p => [
+    '哼，下次我一定贏回來。',
+    `我們車隊最近都在${p.roads.market}一帶跑，你不要再來搶了啦！`,
+    '大腸包小腸我請過了，別到處說喔。'
+  ]
+};
+
+// Customer reviews by cargo and star tier; one is picked at random so a
+// run of the same cargo doesn't repeat the same line.
+export const CUSTOMER_REVIEWS = {
+  5: {
+    boba: ['天啊！珍奶一滴都沒灑！吸管直接插好太神啦！五星推爆！', '珍珠還熱熱Q Q的，封膜平到可以照鏡子，五星！', '這杯比我自己去買還完美，外送員是不是有練過？'],
+    eggs: ['神級避震！十顆紅殼土雞蛋完好如初！今晚可以加菜了！', '蛋盒打開一顆都沒裂，你是騎氣墊船來的嗎？', '阿嬤說這個外送員可以嫁了，五星！'],
+    shaved_ice: ['挫冰山完全沒塌！一口吃下去透心涼！外送車神無誤！', '煉乳還在山頂上，這速度太狂了！', '冰都沒化，我懷疑你車上有冷凍庫。'],
+    fried_chicken: ['大雞排燙到拿不住！外皮酥脆卡滋卡滋！神速送達！', '咬下去還在噴汁，這一定是剛起鍋的！', '胡椒粉都沒受潮，專業！五星！'],
+    beef_noodles: ['紅燒湯頭滾燙濃郁、麵條彈牙，五星吹捧！', '湯一滴沒灑，牛肉塊還在冒煙，太感動了。', '比在店裡吃還燙口，外送界的天花板！'],
+    sweet_potato_balls: ['地瓜球圓滾滾一顆都沒壓扁！外酥內Q，五星好評！', '十二顆都還是球形，這是物理學奇蹟。', '還熱熱的，梅子粉一撒，完美！']
+  },
+  4: {
+    boba: ['稍微有點晃出來，但珍珠還是很Q啦，給過！', '封膜有點凸，不過味道沒跑掉，謝謝！'],
+    eggs: ['破了一兩顆，還好大部分都健在，騎士辛苦了～', '有一顆裂了，晚上拿來煎荷包蛋剛好。'],
+    shaved_ice: ['融化了一點變成八寶甜湯，不過甜度剛剛好！', '冰山有點矮了一截，還是很消暑啦。'],
+    fried_chicken: ['溫度稍微降了一點，但還是蠻香的，下次再騎快點！', '外皮沒那麼脆了，不過肉還是很嫩。'],
+    beef_noodles: ['稍微灑了一點在塑膠袋底，但牛肉很大塊，吃得很過癮！', '湯有點少了，麵還是很好吃。'],
+    sweet_potato_balls: ['壓扁了兩三顆，不過還是很酥脆，很香！', '有幾顆變成地瓜餅，味道還是對的。']
+  },
+  1: {
+    boba: ['封膜直接爆開噴滿袋！整杯珍奶只剩半杯！差評！', '袋子裡都是奶茶，我是要用吸管吸袋子嗎？'],
+    eggs: ['整袋蛋液蛋花湯！給一星退錢！', '十顆蛋剩兩顆，你是騎過工地嗎？'],
+    shaved_ice: ['挫冰融成洗碗水！你是騎去環島順便送的嗎？！', '送來的是八寶甜湯，不是挫冰！'],
+    fried_chicken: ['雞排冷掉外皮像泡水抹布！完全不酥脆了啦！', '雞排跟我的心一樣冷。一星。'],
+    beef_noodles: ['湯全灑光了只剩一團發脹的麵糰！一星退錢！', '這是牛肉乾拌麵吧？湯呢？'],
+    sweet_potato_balls: ['整包被壓成地瓜泥餅乾！根本不是地瓜球了！大差評！', '地瓜球變地瓜磚，我要客訴！']
+  },
+  fallback: { 5: '活著送到就是五星好評！太神啦！', 4: '送得很快，路況辛苦了！四星好評！', 1: '路上都在狂飆超速，東西都撞爛了！一星負評！' }
+};
+
+export function customerReview(cargoId, stars, rng = Math.random) {
+  const tier = stars >= 5 ? 5 : stars >= 3 ? 4 : 1;
+  const lines = CUSTOMER_REVIEWS[tier][cargoId];
+  return lines ? pick(lines, rng) : CUSTOMER_REVIEWS.fallback[tier];
+}
+
+// Taxi fare endings, picked at random.
+export const TAXI_LINES = {
+  win: ['讚啦！開得有夠快，五星好評給你！', '運將你以前是開賽車的吧？', '準時到了！零錢不用找了！'],
+  fail: ['厚！開這麼慢，下次不坐你的車了啦！', '我用走的都比較快啦！', '遲到了啦，車資給你基本的就好。']
+};

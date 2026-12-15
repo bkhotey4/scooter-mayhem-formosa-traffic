@@ -5,7 +5,7 @@
 // 4. Meme Horn & Taiwanese Voice Shoutouts (台味迷因按喇叭與街頭喊話)
 
 import * as THREE from 'three';
-import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -540,6 +540,14 @@ export class TaiwanSandboxSystem {
     }
   }
 
+  // One line of small talk per pass, cycling so it doesn't repeat right away.
+  afterChat(quest) {
+    const lines = AFTER_CHATTER[quest.id]?.(this.storyPlaces);
+    if (!lines?.length) return;
+    quest.chatIdx = ((quest.chatIdx ?? -1) + 1) % lines.length;
+    this.onSubtitle?.(quest.npcName, lines[quest.chatIdx], 3.5);
+  }
+
   nameTaxiDestinations() {
     const names = TAXI_DESTINATIONS(this.storyPlaces);
     this.taxiDestinations?.forEach((d, i) => { d.name = names[i]; });
@@ -775,7 +783,7 @@ export class TaiwanSandboxSystem {
     if (this.gameMode) this.gameMode.totalEarnings += total;
 
     this.showActionToast(`💰 乘客到達目的地！車資 $${finalMeter} + 小費 $${tip} = 總計 +$${total}！`);
-    this.speakVoice('讚啦！開得有夠快，五星好評給你！');
+    this.speakVoice(pick(TAXI_LINES.win));
 
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
     this.activeTaxiFare = null;
@@ -788,7 +796,7 @@ export class TaiwanSandboxSystem {
 
   failTaxiFare(fare) {
     this.showActionToast(`⏱️ 載客逾時！乘客生氣下車，僅獲得基本車資 $85！`);
-    this.speakVoice('厚！開這麼慢，下次不坐你的車了啦！');
+    this.speakVoice(pick(TAXI_LINES.fail));
     if (this.gameMode) this.gameMode.totalEarnings += 85;
 
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
@@ -1272,6 +1280,11 @@ export class TaiwanSandboxSystem {
       const questAllowed = this.prologueActive
         ? this.prologueStage === 'find_ming' && b.quest.id === 'ming_tea'
         : true;
+      // A finished quest's pillar goes out; the NPC just chats when you pass.
+      b.group.visible = !b.quest.completed;
+      const wasNear = b.chatNear;
+      b.chatNear = dist < 8;
+      if (b.chatNear && !wasNear && b.quest.completed && !this.activeQuest) this.afterChat(b.quest);
       if (b.inRange && !wasInRange && !this.activeQuest && !b.quest.completed && questAllowed) {
         if (!this.dom.questModal || this.dom.questModal.classList.contains('hidden')) {
           this.openQuestModal(b.quest);
