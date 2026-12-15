@@ -949,6 +949,11 @@ body {
   font-size: 24px;
 }
 
+/* The same toast carries rewards, warnings and news: only tickets stay red. */
+.fine-toast.toast-reward { background: linear-gradient(135deg, #1b8a4b, #0f6a3a); border-color: #b9f6ca; box-shadow: 0 8px 30px rgba(27, 138, 75, 0.7); }
+.fine-toast.toast-warn { background: linear-gradient(135deg, #b26a00, #8a4f00); border-color: #ffe082; box-shadow: 0 8px 30px rgba(178, 106, 0, 0.7); }
+.fine-toast.toast-info { background: linear-gradient(135deg, #1f4e5a, #163a44); border-color: #9fe8f0; box-shadow: 0 8px 30px rgba(31, 78, 90, 0.7); }
+
 /* Achievement Unlocked Toast (成就解鎖彈窗) */
 .achievement-toast {
   position: absolute;
@@ -4394,3 +4399,9 @@ body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px
 .shop-counter-title { font-weight: 800; }
 .shop-counter-note { color: #f2c14e; font-weight: 700; }
 .shop-counter-tip { color: #bacfc5; text-align: center; }
+
+/* Landscape phones: the centre-top toast ran under the tutorial tip card on the right. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled .fine-toast { top: 70px; left: 40%; max-width: 44vw; padding: 8px 14px; gap: 8px; font-size: 13px; border-width: 2px; }
+  body.touch-enabled .fine-toast .fine-icon { font-size: 18px; }
+}

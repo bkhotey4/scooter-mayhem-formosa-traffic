@@ -28,7 +28,7 @@ import { StoryDirector } from './game/StoryDirector.js';
 import { ShiftManager, challengeLabel } from './game/ShiftManager.js';
 import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
-import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES, failTip } from './game/RideFeedback.js';
+import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES, failTip, toastLook, fineKind, beaconColumnVisible } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
@@ -1216,7 +1216,7 @@ class GameApp {
       this.gameMode.totalEarnings = Math.max(0, this.gameMode.totalEarnings - amount);
       // A negative amount is a reward (e.g. passing a breath test), not a deduction.
       // Zero is a warning with nothing taken.
-      this.showFineToast(amount < 0 ? `${reason} +$${-amount}！` : amount === 0 ? reason : `${reason} - 扣除小費 $${amount}！`);
+      this.showFineToast(amount < 0 ? `${reason} +$${-amount}！` : amount === 0 ? reason : `${reason} - 扣除小費 $${amount}！`, fineKind(amount));
     };
 
     this.traffic.onScreenFlash = () => {
@@ -1230,7 +1230,7 @@ class GameApp {
 
     this.traffic.onBonusCash = (amount) => {
       this.gameMode.totalEarnings += amount;
-      this.showFineToast(`💰 獲得土窯雞外送員暖心獎勵 +$${amount}！`);
+      this.showFineToast(`獲得土窯雞外送員暖心獎勵 +$${amount}！`, 'reward');
     };
 
     this.controller.onComboCallback = (title, pts) => {
@@ -1333,7 +1333,7 @@ class GameApp {
       this.updateMultiplayerRoster(peers);
     };
     this.network.onToastMessage = (msg) => {
-      this.showFineToast(msg);
+      this.showFineToast(msg, 'info');
     };
 
     // 11. Taiwan GTA Sandbox System (On-Foot Mode, Car Hijacking, Story Quests & Meme Horn)
@@ -2730,9 +2730,18 @@ class GameApp {
     return { key: 'main', name: '忠孝大道', sub: 'Zhongxiao Blvd.' };
   }
 
-  showFineToast(msg) {
+  showFineToast(msg, kind = 'fine') {
+    const look = toastLook(kind);
     this.notices.push({
-      show: () => { this.ui.fineMsg.innerText = msg; this.ui.fineToast.classList.remove('hidden'); },
+      show: () => {
+        const toast = this.ui.fineToast;
+        this.ui.fineMsg.innerText = msg;
+        const icon = toast.querySelector('.fine-icon');
+        if (icon) icon.textContent = look.icon;
+        toast.classList.remove('toast-reward', 'toast-warn', 'toast-info');
+        if (look.cls) toast.classList.add(look.cls);
+        toast.classList.remove('hidden');
+      },
       hide: () => this.ui.fineToast.classList.add('hidden'),
       seconds: 2.5
     });
@@ -3472,6 +3481,14 @@ class GameApp {
       }
       this.updateRoute(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
       this.updateRouteChevrons(dt);
+      // The shop's light column stands between the chase camera and a rider who has just
+      // set off, washing the first view of every shift in green. Up close only its ground
+      // ring stays.
+      const beacon = this.cityData.pickupBeacon;
+      if (beacon) {
+        const column = beacon.userData.column ||= beacon.children.find(c => c.geometry?.type === 'CylinderGeometry');
+        if (column) column.visible = beaconColumnVisible(this.camera.position, beacon.position);
+      }
 
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
       this.taiwanSandbox?.update(dt, this.controller.keys, this.cityData.colliders);
@@ -3592,14 +3609,14 @@ class GameApp {
           if (this.ui.mpBtnCopyCode) this.ui.mpBtnCopyCode.innerText = '📋 複製';
         }, 1500);
       }
-      this.showFineToast(`📋 房間代碼【${this.network.roomCode}】已複製到剪貼簿！`);
+      this.showFineToast(`房間代碼【${this.network.roomCode}】已複製到剪貼簿！`, 'info');
     });
 
     // Option A: Join Room
     this.ui.mpBtnJoinRoom?.addEventListener('click', () => {
       const code = this.ui.mpInputJoinCode?.value?.trim();
       if (!code) {
-        this.showFineToast('⚠️ 請輸入 6 碼房間代碼！');
+        this.showFineToast('請輸入 6 碼房間代碼！', 'warn');
         return;
       }
       this.sound?.playCoinPickup();
@@ -3637,7 +3654,7 @@ class GameApp {
       } else {
         this.setPaused(false);
       }
-      this.showFineToast('🛵 街區連線競速開始！出發！');
+      this.showFineToast('街區連線競速開始！出發！', 'info');
     });
   }
 
