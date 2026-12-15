@@ -846,6 +846,7 @@ class GameApp {
 
     this.controller = new ScooterController(this.scooter, this.sound);
     this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+    this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     this.scene.add(this.controller.particleGroup);
 
     // 3. Boba Physics System
@@ -1451,6 +1452,7 @@ class GameApp {
       this.ui.startModal.classList.add('hidden');
       this.applyShiftRules(this.selectedMode !== 'practice');
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
       this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
       this.running = true;
@@ -1489,6 +1491,7 @@ class GameApp {
         return;
       }
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
       this.boba.reset();
       this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
@@ -1814,6 +1817,7 @@ class GameApp {
     this.sound.updateEngine(0, false);
     if (this.cityData?.bobaShop) {
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     }
     this.showStartStep?.(1);
     this.updateHUD();
@@ -1956,6 +1960,7 @@ class GameApp {
     this.ui.shiftModal?.classList.add('hidden');
     this.applyShiftRules(true);
     this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+    this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     this.boba.reset();
     this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
     this.streetLife.reset();
