@@ -6140,6 +6140,39 @@ test('claw arcade and pinball stall: rebuilt, within budget, neon and named part
   assert.ok(stall.getObjectByName('pinballLightBar').material.emissiveIntensity > 1);
 });
 
+test('outer streets get kerbs, pavements and junction paint without touching the inner city', async () => {
+  const { roadDressing, openStretches, crossings, isOuterRoad } = await import('../src/city/RoadMarkings.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const boxes = roadDressing(ROADS);
+  const kinds = k => boxes.filter(b => b.kind === k);
+  for (const k of ['pavement', 'kerb', 'redLine', 'edge', 'lane', 'stop', 'zebra']) assert.ok(kinds(k).length > 0, `${k} is laid`);
+  assert.ok(boxes.length < 9000, `paint stays cheap (${boxes.length} quads)`);
+
+  // Nothing on the main avenue, and nothing on the cross streets between the inner alleys.
+  const avenue = ROADS.find(r => r.x1 === 0 && r.x2 === 0);
+  assert.equal(isOuterRoad(avenue), false);
+  for (const b of boxes) {
+    if (b.kind === 'zebra' || b.kind === 'stop') continue;   // junction paint of crossing roads may reach the avenue's edge
+    const insideAvenue = Math.abs(b.x) + b.w / 2 < avenue.width / 2 && b.d > 20;
+    assert.ok(!insideAvenue, 'no strips along the main avenue');
+  }
+  // The inner alleys (x = ±32) run from z = -230 to 230: between them the cross streets belong to CityGenerator.
+  for (const b of kinds('pavement')) if (b.w > b.d && Math.abs(b.z) < 230) assert.ok(Math.abs(b.x) - b.w / 2 >= 32 - 0.01, `cross-street pavement at x=${b.x}, z=${b.z} stays outside the inner alleys`);
+
+  // Pavements never lie in a junction mouth.
+  const back = ROADS.find(r => r.x1 === -65 && r.x2 === -65);
+  const stretches = openStretches(back, ROADS);
+  for (const [at, half] of crossings(back, ROADS)) for (const [from, to] of stretches) assert.ok(to <= at - half + 1e-6 || from >= at + half - 1e-6);
+  // 12 m back street: kerb just outside the asphalt, red line just inside it.
+  const kerb = kinds('kerb').find(b => b.d > b.w && Math.abs(b.x + 71.11) < 0.01);
+  assert.ok(kerb, 'kerb on the west side of the x = -65 street');
+  assert.ok(kinds('redLine').some(b => Math.abs(b.x + 70.91) < 0.01));
+  // Riders keep right: approaching a junction heading +z, the stop line is on the -x half.
+  const [at, half] = crossings(back, ROADS).find(([z]) => z === 115);
+  const stop = kinds('stop').find(b => Math.abs(b.z - (at - half - 5)) < 0.01 && Math.abs(b.x + 65) < 6);
+  assert.ok(stop && stop.x < -65, 'stop line north of the junction sits on the west half');
+});
+
 test('comfort mode keeps part of a faster machine\'s top speed', () => {
   const top = (maxSpeed) => {
     const c = controller(); c.handlingMode = 'comfort'; c.maxSpeed = maxSpeed; c.acceleration = 30; c.keys.w = true;
