@@ -7044,3 +7044,14 @@ test('fried chicken on a long order does not go soggy (and fail the order) befor
   for (let t = 0; t < clock + 20; t += 0.1) boba.updateFriedChicken(0.1, 11, 0);
   assert.ok(boba.crispiness > 10 && boba.chickenTemp > 30, `crisp ${boba.crispiness.toFixed(0)}, ${boba.chickenTemp.toFixed(0)} C: still deliverable`);
 });
+
+test('stamp posts are not solid: they stand on roads the delivery routes use', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { CityGenerator } = await import('../src/city/CityGenerator.js');
+  const { LANDMARKS } = await import('../src/city/ExplorationWorld.js');
+  const city = new CityGenerator(new THREE.Scene(), new ModelFactory()).generateCity();
+  for (const p of LANDMARKS) {
+    const post = city.colliders.find(c => Math.abs((c.minX + c.maxX) / 2 - p.x) < 0.01 && Math.abs((c.minZ + c.maxZ) / 2 - p.z) < 0.01 && c.maxX - c.minX < 0.7 && c.maxZ - c.minZ < 0.7);
+    assert.equal(post, undefined, `${p.name} post at (${p.x}, ${p.z}) must not block the road`);
+  }
+});
