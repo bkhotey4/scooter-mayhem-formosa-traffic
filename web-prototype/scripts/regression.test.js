@@ -6940,3 +6940,23 @@ test('the rider cannot hop off a scooter that is still moving', async () => {
   sb.handleHijackOrDismount();
   assert.equal(sb.playerMode, 'on_foot', 'rolling to a stop is enough');
 });
+
+test('a corner taken slowly spares the boba seal, the same corner taken fast does not', async () => {
+  const { BobaPhysics } = await import('../src/cargo/BobaPhysics.js');
+  // One 90-degree junction turn: 1.4 s at the scooter's yaw rate, then 2 s straight while the tea settles.
+  const turn = (speed, roll) => {
+    const boba = new BobaPhysics();
+    boba.cargoType = 'boba';
+    const pos = new THREE.Vector3(), fwd = new THREE.Vector3(0, 0, 1);
+    for (let t = 0; t < 3.4; t += 1 / 60) {
+      const turning = t < 1.4;
+      boba.updateBoba(1 / 60, speed, turning ? roll : 0, turning ? 1.12 : 0, 0, pos, fwd);
+    }
+    return { lost: 100 - boba.sealPercent, liquid: boba.liquid };
+  };
+  const slow = turn(5.6, -0.08), brisk = turn(11, -0.2), flat = turn(16, -0.3);
+  assert.ok(slow.lost < 3, `20 km/h corner costs ${slow.lost.toFixed(1)} seal points`);
+  assert.ok(brisk.lost > slow.lost + 4 && brisk.lost < 22, `40 km/h corner costs ${brisk.lost.toFixed(1)}`);
+  assert.ok(flat.lost > brisk.lost, `58 km/h corner costs ${flat.lost.toFixed(1)}, more than 40 km/h`);
+  assert.ok(slow.liquid > 99.5, 'and nothing spills at a crawl');
+});

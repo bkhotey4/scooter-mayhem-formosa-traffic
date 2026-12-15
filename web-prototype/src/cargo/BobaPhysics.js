@@ -2,6 +2,10 @@
 // Supports: Boba Milk Tea, Farm Fresh Eggs, Shaved Ice Mountain, Hot Fried Chicken
 import * as THREE from 'three';
 
+// How hard a turn (speed x yaw rate) and the lean that goes with it push the tea sideways.
+export const SLOSH_TURN = 0.7;
+export const SLOSH_LEAN = 0.12;
+
 // Seal durability (percent of the equipped seal) a boba order needs for five stars.
 export const SEAL_FIVE_STAR = 50;
 
@@ -277,9 +281,11 @@ export class BobaPhysics {
   }
 
   updateBoba(dt, scooterSpeed, rollAngle, yawRate, bumpJolt, worldPos, forwardVec) {
-    const centrifugalForce = (scooterSpeed / 10) * yawRate * 1.8;
+    // Tuned so a corner taken at ~20 km/h barely stresses the seal and one at 40+ clearly does:
+    // the old factors (1.8 / 0.35) pinned the tea at its limit in every turn, at any speed.
+    const centrifugalForce = (scooterSpeed / 10) * yawRate * SLOSH_TURN;
     const gravityComponent = Math.sin(rollAngle) * 9.8;
-    const targetAngle = -(centrifugalForce - gravityComponent * 0.35);
+    const targetAngle = -(centrifugalForce - gravityComponent * SLOSH_LEAN);
 
     const accel = -this.springK * (this.liquidAngle - targetAngle) - this.damping * this.liquidAngleVel;
     this.liquidAngleVel += accel * dt;
