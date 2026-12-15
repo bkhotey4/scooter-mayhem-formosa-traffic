@@ -467,3 +467,27 @@ export function movingActorSegments(at, counts = MOVING_ACTORS) {
   add(counts.pinkSupercar, { hasPinkSupercar: true, mazuX: x, mazuZ: z });
   return out;
 }
+
+// Two-stage left turn waiting boxes (待轉區): one in front of each signalled
+// approach of a wide street, just past its crossing on the kerb side. A rider
+// turning left off the other street pulls in here and leaves with this
+// approach's green. stops: [{ x, z, dx, dz, half, road }] (see signal posts).
+// Returns [{ x, z, heading, radius }]; heading is the way the rider leaves.
+export const HOOK_TURN_KINDS = ['primary', 'secondary', 'tertiary'];
+
+export function hookTurnBoxSpots(stops, { isRoad, bounds = null, minHalf = 4.5, ahead = 6.4, kinds = HOOK_TURN_KINDS } = {}) {
+  const out = [];
+  for (const stop of stops) {
+    if (stop.half < minHalf || !kinds.includes(stop.road?.kind)) continue;
+    if (/圓環/.test(stop.road?.name || '')) continue; // nobody waits to turn left on a roundabout
+    const lat = stop.half - 1.8; // right of travel is (-dz, dx)
+    const x = stop.x + stop.dx * ahead - stop.dz * lat, z = stop.z + stop.dz * ahead + stop.dx * lat;
+    // The whole painted box (3.0 m across, 2.4 m deep) has to lie on the carriageway.
+    const corners = [[0, 0], [1.4, 1.1], [-1.4, 1.1], [1.4, -1.1], [-1.4, -1.1]];
+    if (isRoad && !corners.every(([a, f]) => isRoad(x + stop.dx * f - stop.dz * a, z + stop.dz * f + stop.dx * a))) continue;
+    if (bounds && (x < bounds.minX + 8 || x > bounds.maxX - 8 || z < bounds.minZ + 8 || z > bounds.maxZ - 8)) continue; // the rider cannot reach the margin
+    if (out.some(b => Math.hypot(b.x - x, b.z - z) < 6)) continue;
+    out.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, heading: Math.atan2(stop.dx, stop.dz), radius: 2.2 });
+  }
+  return out;
+}
