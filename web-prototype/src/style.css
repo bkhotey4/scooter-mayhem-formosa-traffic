@@ -4113,6 +4113,8 @@ body.menu-open .story-call { visibility: hidden; }
   body.touch-enabled .timer-card .timer-display { font-size: 24px; line-height: 1.1; }
   body.touch-enabled .score-card .earnings-val { font-size: 17px; }
   body.touch-enabled .score-card .score-val { font-size: 10px; }
+  /* The radar is one of the four always-on essentials; the ≤1000px rule above hid it on phones. */
+  body.touch-enabled .top-bar .radar-card { display: flex; padding: 3px; }
   body.touch-enabled .radar-card canvas { width: 62px; height: 62px; }
 
   /* Shift clock and ring-race line: one small row each, centred under the timer. */
@@ -4271,4 +4273,24 @@ body.touch-enabled .pause-help-details { display: none; }
 .touch-interact { flex: 1; height: 44px; font-size: 12px; border-color: rgba(56, 189, 248, 0.6); color: #bae6fd; }
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch-enabled .touch-interact { height: 34px; }
+}
+
+/* Round 5: the wanted badge and achievement toast sat on top of the radar. */
+.wanted-badge { top: 172px; padding: 6px 14px; }
+.achievement-toast { top: 226px; }
+/* A phone-call subtitle must not cover the "press F" prompt it is talking about. */
+body:has(.vehicle-interact-prompt:not(.hidden)) .tut-subtitle { bottom: 186px; }
+/* The new-order card covers the left column for a few seconds; hide the lines it half-covered. */
+body.order-popup-open .hud-left-stack { visibility: hidden; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled .wanted-badge { top: 84px; right: 8px; padding: 3px 9px; font-size: 11px; }
+  body.touch-enabled .achievement-toast { top: 116px; right: 8px; }
+}
+/* Touch players use the on-screen button (its label already says 上車 / 對話), so the
+   keyboard "F" prompt in the middle of the screen is hidden for them. */
+body.touch-enabled .vehicle-interact-prompt { display: none; }
+/* The stunt photo card used to land on the radar; it now sits below it. */
+.polaroid-card { top: 172px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled .polaroid-card { top: 84px; }
 }

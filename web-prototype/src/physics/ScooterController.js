@@ -1512,7 +1512,9 @@ export class ScooterController {
   }
 
   // Handlebar GPS Delivery Navigator (機車龍頭外送導航即時轉向儀)
-  updateGpsNavigation(targetPos, targetName = '外送顧客') {
+  // `hint` ({ arrow, text }) is the street route's next turn; without it the
+  // screen falls back to the straight-line bearing.
+  updateGpsNavigation(targetPos, targetName = '外送顧客', hint = null) {
     const phoneMount = this.steeringStem?.getObjectByName('phoneMount') || this.mesh?.getObjectByName('phoneMount');
     if (!phoneMount) return;
     const ud = phoneMount.userData;
@@ -1549,6 +1551,10 @@ export class ScooterController {
         arrow = '↑';
         dirText = '保持直行';
       }
+      if (hint && distMeters >= 12) {
+        arrow = hint.arrow;
+        dirText = hint.text;
+      }
     } else {
       arrow = '🛵';
       dirText = '等待接單中';
@@ -1559,11 +1565,12 @@ export class ScooterController {
     ud.currentDist = distMeters;
     ud.currentText = dirText;
 
-    if (ud.lastArrow === arrow && ud.lastDist === distMeters) {
+    if (ud.lastArrow === arrow && ud.lastDist === distMeters && ud.lastText === dirText) {
       return;
     }
     ud.lastArrow = arrow;
     ud.lastDist = distMeters;
+    ud.lastText = dirText;
 
     if (!ud.canvas) return;
     const ctx = ud.canvas.getContext?.('2d');
