@@ -4511,7 +4511,7 @@ test('pause menu puts resume first and keeps key help folded', () => {
 });
 
 // ---- Street-following navigation (game/RoutePlanner.js) ----
-import { RoutePlanner, RouteGuide, nextTurn, guidanceText, pathLength, project } from '../src/game/RoutePlanner.js';
+import { RoutePlanner, RouteGuide, nextTurn, guidanceText, pathLength, project, pointAt } from '../src/game/RoutePlanner.js';
 
 function lCity() {
   // An avenue up the middle (x=0), a cross street (z=0) and a side lane (x=40),
@@ -6543,4 +6543,21 @@ test('relocated stalls stay reachable from a normal lane position', async () => 
   rider.hornPressed = false; rider.isWheelie = true;
   rider.position.set(lion.pos.x, 0, 118); traffic.update(0.05, rider);
   assert.ok(lion.cooldown > 0, 'lion troupe reacts to a stunt in the kerb lane');
+});
+
+test('the route swings round a roadside hazard standing in its lane', () => {
+  const opts = { bounds: { minX: -20, maxX: 20, minZ: -100, maxZ: 100 }, roads: [{ x1: 0, z1: -100, x2: 0, z2: 100, width: 12 }] };
+  const hazard = { x: 3.4, z: 48, r: 3.3 };
+  const near = path => {
+    let min = Infinity;
+    for (let s = 0; s <= pathLength(path); s += 0.5) { const p = pointAt(path, s); min = Math.min(min, Math.hypot(p.x - hazard.x, p.z - hazard.z)); }
+    return min;
+  };
+  const from = { x: 1, z: 90 }, to = { x: 1, z: -10 }; // northbound, keeps to the +x half
+  const plain = new RoutePlanner(opts).plan(from, to);
+  assert.ok(near(plain) < 2.5, 'without the hazard the lane runs through it');
+  const routed = new RoutePlanner({ ...opts, hazards: [hazard] }).plan(from, to);
+  assert.ok(near(routed) > 2.5 + 0.6, `clear of the 2.5 m crash radius: ${near(routed)}`);
+  const turn = nextTurn(routed, 0);
+  assert.equal(turn, null, 'the sidestep is not announced as a turn');
 });

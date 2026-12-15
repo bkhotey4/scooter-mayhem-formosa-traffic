@@ -3676,7 +3676,8 @@ class GameApp {
   streetPlanner() {
     this.routePlanner ||= new RoutePlanner({
       bounds: this.cityData.bounds, colliders: this.cityData.colliders, roads: this.cityData.roads,
-      roadOffset: this.cityData.roadOffset
+      roadOffset: this.cityData.roadOffset,
+      hazards: this.traffic?.routeHazards?.() || []
     });
     return this.routePlanner;
   }
