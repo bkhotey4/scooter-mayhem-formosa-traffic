@@ -3681,6 +3681,8 @@ body.touch-enabled .touch-controls,
   pointer-events: none;
 }
 .story-call.hidden, .story-objective.hidden { display: none; }
+/* Story quest run: the clock turns red in the last 10 seconds. */
+.story-objective.urgent { border-left-color: #ff5a5a; color: #ffd6d6; }
 .story-call-icon { font-size: 20px; animation: story-ring 0.35s ease-in-out infinite alternate; }
 .story-call.answered .story-call-icon { animation: none; }
 .story-call.answered .story-call-text::after { content: ' · 通話中'; color: #8edbc3; }
