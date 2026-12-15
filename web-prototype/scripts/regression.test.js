@@ -633,7 +633,78 @@ test('story director rings Ming after the first order and walks the quest chain,
   assert.equal(calls.length, 3, 'epilogue waits for a couple more orders after the finale');
   gameMode.ordersCompleted = 3; tick();
   assert.deepEqual(calls.at(-1), 'ch5_ring');
-  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch5_ring');
+  // Ending: one finished ring lap closes the story.
+  tick();
+  assert.equal(calls.length, 4, 'the ending waits for a ring lap');
+  story.ringRace = { laps: 1 };
+  tick();
+  assert.deepEqual(calls.at(-1), 'ch6_legend');
+  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch6_legend');
+  tick();
+  assert.equal(calls.length, 5, 'nothing rings after the ending');
+});
+
+test('a ring lap ridden before the epilogue skips straight to the ending', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
+  const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 4 };
+  const said = [];
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: { say: (who, text) => said.push([who, text]) }, sound: null });
+  story.tippedCounties = new Set(['TAIPEI']);
+  story.ringRace = { laps: 1 };
+  story.wait = () => Promise.resolve();
+  story.update(0.1, new THREE.Vector3());
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(story.chapterIdx, 4, 'finale rang');
+  gameMode.ordersCompleted = 5; story.callCooldown = 0;
+  story.update(0.1, new THREE.Vector3());
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(story.chapterIdx, 6, 'the ring call is skipped, the ending rings');
+  assert.equal(gameMode.totalEarnings, 3000);
+  assert.ok(said.some(([who]) => who.includes('阿強')), 'Ah-Qiang takes the phone in the ending');
+});
+
+test('quest runs talk on the way: halfway, near the end, or when late', async () => {
+  const { runChatterStage, runChatterLine, RUN_CHATTER } = await import('../src/game/StoryScript.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const said = new Set();
+  assert.equal(runChatterStage(0.2, 40, said), null);
+  assert.equal(runChatterStage(0.5, 30, said), 'mid'); said.add('mid');
+  assert.equal(runChatterStage(0.6, 25, said), null, 'each stage once');
+  assert.equal(runChatterStage(0.8, 20, said), 'near');
+  assert.equal(runChatterStage(0.3, 10, new Set()), 'hurry');
+  assert.equal(runChatterStage(0.5, 10, new Set(['hurry'])), null, 'no halfway line on top of the hurry line');
+  const p = storyPlaces('HUALIEN');
+  const race = { id: 'strong_race', npcName: '阿強' };
+  assert.equal(runChatterLine(race, p, 'mid').speaker, '阿強');
+  assert.notEqual(runChatterLine({ ...race, rematchRound: 1 }, p, 'mid').text, runChatterLine(race, p, 'mid').text);
+  assert.equal(runChatterLine({ id: 'ming_tea', rematchRound: 0 }, p, 'near').speaker, '表哥阿明（電話）');
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const text = JSON.stringify(Object.values(RUN_CHATTER).map(f => f(storyPlaces(id))));
+    assert.doesNotMatch(text, /西門町|台北|重慶南路|北門圓環|undefined/);
+  }
+});
+
+test('Ming texts once when the weather turns, after the first order', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { MING_REACTIONS, weatherReaction } = await import('../src/game/StoryScript.js');
+  assert.equal(weatherReaction({ id: 'DUSK' }), null);
+  assert.equal(weatherReaction({ night: true, rain: true, typhoon: true }), 'typhoon');
+  const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 0 };
+  const said = [];
+  const story = new StoryDirector({ sandbox: { quests: [], prologueActive: false }, gameMode, tutorial: { say: (who, text) => said.push(text) }, sound: null });
+  story.chapterIdx = 99;
+  story.tippedCounties = new Set(['TAIPEI']);
+  let mode = { night: true, rain: true };
+  story.weather = () => mode;
+  story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 0, 'quiet before the first order');
+  gameMode.ordersCompleted = 1;
+  story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [MING_REACTIONS(story.places).rain]);
+  mode = { night: true }; story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  mode = { night: true, rain: true }; story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [MING_REACTIONS(story.places).rain, MING_REACTIONS(story.places).night], 'rain is not repeated');
 });
 
 test('story script speaks every county\'s own place names', async () => {
@@ -693,7 +764,16 @@ test('Ming texts once about how the shift is going, between rides', async () => 
   gameMode.lastOrder = { stars: 5, orderType: 'rival', at: 4 };
   story.callCooldown = 0;
   story.update(0.1, new THREE.Vector3());
-  assert.equal(said.length, 1, 'each reaction plays once');
+  assert.deepEqual(said.at(-1), ['陌生來電', MING_REACTIONS(story.places).qiang_taunt_win.text], 'Ah-Qiang calls about it before the race');
+  story.callCooldown = 0;
+  story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 2, 'each reaction plays once');
+  quests[2].completed = true;
+  gameMode.lastFail = { reason: RIVAL_LINES.lost };
+  story.update(0.1, new THREE.Vector3());
+  story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 3, 'no taunt call once he has been beaten');
 });
 
 test('Ah-Qiang offers rematches on a shorter clock after the story race', async () => {

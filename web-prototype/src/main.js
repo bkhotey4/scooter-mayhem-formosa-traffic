@@ -816,6 +816,8 @@ class GameApp {
     }
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound });
     if (this.story.dom?.objective) this.leftStack?.append(this.story.dom.objective);
+    this.story.ringRace = this.ringRace;
+    this.story.weather = () => this.timeWeather?.currentMode;
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {

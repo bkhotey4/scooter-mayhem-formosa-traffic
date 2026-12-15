@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, COUNTY_TIPS } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -11,7 +11,9 @@ export const STORY_CHAPTERS = [
   { id: 'ch4_finale', trigger: c => c.questDone('strong_race'), reward: 1000 },
   // Epilogue: after a couple more orders as the town's champion, Ming points
   // at the outer ring time trial so the story hands over to the open world.
-  { id: 'ch5_ring', trigger: c => c.ordersSinceFinale >= 2, goal: { x: 0, z: -540, radius: 40 } }
+  { id: 'ch5_ring', trigger: c => c.ordersSinceFinale >= 2, skip: c => c.ringLaps >= 1, goal: { x: 0, z: -540, radius: 40 } },
+  // Ending: a finished ring lap (whenever it was ridden) closes the story.
+  { id: 'ch6_legend', trigger: c => c.ringLaps >= 1 && c.ordersSinceFinale >= 1, reward: 2000 }
 ];
 
 export class StoryDirector {
@@ -62,6 +64,7 @@ export class StoryDirector {
     return {
       ordersDone,
       ordersSinceFinale: this.ordersAtFinale === undefined ? -1 : ordersDone - this.ordersAtFinale,
+      ringLaps: this.ringRace?.laps || 0,
       questDone: id => !!quests.find(q => q.id === id)?.completed
     };
   }
@@ -74,8 +77,11 @@ export class StoryDirector {
     await this.wait(1200);
     this.dom?.call.classList.add('answered');
     for (const line of this.script(chapter).call) {
-      this.tutorial?.say('表哥阿明', line, 3.2);
-      await this.wait(3300);
+      // Longer lines stay up longer; a line may name another speaker.
+      const text = line.text || line;
+      const secs = Math.max(3.2, text.length * 0.13);
+      this.tutorial?.say(line.who || '表哥阿明', text, secs);
+      await this.wait(secs * 1000 + 100);
     }
     this.dom?.call.classList.add('hidden');
     this.dom?.call.classList.remove('answered');
@@ -106,15 +112,17 @@ export class StoryDirector {
     this.watchShift(state);
 
     // Player already did this chapter's quest on their own: skip the stale call.
-    while (this.chapter?.questId && this.context().questDone(this.chapter.questId)) this.chapterIdx++;
+    while ((this.chapter?.questId && this.context().questDone(this.chapter.questId)) || this.chapter?.skip?.(this.context())) this.chapterIdx++;
 
     const ch = this.chapter;
     const canRing = !this.calling && this.callCooldown <= 0 && state === 'DELIVERING' && !this.sandbox?.prologueActive
       && !(typeof document !== 'undefined' && document.body?.classList?.contains('order-popup-open'));
     const quiet = canRing && !(ch && ch.trigger(this.context()));
-    if (quiet && this.pendingReaction) {
-      this.tutorial?.say('表哥阿明（訊息）', MING_REACTIONS(this.places)[this.pendingReaction], 4);
-      this.pendingReaction = null;
+    this.watchWeather();
+    if (quiet && this.pending?.length) {
+      const line = MING_REACTIONS(this.places)[this.pending.shift()];
+      const text = line.text || line;
+      this.tutorial?.say(line.who || '表哥阿明（訊息）', text, Math.max(4, text.length * 0.13));
       this.callCooldown = 8;
     } else if (quiet && this.context().ordersDone >= 1) {
       // First ride in a county (after the first order, so the tutorial goes first).
@@ -139,8 +147,11 @@ export class StoryDirector {
     const gm = this.gameMode;
     this.said ??= new Set();
     this.fiveStarRun ??= 0;
+    const raceDone = this.context().questDone('strong_race');
+    // Ming's text first, then (before the race) Ah-Qiang's own call about it.
     const queue = key => {
-      if (key && !this.said.has(key)) { this.said.add(key); this.pendingReaction = key; }
+      this.queueOnce(key);
+      this.queueOnce(tauntFor(key, raceDone));
     };
     if (gm.lastOrder && gm.lastOrder !== this.seenOrder) {
       this.seenOrder = gm.lastOrder;
@@ -149,7 +160,7 @@ export class StoryDirector {
         ...gm.lastOrder,
         ordersDone: gm.ordersCompleted || 0,
         fiveStarRun: this.fiveStarRun,
-        raceDone: this.context().questDone('strong_race')
+        raceDone
       }));
     }
     if (gm.lastFail && gm.lastFail !== this.seenFail) {
@@ -157,6 +168,24 @@ export class StoryDirector {
       this.fiveStarRun = 0;
       queue(reactionFor('fail', gm.lastFail));
     }
+  }
+
+  // Each one-off line plays once per session, in the order it was earned.
+  queueOnce(key) {
+    this.said ??= new Set();
+    this.pending ??= [];
+    if (!key || this.said.has(key)) return;
+    this.said.add(key);
+    this.pending.push(key);
+  }
+
+  // The first time it rains, storms or gets late, Ming texts about it.
+  // Waits for the first order so the opening stays quiet.
+  watchWeather() {
+    const mode = this.weather?.();
+    if (mode === this.seenWeather || !(this.gameMode.ordersCompleted >= 1)) return;
+    this.seenWeather = mode;
+    this.queueOnce(weatherReaction(mode));
   }
 
   renderObjective(playerPos) {

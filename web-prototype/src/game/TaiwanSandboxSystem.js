@@ -5,7 +5,7 @@
 // 4. Meme Horn & Taiwanese Voice Shoutouts (台味迷因按喇叭與街頭喊話)
 
 import * as THREE from 'three';
-import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -553,6 +553,18 @@ export class TaiwanSandboxSystem {
     Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: r.timeLimit, rewardMoney: REMATCH_REWARD, repeatable: true });
   }
 
+  // Mid-run lines (subtitle only): halfway, nearly there, or running late.
+  questChatter(distToDest) {
+    this.questStartDist ??= distToDest;
+    this.questSaid ??= new Set();
+    const progress = this.questStartDist > 1 ? 1 - distToDest / this.questStartDist : 0;
+    const stage = runChatterStage(progress, this.questTimer, this.questSaid);
+    if (!stage) return;
+    this.questSaid.add(stage);
+    const line = runChatterLine(this.activeQuest, this.storyPlaces, stage);
+    if (line) this.onSubtitle?.(line.speaker, line.text, 3.5);
+  }
+
   // One line of small talk per pass, cycling so it doesn't repeat right away.
   afterChat(quest) {
     const lines = AFTER_CHATTER[quest.id]?.(this.storyPlaces);
@@ -871,6 +883,8 @@ export class TaiwanSandboxSystem {
 
     this.activeQuest = quest;
     this.questTimer = quest.timeLimit;
+    this.questStartDist = null;
+    this.questSaid = new Set();
     this.sound?.playCelebrationChime();
     this.gameMode?.addCombo(`接受任務：${quest.npcName}`, 300);
 
@@ -1309,6 +1323,8 @@ export class TaiwanSandboxSystem {
     if (this.activeQuest) {
       this.questTimer -= dt;
       const distToDest = playerPos.distanceTo(this.activeQuest.targetPos);
+
+      this.questChatter(distToDest);
 
       if (distToDest < 6.0) {
         // Quest Completed!
