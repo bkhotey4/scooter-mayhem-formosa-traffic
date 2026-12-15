@@ -694,6 +694,15 @@ test('Ming texts once about how the shift is going, between rides', async () => 
   assert.equal(said.length, 1, 'each reaction plays once');
 });
 
+test('Ah-Qiang offers rematches on a shorter clock after the story race', async () => {
+  const { rematchClock, REMATCH } = await import('../src/game/StoryScript.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  assert.deepEqual([1, 2, 3, 4, 10].map(rematchClock), [46, 42, 38, 34, 34]);
+  const r = REMATCH(storyPlaces('KEELUNG'), 2);
+  assert.match(r.dialogue, /42 秒內到基隆港東岸圓環/);
+  assert.notEqual(REMATCH(storyPlaces('KEELUNG'), 1).win, r.win, 'he says something new each time');
+});
+
 test('rival courier taunts come from Ah-Qiang\'s crew and vary', async () => {
   const { RIVAL_TAUNTS } = await import('../src/game/OrderTypes.js');
   const { pick } = await import('../src/game/StoryScript.js');

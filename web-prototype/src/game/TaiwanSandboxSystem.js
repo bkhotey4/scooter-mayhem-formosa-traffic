@@ -5,7 +5,7 @@
 // 4. Meme Horn & Taiwanese Voice Shoutouts (台味迷因按喇叭與街頭喊話)
 
 import * as THREE from 'three';
-import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -537,7 +537,14 @@ export class TaiwanSandboxSystem {
       const t = QUEST_SCRIPT[q.id]?.(places);
       if (!t) continue;
       Object.assign(q, { npcName: t.npcName, npcTitle: t.npcTitle, dialogue: t.dialogue, cargo: t.cargo, voice: t.voice, winLine: t.win, failLine: t.fail, targetName: t.target });
+      if (q.rematchRound) this.applyRematch(q);
     }
+  }
+
+  // After the story race, Ah-Qiang keeps offering rematches on a shorter clock.
+  applyRematch(quest) {
+    const r = REMATCH(this.storyPlaces, quest.rematchRound);
+    Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: r.timeLimit, rewardMoney: REMATCH_REWARD, repeatable: true });
   }
 
   // One line of small talk per pass, cycling so it doesn't repeat right away.
@@ -1281,11 +1288,11 @@ export class TaiwanSandboxSystem {
         ? this.prologueStage === 'find_ming' && b.quest.id === 'ming_tea'
         : true;
       // A finished quest's pillar goes out; the NPC just chats when you pass.
-      b.group.visible = !b.quest.completed;
+      b.group.visible = !b.quest.completed || !!b.quest.repeatable;
       const wasNear = b.chatNear;
       b.chatNear = dist < 8;
       if (b.chatNear && !wasNear && b.quest.completed && !this.activeQuest) this.afterChat(b.quest);
-      if (b.inRange && !wasInRange && !this.activeQuest && !b.quest.completed && questAllowed) {
+      if (b.inRange && !wasInRange && !this.activeQuest && (!b.quest.completed || b.quest.repeatable) && questAllowed) {
         if (!this.dom.questModal || this.dom.questModal.classList.contains('hidden')) {
           this.openQuestModal(b.quest);
         }
@@ -1396,6 +1403,10 @@ export class TaiwanSandboxSystem {
     this.speakVoice('讚啦！任務完成了！');
     quest.completed = true;
     this.activeQuest = null;
+    if (quest.id === 'strong_race') {
+      quest.rematchRound = (quest.rematchRound || 0) + 1;
+      this.applyRematch(quest);
+    }
   }
 
   updateWantedHUD() {

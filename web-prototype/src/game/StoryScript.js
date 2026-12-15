@@ -219,3 +219,24 @@ export function reactionFor(event, s) {
   if (event === 'fail') return s.reason === RIVAL_LINES.lost ? 'rival_lost' : 'cargo_fail';
   return null;
 }
+
+// Ah-Qiang never stays beaten: after the story race he offers rematches,
+// each one with a shorter clock (see rematchClock).
+export const REMATCH_REWARD = 800;
+export function rematchClock(round) {
+  return Math.max(34, 50 - round * 4);
+}
+export const REMATCH = (p, round) => {
+  const secs = rematchClock(round);
+  const wins = ['……又輸了？我回去調一下化油器。', '你到底是人還是機車？', '好啦好啦，你是老大，我服了。下次再來！'];
+  return {
+    dialogue: round === 1
+      ? `「上次是我讓你的啦！再一場，這次 ${secs} 秒內衝到${p.roads.northGate}，敢不敢？」`
+      : `「第 ${round + 1} 場了，我整個車隊都在看。${secs} 秒內到${p.roads.northGate}，輸的人洗全隊的車！」`,
+    voice: `再一場！${secs} 秒！`,
+    win: wins[Math.min(round - 1, wins.length - 1)],
+    fail: '哈！終於贏你一次！今天宵夜你請！',
+    rewardText: `現金 $${REMATCH_REWARD} ＋ 阿強車隊的面子`,
+    timeLimit: secs
+  };
+};
