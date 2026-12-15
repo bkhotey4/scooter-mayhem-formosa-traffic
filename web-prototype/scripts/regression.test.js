@@ -6354,3 +6354,22 @@ test('a speed camera ahead is announced only to a rider over the limit', async (
   traffic.speedCameras[0].triggered = true; // already flashed
   assert.equal(traffic.ruleAhead(c), null);
 });
+
+test('night-market food carts: four kinds on the shared push cart, steam and named parts kept', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  for (let type = 0; type < 4; type++) {
+    const stall = factory.createNightMarketStall(type);
+    let meshes = 0, tris = 0;
+    stall.traverse(o => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    assert.equal(stall.name, 'marketStall');
+    assert.ok(meshes <= 10 && tris < 4000, `stall ${type} budget (${meshes} meshes, ${tris} tris)`);
+    assert.equal(stall.userData.steamPuffs.length, 4);
+    // Each puff fades on its own, so it needs its own material.
+    assert.equal(new Set(stall.userData.steamPuffs.map(p => p.material)).size, 4);
+    assert.ok(stall.userData.steamPuffs.every(p => p.parent.name === 'stallSteamGroup' && p.userData.speed > 0));
+  }
+  assert.ok(factory.createNightMarketStall(0).getObjectByName('sibalaDiceGroup'));
+  assert.ok(factory.createNightMarketStall(3).getObjectByName('danzaiLantern'));
+  assert.equal(factory.createNightMarketStall(7).userData.stallType, 3, 'out-of-range types wrap');
+});

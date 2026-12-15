@@ -1100,3 +1100,95 @@ export function createBetelNutGlassKioskModel(factory) {
   g.name = 'betelNutKiosk';
   return g;
 }
+
+// ---- Night-market food carts -------------------------------------------
+const STALLS = [
+  { key: 'nmSausage', body: 0xc62828, canopy: [0xc62828, 0xf2c230], sign: ['炭烤香腸', '#d50000', '#ffeb3b', 36, '純手工 高粱酒'] },
+  { key: 'nmSweetPotato', body: 0xef8f1c, canopy: [0xef8f1c, 0xf6f1e4], sign: ['現炸地瓜球', '#ff8f00', '#ffffff', 34, '大包50 小包30'] },
+  { key: 'nmTofu', body: 0x8e2c5a, canopy: [0xc2185b, 0xf6f1e4], sign: ['深坑臭豆腐', '#c2185b', '#ffffff', 32, '現炸鹽酥雞 九層塔'] },
+  { key: 'nmNoodle', body: 0x6d4c33, canopy: [0xb71c1c, 0xf2c230], sign: ['老牌擔仔麵', '#d50000', '#ffeb3b', 34, '度小月高湯 切仔麵'] }
+];
+// Deep fryer: square oil tank with a draining rack beside it.
+function fryer(g, x, top, food, n) {
+  box(g, 0.56, 0.2, 0.46, steel(), x, top + 0.1, 0);
+  box(g, 0.5, 0.01, 0.4, paint(0xb8791c, 0.25, 0.3), x, top + 0.19, 0);
+  for (let i = 0; i < n; i++) food(x - 0.18 + (i % 4) * 0.12, top + 0.2, -0.12 + Math.floor(i / 4) * 0.12, i);
+  rod(g, [x + 0.1, top + 0.24, 0.1], [x + 0.36, top + 0.4, 0.3], 0.01, steel());              // skimmer handle
+  cyl(g, steel(), 0.08, 0.06, 0.03, x + 0.08, top + 0.23, 0.08, 8);
+}
+
+// 夜市攤車: 0 grilled sausage, 1 sweet-potato balls, 2 stinky tofu, 3 danzai noodles.
+export function createNightMarketStallModel(factory, type = 0) {
+  const look = STALLS[((type % 4) + 4) % 4], kind = STALLS.indexOf(look);
+  const { g, top } = cart({ body: look.body, canopy: look.canopy, sign: signMaterial(factory, look.key, ...look.sign), gas: kind !== 0 });
+  const keep = [];
+  if (kind === 0) {
+    box(g, 0.9, 0.14, 0.4, dark(), -0.32, top + 0.07, 0);
+    box(g, 0.82, 0.02, 0.32, paint(0xd84a1b, 0.6), -0.32, top + 0.13, 0);
+    for (let i = 0; i < 9; i++) cyl(g, steel(), 0.005, 0.005, 0.4, -0.7 + i * 0.095, top + 0.16, 0, 4).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 6; i++) cyl(g, paint(i % 2 ? 0x9c2f22 : 0xb23b2a, 0.5), 0.028, 0.028, 0.24, -0.64 + i * 0.13, top + 0.19, i % 2 ? 0.04 : -0.04, 6).rotation.x = Math.PI / 2;
+    // 十八啦: four dice in a porcelain bowl.
+    const dice = new THREE.Group();
+    dice.name = 'sibalaDiceGroup';
+    dice.position.set(0.5, top, 0.12);
+    cyl(dice, white(), 0.14, 0.07, 0.08, 0, 0.04, 0, 12);
+    cyl(dice, paint(0x1565c0, 0.5), 0.142, 0.142, 0.012, 0, 0.08, 0, 12);
+    for (let i = 0; i < 4; i++) { const d = box(dice, 0.035, 0.035, 0.035, white(), -0.04 + (i % 2) * 0.08, 0.07, -0.04 + Math.floor(i / 2) * 0.08); d.rotation.set(i * 0.4, i * 0.7, 0); box(dice, 0.012, 0.004, 0.012, paint(0xd50000, 0.5), d.position.x, 0.09, d.position.z); }
+    bakePlain(dice);
+    g.add(dice);
+    keep.push(dice);
+    bottleRow(g, 0.3, 0.74, top, -0.25, [0x3e2723, 0xb71c1c, 0xf2c230], 0.11);
+  } else if (kind === 1) {
+    fryer(g, -0.4, top, (x, y, z, i) => ball(g, paint(i % 3 ? 0xe8a72c : 0xd8901a, 0.6), x, y + 0.01, z, 0.045, 0.045, 0.045, 6, 4), 11);
+    // Draining tray heaped with balls, paper bags, sugar shaker.
+    box(g, 0.5, 0.06, 0.4, steel(), 0.3, top + 0.03, -0.05);
+    for (let i = 0; i < 14; i++) ball(g, paint(i % 2 ? 0xe8a72c : 0xf0b94a, 0.6), 0.12 + (i % 5) * 0.09, top + 0.09 + (i > 9 ? 0.07 : 0), -0.18 + (Math.floor(i / 5) % 2) * 0.13 + (i > 9 ? 0.06 : 0), 0.045, 0.045, 0.045, 6, 4);
+    for (let i = 0; i < 3; i++) box(g, 0.11, 0.2, 0.07, paint(0xd9c39a, 0.9), 0.68, top + 0.1, -0.22 + i * 0.13);
+    cyl(g, steel(), 0.035, 0.04, 0.12, 0.68, top + 0.06, 0.22, 8);
+  } else if (kind === 2) {
+    fryer(g, -0.4, top, (x, y, z, i) => box(g, 0.07, 0.04, 0.07, paint(i % 2 ? 0xc99a3c : 0xb98428, 0.7), x, y + 0.01, z), 10);
+    // Fried tofu on a tray, pickled cabbage tub, sauce pots.
+    box(g, 0.44, 0.03, 0.34, steel(), 0.25, top + 0.015, 0.12);
+    for (let i = 0; i < 9; i++) box(g, 0.08, 0.05, 0.08, paint(i % 2 ? 0xc99a3c : 0xd4a94a, 0.7), 0.1 + (i % 3) * 0.13, top + 0.055, 0.02 + Math.floor(i / 3) * 0.1);
+    cyl(g, paint(0xd8dde0, 0.2, 0.3), 0.13, 0.11, 0.2, 0.3, top + 0.1, -0.24, 10);
+    cyl(g, paint(0xd9d6a2, 0.8), 0.12, 0.12, 0.01, 0.3, top + 0.2, -0.24, 10);
+    for (let i = 0; i < 2; i++) { cyl(g, steel(), 0.06, 0.06, 0.1, 0.62 + i * 0.14, top + 0.05, -0.24, 8); cyl(g, paint(i ? 0x8a1c1c : 0x3a2412, 0.5), 0.052, 0.052, 0.01, 0.62 + i * 0.14, top + 0.102, -0.24, 8); }
+    for (let i = 0; i < 4; i++) cyl(g, white(), 0.085, 0.05, 0.03, 0.7, top + 0.015 + i * 0.025, 0.2, 8);
+  } else {
+    // Stock pot on the burner, noodle baskets on its rim, bowls and toppings.
+    cyl(g, steel(), 0.2, 0.2, 0.34, -0.42, top + 0.17, 0, 12);
+    cyl(g, paint(0xb98b4a, 0.4), 0.185, 0.185, 0.01, -0.42, top + 0.335, 0, 12);
+    for (const s of [-1, 1]) { cyl(g, steel(), 0.055, 0.04, 0.09, -0.42 + s * 0.1, top + 0.36, 0.08, 8); rod(g, [-0.42 + s * 0.1, top + 0.4, 0.08], [-0.42 + s * 0.2, top + 0.52, 0.3], 0.008, wood()); }
+    for (let i = 0; i < 6; i++) { cyl(g, white(), 0.075, 0.04, 0.05, 0.02 + (i % 3) * 0.17, top + 0.025 + Math.floor(i / 3) * 0.04, 0.2, 8); }
+    [0x3a2412, 0x7cae3f, 0xe9dfc4, 0xb23b2a].forEach((c, i) => { box(g, 0.16, 0.08, 0.16, steel(), 0.02 + i * 0.18, top + 0.04, -0.2); box(g, 0.13, 0.01, 0.13, paint(c, 0.7), 0.02 + i * 0.18, top + 0.082, -0.2); });
+    stool(g, 0.2, 0.95); stool(g, 0.75, 1.0);
+    // The red paper lantern every danzai stall hangs out.
+    const lantern = new THREE.Group();
+    lantern.name = 'danzaiLantern';
+    lantern.position.set(0.75, 1.72, 0.38);
+    ball(lantern, paint(0xc62828, 0.6), 0, 0, 0, 0.14, 0.17, 0.14, 10, 6);
+    for (const s of [-1, 1]) cyl(lantern, paint(0x2a2118, 0.6), 0.06, 0.06, 0.03, 0, s * 0.17, 0, 8);
+    box(lantern, 0.012, 0.2, 0.09, paint(0xf2c230, 0.6), 0, 0, 0.14);
+    cyl(lantern, dark(), 0.004, 0.004, 0.16, 0, 0.26, 0, 4);
+    bakePlain(lantern);
+    g.add(lantern);
+    keep.push(lantern);
+  }
+  // Rising steam over the cooking end (TrafficSystem lifts, fades and recycles each puff).
+  const steam = new THREE.Group();
+  steam.name = 'stallSteamGroup';
+  steam.position.set(-0.4, 1.25, 0);
+  const steamPuffs = [];
+  for (let p = 0; p < 4; p++) {
+    const puff = new THREE.Mesh(cached('shop-steam-puff', () => new THREE.SphereGeometry(0.14, 7, 5)), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }));
+    puff.position.set((Math.random() - 0.5) * 0.35, p * 0.28, (Math.random() - 0.5) * 0.3);
+    puff.userData = { baseY: 0, speed: 0.35 + Math.random() * 0.25 };
+    steam.add(puff);
+    steamPuffs.push(puff);
+  }
+  g.add(steam);
+  g.userData = { type: 'marketStall', stallType: kind, steamPuffs };
+  bakePlain(g, [...keep, steam]);
+  g.name = 'marketStall';
+  return g;
+}
