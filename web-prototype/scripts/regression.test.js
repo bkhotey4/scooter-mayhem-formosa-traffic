@@ -6960,3 +6960,22 @@ test('a corner taken slowly spares the boba seal, the same corner taken fast doe
   assert.ok(flat.lost > brisk.lost, `58 km/h corner costs ${flat.lost.toFixed(1)}, more than 40 km/h`);
   assert.ok(slow.liquid > 99.5, 'and nothing spills at a crawl');
 });
+
+test('timed cargo keeps its fifth star through a steady 35-second ride and loses it on a slow one', async () => {
+  const { BobaPhysics } = await import('../src/cargo/BobaPhysics.js');
+  const ride = (cargo, seconds) => {
+    const boba = new BobaPhysics();
+    boba.setCargoType(cargo);
+    for (let t = 0; t < seconds; t += 1 / 30) {
+      if (cargo === 'shaved_ice') boba.updateShavedIce(1 / 30, 11, 0);
+      if (cargo === 'fried_chicken') boba.updateFriedChicken(1 / 30, 11, 0);
+      if (cargo === 'beef_noodles') boba.updateBeefNoodles(1 / 30, 11, 0, 0, 0);
+    }
+    return boba.getDeliveryResult().stars;
+  };
+  for (const cargo of ['shaved_ice', 'fried_chicken', 'beef_noodles']) {
+    assert.equal(ride(cargo, 35), 5, `${cargo}: 35 s at 40 km/h is still five stars`);
+    assert.ok(ride(cargo, 62) < 5, `${cargo}: using the whole clock is not`);
+    assert.ok(ride(cargo, 62) >= 4, `${cargo}: but it is not a disaster either`);
+  }
+});
