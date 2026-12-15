@@ -4381,3 +4381,16 @@ body.touch-enabled .key-hint { display: none; }
 @keyframes train-ride-scroll { from { background-position-x: 0; } to { background-position-x: -180px; } }
 @media (prefers-reduced-motion: reduce) { .train-ride-poles { animation: none; } }
 @media (max-height: 500px) { .train-ride-route { font-size: 17px; } #train-ride { gap: 8px; } }
+
+/* Inside the walk-in convenience store: no riding HUD, one small panel at the bottom */
+body.indoor-view #hud-container, body.indoor-view .tut-tip, body.indoor-view .touch-controls, body.indoor-view #exploration-toast, body.indoor-view .vehicle-interact-prompt { visibility: hidden; }
+#shop-counter { display: none; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; width: min(560px, 92vw); padding: 10px 12px; border-radius: 12px; background: rgba(12, 26, 28, 0.86); border: 1px solid rgba(47, 156, 149, 0.8); color: #f4f2ec; font-size: 14px; }
+body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px; }
+#shop-counter button { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: baseline; text-align: left; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(242, 193, 78, 0.5); background: rgba(255, 255, 255, 0.06); color: inherit; font: inherit; cursor: pointer; }
+#shop-counter button:hover, #shop-counter button:focus-visible { background: rgba(242, 193, 78, 0.2); }
+#shop-counter button b { color: #f2c14e; }
+#shop-counter button span { font-weight: 700; color: #9fe8d0; }
+#shop-counter button small { grid-column: 2 / 4; color: #bacfc5; font-size: 12px; }
+.shop-counter-title { font-weight: 800; }
+.shop-counter-note { color: #f2c14e; font-weight: 700; }
+.shop-counter-tip { color: #bacfc5; text-align: center; }
