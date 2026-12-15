@@ -274,7 +274,7 @@ export class StoryDirector {
     if (gm.lastFail && gm.lastFail !== this.seenFail) {
       this.seenFail = gm.lastFail;
       this.fiveStarRun = 0;
-      queue(reactionFor('fail', gm.lastFail));
+      queue(reactionFor('fail', { ...gm.lastFail, allied: this.context().questDone('crew_convoy') }));
     }
   }
 

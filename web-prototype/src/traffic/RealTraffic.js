@@ -41,14 +41,40 @@ export function linkLanes(lanes) {
   return lanes;
 }
 
+// Obstacles a lane's traffic has to pass: [{ s, edge }] with s along the lane and
+// edge = how far right of the road's centre line (in the lane's direction) is still free.
+export function laneBlocks(lane, obstacles, clearance = 0.5) {
+  const out = [], road = lane.road;
+  for (const o of obstacles) {
+    let best = null;
+    for (let i = 1; i < road.pts.length; i++) {
+      const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i];
+      const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / len2));
+      const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(o.x - px, o.z - pz);
+      if (d > road.w / 2 + 1 || (best && d >= best.d)) continue;
+      const len = Math.sqrt(len2);
+      best = { d, s: road.cum[i - 1] + len * t, right: ((o.x - px) * -dz + (o.z - pz) * dx) / len };
+    }
+    if (!best) continue;
+    const lateral = best.right * lane.dir; // right of travel in this lane's direction
+    if (lateral < lane.offset - 0.5) continue; // it is on the other side of this lane
+    out.push({ s: lane.dir > 0 ? best.s : road.len - best.s, edge: lateral - o.r - clearance });
+  }
+  return out;
+}
+
 export class RealTraffic {
-  constructor(scene, factory, { lanes = [], roads = [], isBlocked = null, signalStops = [], start = { x: 0, z: 0 }, vehicles = 66, scooters = 54, walkers = 90 } = {}) {
+  constructor(scene, factory, { lanes = [], roads = [], isBlocked = null, signalStops = [], obstacles = [], start = { x: 0, z: 0 }, vehicles = 66, scooters = 54, walkers = 90 } = {}) {
     this.scene = scene;
     this.rand = rng(20261215);
     this.lanes = linkLanes(lanes.filter(l => l.road.len >= 40));
     // Weight busy roads so the avenues carry most of the traffic.
     this.pool = this.lanes.flatMap(l => Array(l.road.kind === 'primary' || l.road.kind === 'secondary' ? 5 : l.road.kind === 'tertiary' ? 3 : 1).fill(l));
     this.onCombo = null;
+    // Things standing in the carriageway (double-parked vans, taxis): each lane
+    // notes where they are so its traffic can pull out round them.
+    for (const lane of this.lanes) lane.blocks = laneBlocks(lane, obstacles);
     // Stop lines each lane meets, as distances along the lane.
     for (const lane of this.lanes) {
       lane.stops = signalStops.filter(st => st.road === lane.road && st.dir === lane.dir)
@@ -123,8 +149,15 @@ export class RealTraffic {
 
   place(v) {
     const p = lanePoint(v.lane, v.s);
-    // Scooters keep to the right of their lane.
-    v.x = p.x - p.dz * v.side; v.z = p.z + p.dx * v.side; v.heading = p.heading; v.dx = p.dx; v.dz = p.dz;
+    // Scooters keep to the right of their lane; everyone eases left round a parked obstacle.
+    let side = v.side;
+    for (const b of v.lane.blocks) {
+      const near = 1 - Math.abs(b.s - v.s) / 16;
+      if (near <= 0) continue;
+      const over = v.lane.offset + side + (v.half || 0.9) - b.edge;
+      if (over > 0) side -= over * near * near * (3 - 2 * near);
+    }
+    v.x = p.x - p.dz * side; v.z = p.z + p.dx * side; v.heading = p.heading; v.dx = p.dx; v.dz = p.dz;
   }
 
   spawn(v, kind, player) {
@@ -134,6 +167,7 @@ export class RealTraffic {
       if (kind.spec.wide && lane.road.w < 6) continue; // trucks stay out of the narrow lanes
       const s = this.rand() * lane.len;
       v.lane = lane; v.s = s;
+      v.half = kind.spec.slim ? 0.45 : kind.spec.radius * 0.85;
       v.side = kind.spec.slim ? Math.min(1.1, lane.road.w / 6) * (0.3 + this.rand() * 0.7) : 0;
       this.place(v);
       if (player && Math.hypot(v.x - player.x, v.z - player.z) < SPAWN_GAP) continue;

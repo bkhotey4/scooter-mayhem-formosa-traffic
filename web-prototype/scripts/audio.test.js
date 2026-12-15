@@ -148,3 +148,115 @@ test('Audio pass 11: real-street traffic and signals are heard', async () => {
   assert.equal(back[0].timer, Infinity);
   assert.deepEqual(signalsForRider(null, { x: 0, z: 0 }), []);
 });
+
+test('Audio pass 12: viewing-deck sound starts and stops cleanly', async () => {
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  // Safe before audio has started (menus, tests, muted players).
+  const idle = new SoundManager();
+  idle.startDeck(3);
+  idle.stopDeck();
+  assert.equal(idle.deckVoice, undefined);
+
+  // With a (fake) audio context: one voice at a time, everything is told to stop on the way down.
+  const stopped = [];
+  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+  const node = kind => ({ kind, gain: param(), frequency: param(), Q: param(), connect() {}, start() {}, stop(t) { stopped.push(kind); } });
+  const s = new SoundManager();
+  s.initialized = true;
+  s.muted = false;
+  s.ctx = { currentTime: 10, sampleRate: 8000, createGain: () => node('gain'), createOscillator: () => node('osc'), createBiquadFilter: () => node('filter'),
+    createBufferSource: () => node('noise'), createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n) }) };
+  s.sfxBus = node('bus');
+  s.playTone = () => {};
+  s.startDeck(3);
+  const first = s.deckVoice;
+  assert.ok(first && first.nodes.length >= 6, 'motor, ding, wind and city voices');
+  s.startDeck(3);
+  assert.notEqual(s.deckVoice, first, 'restarting replaces the old voice');
+  assert.ok(stopped.length >= first.nodes.length, 'old voice was stopped');
+  stopped.length = 0;
+  s.stopDeck();
+  assert.equal(s.deckVoice, null);
+  assert.ok(stopped.includes('noise') && stopped.includes('osc'));
+  s.stopDeck(); // second call is a no-op
+});
+
+test('Audio pass 13: the soundtrack alternates between two tunes', async () => {
+  const { SONGS, SONG_BARS, songIndex, CityPopBGM } = await import('../src/audio/CityPopBGM.js');
+  assert.equal(SONGS.length, 2);
+  assert.deepEqual([0, SONG_BARS - 1, SONG_BARS, 2 * SONG_BARS, 3 * SONG_BARS + 5].map(songIndex), [0, 0, 1, 0, 1]);
+  for (const song of SONGS) {
+    for (const part of [song.verse, song.bridge]) {
+      assert.equal(part.length, 8, `${song.name}: eight two-bar chords per 16-bar block`);
+      for (const c of part) {
+        assert.ok(c.root >= 33 && c.root <= 48, 'bass roots stay in the bass register');
+        assert.equal(c.chord.length, 4);
+        for (const n of c.chord) assert.ok(n >= 48 && n <= 66, 'chord voicing stays in the middle');
+      }
+    }
+    for (const hook of [song.hook, song.hookB]) {
+      assert.ok(hook.length >= 8);
+      for (const [pos, note] of hook) assert.ok(pos >= 0 && pos < 32 && note >= 67 && note <= 86, `${song.name} hook note in range`);
+    }
+    assert.equal(song.bass.length, 8);
+    assert.ok(song.stabs.every(p => p >= 0 && p < 8));
+    assert.ok(song.chase.every(i => song.verse[i]));
+  }
+  assert.notDeepEqual(SONGS[0].verse.map(c => c.root), SONGS[1].verse.map(c => c.root), 'the tunes really differ');
+
+  // Every step of both tunes at every intensity schedules without touching a missing chord.
+  const played = { bass: 0, keys: 0, lead: 0 };
+  const bgm = new CityPopBGM(null, null, null);
+  for (const m of ['kick', 'snare', 'hat', 'tom', 'crash', 'bell']) bgm[m] = () => {};
+  bgm.bass = f => { assert.ok(Number.isFinite(f) && f > 20); played.bass++; };
+  bgm.keys = notes => { assert.equal(notes.length, 4); played.keys++; };
+  bgm.lead = f => { assert.ok(Number.isFinite(f) && f > 100); played.lead++; };
+  for (let lvl = 0; lvl <= 3; lvl++) {
+    bgm.intensity = lvl;
+    for (let step = 0; step < 2 * SONG_BARS * 8; step++) bgm.playStep(step, step * 0.3, 0.3);
+  }
+  assert.ok(played.bass > 1000 && played.keys > 500 && played.lead > 200);
+});
+
+test('Audio pass 14: engine off on foot, start and stop sounds, car engines when driving one', async () => {
+  const { SoundManager, rideTransition, drivenEngineId, engineProfile, engineState, ENGINE_PROFILES } = await import('../src/audio/SoundManager.js');
+  assert.equal(rideTransition(undefined, true), null, 'no sound on the first frame');
+  assert.equal(rideTransition(true, false), 'mount');
+  assert.equal(rideTransition(false, true), 'dismount');
+  assert.equal(rideTransition(false, false), null);
+  assert.equal(drivenEngineId('scooter'), null);
+  assert.equal(drivenEngineId(undefined), null);
+  assert.equal(engineProfile(drivenEngineId('taxi')), ENGINE_PROFILES.car);
+  assert.equal(engineProfile(drivenEngineId('van')), ENGINE_PROFILES.car);
+  assert.equal(engineProfile(drivenEngineId('truck')), ENGINE_PROFILES.truck);
+  assert.ok(engineState(ENGINE_PROFILES.truck, 0).freq < engineState(ENGINE_PROFILES.car, 0).freq);
+  assert.ok(ENGINE_PROFILES.car.depth < ENGINE_PROFILES.cygnus.depth, 'a car engine is smoother than a single');
+
+  const calls = [];
+  const s = new SoundManager();
+  s.ctx = { currentTime: 5 };
+  s.playMount = id => calls.push(['mount', id]);
+  s.playDismount = id => calls.push(['dismount', id]);
+  s.lastVehicleType = 'wolf125';
+  s.updateRideState(true, null);            // game starts on foot (prologue): silent, engine off
+  assert.equal(s.engineOff, true);
+  s.updateRideState(false, null);           // get on the scooter
+  assert.equal(s.engineOff, false);
+  assert.ok(s.engineStartAt > 5, 'idle waits for the starter');
+  s.updateRideState(false, null);
+  s.updateRideState(true, null);            // get off
+  s.updateRideState(false, 'car_taxi');     // take a taxi
+  assert.equal(s.engineOverride, 'car_taxi');
+  s.updateRideState(true, 'car_taxi', false); // paused: state tracked, no sound
+  assert.deepEqual(calls, [['mount', 'wolf125'], ['dismount', 'wolf125'], ['mount', 'car_taxi']]);
+
+  // With the engine off updateEngine silences the engine instead of idling.
+  const set = [];
+  const param = name => ({ setTargetAtTime: v => set.push([name, v]) });
+  const e = new SoundManager();
+  e.initialized = true; e.muted = false; e.ctx = { currentTime: 1 };
+  e.engineGain = { gain: param('engine') }; e.noiseGain = { gain: param('noise') }; e.whineGain = { gain: param('whine') };
+  e.engineOff = true;
+  e.updateEngine(0, false, false, false, 'cygnus');
+  assert.deepEqual(set, [['engine', 0], ['noise', 0], ['whine', 0]]);
+});

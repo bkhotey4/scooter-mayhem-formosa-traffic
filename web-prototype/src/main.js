@@ -29,10 +29,11 @@ import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
 import { StreetChatter } from './game/StreetChatter.js';
-import { STATION, StationGate, buildStation, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
+import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { ObservationDeck, DECK_FOG_DENSITY, deckCaption } from './game/ObservationDeck.js';
+import { TrainRide, rideCaption } from './game/TrainRide.js';
+import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
@@ -41,17 +42,18 @@ import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './gam
 import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
-import { signalPhase, crossedStopLine } from './city/real/RealMapData.js';
+import { signalPhase, crossedStopLine, eventSegment } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
-import { RIVAL_SPEAKER } from './game/StoryScript.js';
+import { RIVAL_SPEAKER, shiftRemark, startBlurb } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
 import { nearbyVehicles, signalsForRider } from './audio/Ambience.js';
+import { drivenEngineId } from './audio/SoundManager.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
@@ -638,12 +640,13 @@ class GameApp {
 
   // Landmark lift: the ride freezes and the camera goes up to the viewing deck.
   openDeck() {
-    if (this.deck.active || !this.running || this.paused || this.stationOpen) return;
+    if (this.deck.active || !this.running || this.paused || this.stationOpen || this.trainRide?.active) return;
     this.deck.start(this.countySystem?.currentCounty?.id);
     this.controller.keys = {};
     this.controller.speed = 0;
     this.sound?.updateEngine(0, false);
-    this.sound?.playAppNotification?.();
+    if (this.sound?.startDeck) this.sound.startDeck(DECK_RISE_SECONDS);
+    else this.sound?.playAppNotification?.();
     document.body.classList.add('deck-view');
     if (!this.deckCaptionEl && document.body?.append) {
       this.deckCaptionEl = document.createElement('div');
@@ -659,6 +662,7 @@ class GameApp {
   closeDeck() {
     if (!this.deck?.active) return;
     this.deck.stop();
+    this.sound?.stopDeck?.();
     this.controller.keys = {};
     document.body.classList.remove('deck-view');
     this.cameraHeading = this.controller.heading;
@@ -709,10 +713,20 @@ class GameApp {
     });
     document.body.append(modal);
     this.stationModal = modal;
+
+    this.trainRide = new TrainRide();
+    const ride = document.createElement('div');
+    ride.id = 'train-ride';
+    ride.className = 'hidden';
+    ride.setAttribute('role', 'status');
+    ride.innerHTML = `<div class="train-ride-window"><div class="train-ride-hills"></div><div class="train-ride-poles"></div></div>
+      <div class="train-ride-route"></div><div class="train-ride-next"></div>`;
+    document.body.append(ride);
+    this.trainRideEl = ride;
   }
 
   openStationDialog() {
-    if (!this.stationModal || this.stationOpen || !this.running || this.paused) return;
+    if (!this.stationModal || this.stationOpen || this.trainRide?.active || !this.running || this.paused) return;
     this.sound?.playStationChime?.();
     const here = this.countySystem?.currentCounty?.id;
     this.stationModal.querySelectorAll('.station-dest').forEach(b => {
@@ -737,9 +751,32 @@ class GameApp {
 
   rideTrainTo(cid) {
     if (!COUNTIES[cid] || cid === this.countySystem?.currentCounty?.id) return;
-    this.triggerScreenFlash();
-    this.chooseCounty(cid);
-    this.showOuterToast(`🚉 抵達${countyPlaces(cid).city}車站 · 歡迎來到${COUNTIES[cid].name}`);
+    const from = this.countySystem?.currentCounty?.id;
+    if (!this.trainRide.start(cid)) return;
+    this.controller.keys = {};
+    this.controller.speed = 0;
+    this.sound?.updateEngine(0, false);
+    this.sound?.playStationChime?.();
+    const el = this.trainRideEl;
+    el.querySelector('.train-ride-route').textContent = rideCaption(stationName(countyPlaces(from).city), stationName(countyPlaces(cid).city));
+    el.querySelector('.train-ride-next').textContent = `下一站　${COUNTIES[cid].name}`;
+    el.style.opacity = '0';
+    el.classList.remove('hidden');
+  }
+
+  // Runs every frame, also while the game itself is held still by the ride.
+  updateTrainRide(dt) {
+    const ride = this.trainRide;
+    if (!ride?.active || this.paused) return;
+    const { swap, done } = ride.update(dt);
+    if (swap) this.chooseCounty(swap);
+    this.trainRideEl.style.opacity = String(ride.cover);
+    if (done) {
+      this.trainRideEl.classList.add('hidden');
+      this.controller.keys = {};
+      const cid = ride.to;
+      this.showOuterToast(`🚉 抵達${countyPlaces(cid).city}車站 · 歡迎來到${COUNTIES[cid].name}`);
+    }
   }
 
   // Where the player is, for the pause menu: region, district, road and a one-line intro.
@@ -754,6 +791,19 @@ class GameApp {
       intro: [district?.sub, road && `目前在${road}`].filter(Boolean).join('　'),
       shrines: this.shrineHunt ? `🙏 隱藏土地公廟 ${this.shrineHunt.count} / ${this.shrineHunt.total}` : ''
     };
+  }
+
+  // Under the start button: the premise for a first-timer, the open story
+  // objective for someone coming back to a saved story.
+  refreshQuickStartSub() {
+    const el = document.getElementById('quick-start-sub');
+    if (!el) return;
+    const inStory = this.story && this.story.chapterIdx > 0;
+    el.textContent = startBlurb({
+      firstTime: !TaiwanSandboxSystem.hasCompletedPrologue(),
+      storyLine: inStory ? this.story.progressLine() : '',
+      city: this.story?.places?.city
+    });
   }
 
   refreshPausePlace() {
@@ -801,7 +851,11 @@ class GameApp {
     if (real) {
       // The hand-placed street events, police car and stations belong to the
       // old layout; on real streets only ambient traffic runs for now.
-      this.traffic.useRealStreets();
+      this.traffic.useRealStreets({ offCarriageway: (x, z) => !this.cityData.isRoad(x, z) });
+      // The street events that work anywhere (parked vans, potholes, stalls, the
+      // snitch...) are placed along the real roads; the moving parades wait.
+      this.traffic.spawnRealEvents(this.cityData.streetEvents.map(eventSegment).filter(Boolean));
+      this.flattenTrafficModels();
     } else {
       this.traffic.spawnTrafficGrid(this.cityData.segments);
       this.flattenTrafficModels();
@@ -814,7 +868,8 @@ class GameApp {
       ? new RealTraffic(this.scene, this.factory, {
           lanes: this.cityData.lanes, roads: this.city.map.ground, start: this.cityData.bobaShop,
           isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z),
-          signalStops: this.cityData.signalStops
+          signalStops: this.cityData.signalStops,
+          obstacles: this.cityData.streetEvents.filter(e => e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)).map(e => ({ x: e.x, z: e.z, r: 1.1 }))
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
@@ -997,7 +1052,8 @@ class GameApp {
     this.traffic.onFineEvent = (reason, amount) => {
       if (this.gameMode.state !== 'DELIVERING') return;
       this.gameMode.totalEarnings = Math.max(0, this.gameMode.totalEarnings - amount);
-      this.showFineToast(`${reason} - 扣除小費 $${amount}！`);
+      // A negative amount is a reward (e.g. passing a breath test), not a deduction.
+      this.showFineToast(amount < 0 ? `${reason} +$${-amount}！` : `${reason} - 扣除小費 $${amount}！`);
     };
 
     this.traffic.onScreenFlash = () => {
@@ -1158,6 +1214,7 @@ class GameApp {
     this.story.ringRace = this.ringRace;
     this.gameMode.rivalStage = () => this.story.rivalStage();
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
+    this.refreshQuickStartSub();
     if (this.ringRace) this.ringRace.onCheckpoint = (kind, index, record) => {
       const line = this.story.ringCheer(kind, index, record);
       if (line) this.tutorial?.say(line.who, line.text, 3.5);
@@ -1297,12 +1354,7 @@ class GameApp {
       document.querySelector('[data-play-mode="delivery"]')?.click();
       this.ui.btnStart.click();
     });
-    const quickSub = document.getElementById('quick-start-sub');
-    if (quickSub) {
-      quickSub.textContent = TaiwanSandboxSystem.hasCompletedPrologue()
-        ? '直接上車接單，地圖與造型可在下方自訂'
-        : '第一次玩從這裡開始：回到台北，找表哥阿明拿車';
-    }
+    this.refreshQuickStartSub();
     document.getElementById('btn-goto-page1')?.addEventListener('click', () => this.showStartStep(1));
     tabStartStep1?.addEventListener('click', () => this.showStartStep(1));
     tabStartStep2?.addEventListener('click', () => this.showStartStep(2));
@@ -1928,6 +1980,7 @@ class GameApp {
     this.sound?.speak(`下班囉！今天賺了 ${r.earnings} 元！`);
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set('shift-rank', r.title);
+    set('shift-title', shiftRemark(r));
     set('shift-earnings', `$${r.earnings}`);
     set('shift-orders', r.orders);
     set('shift-stars', r.orders ? `${r.avgStars.toFixed(1)} ★` : '—');
@@ -2324,7 +2377,7 @@ class GameApp {
     const guidance = this.deliveryGuidance();
     if (guidanceEl.textContent !== guidance) {
       guidanceEl.textContent = guidance;
-      guidanceEl.classList.toggle('guidance-alert', guidance.startsWith('🔴'));
+      guidanceEl.classList.toggle('guidance-alert', /^(🔴|🚸|👮)/u.test(guidance));
     }
     const deliveryProgress = document.getElementById('delivery-progress');
     deliveryProgress.value = this.gameMode.arrivalProgress;
@@ -3068,6 +3121,7 @@ class GameApp {
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
       nearby: this.audioNearby || [],
       hour: this.timeWeather?.hour,
+      engineId: drivenEngineId(this.taiwanSandbox?.drivenVehicleType),
       signals: this.cityData?.signalStops
         ? signalsForRider(this.cityData.signalStops, this.controller.position, this.controller.heading,
           stop => signalPhase(stop, this.city.signalTime))
@@ -3089,7 +3143,7 @@ class GameApp {
       dt *= 0.35;
     }
     this.lastFrameTime = now;
-    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.deck?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.trainRide?.active && !this.deck?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
     this.updateAudioListener(dt, active);
     // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
     const menuUp = this.running && !active;
@@ -3268,6 +3322,7 @@ class GameApp {
     }
 
     this.updateDeckView(dt);
+    this.updateTrainRide(dt);
     // Pick up objects spawned after load (remote riders, events) every ~2 s.
     if (this.culler) {
       this.cullerCollectTimer = (this.cullerCollectTimer || 0) - dt;
@@ -3493,6 +3548,9 @@ class GameApp {
     const red = onFoot ? null : this.traffic.redLightAhead(this.controller);
     if (red && (this.controller.getSpeedKmH() > 8 || red.dist > RED_WAIT_RANGE)) return `🔴 前方 ${Math.max(5, Math.round(red.dist / 5) * 5)}m 紅燈 · 停等線前停車`;
     if (red) return `🔴 紅燈 ${red.seconds} 秒 · 停等不扣時間`;
+    const rule = onFoot ? null : this.traffic.ruleAhead(this.controller);
+    if (rule?.kind === 'crosswalk') return '🚸 前方有行人過馬路 · 減速禮讓';
+    if (rule?.kind === 'checkpoint') return '👮 前方臨檢 · 慢到 20 以下通過有獎金';
     return guidanceText({
       distance: Math.hypot(g.currentTarget.pos.x - pos.x, g.currentTarget.pos.z - pos.z),
       radius: g.deliveryRadius,

@@ -138,7 +138,7 @@ export const STORY_CALLS = {
   ch5_ring: p => ({
     objective: `去${p.ring}參加外環挑戰`,
     call: [
-      `表弟，${p.town}已經沒人追得上你了。`,
+      `表弟，連外地來的阿豹都輸你，${p.town}已經沒人追得上你了。`,
       `${p.region}外環有一圈計時賽，起點在${p.ring}，去把紀錄刷下來，讓全${p.city}都知道你！`
     ]
   }),
@@ -170,7 +170,7 @@ export const STORY_CALLS = {
     objective: '',
     call: [
       `外環跑完了？！全${p.city}的外送群組都在傳你的影片！`,
-      { who: `${p.pass}過彎王阿強`, text: '喂，電話借我講一下。菜鳥……不對，老大。下次跑外環，我們車隊跟你一起跑。' },
+      { who: `${p.pass}過彎王阿強`, text: '喂，電話借我講一下。今天在檢查點喊到燒聲的都是我的人。下次，我自己下去跟你並排跑。' },
       `聽到沒？從今天起你就是${p.region}車神。車行招牌要換成你的照片了，這 $2000 是簽名費！`
     ]
   })
@@ -408,6 +408,7 @@ export const MING_REACTIONS = p => ({
   rival_win_after: '阿強車隊又被你搶一單，他們快哭了啦。',
   rival_win_allied: '阿強車隊現在是用搶單在跟你打招呼啦，贏了記得請他們飲料。',
   rival_lost: '被阿強車隊搶走喔？他們都抄小巷，下次你也鑽一下！',
+  rival_lost_allied: '輸給阿強車隊一單？沒關係啦，現在是自己人，下次贏回來就好。',
   five_star_3: '連三單五星！平台都在問這個外送員是誰了。',
   one_star: '客人給一星？貨要顧好啦，過彎跟壓坑都慢一點。',
   cargo_fail: '貨壞了沒差啦，表哥以前也摔過，再接一單！',
@@ -453,7 +454,7 @@ export function reactionFor(event, s) {
     if (s.ordersDone >= 10) return 'orders_10';
     return null;
   }
-  if (event === 'fail') return s.reason === RIVAL_LINES.lost ? 'rival_lost' : 'cargo_fail';
+  if (event === 'fail') return s.reason !== RIVAL_LINES.lost ? 'cargo_fail' : s.allied ? 'rival_lost_allied' : 'rival_lost';
   return null;
 }
 
@@ -611,4 +612,27 @@ export function storyAct(chapterId) {
   if (chapterId.startsWith('act2')) return 1;
   if (chapterId.startsWith('act3')) return 2;
   return chapterId === 'ch5_ring' || chapterId === 'ch6_legend' ? 3 : 0;
+}
+
+// Ming's one line on the shift report, by how the shift went (first match).
+export const SHIFT_REMARKS = [
+  [r => r.orders === 0, '表哥：今天是出來兜風的喔？'],
+  [r => r.knocked >= 15, '表哥：里長來問那排倒掉的機車，我說不認識你。'],
+  [r => r.fails >= 3, '表哥：客訴電話我幫你接了三通，明天請我喝飲料。'],
+  [r => r.orders >= 3 && r.avgStars >= 4.5, '表哥：客人都在問你明天還跑不跑！'],
+  [r => r.earnings >= 4000, '表哥：這一班賺得比我修車一整天還多！'],
+  [r => r.bestChain >= 8, '表哥：整條街都聽到你的排氣管了啦。'],
+  [r => r.orders >= 6, '表哥：單接成這樣，平台要頒獎給你了。'],
+  [() => true, '表哥：辛苦了！回車行喝杯茶再走。']
+];
+export function shiftRemark(report) {
+  return SHIFT_REMARKS.find(([test]) => test(report))[1];
+}
+
+// The line under the start button: a first-timer's premise, or where a
+// returning player's story stands.
+export function startBlurb({ firstTime = false, storyLine = '', city = '' } = {}) {
+  if (storyLine) return `繼續${storyLine.replace(/^📖\s*/, '')}`;
+  if (firstTime) return `第一次玩從這裡開始：剛到${city || '這裡'}，表哥阿明把車留給你了`;
+  return '直接上車接單，地圖與造型可在下方自訂';
 }

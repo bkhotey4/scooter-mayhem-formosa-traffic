@@ -29,6 +29,10 @@ export const ENGINE_PROFILES = {
   default: { am: 0.5, depth: 0.45, whine: 0.009, drive: 2.2, idle: 42, span: 128, thr: 38, bite: [26, 38] }
 };
 
+// Vehicles taken from traffic (the rider can drive a taxi, van or truck).
+ENGINE_PROFILES.car = { am: 1, depth: 0.1, whine: 0, drive: 1.8, idle: 38, span: 62, thr: 14, gears: [25, 50, 80, 120], top: 100, harm: 2, bright: 0.6, level: 0.9, cabin: true };
+ENGINE_PROFILES.truck = { am: 0.5, depth: 0.5, whine: 0, drive: 2.6, idle: 30, span: 50, thr: 14, gears: [20, 40, 60, 90], top: 80, harm: 1.5, bright: 0.55, level: 1.1, cabin: true };
+
 // Ids used by the heavy bikes in the shop.
 ENGINE_PROFILES.bike_sport = ENGINE_PROFILES.sport;     // inline-4 supersport
 ENGINE_PROFILES.bike_naked = ENGINE_PROFILES.naked;     // parallel twin
@@ -36,6 +40,8 @@ ENGINE_PROFILES.bike_cruiser = ENGINE_PROFILES.cruiser; // big V-twin
 
 // Ids the audio code has not been told about still get a fitting engine by name.
 const ENGINE_ALIASES = [
+  [/truck|lorry/i, 'truck'],
+  [/^car_|taxi|van|sedan/i, 'car'],
   [/sport|racer|supersport|ninja|r1|r6|cbr|gsx/i, 'sport'],
   [/cruiser|chopper|harley|bobber|vtwin/i, 'cruiser'],
   [/naked|street|roadster|heavy|mt0|z900|moto/i, 'naked']
@@ -48,6 +54,19 @@ export function engineProfile(vehicleType) {
 }
 
 const GEAR_HOLD_KMH = 5;
+// What the rider is sitting on, for the engine sound: a vehicle taken from traffic
+// overrides the equipped scooter.
+export function drivenEngineId(drivenVehicleType) {
+  return drivenVehicleType && drivenVehicleType !== 'scooter' ? `car_${drivenVehicleType}` : null;
+}
+
+// Getting on or off between two frames. Returns 'mount', 'dismount' or null; the first
+// frame (no previous state) is never a transition.
+export function rideTransition(wasOnFoot, onFoot) {
+  if (wasOnFoot === undefined || wasOnFoot === null || !!wasOnFoot === !!onFoot) return null;
+  return onFoot ? 'dismount' : 'mount';
+}
+
 // Firing pitch and gear for a speed. Geared bikes sweep the rev range once per gear, so
 // pitch drops at every upshift; twist-and-go scooters rise steadily with a clutch flare.
 export function engineState(profile, speedKmH, throttle = false, sliding = false, boosted = false, prevGear = 0) {
@@ -686,6 +705,7 @@ export class SoundManager {
     if (listener.pos) this.listener = { pos: { x: listener.pos.x, z: listener.pos.z }, heading: listener.heading || 0 };
     if (listener.sirenPos) this.updateSirenPosition(listener.sirenPos);
     if (Number.isFinite(listener.musicIntensity)) this.bgm?.setIntensity(listener.musicIntensity);
+    this.updateRideState(!!listener.onFoot, listener.engineId || null, listener.active !== false);
     this.updateCountdown(listener.timeLeft, listener.active !== false);
     this.nearby = listener.active !== false ? (listener.nearby || []) : [];
     this.updateCrossing(dt, listener.active !== false ? listener.signals : null);
@@ -815,6 +835,91 @@ export class SoundManager {
     this.skidSqueal.start(now);
   }
 
+  // On foot the engine is off; getting back on starts it, getting off kills it.
+  updateRideState(onFoot, engineId, active = true) {
+    const change = rideTransition(this.wasOnFoot, onFoot);
+    this.wasOnFoot = onFoot;
+    this.engineOverride = engineId;
+    this.engineOff = onFoot;
+    if (!change || !active || !this.ctx) return;
+    if (change === 'mount') {
+      this.engineStartAt = this.ctx.currentTime + 0.42; // the idle comes in as the starter lets go
+      this.playMount(engineId || this.lastVehicleType);
+    } else {
+      this.playDismount(engineId || this.lastVehicleType);
+    }
+  }
+
+  // Swing a leg over, thumb the starter, engine catches.
+  playMount(vehicleType) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const p = engineProfile(vehicleType);
+    const dest = this.worldBus || this.out;
+    // Seat thump.
+    const thump = ctx.createOscillator();
+    const tg = ctx.createGain();
+    thump.frequency.setValueAtTime(95, now);
+    thump.frequency.exponentialRampToValueAtTime(55, now + 0.07);
+    tg.gain.setValueAtTime(0.12, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    thump.connect(tg); tg.connect(dest);
+    thump.start(now); thump.stop(now + 0.1);
+    // Starter motor: quick even chugs.
+    for (let k = 0; k < 5; k++) {
+      const t = now + 0.08 + k * 0.065;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(p.idle * 3.4, t);
+      o.frequency.exponentialRampToValueAtTime(p.idle * 2.2, t + 0.05);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.07, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      o.connect(g); g.connect(dest);
+      o.start(t); o.stop(t + 0.06);
+    }
+    // Catch: a short blip of revs that settles to idle.
+    const t0 = now + 0.4;
+    const rev = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const rg = ctx.createGain();
+    rev.type = 'sawtooth';
+    rev.frequency.setValueAtTime(p.idle * 1.1, t0);
+    rev.frequency.linearRampToValueAtTime(p.idle * 2.1, t0 + 0.16);
+    rev.frequency.exponentialRampToValueAtTime(p.idle * 1.05, t0 + 0.6);
+    lp.type = 'lowpass';
+    lp.frequency.value = 520 * (p.bright || 1);
+    rg.gain.setValueAtTime(0.0001, t0);
+    rg.gain.linearRampToValueAtTime(0.13 * (p.level || 1), t0 + 0.12);
+    rg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.65);
+    rev.connect(lp); lp.connect(rg); rg.connect(dest);
+    rev.start(t0); rev.stop(t0 + 0.7);
+  }
+
+  // Key off: the engine sputters out; a scooter then drops onto its side stand.
+  playDismount(vehicleType) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const p = engineProfile(vehicleType);
+    this.playOverrunBurble(p);
+    if (p.cabin) return; // cars have a door, played by the game
+    const t = now + 0.38;
+    [[1900, 0.05, 0.035], [820, 0.07, 0.05], [130, 0.1, 0.09]].forEach(([f, peak, dur]) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = f > 500 ? 'triangle' : 'sine';
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * 0.8, t + dur);
+      g.gain.setValueAtTime(peak, t);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+      o.connect(g); g.connect(this.worldBus || this.out);
+      o.start(t); o.stop(t + dur + 0.01);
+    });
+  }
+
   setEngineDrive(drive) {
     if (!this.engineShaper || this._engineDrive === drive) return;
     this._engineDrive = drive;
@@ -831,7 +936,16 @@ export class SoundManager {
   updateEngine(speedKmH, throttle, isSliding = false, isBoosted = false, vehicleType = 'cygnus') {
     if (!this.initialized || this.muted || !this.engineGain) return;
     const now = this.ctx.currentTime;
-    const profile = engineProfile(vehicleType);
+    this.lastVehicleType = vehicleType;
+    if (this.engineOff || now < (this.engineStartAt || 0)) {
+      // Parked with the key out (or the starter is still turning): no engine.
+      this.engineGain.gain.setTargetAtTime(0, now, 0.07);
+      this.noiseGain.gain.setTargetAtTime(0, now, 0.07);
+      this.whineGain?.gain.setTargetAtTime(0, now, 0.07);
+      this.prevThrottle = false;
+      return;
+    }
+    const profile = engineProfile(this.engineOverride || vehicleType);
     const state = engineState(profile, speedKmH, throttle, isSliding, isBoosted, this.engineGearFor === profile ? this.engineGear : 0);
     this.engineGearFor = profile;
     const normSpeed = state.norm;
@@ -2301,6 +2415,110 @@ playGameOverSound() {
   }
 
   // Food delivery app chime (叮咚！有新訂單！)
+  // ---- Landmark lift and viewing deck ---------------------------------
+  // The ride is frozen up there (world sounds are faded out), so these go straight to
+  // the effects bus: lift motor on the way up, an arrival ding, then high-altitude wind.
+  startDeck(riseSeconds = 3) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    this.stopDeck(true);
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const rise = Math.max(0.5, riseSeconds);
+    const top = now + rise;
+    const out = ctx.createGain();
+    out.gain.value = 1;
+    out.connect(this.sfxBus || this.out);
+    const nodes = [];
+
+    // Lift motor: a low hum that climbs, with a faint cable whir.
+    const hum = ctx.createOscillator();
+    hum.type = 'sawtooth';
+    hum.frequency.setValueAtTime(52, now);
+    hum.frequency.linearRampToValueAtTime(88, now + rise * 0.5);
+    hum.frequency.linearRampToValueAtTime(60, top);
+    const humLp = ctx.createBiquadFilter();
+    humLp.type = 'lowpass';
+    humLp.frequency.value = 420;
+    const humG = ctx.createGain();
+    humG.gain.setValueAtTime(0.0001, now);
+    humG.gain.linearRampToValueAtTime(0.07, now + 0.25);
+    humG.gain.setValueAtTime(0.07, top - 0.3);
+    humG.gain.linearRampToValueAtTime(0.0001, top);
+    hum.connect(humLp); humLp.connect(humG); humG.connect(out);
+    hum.start(now); hum.stop(top + 0.05);
+    const whir = ctx.createOscillator();
+    whir.type = 'triangle';
+    whir.frequency.setValueAtTime(620, now);
+    whir.frequency.linearRampToValueAtTime(1050, now + rise * 0.5);
+    whir.frequency.linearRampToValueAtTime(700, top);
+    const whirG = ctx.createGain();
+    whirG.gain.setValueAtTime(0.0001, now);
+    whirG.gain.linearRampToValueAtTime(0.012, now + 0.3);
+    whirG.gain.linearRampToValueAtTime(0.0001, top);
+    whir.connect(whirG); whirG.connect(out);
+    whir.start(now); whir.stop(top + 0.05);
+    nodes.push(hum, whir);
+
+    // Arrival ding.
+    [[987.77, 0], [783.99, 0.22]].forEach(([f, at]) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, top + at);
+      g.gain.linearRampToValueAtTime(0.12, top + at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0004, top + at + 1.1);
+      o.connect(g); g.connect(out);
+      o.start(top + at); o.stop(top + at + 1.15);
+      nodes.push(o);
+    });
+
+    // Wind at the top, gusting slowly, and the city as a far-off murmur below.
+    const wind = ctx.createBufferSource();
+    wind.buffer = this.whiteNoiseBuffer();
+    wind.loop = true;
+    const windBand = ctx.createBiquadFilter();
+    windBand.type = 'bandpass';
+    windBand.frequency.value = 480;
+    windBand.Q.value = 0.9;
+    const gust = ctx.createOscillator();
+    gust.frequency.value = 0.11;
+    const gustDepth = ctx.createGain();
+    gustDepth.gain.value = 190;
+    gust.connect(gustDepth); gustDepth.connect(windBand.frequency);
+    const windG = ctx.createGain();
+    windG.gain.setValueAtTime(0.0001, now);
+    windG.gain.setValueAtTime(0.0001, top - 0.5);
+    windG.gain.linearRampToValueAtTime(0.11, top + 1.2);
+    wind.connect(windBand); windBand.connect(windG); windG.connect(out);
+    const city = ctx.createBufferSource();
+    city.buffer = this.whiteNoiseBuffer();
+    city.loop = true;
+    const cityLp = ctx.createBiquadFilter();
+    cityLp.type = 'lowpass';
+    cityLp.frequency.value = 170;
+    const cityG = ctx.createGain();
+    cityG.gain.setValueAtTime(0.0001, now);
+    cityG.gain.setValueAtTime(0.0001, top - 0.5);
+    cityG.gain.linearRampToValueAtTime(0.16, top + 1.5);
+    city.connect(cityLp); cityLp.connect(cityG); cityG.connect(out);
+    wind.start(now, Math.random()); city.start(now, Math.random()); gust.start(now);
+    nodes.push(wind, city, gust);
+    this.deckVoice = { out, nodes };
+  }
+
+  // Back down: the wind cuts off behind the closing doors.
+  stopDeck(silent = false) {
+    const v = this.deckVoice;
+    if (!v || !this.ctx) return;
+    this.deckVoice = null;
+    const now = this.ctx.currentTime;
+    v.out.gain.cancelScheduledValues(now);
+    v.out.gain.setTargetAtTime(0, now, 0.12);
+    v.nodes.forEach(n => { try { n.stop(now + 0.7); } catch (_) { /* already ended */ } });
+    if (!silent) this.playTone(783.99, 0.35, 'sine', 0.1);
+  }
+
   // Police radio keying up: a click, a burst of static, a click. Dry, like a handset speaker.
   playRadioSquelch() {
     if (!this.initialized || this.muted || !this.ctx) return;
