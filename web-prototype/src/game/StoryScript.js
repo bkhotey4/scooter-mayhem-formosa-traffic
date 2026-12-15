@@ -1,0 +1,275 @@
+// All story text in one place: prologue, Ming's calls, the three NPC quests
+// and the rival courier crew. Every line is a function of the county's place
+// names (storyPlaces in CountyPlaces.js), so a ride in Hualien never talks
+// about Ximending.
+//
+// Story arc: the player arrives in town to ride deliveries for cousin Ming.
+// Ming's shop is the hub; Xiaomei's betel nut goes to Ming's mechanic, and
+// Ah-Qiang leads the rival crew that keeps stealing the player's orders,
+// so beating him in the race ends the arc.
+//
+// Where things are in the shared city (north is -z):
+//   Ming's shop   (-5.5, -104)  main road just south of crossN
+//   Xiaomei       (-6.8, 15)    main road at crossC
+//   Ah-Qiang      (6.5, 110)    main road at crossS
+//   tea drop      (0, 130)      main road past crossS
+//   race finish   (0, -212)     the northGate roundabout
+
+export const PROLOGUE = p => ({
+  banner: '🛵 表哥的勁戰就在你面前，鑰匙已經插好了！按 [F] 騎上車！',
+  toast: '🔑 表哥阿明把車鑰匙和 $500 零用錢留給你了！按 [F] 騎上面前的機車！',
+  phone: `表弟！終於到${p.city}了喔！車停你旁邊，鑰匙插著，直接騎走！`,
+  phoneVoice: '車就在旁邊，直接騎上去出發！',
+  ignitionToast: `🔥 引擎發動！轟隆～${p.city}街頭任你跑！`,
+  ignitionLine: `以後在${p.city}，表哥罩你！先去把第一單送掉，賺的都是你的！`,
+  lockedToast: `🔒 初來乍到${p.city}！先走路去找表哥阿明 [E] 拿車鑰匙，別急著搶車！`,
+  // Only used by the old walk-to-Ming opening, kept for players with that flow.
+  keyDialogue: `「欸！表弟！你終於到${p.city}了喔！這台改好的勁戰鑰匙給你，還有這 $500 零用錢拿去買大冰奶跟結冰水！去把停在前面的機車騎過來，我們準備幹大事！」`,
+  keyTitle: `阿明改裝車行（${p.town}店）`
+});
+
+// Quest text by quest id. Positions and payouts stay in TaiwanSandboxSystem.
+export const QUEST_SCRIPT = {
+  ming_tea: p => ({
+    npcName: '表哥阿明',
+    npcTitle: `阿明改裝車行（${p.town}店）`,
+    cargo: '特級高山茶葉',
+    dialogue: `「來啦！我們家發財車在${p.roads.crossN}被三寶卡死，這箱特級高山茶葉客人在等。送到${p.roads.main}跟${p.roads.crossS}路口，65 秒內到，小費 $1200 全給你！」`,
+    voice: '茶葉幫我送過去，65 秒內到！',
+    win: '讚啦！客人說茶還是溫的。表弟，你有天分喔！',
+    fail: '沒差啦，茶葉我先顧著，回車行再拿一次就好。',
+    target: `${p.roads.main} / ${p.roads.crossS}路口`
+  }),
+  xiaomei_betelnut: p => ({
+    npcName: '檳榔西施小美',
+    npcTitle: `${p.town}雙子星檳榔攤`,
+    cargo: '兩盒幼齒雙子星',
+    dialogue: `「你就是阿明的表弟喔？幫我送兩盒幼齒雙子星去阿明車行給阿國師，他修車修到現在還沒吃。路上檢舉魔人很多，不要被拍到喔～小費算你雙倍啦！」`,
+    voice: '幫我送去阿明車行給阿國師喔！',
+    win: '阿國師說你比他徒弟還快！以後檳榔攤的單都給你跑～',
+    fail: '哎唷，阿國師都快睡著了啦。再來找我，我重新包一份給你～',
+    target: '阿明車行・阿國師'
+  }),
+  strong_race: p => ({
+    npcName: `${p.pass}過彎王阿強`,
+    npcTitle: '搶單車隊老大',
+    cargo: '單挑賭注：大腸包小腸',
+    dialogue: `「你就是最近一直跟我們車隊搶單的菜鳥？來，從這裡沿${p.roads.main}一路衝過兩個路口，誰先到${p.roads.northGate}誰就是這條街的老大。50 秒內沒到就算你輸，輸的請吃大腸包小腸！」`,
+    voice: `誰先到${p.roads.northGate}誰是老大！`,
+    win: '……好啦，算你厲害。以後在這條街，我們車隊讓你三分。',
+    fail: '哈！菜就多練啦！想雪恥隨時回來找我。',
+    target: p.roads.northGate
+  })
+};
+
+// Ming's phone calls. `objective` is shown under the HUD until the quest is
+// done; a chapter with `goal` instead points at a spot rather than a quest.
+export const STORY_CALLS = {
+  ch1_tea: p => ({
+    objective: '回阿明改裝車行接急件',
+    call: [
+      '表弟！第一單送得不錯喔！',
+      `我車行在${p.town}，有一箱特級茶葉急著送，車子被卡住了，回來幫我一下！`
+    ]
+  }),
+  ch2_xiaomei: p => ({
+    objective: '去雙子星檳榔攤找小美',
+    call: [
+      '茶葉準時送到，客人超滿意！',
+      `${p.roads.crossC}那邊檳榔攤的小美在找可靠的外送員，她的貨剛好要送來我車行，去幫她一下啦。`
+    ]
+  }),
+  ch3_race: p => ({
+    objective: `去${p.roads.crossS}找阿強單挑`,
+    call: [
+      `欸，最近一直跟你搶單的，就是${p.pass}過彎王阿強的車隊啦。`,
+      `他在${p.roads.crossS}那邊放話要跟你單挑。別給表哥漏氣啊！`
+    ]
+  }),
+  ch4_finale: p => ({
+    objective: '',
+    call: [
+      `你贏了阿強？！整個${p.town}都在傳！`,
+      `表弟，你現在就是${p.town}車神！這 $1000 是表哥請你的！`
+    ]
+  }),
+  ch5_ring: p => ({
+    objective: `去${p.ring}參加外環挑戰`,
+    call: [
+      `表弟，${p.town}已經沒人追得上你了。`,
+      `${p.region}外環有一圈計時賽，起點在${p.ring}，去把紀錄刷下來，讓全${p.city}都知道你！`
+    ]
+  })
+};
+
+// The rival courier on 搶單 orders is one of Ah-Qiang's crew.
+export const RIVAL_SPEAKER = '阿強車隊外送員';
+export const RIVAL_LINES = {
+  early: ['這單是我們車隊的啦！', '菜鳥也想搶單喔？', '紅燈我都不用等的啦！'],
+  late: ['我快到了喔～掰掰！', '客人已經在門口等我了！', '下次早點起床再來搶啦！'],
+  lost: '🏁 被阿強車隊搶先送達！客人取消了你的單'
+};
+
+export function pick(list, rng = Math.random) {
+  return list[Math.floor(rng() * list.length) % list.length];
+}
+
+// Police traffic radio between songs.
+export const RADIO_ALERTS = p => [
+  `警廣即時路況：${p.roads.main}疑似有改裝排氣管炸街，警察巡邏中！`,
+  `警廣插播：${p.city}車站前車多擁擠，請駕駛人減速慢行！`,
+  `警廣路況：${p.roads.finance}前測速照相機運作中，請勿超速！`,
+  `警廣插播：${p.town}一帶有三寶逆向，請用路人特別注意！`,
+  `警廣路況：${p.roads.northGate}車流量大，外送騎士請勿鑽車縫！`
+];
+
+// Taxi fares: destination names, and passenger lines that name the real
+// (randomly picked) destination instead of a fixed one.
+export const TAXI_DESTINATIONS = p => [`${p.city}車站`, `${p.town}商圈`, p.roads.oldStreet, p.roads.finance];
+export const TAXI_PASSENGERS = [
+  { name: '趕高鐵上班族', line: dest => `「司機！麻煩衝去${dest}，我趕高鐵，快快快！」` },
+  { name: '逛街大包小包阿姨', line: dest => `「少年仔！送我去${dest}，開穩一點喔，袋子裡都是碗盤！」` },
+  { name: '求姻緣熱血文青', line: dest => `「請問有跳錶嗎？去${dest}，我第一次約會不能遲到！」` }
+];
+
+// What an NPC says when you pass by after their quest is done (subtitle only).
+export const AFTER_CHATTER = {
+  ming_tea: p => [
+    '表弟！車子騎起來還順嗎？有怪聲就牽回來給阿國師看。',
+    `今天${p.town}單很多喔，衝一波！`,
+    '油錢自己記得留，不要全拿去買大冰奶啦。'
+  ],
+  xiaomei_betelnut: () => [
+    '又是你喔～今天也要平安回家喔！',
+    '阿國師說你上次送得超快，他現在都指定你～',
+    '最近檢舉魔人很多，紅燈記得停一下啦～'
+  ],
+  strong_race: p => [
+    '哼，下次我一定贏回來。',
+    `我們車隊最近都在${p.roads.market}一帶跑，你不要再來搶了啦！`,
+    '大腸包小腸我請過了，別到處說喔。'
+  ]
+};
+
+// Customer reviews by cargo and star tier; one is picked at random so a
+// run of the same cargo doesn't repeat the same line.
+export const CUSTOMER_REVIEWS = {
+  5: {
+    boba: ['天啊！珍奶一滴都沒灑！吸管直接插好太神啦！五星推爆！', '珍珠還熱熱Q Q的，封膜平到可以照鏡子，五星！', '這杯比我自己去買還完美，外送員是不是有練過？'],
+    eggs: ['神級避震！十顆紅殼土雞蛋完好如初！今晚可以加菜了！', '蛋盒打開一顆都沒裂，你是騎氣墊船來的嗎？', '阿嬤說這個外送員可以嫁了，五星！'],
+    shaved_ice: ['挫冰山完全沒塌！一口吃下去透心涼！外送車神無誤！', '煉乳還在山頂上，這速度太狂了！', '冰都沒化，我懷疑你車上有冷凍庫。'],
+    fried_chicken: ['大雞排燙到拿不住！外皮酥脆卡滋卡滋！神速送達！', '咬下去還在噴汁，這一定是剛起鍋的！', '胡椒粉都沒受潮，專業！五星！'],
+    beef_noodles: ['紅燒湯頭滾燙濃郁、麵條彈牙，五星吹捧！', '湯一滴沒灑，牛肉塊還在冒煙，太感動了。', '比在店裡吃還燙口，外送界的天花板！'],
+    sweet_potato_balls: ['地瓜球圓滾滾一顆都沒壓扁！外酥內Q，五星好評！', '十二顆都還是球形，這是物理學奇蹟。', '還熱熱的，梅子粉一撒，完美！']
+  },
+  4: {
+    boba: ['稍微有點晃出來，但珍珠還是很Q啦，給過！', '封膜有點凸，不過味道沒跑掉，謝謝！'],
+    eggs: ['破了一兩顆，還好大部分都健在，騎士辛苦了～', '有一顆裂了，晚上拿來煎荷包蛋剛好。'],
+    shaved_ice: ['融化了一點變成八寶甜湯，不過甜度剛剛好！', '冰山有點矮了一截，還是很消暑啦。'],
+    fried_chicken: ['溫度稍微降了一點，但還是蠻香的，下次再騎快點！', '外皮沒那麼脆了，不過肉還是很嫩。'],
+    beef_noodles: ['稍微灑了一點在塑膠袋底，但牛肉很大塊，吃得很過癮！', '湯有點少了，麵還是很好吃。'],
+    sweet_potato_balls: ['壓扁了兩三顆，不過還是很酥脆，很香！', '有幾顆變成地瓜餅，味道還是對的。']
+  },
+  1: {
+    boba: ['封膜直接爆開噴滿袋！整杯珍奶只剩半杯！差評！', '袋子裡都是奶茶，我是要用吸管吸袋子嗎？'],
+    eggs: ['整袋蛋液蛋花湯！給一星退錢！', '十顆蛋剩兩顆，你是騎過工地嗎？'],
+    shaved_ice: ['挫冰融成洗碗水！你是騎去環島順便送的嗎？！', '送來的是八寶甜湯，不是挫冰！'],
+    fried_chicken: ['雞排冷掉外皮像泡水抹布！完全不酥脆了啦！', '雞排跟我的心一樣冷。一星。'],
+    beef_noodles: ['湯全灑光了只剩一團發脹的麵糰！一星退錢！', '這是牛肉乾拌麵吧？湯呢？'],
+    sweet_potato_balls: ['整包被壓成地瓜泥餅乾！根本不是地瓜球了！大差評！', '地瓜球變地瓜磚，我要客訴！']
+  },
+  fallback: { 5: '活著送到就是五星好評！太神啦！', 4: '送得很快，路況辛苦了！四星好評！', 1: '路上都在狂飆超速，東西都撞爛了！一星負評！' }
+};
+
+export function customerReview(cargoId, stars, rng = Math.random) {
+  const tier = stars >= 5 ? 5 : stars >= 3 ? 4 : 1;
+  const lines = CUSTOMER_REVIEWS[tier][cargoId];
+  return lines ? pick(lines, rng) : CUSTOMER_REVIEWS.fallback[tier];
+}
+
+// Taxi fare endings, picked at random.
+export const TAXI_LINES = {
+  win: ['讚啦！開得有夠快，五星好評給你！', '運將你以前是開賽車的吧？', '準時到了！零錢不用找了！'],
+  fail: ['厚！開這麼慢，下次不坐你的車了啦！', '我用走的都比較快啦！', '遲到了啦，車資給你基本的就好。']
+};
+
+// Ming's one-off texts about how the shift is going. Each plays once per
+// session, as a subtitle when the next ride starts (never over a dialog).
+export const MING_REACTIONS = p => ({
+  rival_win: '剛剛那單從阿強車隊手上搶回來？幹得好！',
+  rival_win_after: '阿強車隊又被你搶一單，他們快哭了啦。',
+  rival_lost: '被阿強車隊搶走喔？他們都抄小巷，下次你也鑽一下！',
+  five_star_3: '連三單五星！平台都在問這個外送員是誰了。',
+  one_star: '客人給一星？貨要顧好啦，過彎跟壓坑都慢一點。',
+  cargo_fail: '貨壞了沒差啦，表哥以前也摔過，再接一單！',
+  orders_10: `十單了！今天油錢穩了，收工來${p.town}車行吃宵夜。`,
+  orders_25: `二十五單？！${p.town}的阿伯阿姨都認得你的車了。`
+});
+
+// Which reaction (if any) an order result or a failed order earns.
+export function reactionFor(event, s) {
+  if (event === 'order') {
+    if (s.orderType === 'rival') return s.raceDone ? 'rival_win_after' : 'rival_win';
+    if (s.fiveStarRun >= 3) return 'five_star_3';
+    if (s.stars <= 1) return 'one_star';
+    if (s.ordersDone >= 25) return 'orders_25';
+    if (s.ordersDone >= 10) return 'orders_10';
+    return null;
+  }
+  if (event === 'fail') return s.reason === RIVAL_LINES.lost ? 'rival_lost' : 'cargo_fail';
+  return null;
+}
+
+// Ah-Qiang never stays beaten: after the story race he offers rematches,
+// each one with a shorter clock (see rematchClock).
+export const REMATCH_REWARD = 800;
+export function rematchClock(round) {
+  return Math.max(34, 50 - round * 4);
+}
+export const REMATCH = (p, round) => {
+  const secs = rematchClock(round);
+  const wins = ['……又輸了？我回去調一下化油器。', '你到底是人還是機車？', '好啦好啦，你是老大，我服了。下次再來！'];
+  return {
+    dialogue: round === 1
+      ? `「上次是我讓你的啦！再一場，這次 ${secs} 秒內衝到${p.roads.northGate}，敢不敢？」`
+      : `「第 ${round + 1} 場了，我整個車隊都在看。${secs} 秒內到${p.roads.northGate}，輸的人洗全隊的車！」`,
+    voice: `再一場！${secs} 秒！`,
+    win: wins[Math.min(round - 1, wins.length - 1)],
+    fail: '哈！終於贏你一次！今天宵夜你請！',
+    rewardText: `現金 $${REMATCH_REWARD} ＋ 阿強車隊的面子`,
+    timeLimit: secs
+  };
+};
+
+// Xiaomei's stand keeps sending small runs to Ming's shop after her quest.
+export const XIAOMEI_RUN_REWARD = 500;
+export const XIAOMEI_RUN = (p, round) => {
+  const runs = [
+    { who: '阿國師', what: '兩瓶結冰保力達', why: '他說今天要修到半夜' },
+    { who: '表哥阿明', what: '一袋鹹酥雞', why: '他忙到忘記吃晚餐' },
+    { who: '車行學徒小胖', what: '三杯全糖綠茶', why: '他第一天上班，請他喝的' }
+  ];
+  const r = runs[(round - 1) % runs.length];
+  return {
+    dialogue: `「又要麻煩你了～幫我把${r.what}送去阿明車行給${r.who}，${r.why}。60 秒內到喔，小費照算～」`,
+    voice: `${r.what}送去給${r.who}喔～`,
+    win: `${r.who}說謝謝～你真的很可靠耶！`,
+    fail: '沒關係啦，飲料我再重裝一份，等等再來～',
+    rewardText: `現金 $${XIAOMEI_RUN_REWARD}`,
+    cargo: r.what,
+    target: `阿明車行・${r.who}`,
+    timeLimit: 60
+  };
+};
+
+// Ming's riding tip for each county, said once the first time you ride there.
+export const COUNTY_TIPS = {
+  TAIPEI: '台北尖峰時間雷達常常亂飄，看不懂就看路牌啦。',
+  HSINCHU: '新竹風很大，側風來的時候車身往風那邊壓一點。',
+  TAICHUNG: '台中路上豪車多，不要亂按喇叭，惹不起。',
+  TAINAN: '台南的飲料都全糖，杯子很重，過彎要慢一點才不會灑。',
+  KAOHSIUNG: '高雄可以兩段式左轉，輕軌軌道很滑，壓過去不要煞車。',
+  KEELUNG: '基隆又在下雨了，煞車距離要抓兩倍，標線很滑！',
+  YILAN: '宜蘭路邊都是拍照的，過彎壓漂亮一點，說不定會上粉專。',
+  HUALIEN: '花蓮路長車少，砂石車很多，跟它保持距離啦。'
+};

@@ -613,6 +613,7 @@ test('story director rings Ming after the first order and walks the quest chain,
   const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: null, sound: null });
   const calls = [];
   story.startCall = ch => { calls.push(ch.id); story.activeObjective = ch.questId ? ch : null; };
+  story.tippedCounties = new Set(['TAIPEI']); // county tip covered in its own test
   const tick = () => story.update(0.1, new THREE.Vector3());
 
   tick();
@@ -625,7 +626,113 @@ test('story director rings Ming after the first order and walks the quest chain,
   quests[0].completed = true;
   tick();
   assert.deepEqual(calls, ['ch1_tea', 'ch3_race'], 'skips the chapter whose quest is already done');
-  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch4_finale');
+  quests[2].completed = true;
+  tick();
+  assert.deepEqual(calls, ['ch1_tea', 'ch3_race', 'ch4_finale']);
+  gameMode.ordersCompleted = 2; tick();
+  assert.equal(calls.length, 3, 'epilogue waits for a couple more orders after the finale');
+  gameMode.ordersCompleted = 3; tick();
+  assert.deepEqual(calls.at(-1), 'ch5_ring');
+  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch5_ring');
+});
+
+test('story script speaks every county\'s own place names', async () => {
+  const { COUNTY_PLACE_IDS, storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { PROLOGUE, QUEST_SCRIPT, STORY_CALLS, RADIO_ALERTS, TAXI_DESTINATIONS } = await import('../src/game/StoryScript.js');
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = storyPlaces(id);
+    const text = JSON.stringify([
+      PROLOGUE(p),
+      Object.values(QUEST_SCRIPT).map(f => f(p)),
+      Object.values(STORY_CALLS).map(f => f(p)),
+      RADIO_ALERTS(p),
+      TAXI_DESTINATIONS(p)
+    ]);
+    assert.ok(!/undefined|null/.test(text), `${id}: every placeholder filled`);
+    if (id !== 'TAIPEI') assert.ok(!/西門町|台北|重慶南路|北門圓環/.test(text), `${id}: no Taipei names leak in`);
+    assert.ok(text.includes(p.town) && text.includes(p.city), `${id}: names its own town and city`);
+  }
+});
+
+test('customer reviews vary per cargo and finished NPCs chat in county names', async () => {
+  const { customerReview, CUSTOMER_REVIEWS, AFTER_CHATTER } = await import('../src/game/StoryScript.js');
+  const { getCustomerReview } = await import('../src/game/GameMode.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  for (const tier of [5, 4, 1]) {
+    for (const [cargo, lines] of Object.entries(CUSTOMER_REVIEWS[tier])) {
+      assert.ok(lines.length >= 2, `${cargo} ${tier}★ has variants`);
+      assert.equal(customerReview(cargo, tier, () => 0), lines[0]);
+    }
+  }
+  assert.equal(getCustomerReview('boba', 3, () => 0.99), CUSTOMER_REVIEWS[4].boba.at(-1), '3★ uses the 4★ lines');
+  assert.equal(getCustomerReview('mystery', 5), CUSTOMER_REVIEWS.fallback[5]);
+  const hualien = JSON.stringify(Object.values(AFTER_CHATTER).map(f => f(storyPlaces('HUALIEN'))));
+  assert.ok(hualien.includes('東大門') && !/undefined|西門町/.test(hualien));
+});
+
+test('Ming texts once about how the shift is going, between rides', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { MING_REACTIONS, reactionFor, RIVAL_LINES } = await import('../src/game/StoryScript.js');
+  assert.equal(reactionFor('order', { orderType: 'rival', raceDone: false }), 'rival_win');
+  assert.equal(reactionFor('fail', { reason: RIVAL_LINES.lost }), 'rival_lost');
+  assert.equal(reactionFor('order', { orderType: 'normal', stars: 5, fiveStarRun: 3, ordersDone: 3 }), 'five_star_3');
+  const quests = [{ id: 'ming_tea', completed: true, pos: new THREE.Vector3() }, { id: 'xiaomei_betelnut', completed: true, pos: new THREE.Vector3() }, { id: 'strong_race', completed: false, pos: new THREE.Vector3() }];
+  const gameMode = { state: 'SUMMARY', totalEarnings: 0, ordersCompleted: 3 };
+  const said = [];
+  const tutorial = { say: (who, text) => said.push([who, text]) };
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial, sound: null });
+  story.chapterIdx = 3; // ch3 already rung; ch4 waits for the race
+  story.tippedCounties = new Set(['TAIPEI']);
+  story.startCall = () => {};
+  gameMode.lastOrder = { stars: 5, orderType: 'rival', at: 3 };
+  story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 0, 'waits while the summary is up');
+  gameMode.state = 'DELIVERING';
+  story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [['表哥阿明（訊息）', MING_REACTIONS(story.places).rival_win]]);
+  gameMode.lastOrder = { stars: 5, orderType: 'rival', at: 4 };
+  story.callCooldown = 0;
+  story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 1, 'each reaction plays once');
+});
+
+test('Ah-Qiang offers rematches on a shorter clock after the story race', async () => {
+  const { rematchClock, REMATCH } = await import('../src/game/StoryScript.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  assert.deepEqual([1, 2, 3, 4, 10].map(rematchClock), [46, 42, 38, 34, 34]);
+  const r = REMATCH(storyPlaces('KEELUNG'), 2);
+  assert.match(r.dialogue, /42 秒內到基隆港東岸圓環/);
+  assert.notEqual(REMATCH(storyPlaces('KEELUNG'), 1).win, r.win, 'he says something new each time');
+});
+
+test('Ming gives each county\'s riding tip once, and Xiaomei sends repeat runs', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { COUNTY_TIPS, XIAOMEI_RUN } = await import('../src/game/StoryScript.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  for (const id of COUNTY_PLACE_IDS) assert.ok(COUNTY_TIPS[id], `${id} has a tip`);
+  const quests = [{ id: 'ming_tea', completed: true, pos: new THREE.Vector3() }];
+  const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 1 };
+  const said = [];
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: { say: (w, t) => said.push(t) }, sound: null });
+  story.chapterIdx = 99;
+  story.places = storyPlaces('KEELUNG');
+  story.update(0.1, new THREE.Vector3());
+  story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [COUNTY_TIPS.KEELUNG], 'once per county');
+  story.places = storyPlaces('HUALIEN');
+  story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  assert.equal(said.at(-1), COUNTY_TIPS.HUALIEN);
+  const runs = [1, 2, 3].map(r => XIAOMEI_RUN(storyPlaces('TAIPEI'), r).target);
+  assert.equal(new Set(runs).size, 3, 'each run goes to a different person');
+});
+
+test('rival courier taunts come from Ah-Qiang\'s crew and vary', async () => {
+  const { RIVAL_TAUNTS } = await import('../src/game/OrderTypes.js');
+  const { pick } = await import('../src/game/StoryScript.js');
+  for (const [at, lines] of RIVAL_TAUNTS) {
+    assert.ok(at > 0 && at < 1 && lines.length >= 2);
+    assert.equal(pick(lines, () => 0.99), lines.at(-1));
+  }
 });
 
 test('curbside scooter row topples like dominoes and reports the chain size', async () => {

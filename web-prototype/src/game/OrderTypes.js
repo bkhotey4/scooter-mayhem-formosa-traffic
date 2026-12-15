@@ -1,3 +1,5 @@
+import { RIVAL_LINES } from './StoryScript.js';
+
 // Order variety: each type changes how a delivery plays, not just its payout.
 export const ORDER_TYPES = {
   normal: { id: 'normal', badge: '📦', label: '一般單', time: 65, desc: '' },
@@ -26,7 +28,9 @@ export function rivalEta(distance) {
   return (distance * 1.4) / RIVAL_SPEED + 4;
 }
 
+// [rival progress, lines to pick one from]. The rival rides for Ah-Qiang's
+// crew, the story's antagonist (StoryScript.js).
 export const RIVAL_TAUNTS = [
-  [0.5, '對手外送員：「這單是我的啦！」'],
-  [0.8, '對手外送員：「我快到了喔～掰掰！」']
+  [0.5, RIVAL_LINES.early],
+  [0.8, RIVAL_LINES.late]
 ];
