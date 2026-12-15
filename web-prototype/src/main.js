@@ -33,7 +33,7 @@ import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
-import { nearestVehicle } from './audio/Ambience.js';
+import { nearbyVehicles } from './audio/Ambience.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
@@ -2656,7 +2656,7 @@ class GameApp {
   }
 
   // Street ambience, passing traffic and menu ducking follow the rider every frame;
-  // the nearest-vehicle scan only runs every few frames.
+  // the nearby-vehicle scan only runs every few frames.
   updateAudioListener(dt, active) {
     if (!this.sound?.initialized) return;
     if (!this.audioZonesSet && this.cityData?.landmarks) {
@@ -2665,9 +2665,14 @@ class GameApp {
     }
     this.audioScanFrame = ((this.audioScanFrame || 0) + 1) % 4;
     if (this.audioScanFrame === 0) {
-      this.audioNearest = active
-        ? nearestVehicle(this.traffic, this.controller.position, this.controller.heading, VEHICLE_LISTS)
-        : null;
+      const onFootNow = this.taiwanSandbox?.playerMode === 'on_foot';
+      this.audioNearby = active
+        ? nearbyVehicles(
+          this.traffic,
+          onFootNow ? this.taiwanSandbox.footPos : this.controller.position,
+          onFootNow ? this.taiwanSandbox.footHeading : this.controller.heading,
+          VEHICLE_LISTS, this.outerTraffic)
+        : [];
     }
     const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
     const t = this.traffic;
@@ -2681,7 +2686,10 @@ class GameApp {
       active,
       speedKmH: active ? (this.controller.getSpeedKmH?.() ?? 0) : 0,
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
-      nearest: this.audioNearest
+      nearby: this.audioNearby || [],
+      signals: t?.trafficSignals?.map(sig => ({
+        x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
+      }))
     });
   }
 
