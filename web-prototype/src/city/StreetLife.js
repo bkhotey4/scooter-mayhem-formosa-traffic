@@ -22,6 +22,8 @@ export function enrichStreet(scene, factory, colliders) {
     for (const side of [-1, 1]) {
       const lamp = createStreetLamp(factory, -side);
       lamp.position.set(side * 8.6, 0, z);
+      // Lens position, for the night light pools (game/NightLights.js).
+      (factory.lampHeads ||= []).push(new THREE.Vector3(side * 8.6 - side * 2.22, 8.34, z));
       scene.add(lamp);
       const tree = createTree({ kind, seed: ++n, lean: [-side * 0.9, 0], detail: 2 });
       tree.position.set(side * 8.8, 0, z + 5);
