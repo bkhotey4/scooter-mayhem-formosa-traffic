@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
+  groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { buildDistrict, clipLine, simplify, simplifyRing, overpassQuery, DISTRICT } from './osm/build_district.mjs';
@@ -137,4 +138,65 @@ test('map choice: only known districts, default is the original city', () => {
   assert.equal(realMapChoice('?map=taipei-east'), 'taipei-east');
   assert.equal(realMapChoice('?map=nowhere'), null);
   assert.equal(realMapChoice('?foo=1&map=taipei-east'), 'taipei-east');
+});
+
+// ---- signals ---------------------------------------------------------------
+
+function stopsOfTheDistrict() {
+  // Same rule the district uses: a stop line 3.4 m before each crossing on arms 6 m or wider.
+  const junctions = findJunctions(map.ground), stops = [];
+  for (const [sx, sz] of data.signals.reduce((a, v, i, all) => (i % 2 ? a : [...a, [v, all[i + 1]]]), [])) {
+    const j = junctions.find(q => Math.hypot(q.x - sx, q.z - sz) < 4);
+    if (!j) continue;
+    for (const arm of j.arms) {
+      if (arm.road.w < 6) continue;
+      stops.push({ x: j.x + arm.dx * (j.reach + 6.4), z: j.z + arm.dz * (j.reach + 6.4), dx: -arm.dx, dz: -arm.dz, half: arm.road.w / 2, oneway: !!arm.road.oneway });
+    }
+  }
+  return stops;
+}
+
+test('signals: stop lines of one intersection share a controller and never conflict', () => {
+  const stops = stopsOfTheDistrict();
+  const clusters = groupSignals(stops);
+  assert.ok(stops.length > 80 && clusters.length >= 12 && clusters.length < stops.length / 2, `${stops.length} stops in ${clusters.length} groups`);
+  for (const c of clusters) {
+    for (let t = 0; t < SIGNAL_CYCLE; t += 0.5) {
+      const open = new Set(c.stops.filter(s => signalPhase(s, t).state !== 'RED').map(s => s.group));
+      assert.ok(open.size <= 1, 'both directions open at once');
+    }
+  }
+});
+
+test('signals: every approach gets green, yellow and red in one cycle', () => {
+  const cluster = { offset: 7 };
+  for (const group of [0, 1]) {
+    const stop = { cluster, group }, seen = { GREEN: 0, YELLOW: 0, RED: 0 };
+    let last = null, changes = 0;
+    for (let t = 0; t < SIGNAL_CYCLE; t += 0.25) {
+      const ph = signalPhase(stop, t);
+      seen[ph.state] += 0.25;
+      assert.ok(ph.left > 0 && ph.left <= SIGNAL_CYCLE);
+      if (last && last !== ph.state) changes++;
+      last = ph.state;
+    }
+    assert.ok(Math.abs(seen.GREEN - SIGNAL_TIMES.green[group]) < 0.5);
+    assert.ok(Math.abs(seen.YELLOW - SIGNAL_TIMES.yellow) < 0.5);
+    assert.ok(seen.RED > 15);
+    assert.ok(changes <= 3);
+    // The countdown reaches the moment the light really changes.
+    const now = signalPhase(stop, 3);
+    assert.notEqual(signalPhase(stop, 3 + now.left + 0.01).state, now.state);
+  }
+});
+
+test('signals: only riding forward over the line on the right side counts as crossing it', () => {
+  // A two-way road heading +z (dx 0, dz 1): the rider's right is -x.
+  const stop = { x: 0, z: 0, dx: 0, dz: 1, half: 6, oneway: false };
+  assert.equal(crossedStopLine(stop, -3, -1, -3, 0.5), true, 'own lane, forwards');
+  assert.equal(crossedStopLine(stop, -3, 0.5, -3, -1), false, 'backwards');
+  assert.equal(crossedStopLine(stop, 4, -1, 4, 0.5), false, 'the oncoming side has its own line');
+  assert.equal(crossedStopLine(stop, -9, -1, -9, 0.5), false, 'on the pavement');
+  assert.equal(crossedStopLine(stop, -3, -20, -3, 20), false, 'a teleport is not a crossing');
+  assert.equal(crossedStopLine({ ...stop, oneway: true }, 4, -1, 4, 0.5), true, 'one-way streets use the full width');
 });
