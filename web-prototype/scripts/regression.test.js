@@ -6038,7 +6038,9 @@ test('direction words and clocks in the script follow the map the story is on', 
   assert.ok(Math.hypot(sb.parkedScooterPos.x - 40, sb.parkedScooterPos.z - 10) < 0.01);
   assert.ok(sb.footPos.z <= 10 && Math.hypot(sb.footPos.x - 40, sb.footPos.z - 10) < 3.5, 'beside the scooter, not in the wall');
   sb.initPrologue();
-  assert.ok(Math.hypot(sb.footPos.x + 1.5, sb.footPos.z + 135.5) < 0.01, 'the avenue opening is where it was');
+  assert.ok(Math.hypot(sb.footPos.x + 1.5, sb.footPos.z + 140) < 0.01, 'the avenue opening is a step behind the scooter');
+  const swing = Math.abs(Math.atan2(Math.sin(sb.footHeading - 0), Math.cos(sb.footHeading - 0)));
+  assert.ok(swing < 0.75, `boarding turns the camera ${swing.toFixed(2)} rad, not a half circle`);
 });
 
 // --- Walk-in convenience store ---
