@@ -6468,3 +6468,23 @@ test('temple troupes: generals and lion dance rebuilt as figures, moving parts k
   const size = new THREE.Box3().setFromObject(lion).getSize(new THREE.Vector3());
   assert.ok(size.x > 1.8 && size.y > 1.6, 'a two-person lion, not a mask on a stick');
 });
+
+test('sedan chair and sobriety point: rebuilt with bearers and an officer, driven parts kept', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const meshes = root => { let n = 0; root.traverse(o => { if (o.isMesh) n++; }); return n; };
+  const sedan = factory.createTempleSedanChair();
+  assert.equal(sedan.name, 'templeParade');
+  assert.ok(meshes(sedan) <= 5, `sedan chair is ${meshes(sedan)} meshes`);
+  assert.ok(sedan.getObjectByName('sedanLeds'));
+  const size = new THREE.Box3().setFromObject(sedan).getSize(new THREE.Vector3());
+  // It travels along z and is hit-tested as a 2 m circle, so it must stay narrow.
+  assert.ok(size.x < 2 && size.z > 4 && size.y > 3.2, `sedan proportions ${size.toArray().map(v => v.toFixed(1))}`);
+  const point = factory.createSobrietyCheckpoint();
+  assert.equal(point.name, 'sobrietyCheckpoint');
+  assert.ok(meshes(point) <= 10);
+  const { beaconLight, redLed, blueLed } = point.userData;
+  assert.ok(beaconLight.isPointLight && redLed.isMesh && blueLed.isMesh);
+  assert.notEqual(redLed.material, blueLed.material);
+  assert.ok(point.getObjectByName('batonArmPivot'), 'the officer comes from the shared builder');
+});

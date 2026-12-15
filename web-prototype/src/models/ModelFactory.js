@@ -11,8 +11,8 @@ import { createBapuTricycleModel, createCardboardTricycleModel, createFaCaiTruck
 import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
 import { createSignalJunction } from './StreetsceneModels.js';
 import { installRides, LAMP_LENS } from './RideModels.js';
-import { createGuanJiangShouModel, createLionDanceTroupeModel } from './FestivalModels.js';
-import { createSpeedCameraModel, createPoliceCheckpointModel, createNightMarketStallModel, createBetelNutKioskModel, createBetelNutGlassKioskModel, createRingTossStallModel, createRaincoatVendorModel, createShavedIceStallModel, createBbqCornStallModel, createSugarCaneCartModel, createSausageCartModel, createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
+import { createGuanJiangShouModel, createLionDanceTroupeModel, createTempleSedanChairModel } from './FestivalModels.js';
+import { createSobrietyCheckpointModel, createSpeedCameraModel, createPoliceCheckpointModel, createNightMarketStallModel, createBetelNutKioskModel, createBetelNutGlassKioskModel, createRingTossStallModel, createRaincoatVendorModel, createShavedIceStallModel, createBbqCornStallModel, createSugarCaneCartModel, createSausageCartModel, createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
 import { createFlowerPotsModel, createPigeonModel, createStreetHogModel, createTaipowerBoxModel } from './SidewalkModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
@@ -1324,89 +1324,7 @@ export class ModelFactory {
 
   // 24. Taiwanese Taoist Temple Parade Sedan Chair & Firecrackers (宮廟迎神金轎 ＆ 滿地鞭炮)
   createTempleSedanChair() {
-    const group = new THREE.Group();
-    group.name = 'templeParade';
-
-    // Wooden Carrying Poles (八抬大轎長竹槓 / 轎槓)
-    const poleGeo = new THREE.CylinderGeometry(0.06, 0.06, 5.2, 8);
-    poleGeo.rotateX(Math.PI / 2);
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.6 });
-
-    const poleL = new THREE.Mesh(poleGeo, poleMat);
-    poleL.position.set(-0.75, 0.72, 0);
-    const poleR = new THREE.Mesh(poleGeo, poleMat);
-    poleR.position.set(0.75, 0.72, 0);
-    group.add(poleL, poleR);
-
-    // Central Ornate Golden Sedan Pavilion (金碧輝煌木雕神轎)
-    const baseBox = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 0.8, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.4 })
-    );
-    baseBox.position.set(0, 0.8, 0);
-    group.add(baseBox);
-
-    // 4 Golden Corner Pillars
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.6, roughness: 0.2 });
-    [-0.5, 0.5].forEach(px => {
-      [-0.5, 0.5].forEach(pz => {
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 8), pillarMat);
-        pillar.position.set(px, 1.6, pz);
-        group.add(pillar);
-      });
-    });
-
-    // Curved Traditional Temple Pavilion Roof (飛簷走壁廟宇屋頂)
-    const roofGeo = new THREE.ConeGeometry(1.25, 0.75, 4);
-    roofGeo.rotateY(Math.PI / 4);
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0xff8f00, metalness: 0.4, roughness: 0.3 });
-    const roof = new THREE.Mesh(roofGeo, roofMat);
-    roof.position.set(0, 2.3, 0);
-    group.add(roof);
-
-    // Roof Top Golden Gourd Ornament (轎頂金葫蘆)
-    const gourd = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), pillarMat);
-    gourd.position.set(0, 2.8, 0);
-    group.add(gourd);
-
-    // RGB Flashing LED Fairy String Lights on Roof Edge (神轎七彩霓虹燈帶)
-    const ledMat = new THREE.MeshStandardMaterial({
-      color: 0x00e5ff,
-      emissive: 0x00e5ff,
-      emissiveIntensity: 2.5
-    });
-    const ledGeo = new THREE.TorusGeometry(0.75, 0.04, 6, 16);
-    ledGeo.rotateX(Math.PI / 2);
-    const ledRing = new THREE.Mesh(ledGeo, ledMat);
-    ledRing.name = 'sedanLeds';
-    ledRing.position.set(0, 2.0, 0);
-    group.add(ledRing);
-
-    // Red Silk Tassels at 4 Corners (紅色轎角垂簾流蘇)
-    [-0.55, 0.55].forEach(tx => {
-      [-0.55, 0.55].forEach(tz => {
-        const tassel = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.02, 0.06, 0.45, 6),
-          new THREE.MeshStandardMaterial({ color: 0xd50000, roughness: 0.6 })
-        );
-        tassel.position.set(tx, 1.85, tz);
-        group.add(tassel);
-      });
-    });
-
-    // Floor Firecrackers Coils (一長串大紅連珠鞭炮鋪在地上)
-    const crackerGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.16, 6);
-    crackerGeo.rotateX(Math.PI / 2);
-    const crackerMat = new THREE.MeshStandardMaterial({ color: 0xff1744, roughness: 0.5 });
-
-    for (let c = -2.5; c <= 2.5; c += 0.35) {
-      const cracker = new THREE.Mesh(crackerGeo, crackerMat);
-      cracker.position.set(Math.sin(c * 2) * 0.4, 0.04, c);
-      cracker.rotation.y = (Math.random() - 0.5) * 0.8;
-      group.add(cracker);
-    }
-
-    return group;
+    return createTempleSedanChairModel(this);
   }
 
   // 25. Rival Multi-App Delivery Monkey NPC (外送員雙開搶單猴子)
@@ -2258,66 +2176,7 @@ export class ModelFactory {
 
   // 37. Roadside Sobriety Police Checkpoint (路口酒測臨檢站)
   createSobrietyCheckpoint() {
-    const group = new THREE.Group();
-    group.name = 'sobrietyCheckpoint';
-
-    // Police Signboard Barrier
-    const signTex = this.createTextTexture('酒測臨檢', '#1565c0', '#ffffff', 34, '停車受檢 POLICE');
-    const signBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 0.5, 0.06),
-      new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.3 })
-    );
-    signBoard.position.set(0, 0.9, 0);
-    group.add(signBoard);
-
-    // Barrier Legs
-    const legMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    [-0.65, 0.65].forEach(lx => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9), legMat);
-      leg.position.set(lx, 0.45, 0);
-      group.add(leg);
-    });
-
-    // Flashing Blue/Red Police LED Beacon
-    const beaconLight = new THREE.PointLight(0x00e5ff, 2.5, 12);
-    beaconLight.position.set(0, 1.25, 0);
-    group.add(beaconLight);
-
-    const redLed = new THREE.Mesh(
-      new THREE.SphereGeometry(0.08, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xff1744 })
-    );
-    redLed.position.set(-0.25, 1.22, 0);
-    group.add(redLed);
-
-    const blueLed = new THREE.Mesh(
-      new THREE.SphereGeometry(0.08, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0x00e5ff })
-    );
-    blueLed.position.set(0.25, 1.22, 0);
-    group.add(blueLed);
-
-    // Reflective Traffic Cones
-    [-1.8, -1.0, 1.0, 1.8].forEach(cx => {
-      const cone = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.26), new THREE.MeshStandardMaterial({ color: 0xff3d00 }));
-      const body = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.55, 12), new THREE.MeshStandardMaterial({ color: 0xff3d00 }));
-      body.position.y = 0.27;
-      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.14, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-      stripe.position.y = 0.28;
-      cone.add(base, body, stripe);
-      cone.position.set(cx, 0, 0.65);
-      group.add(cone);
-    });
-
-    group.userData = {
-      beaconLight,
-      redLed,
-      blueLed,
-      timer: 0
-    };
-
-    return group;
+    return createSobrietyCheckpointModel(this);
   }
 
   // 30. Taipower Landscape Transformer Box & Stunt Ramp (台電彩繪山水變電箱與特技跳台)
