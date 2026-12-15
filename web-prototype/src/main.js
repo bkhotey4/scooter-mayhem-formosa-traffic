@@ -3297,7 +3297,7 @@ class GameApp {
     if (this.timeWeather) this.postFx?.setGradeFromSky(this.timeWeather.sky);
     if (this.timeWeather) {
       this.wetRoad ||= new WetRoad(this.scene);
-      this.wetRoad.update(dt, !!this.timeWeather.currentMode?.rain);
+      this.wetRoad.update(dt, !!this.timeWeather.currentMode?.rain, this.timeWeather.sky.cityGlow);
     }
     if (this.timeWeather && this.scooter) {
       this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads);
