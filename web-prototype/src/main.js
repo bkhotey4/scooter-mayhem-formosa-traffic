@@ -19,7 +19,8 @@ import { WetRoad } from './game/WetRoad.js';
 import { placeOuterLamps, outerLampSpots } from './city/OuterLamps.js';
 import { createTree } from './models/StreetsceneModels.js';
 import { createPotRowModel } from './models/SidewalkModels.js';
-import { parkedRows, streetTrees, pavementPots } from './city/OuterParking.js';
+import { parkedRows, streetTrees, pavementPots, pavementPeople } from './city/OuterParking.js';
+import { createBystandersModel } from './models/FestivalModels.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -524,10 +525,20 @@ class GameApp {
       cluster.rotation.y = p.yaw;
       greenery.add(cluster);
     }
+    let people = 0;
+    for (const p of pavementPeople(ROADS)) {
+      if (!taken.free(p.x - 0.8, p.x + 0.8, p.z - 0.8, p.z + 0.8)) continue;
+      const group = createBystandersModel(p.seed);
+      group.position.set(p.x, 0.06, p.z);
+      group.rotation.y = p.yaw;
+      greenery.add(group);
+      taken.mark(p.x - 0.9, p.x + 0.9, p.z - 0.9, p.z + 0.9);
+      people++;
+    }
     this.scene.add(greenery);
     roots.push(greenery);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
-    Object.assign(this.outerDistrictStats, { streetTrees: trees, potClusters: pots });
+    Object.assign(this.outerDistrictStats, { streetTrees: trees, potClusters: pots, bystanderGroups: people });
     const rows = parkedRows(ROADS).filter(p => taken.free(p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5));
     this.city?.dressing?.addParkedRows?.(rows);
     this.outerDistrictStats.parkedScooters = rows.length;

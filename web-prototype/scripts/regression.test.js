@@ -7116,3 +7116,30 @@ test('outer buildings have windows on their side and back walls without changing
   assert.ok(sidePanes > 800, `${sidePanes} side panes`);
   assert.ok(lit > sidePanes * 0.15 && lit < sidePanes * 0.7, `${lit} of ${sidePanes} lit`);
 });
+
+test('outer pavements have small groups of bystanders that stay off the road', async () => {
+  const { pavementPeople } = await import('../src/city/OuterParking.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const { createBystandersModel } = await import('../src/models/FestivalModels.js');
+  const spots = pavementPeople(ROADS);
+  assert.ok(spots.length > 150, `only ${spots.length} spots`);
+  assert.deepEqual(pavementPeople(ROADS), spots, 'placement must be repeatable');
+  for (const p of spots) {
+    for (const r of ROADS) {
+      const half = r.width / 2 + 0.6;
+      const onRoad = r.x1 === r.x2
+        ? Math.abs(p.x - r.x1) < half && p.z > Math.min(r.z1, r.z2) && p.z < Math.max(r.z1, r.z2)
+        : Math.abs(p.z - r.z1) < half && p.x > Math.min(r.x1, r.x2) && p.x < Math.max(r.x1, r.x2);
+      assert.ok(!onRoad, `bystanders at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} stand on a road`);
+    }
+  }
+  let tris = 0, meshes = 0;
+  const group = createBystandersModel(7);
+  group.traverse(o => {
+    if (!o.isMesh) return;
+    meshes++;
+    assert.equal(o.castShadow, false);
+    tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+  });
+  assert.ok(meshes > 0 && tris < 2500, `a group costs ${tris} triangles`);
+});

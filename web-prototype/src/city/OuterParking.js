@@ -87,3 +87,24 @@ export function pavementPots(roads, { seed = 1217 } = {}) {
   }
   return out;
 }
+
+// pavementPeople(roads) -> [{ x, z, yaw, seed }]: small groups standing on the outer pavements,
+// towards the building side, every 30 to 110 m; yaw turns their front (+z) to the road.
+export function pavementPeople(roads, { seed = 1218 } = {}) {
+  const rnd = mulberry(seed), out = [];
+  for (const road of roads) {
+    if (!isOuterRoad(road)) continue;
+    const vertical = road.x1 === road.x2, c = vertical ? road.x1 : road.z1, half = road.width / 2;
+    for (const [from, to] of openStretches(road, roads)) {
+      for (const side of [-1, 1]) {
+        const across = c + side * (half + KERB + 1.75);
+        for (let s = from + 6 + rnd() * 50; s < to - 6; s += 30 + rnd() * 80) {
+          const x = vertical ? across : s, z = vertical ? s : across;
+          if (!vertical && Math.abs(x) <= INNER) continue;
+          out.push({ x, z, yaw: vertical ? -side * Math.PI / 2 : (side > 0 ? Math.PI : 0), seed: 1 + Math.floor(rnd() * 1e6) });
+        }
+      }
+    }
+  }
+  return out;
+}
