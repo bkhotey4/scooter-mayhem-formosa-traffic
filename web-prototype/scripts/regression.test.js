@@ -6355,6 +6355,29 @@ test('a speed camera ahead is announced only to a rider over the limit', async (
   assert.equal(traffic.ruleAhead(c), null);
 });
 
+test('the left-turn camera fines a real turn, not a lane change on the way straight through', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), null, null);
+  traffic.intersectionCheckers = [{ z: 0, timer: 0 }];
+  const fines = [];
+  traffic.onFineEvent = (reason) => fines.push(reason);
+  const c = controller();
+  const ride = (headingAt) => {
+    traffic.intersectionCheckers[0].timer = 0;
+    for (let z = -12; z <= 12; z += 0.5) {
+      c.position.set(-1.3, 0, z);
+      c.speed = 12;
+      c.heading = headingAt(z);
+      c.steerInput = -1; // left is held the whole way
+      traffic.update(1 / 60, c, 'TAIPEI', []);
+    }
+  };
+  ride(() => 0.1); // straight through with a touch of left
+  assert.deepEqual(fines.filter(f => f.includes('兩段式')), []);
+  ride(z => (z > -5 ? Math.min(1.4, (z + 5) * 0.25) : 0)); // swings left inside the junction
+  assert.equal(fines.filter(f => f.includes('兩段式')).length, 1);
+});
+
 test('night-market food carts: four kinds on the shared push cart, steam and named parts kept', async () => {
   const { ModelFactory } = await import('../src/models/ModelFactory.js');
   const factory = new ModelFactory();
