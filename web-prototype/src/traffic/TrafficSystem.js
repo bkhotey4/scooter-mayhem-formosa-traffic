@@ -959,7 +959,8 @@ export class TrafficSystem {
     // 35. Betel Nut Glass Kiosk & Frozen Water Cooler (雙子星檳榔旗艦透明落地霓虹玻璃屋)
     const glassConfigs = [
       { x: -7.5, z: -160, rotY: Math.PI / 2 },
-      { x: -210, z: 180, rotY: 0 }
+      // On the west pavement of the x=-210 road, window to the kerb (it used to stand on the centre line).
+      { x: -218.6, z: 180, rotY: Math.PI / 2 }
     ];
     glassConfigs.forEach((gc, idx) => {
       const kiosk = this.factory.createBetelNutGlassKiosk();
