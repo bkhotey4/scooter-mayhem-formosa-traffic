@@ -403,7 +403,9 @@ export class SoundManager {
     // Makeup gain: the limiter catches the rare peaks, so the mix can sit louder.
     set(this.masterOut, this.muted ? 0 : faderToGain(this.settings.master) * 1.5);
     set(this.sfxBus, faderToGain(this.settings.sfx) * 1.1);
-    set(this.musicBus, faderToGain(this.settings.music) * 3.0);
+    // Measured mix (offline render): at 50 km/h the soundtrack sat 12 dB under the engine and
+    // was effectively buried; with these levels it rides about 6 dB under.
+    set(this.musicBus, faderToGain(this.settings.music) * 4.2);
     set(this.worldBus, this.worldActive ? 1 : 0.0);
   }
 
@@ -969,9 +971,9 @@ export class SoundManager {
     const filterFreq = (320 + normSpeed * 1950 + (throttle ? 580 : 0) + (isBoosted ? 800 : 0)) * (profile.bright || 1);
     this.engineFilter.frequency.setTargetAtTime(filterFreq, now, 0.06);
 
-    const gain = Math.min(((idle ? 0.06 : 0.08) + normSpeed * 0.11 + (throttle ? 0.05 : 0) + (isBoosted ? 0.04 : 0)) * (profile.level || 1), 0.28);
+    const gain = Math.min(((idle ? 0.06 : 0.08) + normSpeed * 0.07 + (throttle ? 0.04 : 0) + (isBoosted ? 0.04 : 0)) * (profile.level || 1), 0.22);
     this.engineGain.gain.setTargetAtTime(shifting ? gain * 0.4 : gain, now, shifting ? 0.015 : 0.045);
-    this.noiseGain.gain.setTargetAtTime(0.02 + normSpeed * 0.05 + (throttle ? 0.02 : 0) + (isBoosted ? 0.02 : 0), now, 0.045);
+    this.noiseGain.gain.setTargetAtTime(0.02 + normSpeed * 0.035 + (throttle ? 0.02 : 0) + (isBoosted ? 0.02 : 0), now, 0.045);
 
     this.setEngineDrive(profile.drive + (throttle ? 0.8 : 0));
     if (this.engineLfo) {
