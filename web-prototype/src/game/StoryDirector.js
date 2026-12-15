@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, STORY_ACTS } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -107,6 +107,7 @@ export class StoryDirector {
     this.tippedCounties = new Set();
     this.pending = [];
     this.resumed = false;
+    this.milestones = null;
     this.fiveStarRun = 0;
     this.callCooldown = 6;
   }
@@ -211,6 +212,7 @@ export class StoryDirector {
       && !(typeof document !== 'undefined' && document.body?.classList?.contains('order-popup-open'));
     const quiet = canRing && !(ch && ch.trigger(this.context()));
     this.watchWeather();
+    this.watchMilestones();
     this.saveClock = (this.saveClock || 0) + dt;
     if (this.saveClock >= 1) { this.saveClock = 0; this.save(); }
     if (quiet && this.resumed) {
@@ -268,6 +270,29 @@ export class StoryDirector {
       this.seenFail = gm.lastFail;
       this.fiveStarRun = 0;
       queue(reactionFor('fail', gm.lastFail));
+    }
+  }
+
+  // Pause menu line: the act, and what to do next (or that Ming will call).
+  progressLine() {
+    const id = this.chapter?.id || 'end';
+    const act = id === 'end' ? 3 : id.startsWith('act2') ? 1 : id === 'ch5_ring' || id === 'ch6_legend' ? 2 : 0;
+    // The chapter that last rang decides the act while its objective is open.
+    const open = this.activeObjective;
+    const openAct = !open ? act : open.id.startsWith('act2') ? 1 : open.id === 'ch5_ring' ? 2 : 0;
+    const todo = open ? this.script(open).objective : id === 'end' ? '可以找阿強再戰、幫小美跑腿' : id === 'ch6_legend' ? '跑完一圈外環挑戰' : '再送幾單，等表哥來電';
+    return `📖 ${STORY_ACTS[open ? openAct : act]}：${todo}`;
+  }
+
+  // Story beats that earn an achievement, reported once when they happen
+  // in this session (not again when a save is loaded).
+  watchMilestones() {
+    const c = this.context();
+    const now = { STORY_RACE: c.questDone('strong_race'), STORY_CREW: c.questDone('crew_convoy'), STORY_LEGEND: this.chapterIdx >= STORY_CHAPTERS.length };
+    this.milestones ??= { ...now };
+    for (const [id, done] of Object.entries(now)) {
+      if (done && !this.milestones[id]) this.onMilestone?.(id);
+      this.milestones[id] = done;
     }
   }
 
