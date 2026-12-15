@@ -31,6 +31,17 @@ export function footInput(keys) {
   return { turn, move };
 }
 
+// Phones have no F/E/WASD keys: point at the on-screen buttons instead.
+export function forTouch(text, touch = typeof document !== 'undefined' && document.body?.classList?.contains('touch-enabled')) {
+  if (!touch) return text;
+  return text
+    .replace(/使用 W\/A\/S\/D 步行，Shift 跑步，/, '用左下方向鍵步行，')
+    .replace(/按 \[F\] 發動機車/, '按左下「上車」發動機車')
+    .replace(/再按 \[F\] 上車/, '再按左下「上車」')
+    .replace(/按 \[F\] 上車/, '按左下「上車」')
+    .replace(/按 \[F\] /, '按左下「上車」');
+}
+
 export class TaiwanSandboxSystem {
   constructor(scene, factory, sound, controller, traffic, gameMode) {
     this.scene = scene;
@@ -718,7 +729,7 @@ export class TaiwanSandboxSystem {
     if (this.dom.prologueBanner) {
       this.dom.prologueBanner.classList.remove('hidden');
       if (this.dom.prologueDesc) {
-        this.dom.prologueDesc.textContent = this.prologueText.banner;
+        this.dom.prologueDesc.textContent = forTouch(this.prologueText.banner);
       }
     }
 
@@ -984,7 +995,7 @@ export class TaiwanSandboxSystem {
       this.onSubtitle?.('表哥阿明', '車就停在後面那台勁戰，騎過來我們出發！');
       this.speakVoice('鑰匙拿到了！快去騎車！');
       if (this.dom.prologueDesc) {
-        this.dom.prologueDesc.textContent = '🔑 已拿到鑰匙！走回停車處按 [F] 騎上改裝機車！';
+        this.dom.prologueDesc.textContent = forTouch('🔑 已拿到鑰匙！走回停車處按 [F] 騎上改裝機車！');
       }
       return;
     }
@@ -1294,7 +1305,7 @@ export class TaiwanSandboxSystem {
 
   showActionToast(text) {
     if (this.gameMode?.onComboPopup) {
-      this.gameMode.onComboPopup(text, 0);
+      this.gameMode.onComboPopup(forTouch(text), 0);
     }
   }
 
