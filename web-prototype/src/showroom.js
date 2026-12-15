@@ -1,3 +1,4 @@
+import { RIDE_IDS } from './models/RideModels.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -48,7 +49,7 @@ controls.minDistance = 1.8; controls.maxDistance = 14; controls.autoRotateSpeed 
 
 const factory = new ModelFactory();
 const models = new Map();
-const SCOOTER_IDS = new Set(['cygnus', 'haomai', 'vespa', 'many', 'gas_tank', 'breeze50', 'wolf125']);
+const SCOOTER_IDS = new Set(RIDE_IDS);
 const metadata = {
   cygnus: ['勁戰四代 · 城市外送神車', '雙鷹眼 H4 大燈罩、金色倒叉氣瓶避震、空力側翼與專業外送保溫裝備。'],
   haomai: ['經典豪邁 125 · 耐操買菜車', '復古方型大燈、車頭黑色鐵網買菜籃（內含青蔥）與高扭力傳動。'],
@@ -230,7 +231,7 @@ function applyUnderglow(glowId) {
   }
 }
 
-window.__showroom = { scene, factory, models, getCurrent: () => current, applyOutfit, applyUnderglow };
+window.__showroom = { scene, factory, models, getCurrent: () => current, selectModel, applyOutfit, applyUnderglow };
 
 document.querySelectorAll('[data-outfit]').forEach(b => {
   b.addEventListener('click', () => applyOutfit(b.dataset.outfit));

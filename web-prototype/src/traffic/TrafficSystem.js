@@ -662,6 +662,8 @@ export class TrafficSystem {
     // 18. Commuter Scooter Swarm (台北橋機車瀑布通勤大潮)
     for (let c = 0; c < 5; c++) {
       const commuter = this.factory.createPlayerScooter({ lights: false });
+      // A mixed pack of everyday scooters rather than five copies of the player's.
+      commuter.userData.setVehicle?.(['haomai', 'many', 'cygnus', 'breeze50', 'vespa'][c % 5]);
       const spawnX = (c % 2 === 0 ? -2.6 : 2.6) + (Math.random() - 0.5) * 1.6;
       const spawnZ = -120 + c * 50;
       commuter.position.set(spawnX, 0, spawnZ);

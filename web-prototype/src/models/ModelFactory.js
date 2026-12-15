@@ -10,6 +10,7 @@ import { createBlackDogModel, createBusStopShelterModel, createCitizenSnitchMode
 import { createBapuTricycleModel, createCardboardTricycleModel, createFaCaiTruckModel, createPinkSupercarMazuModel, createPolicePatrolCarModel, createGasCylinderScooterModel, createTaipowerBucketTruckModel } from './WorkVehicleModels.js';
 import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
 import { createSignalJunction } from './StreetsceneModels.js';
+import { installRides, LAMP_LENS } from './RideModels.js';
 import { createFlowerPotsModel, createPigeonModel, createStreetHogModel, createTaipowerBoxModel } from './SidewalkModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
@@ -284,27 +285,6 @@ export class ModelFactory {
   createPlayerScooter({ lights = true } = {}) {
     const scooter = new THREE.Group();
 
-    // Chassis / Footboard
-    const deckGeo = new THREE.BoxGeometry(0.55, 0.12, 1.2);
-    const deck = new THREE.Mesh(deckGeo, this.materials.blackPlastic);
-    deck.position.set(0, 0.35, 0);
-    scooter.add(deck);
-
-    // Front Cowl / Fairing
-    const cowlGeo = new RoundedBoxGeometry(0.52, 0.68, 0.45, 3, 0.14);
-    const cowl = new THREE.Mesh(cowlGeo, this.materials.scooterBodyTeal);
-    cowl.name = 'scooterCowl';
-    cowl.position.set(0, 0.72, 0.52);
-    cowl.rotation.x = -0.22;
-    scooter.add(cowl);
-
-    // Front Headlight (Triangular / Modern)
-    const lightGeo = new THREE.BoxGeometry(0.28, 0.16, 0.05);
-    const headlight = new THREE.Mesh(lightGeo, this.materials.headlight);
-    headlight.position.set(0, 0.75, 0.76);
-    headlight.rotation.x = -0.22;
-    scooter.add(headlight);
-
     // Real-time Projected Headlight Beam
     const headSpot = new THREE.SpotLight(0xfffaee, 4.0, 38, Math.PI / 5.5, 0.45, 1.2);
     headSpot.position.set(0, 0.75, 0.8);
@@ -315,70 +295,10 @@ export class ModelFactory {
     headSpot.castShadow = true;
     if (lights) scooter.add(headSpot);
 
-    // Front Wire Basket for Haomai (國民神車專屬菜籃 + 紅白塑膠袋與青蔥)
-    const basket = new THREE.Group();
-    basket.name = 'scooterBasket';
-    basket.position.set(0, 0.65, 0.78);
-    const basketBottom = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.02, 0.22), this.materials.blackPlastic);
-    const basketRim = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.22, 0.24), new THREE.MeshStandardMaterial({
-      color: 0x333333,
-      wireframe: true
-    }));
-    basketRim.position.set(0, 0.1, 0);
-    // Taiwanese Red-White Market Plastic Bag + Fresh Scallions & Cabbage inside basket
-    const marketBag = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 10, 8),
-      new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.5 })
-    );
-    marketBag.scale.set(1.2, 0.9, 0.9);
-    marketBag.position.set(-0.06, 0.09, 0);
-    const bagStripe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.16, 0.19),
-      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 })
-    );
-    bagStripe.position.set(-0.06, 0.1, 0);
-    const cabbage = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.085, 1),
-      new THREE.MeshStandardMaterial({ color: 0x66bb6a, roughness: 0.6 })
-    );
-    cabbage.position.set(0.09, 0.09, 0.02);
-    const scallion1 = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.014, 0.016, 0.28, 8),
-      new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.5 })
-    );
-    scallion1.position.set(0.08, 0.18, -0.03);
-    scallion1.rotation.z = -0.28;
-    const scallion2 = scallion1.clone();
-    scallion2.position.set(0.04, 0.17, 0.03);
-    scallion2.rotation.z = -0.15;
-    basket.add(basketBottom, basketRim, marketBag, bagStripe, cabbage, scallion1, scallion2);
-    basket.visible = false;
-    scooter.add(basket);
-
-    // Turn Signals (Left / Right)
-    const sigGeo = new THREE.BoxGeometry(0.08, 0.06, 0.04);
-    const sigL = new THREE.Mesh(sigGeo, this.materials.turnSignal);
-    sigL.position.set(-0.2, 0.68, 0.74);
-    const sigR = new THREE.Mesh(sigGeo, this.materials.turnSignal);
-    sigR.position.set(0.2, 0.68, 0.74);
-    scooter.add(sigL, sigR);
-
     // Handlebar & Fork assembly (can rotate when steering)
     const steeringStem = new THREE.Group();
     steeringStem.name = 'steeringStem';
     steeringStem.position.set(0, 0.95, 0.42);
-
-    const barGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.72);
-    barGeo.rotateZ(Math.PI / 2);
-    const bar = new THREE.Mesh(barGeo, this.materials.blackPlastic);
-    steeringStem.add(bar);
-
-    // Instrument Speedometer
-    const dashGeo = new THREE.BoxGeometry(0.2, 0.1, 0.15);
-    const dash = new THREE.Mesh(dashGeo, this.materials.blackPlastic);
-    dash.position.set(0, 0.05, 0);
-    dash.rotation.x = 0.5;
-    steeringStem.add(dash);
 
     // 6. Handlebar Smartphone Mount & Turn-by-Turn GPS Navigator (機車龍頭外送導航手機架)
     const phoneMount = new THREE.Group();
@@ -430,287 +350,17 @@ export class ModelFactory {
     };
     steeringStem.add(phoneMount);
 
-    // Rearview Mirrors (Left / Right)
-    [-0.32, 0.32].forEach(xOffset => {
-      const mirrorStem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.012, 0.012, 0.22),
-        this.materials.chrome
-      );
-      mirrorStem.position.set(xOffset, 0.12, 0.02);
-      mirrorStem.rotation.z = xOffset > 0 ? -0.25 : 0.25;
-
-      const mirrorGlass = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.06, 0.02),
-        this.materials.mirrorGlass
-      );
-      mirrorGlass.rotation.x = Math.PI / 2;
-      mirrorGlass.position.set(xOffset * 1.15, 0.22, 0.04);
-      steeringStem.add(mirrorStem, mirrorGlass);
-    });
-
     scooter.add(steeringStem);
 
-    // Front Wheel & Fork
-    const wheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.12, 16);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const frontWheel = new THREE.Mesh(wheelGeo, this.materials.tireRubber);
-    frontWheel.position.set(0, 0.24, 0.7);
+    // Wheels: groups the controller spins; RideModels fills in tyre, rim and disc.
+    const frontWheel = new THREE.Group();
     frontWheel.name = 'frontWheel';
-
-    // Front Rim
-    const rimGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.13, 8);
-    rimGeo.rotateZ(Math.PI / 2);
-    const rimFront = new THREE.Mesh(rimGeo, this.materials.chrome);
-    frontWheel.add(rimFront);
-    scooter.add(frontWheel);
-
-    // Rear Wheel
-    const rearWheel = new THREE.Mesh(wheelGeo, this.materials.tireRubber);
-    rearWheel.position.set(0, 0.24, -0.6);
+    const rearWheel = new THREE.Group();
     rearWheel.name = 'rearWheel';
-    const rimRear = new THREE.Mesh(rimGeo, this.materials.chrome);
-    rearWheel.add(rimRear);
-    scooter.add(rearWheel);
-
-    // Rear Body & Seat
-    const seatBodyGeo = new RoundedBoxGeometry(0.51, 0.35, 0.9, 3, 0.15);
-    const seatBody = new THREE.Mesh(seatBodyGeo, this.materials.scooterBodyTeal);
-    seatBody.name = 'scooterSeatBody';
-    seatBody.position.set(0, 0.58, -0.25);
-    scooter.add(seatBody);
-
-    const cushionGeo = new RoundedBoxGeometry(0.46, 0.12, 0.82, 3, 0.055);
-    const cushion = new THREE.Mesh(cushionGeo, this.materials.blackPlastic);
-    cushion.name = 'scooterSeatCushion';
-    cushion.position.set(0, 0.78, -0.25);
-    scooter.add(cushion);
-
-    // --- 5 Bespoke Vehicle 3D Body Kits (五款台灣神車專屬立體外觀套件) ---
-    // 1. Cygnus 4th Gen Kit: Dual Hawk-Eye LED DRL Brows + Sport Split Grab Horns + Gold Sub-Tank Shocks
-    const kitCygnus = new THREE.Group();
-    kitCygnus.name = 'vehicleKit_cygnus';
-    [-1, 1].forEach(side => {
-      const drlBrow = new THREE.Mesh(
-        new THREE.BoxGeometry(0.09, 0.026, 0.04),
-        this.materials.neonCyan
-      );
-      drlBrow.position.set(side * 0.15, 0.84, 0.73);
-      drlBrow.rotation.z = -side * 0.32;
-      kitCygnus.add(drlBrow);
-
-      const grabHorn = new THREE.Mesh(
-        new THREE.BoxGeometry(0.045, 0.04, 0.28),
-        this.materials.blackPlastic
-      );
-      grabHorn.position.set(side * 0.21, 0.79, -0.64);
-      grabHorn.rotation.y = side * 0.18;
-      grabHorn.rotation.x = 0.15;
-      kitCygnus.add(grabHorn);
-
-      const goldCanister = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.028, 0.028, 0.11, 10),
-        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.2 })
-      );
-      goldCanister.position.set(side * 0.24, 0.52, -0.44);
-      goldCanister.rotation.x = 0.35;
-      kitCygnus.add(goldCanister);
-    });
-    scooter.add(kitCygnus);
-
-    // 2. Haomai 125 Kit: Classic Boxy Handlebar Cowling + Amber Lenses + Wind Handguards
-    const kitHaomai = new THREE.Group();
-    kitHaomai.name = 'vehicleKit_haomai';
-    kitHaomai.visible = false;
-    const retroVisor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.14, 0.16),
-      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.45 })
-    );
-    retroVisor.position.set(0, 1.0, 0.46);
-    kitHaomai.add(retroVisor);
-    [-1, 1].forEach(side => {
-      const amberSignal = new THREE.Mesh(
-        new THREE.BoxGeometry(0.09, 0.075, 0.04),
-        this.materials.turnSignal
-      );
-      amberSignal.position.set(side * 0.16, 1.0, 0.54);
-      kitHaomai.add(amberSignal);
-    });
-    scooter.add(kitHaomai);
-
-    // 3. Vespa 150 Vintage Kit: Round Chrome Headlamp + Side Chrome Crash Bars + Rear Spare Wheel
-    const kitVespa = new THREE.Group();
-    kitVespa.name = 'vehicleKit_vespa';
-    kitVespa.visible = false;
-    const vespaLampHousing = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.095, 0.085, 0.14, 16),
-      this.materials.chrome
-    );
-    vespaLampHousing.rotation.x = Math.PI / 2;
-    vespaLampHousing.position.set(0, 1.04, 0.48);
-    const vespaLens = new THREE.Mesh(
-      new THREE.CircleGeometry(0.085, 16),
-      this.materials.headlight
-    );
-    vespaLens.position.set(0, 1.04, 0.555);
-    kitVespa.add(vespaLampHousing, vespaLens);
-
-    // Rear-mounted Classic Vespa Spare Tire
-    const spareTire = new THREE.Mesh(
-      new THREE.TorusGeometry(0.16, 0.055, 10, 20),
-      this.materials.tireRubber
-    );
-    spareTire.position.set(0, 0.56, -0.76);
-    const spareHub = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.12, 0.06, 16),
-      this.materials.chrome
-    );
-    spareHub.rotation.x = Math.PI / 2;
-    spareHub.position.set(0, 0.56, -0.76);
-    kitVespa.add(spareTire, spareHub);
-
-    [-1, 1].forEach(side => {
-      const crashBar = new THREE.Mesh(
-        new THREE.TorusGeometry(0.22, 0.016, 8, 18, Math.PI),
-        this.materials.chrome
-      );
-      crashBar.position.set(side * 0.27, 0.52, -0.28);
-      crashBar.rotation.y = Math.PI / 2;
-      kitVespa.add(crashBar);
-    });
-    scooter.add(kitVespa);
-
-    // 4. KYMCO Many 110 Kit: Crystal Diamond Halo Bezel + Chrome Passenger Backrest + Pink Underglow
-    const kitMany = new THREE.Group();
-    kitMany.name = 'vehicleKit_many';
-    kitMany.visible = false;
-    const crystalHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.135, 0.022, 10, 24),
-      new THREE.MeshStandardMaterial({ color: 0xff80ab, emissive: 0xf50057, emissiveIntensity: 1.8 })
-    );
-    crystalHalo.position.set(0, 0.76, 0.75);
-    crystalHalo.rotation.x = -0.22;
-    const backrestArch = new THREE.Mesh(
-      new THREE.TorusGeometry(0.18, 0.018, 8, 16, Math.PI),
-      this.materials.chrome
-    );
-    backrestArch.position.set(0, 0.84, -0.66);
-    backrestArch.rotation.x = -0.25;
-    kitMany.add(crystalHalo, backrestArch);
-    scooter.add(kitMany);
-
-    // 5. Grandpa LPG Gas Scooter Kit: Heavy-Duty Commercial Front Iron Rack + Work Light + Side Guards
-    const kitGas = new THREE.Group();
-    kitGas.name = 'vehicleKit_gas_tank';
-    kitGas.visible = false;
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.7, roughness: 0.4 });
-    const frontRack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.03, 0.26), ironMat);
-    frontRack.position.set(0, 0.64, 0.78);
-    const workLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.1, 14), ironMat);
-    workLamp.rotation.x = Math.PI / 2;
-    workLamp.position.set(0, 0.82, 0.76);
-    kitGas.add(frontRack, workLamp);
-    [-1, 1].forEach(side => {
-      const sideGuard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.56), ironMat);
-      sideGuard.position.set(side * 0.29, 0.52, -0.35);
-      kitGas.add(sideGuard);
-    });
-    scooter.add(kitGas);
-
-    // 6. Legendary SYM Wolf 125 Motorcycle Kit (野狼傳奇 125 經典檔車套件)
-    const kitWolf = new THREE.Group();
-    kitWolf.name = 'vehicleKit_wolf125';
-    kitWolf.visible = false;
-    const wolfSteel = new THREE.MeshStandardMaterial({ color: 0x212121, metalness: 0.85, roughness: 0.2 });
-    const chromeMat = this.materials.chrome;
-    // Teardrop Tank
-    const tankGeo = new THREE.CylinderGeometry(0.18, 0.12, 0.58, 16);
-    tankGeo.rotateX(Math.PI / 2);
-    const tank = new THREE.Mesh(tankGeo, new THREE.MeshStandardMaterial({ color: 0xb71c1c, metalness: 0.7, roughness: 0.2 }));
-    tank.position.set(0, 0.78, 0.08);
-    // Tank chrome side badges
-    [-0.17, 0.17].forEach(tx => {
-      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.08, 0.22), chromeMat);
-      badge.position.set(tx, 0.78, 0.08);
-      kitWolf.add(badge);
-    });
-    // Retro Round Headlight
-    const roundLight = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.09, 16), chromeMat);
-    roundLight.rotation.x = Math.PI / 2;
-    roundLight.position.set(0, 0.96, 0.76);
-    // Exposed Engine Cylinder Block with cooling fins
-    const engineBlock = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.32), wolfSteel);
-    engineBlock.position.set(0, 0.38, 0.05);
-    for (let f = 0; f < 5; f++) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.012, 0.36), chromeMat);
-      fin.position.set(0, 0.28 + f * 0.05, 0.05);
-      kitWolf.add(fin);
-    }
-    // Twin rear shocks with chrome springs
-    [-1, 1].forEach(side => {
-      const shock = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.38, 8), chromeMat);
-      shock.position.set(side * 0.25, 0.45, -0.45);
-      shock.rotation.x = 0.35;
-      kitWolf.add(shock);
-    });
-    // Upswept Megaphone Torpedo Exhaust Pipe
-    const pipeGeo = new THREE.CylinderGeometry(0.04, 0.075, 0.78, 12);
-    pipeGeo.rotateX(Math.PI / 2);
-    const pipe = new THREE.Mesh(pipeGeo, chromeMat);
-    pipe.position.set(0.28, 0.28, -0.42);
-    pipe.rotation.y = -0.18;
-    pipe.rotation.x = 0.14;
-    kitWolf.add(tank, roundLight, engineBlock, pipe);
-    scooter.add(kitWolf);
-
-    // 7. Classic 50cc 2-Stroke Scooter Kit (經典綠牌買菜小五十 / 菜籃小綿羊套件)
-    const kitBreeze = new THREE.Group();
-    kitBreeze.name = 'vehicleKit_breeze50';
-    kitBreeze.visible = false;
-    const basketWhite = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.5 });
-    // Front Wire Mesh Shopping Basket
-    const basketBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.28), basketWhite);
-    basketBox.position.set(0, 0.72, 0.78);
-    // Fresh scallions (一把青蔥)
-    const scallionMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.6 });
-    for (let sc = 0; sc < 3; sc++) {
-      const scallion = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.38, 6), scallionMat);
-      scallion.position.set(-0.1 + sc * 0.1, 0.82, 0.78);
-      scallion.rotation.z = (sc - 1) * 0.18;
-      scallion.rotation.x = 0.25;
-      kitBreeze.add(scallion);
-    }
-    // Rolled daily newspaper (報紙捲)
-    const paperMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.9 });
-    const newsPaper = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.28, 8), paperMat);
-    newsPaper.rotation.z = Math.PI / 2;
-    newsPaper.position.set(0.05, 0.76, 0.82);
-    // Retro legshield apron trim
-    const apronTrim = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.55, 0.04), basketWhite);
-    apronTrim.position.set(0, 0.55, 0.52);
-    // Vintage round chrome rearview mirrors
-    [-0.24, 0.24].forEach(mx => {
-      const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 6), chromeMat);
-      mirrorStem.position.set(mx, 1.15, 0.45);
-      const mirrorHead = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12), chromeMat);
-      mirrorHead.position.set(mx, 1.25, 0.45);
-      mirrorHead.rotation.x = -0.2;
-      kitBreeze.add(mirrorStem, mirrorHead);
-    });
-    kitBreeze.add(basketBox, newsPaper, apronTrim);
-    scooter.add(kitBreeze);
-
-    // Exhaust Pipe (Right Side)
-    const exhaustGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.65);
-    exhaustGeo.rotateX(Math.PI / 2);
-    const exhaust = new THREE.Mesh(exhaustGeo, this.materials.chrome);
-    exhaust.name = 'scooterExhaust';
-    exhaust.position.set(0.26, 0.22, -0.45);
-    exhaust.rotation.y = -0.15;
-    scooter.add(exhaust);
+    scooter.add(frontWheel, rearWheel);
 
     // Rear Taillight & Glowing Point Light
-    const tailGeo = new THREE.BoxGeometry(0.3, 0.1, 0.05);
-    const taillight = new THREE.Mesh(tailGeo, this.materials.taillight.clone());
+    const taillight = new THREE.Mesh(LAMP_LENS, this.materials.taillight.clone());
     taillight.name = 'playerBrakeLamp';
     taillight.position.set(0, 0.65, -0.69);
     scooter.add(taillight);
@@ -765,7 +415,10 @@ export class ModelFactory {
     // Rear Cargo Groups (Multi-Cargo Visual System with Dynamic Jiggle & Damage/Melt Sync)
     const cargoMountPivot = new THREE.Group();
     cargoMountPivot.name = 'cargoMountPivot';
-    scooter.add(cargoMountPivot);
+    // The mount moves the load to each ride's rack; the pivot inside it jiggles.
+    const cargoMount = new THREE.Group();
+    cargoMount.add(cargoMountPivot);
+    scooter.add(cargoMount);
 
     // 1. Boba Delivery Box (外送保溫箱 - 經典黑糖珍奶)
     const boxGroup = new THREE.Group();
@@ -1066,8 +719,11 @@ export class ModelFactory {
     rider.name = 'rider';
     scooter.add(rider);
 
-    detailScooter(scooter, this);
-    polishScooter(scooter, this);
+    // Bodies, handlebars and wheels for every selectable ride (models/RideModels.js).
+    installRides(scooter, this, {
+      stem: steeringStem, frontWheel, rearWheel, phone: phoneMount, headSpot, brakeLamp: taillight,
+      brakeGlow: tailLightPoint, flap: mudguard, cargo: cargoMount, rider
+    });
     return scooter;
   }
 
