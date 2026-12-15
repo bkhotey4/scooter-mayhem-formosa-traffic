@@ -924,3 +924,179 @@ export function createRaincoatVendorModel(factory) {
   g.name = 'raincoatVendor';
   return g;
 }
+
+// ---- Betel-nut booths ---------------------------------------------------
+const NEON = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+// Neon tubing: the plain-painted pieces of `build` merged into one unlit mesh.
+function neon(parent, build, name) {
+  const tubes = new THREE.Group();
+  build(tubes);
+  bakePlain(tubes);
+  tubes.traverse(o => { if (o.isMesh) { o.material = NEON; o.castShadow = false; } });
+  if (name) tubes.name = name;
+  parent.add(tubes);
+  return tubes;
+}
+const tube = (g, a, b, colour, r = 0.022) => rod(g, a, b, r, paint(colour, 0.8));
+
+// The glass booth every provincial road has: plinth, aluminium frame with a
+// kick panel, one glass envelope, flat roof with an AC unit, a serving shelf
+// at the front window, a lit sign box on the roof edge and neon round the
+// eaves. Faces +Z. Returns the inner floor height.
+function betelBooth(g, factory, look) {
+  const { W, D, H, plinth = 0.12 } = look, alu = paint(look.frame ?? 0xd9dee2, 0.3, 0.7), y0 = plinth;
+  box(g, W + 0.2, plinth, D + 0.2, paint(0xb9b6ae, 0.85), 0, plinth / 2, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.08, H, 0.08, alu, sx * (W / 2 - 0.04), y0 + H / 2, sz * (D / 2 - 0.04));
+  for (const [w, d, x, z] of [[W, 0.06, 0, D / 2 - 0.03], [W, 0.06, 0, -D / 2 + 0.03], [0.06, D, W / 2 - 0.03, 0], [0.06, D, -W / 2 + 0.03, 0]]) {
+    box(g, w, 0.08, d, alu, x, y0 + H - 0.04, z);
+    box(g, w, 0.06, d, alu, x, y0 + 0.5, z);
+    box(g, Math.max(w - 0.04, 0.02), 0.5, Math.max(d - 0.04, 0.02), paint(look.panel ?? 0xeef1f2, 0.5), x, y0 + 0.25, z);
+  }
+  box(g, W - 0.12, 0.02, D - 0.12, paint(0x8f9aa0, 0.6), 0, y0 + 0.01, 0);           // floor
+  // Front mullions either side of the serving window, and the back wall poster panel.
+  for (const sx of [-1, 1]) box(g, 0.05, H - 0.5, 0.05, alu, sx * W * 0.22, y0 + 0.5 + (H - 0.5) / 2, D / 2 - 0.03);
+  box(g, W - 0.2, H - 0.7, 0.03, paint(look.back ?? 0xf6f1e4, 0.7), 0, y0 + 0.5 + (H - 0.6) / 2, -D / 2 + 0.07);
+  part(g, new THREE.BoxGeometry(W - 0.1, H - 0.62, D - 0.1), cached('shop-betel-glass', () => new THREE.MeshStandardMaterial({ color: 0xbfe6f2, transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0.6, depthWrite: false })), 0, y0 + 0.56 + (H - 0.62) / 2, 0);
+  box(g, W * 0.44, 0.03, 0.34, alu, 0, y0 + 1.02, D / 2 + 0.12);                      // serving shelf
+  // Roof slab, AC unit and water tank.
+  box(g, W + 0.3, 0.1, D + 0.3, paint(0xe8e6e0, 0.7), 0, y0 + H + 0.05, 0);
+  box(g, 0.7, 0.32, 0.36, paint(0xdfe3e6, 0.5), -W / 2 + 0.55, y0 + H + 0.26, -D / 2 + 0.4, 0.02);
+  box(g, 0.02, 0.24, 0.28, dark(), -W / 2 + 0.91, y0 + H + 0.26, -D / 2 + 0.4);
+  // Sign box on the front roof edge.
+  const sw = W - 0.2, sy = y0 + H + 0.1 + look.signH / 2;
+  box(g, sw + 0.08, look.signH + 0.08, 0.16, paint(look.signBox, 0.5), 0, sy, D / 2 + 0.05);
+  board(g, look.sign, sw, look.signH, 0, sy, D / 2 + 0.135);
+  const [c1, c2] = look.neon;
+  neon(g, t => {
+    const e = y0 + H + 0.02, x = W / 2 + 0.16, z = D / 2 + 0.16;
+    tube(t, [-x, e, z], [x, e, z], c1); tube(t, [-x, e, -z], [-x, e, z], c1); tube(t, [x, e, -z], [x, e, z], c1);
+    for (const sx of [-1, 1]) tube(t, [sx * (W / 2 - 0.04), y0 + 0.56, D / 2 + 0.02], [sx * (W / 2 - 0.04), y0 + H - 0.1, D / 2 + 0.02], c2);
+    const a = sw / 2 + 0.06, b = look.signH / 2 + 0.06, zz = D / 2 + 0.15;
+    tube(t, [-a, sy - b, zz], [a, sy - b, zz], c2, 0.016); tube(t, [-a, sy + b, zz], [a, sy + b, zz], c2, 0.016);
+    tube(t, [-a, sy - b, zz], [-a, sy + b, zz], c2, 0.016); tube(t, [a, sy - b, zz], [a, sy + b, zz], c2, 0.016);
+  });
+  return y0;
+}
+
+// Counter with a glass top, the seller on a stool, shelves of cartons.
+function betelInterior(g, y0, W, D, shirt) {
+  box(g, W * 0.5, 0.86, 0.5, white(), -W * 0.05, y0 + 0.43, D / 2 - 0.42, 0.01);
+  box(g, W * 0.5 + 0.04, 0.03, 0.54, paint(0xc7dfe6, 0.15, 0.3), -W * 0.05, y0 + 0.875, D / 2 - 0.42);
+  // Seller: seated behind the counter.
+  const skin = paint(0xe2b594, 0.7), x = -W * 0.12, z = D / 2 - 0.95;
+  cyl(g, steel(), 0.15, 0.15, 0.04, x, y0 + 0.62, z, 10);
+  cyl(g, steel(), 0.02, 0.02, 0.6, x, y0 + 0.3, z, 6);
+  ball(g, paint(shirt, 0.7), x, y0 + 1.0, z, 0.19, 0.3, 0.14, 8, 6);
+  ball(g, paint(0x2f3542, 0.7), x, y0 + 0.7, z + 0.08, 0.2, 0.1, 0.22, 8, 5);
+  for (const s of [-1, 1]) rod(g, [x + s * 0.2, y0 + 1.2, z], [x + s * 0.24, y0 + 0.93, z + 0.3], 0.045, paint(shirt, 0.7));
+  ball(g, skin, x, y0 + 1.42, z, 0.11, 0.125, 0.115, 9, 7);
+  ball(g, paint(0x1c1a19, 0.6), x, y0 + 1.46, z - 0.025, 0.118, 0.12, 0.115, 9, 6);
+  box(g, 0.05, 0.3, 0.05, paint(0x1c1a19, 0.6), x, y0 + 1.25, z - 0.1);               // ponytail
+  // Shelves of cigarette cartons and tins on the back wall.
+  const packs = [0xc62828, 0xf3f1ea, 0x1e63b5, 0xf2c230, 0x2e7d32, 0x212121];
+  for (let r = 0; r < 3; r++) {
+    box(g, W * 0.6, 0.025, 0.2, white(), -W * 0.1, y0 + 1.25 + r * 0.32, -D / 2 + 0.2);
+    for (let i = 0; i < Math.floor(W * 0.6 / 0.17); i++) box(g, 0.14, 0.2 + ((i + r) % 3) * 0.03, 0.12, paint(packs[(i * 2 + r) % 6], 0.5), -W * 0.1 - W * 0.3 + 0.1 + i * 0.17, y0 + 1.37 + r * 0.32 + ((i + r) % 3) * 0.015, -D / 2 + 0.2);
+  }
+}
+
+function betelBoxes(g, x, y, z) {
+  const boxes = new THREE.Group();
+  boxes.name = 'betelNutBoxes';
+  boxes.position.set(x, y, z);
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) box(boxes, 0.1, 0.045, 0.14, paint((i + k) % 2 ? 0x2e7d32 : 0xd32f2f, 0.4), -0.18 + i * 0.12, 0.023 + k * 0.047, 0);
+  box(boxes, 0.24, 0.02, 0.2, steel(), 0.42, 0.01, 0);
+  for (let i = 0; i < 6; i++) ball(boxes, paint(0x4c8a2a, 0.5), 0.35 + (i % 3) * 0.07, 0.04, -0.04 + Math.floor(i / 3) * 0.08, 0.028, 0.02, 0.035, 6, 4);
+  bakePlain(boxes);
+  g.add(boxes);
+  return boxes;
+}
+
+function drinkFridge(g, x, y, z, name = 'drinkFridge') {
+  const fridge = new THREE.Group();
+  fridge.name = name;
+  fridge.position.set(x, y, z);
+  box(fridge, 0.6, 1.7, 0.55, white(), 0, 0, 0, 0.015);
+  box(fridge, 0.5, 1.3, 0.02, paint(0x18262c, 0.3), 0, -0.05, 0.27);
+  box(fridge, 0.6, 0.22, 0.02, paint(0x0288d1, 0.5), 0, 0.73, 0.28);
+  box(fridge, 0.02, 0.5, 0.03, steel(), 0.22, -0.05, 0.3);
+  const cans = [0x5d4037, 0xfdd835, 0x26c6da, 0xd32f2f, 0x2e7d32];
+  for (let r = 0; r < 4; r++) {
+    box(fridge, 0.48, 0.015, 0.02, steel(), 0, -0.62 + r * 0.31, 0.285);
+    for (let i = 0; i < 5; i++) cyl(fridge, paint(cans[(i + r) % 5], 0.3, 0.3), 0.035, 0.035, 0.17, -0.19 + i * 0.095, -0.52 + r * 0.31, 0.285, 6);
+  }
+  bakePlain(fridge);
+  g.add(fridge);
+  return fridge;
+}
+
+// Spinning neon wheel: lies in the XY plane and turns about z.
+function neonWheel(g, name, x, y, z, colours, r = 0.62) {
+  const wheel = neon(g, t => {
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      tube(t, [Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0], [Math.cos(a) * r, Math.sin(a) * r, 0], colours[i % colours.length], 0.02);
+      ball(t, paint(colours[(i + 1) % colours.length], 0.8), Math.cos(a) * r, Math.sin(a) * r, 0, 0.05, 0.05, 0.03, 6, 4);
+    }
+    cyl(t, paint(colours[0], 0.8), 0.1, 0.1, 0.05, 0, 0, 0, 10).rotation.x = Math.PI / 2;
+  }, name);
+  wheel.position.set(x, y, z);
+  rod(g, [x, y, z - 0.06], [x, y - r - 0.3, z - 0.06], 0.025, steel());
+  return wheel;
+}
+
+// 雙子星檳榔攤: roadside booth with the 結冰水 nitro bottle floating beside it.
+export function createBetelNutKioskModel(factory) {
+  const g = new THREE.Group(), W = 2.8, D = 2.2, H = 2.5;
+  const y0 = betelBooth(g, factory, { W, D, H, frame: 0x2faa6a, signH: 0.72, signBox: 0x8e1111, neon: [0x39ff88, 0xff3b6b], sign: signMaterial(factory, 'betel', '雙子星檳榔', '#d50000', '#00e5ff', 32, '幼齒包葉 結冰水') });
+  betelInterior(g, y0, W, D, 0xe8527a);
+  const boxes = betelBoxes(g, -0.45, y0 + 0.89, D / 2 - 0.42);
+  const fridge = drinkFridge(g, 0.95, y0 + 0.85, -0.2);
+  const wheel = neonWheel(g, 'peacockNeon', 0, y0 + H + 1.58, D / 2 - 0.1, [0xff1744, 0x00e5ff, 0x76ff03, 0xffd600, 0xd500f9]);
+  // Crates of bottled drinks stacked outside.
+  crate(g, -W / 2 - 0.4, 0, 0.5, 0.46, 0.34, 0xc62828);
+  crate(g, -W / 2 - 0.4, 0.3, 0.5, 0.46, 0.34, 0xf2c230);
+  // Floating pickup: a frosted bottle of iced water (TrafficSystem bobs and spins it).
+  const bottle = new THREE.Group();
+  bottle.name = 'nitroBottle';
+  bottle.position.set(2.4, 1.1, 0.5);
+  const ice = cached('shop-betel-ice', () => new THREE.MeshStandardMaterial({ color: 0x40c4ff, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.85, emissive: 0x00e5ff, emissiveIntensity: 0.6 }));
+  part(bottle, cached('shop-betel-bottle', () => new THREE.LatheGeometry([[0, -0.4], [0.2, -0.4], [0.21, 0.12], [0.16, 0.26], [0.08, 0.34], [0.08, 0.42], [0, 0.42]].map(([x, y]) => new THREE.Vector2(x, y)), 12)), ice, 0, 0, 0);
+  cyl(bottle, paint(0x0288d1, 0.5), 0.095, 0.095, 0.1, 0, 0.46, 0, 10);
+  const ring = part(bottle, cached('shop-betel-ring', () => new THREE.RingGeometry(0.35, 0.5, 16)), cached('shop-betel-ringmat', () => new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide })), 0, -0.4, 0);
+  ring.rotation.x = -Math.PI / 2;
+  ring.castShadow = false;
+  g.add(bottle);
+  g.userData = { type: 'betelNutKiosk' };
+  bakePlain(g, [boxes, fridge, wheel, bottle]);
+  return g;
+}
+
+// 雙子星檳榔旗艦玻璃屋: the big corner booth with the chest freezer of iced water out front.
+export function createBetelNutGlassKioskModel(factory) {
+  const g = new THREE.Group(), W = 4.2, D = 3.0, H = 2.5;
+  const y0 = betelBooth(g, factory, { W, D, H, plinth: 0.22, signH: 0.78, signBox: 0x7a0f4a, neon: [0x21d4fd, 0xff2d8a], sign: signMaterial(factory, 'betelGlass', '雙子星檳榔', '#ff1493', '#00e5ff', 32, '特級包葉・結冰水・蠻牛保力達') });
+  betelInterior(g, y0, W, D, 0x7e57c2);
+  const boxes = betelBoxes(g, -0.6, y0 + 0.89, D / 2 - 0.42);
+  const fridge = drinkFridge(g, 1.55, y0 + 0.85, -0.5);
+  const fridge2 = drinkFridge(g, 0.9, y0 + 0.85, -0.5, 'drinkFridge2');
+  const fan = neonWheel(g, 'betelNutNeonFan', 0, y0 + H + 1.72, D / 2 + 0.05, [0xff2d8a, 0x21d4fd], 0.7);
+  // Chest freezer of iced water on the plinth edge, with a few bottles on its lid.
+  const cooler = new THREE.Group();
+  cooler.name = 'frozenWaterCooler';
+  cooler.position.set(W / 2 + 0.55, 0.45, D / 2 - 0.5);
+  box(cooler, 0.7, 0.9, 1.1, paint(0xeef3f5, 0.4), 0, 0, 0, 0.03);
+  box(cooler, 0.72, 0.05, 1.12, paint(0x0288d1, 0.4), 0, 0.47, 0);
+  box(cooler, 0.02, 0.4, 0.8, paint(0x0288d1, 0.5), 0.36, 0.05, 0);
+  for (let i = 0; i < 3; i++) { cyl(cooler, paint(0x7fd6f5, 0.15, 0.2), 0.045, 0.045, 0.2, -0.1 + (i % 2) * 0.2, 0.6, -0.3 + i * 0.25, 8); cyl(cooler, paint(0x0288d1, 0.5), 0.025, 0.025, 0.04, -0.1 + (i % 2) * 0.2, 0.72, -0.3 + i * 0.25, 6); }
+  bakePlain(cooler);
+  g.add(cooler);
+  // Step up to the window, stacked crates, a parasol-less stool for waiting customers.
+  box(g, 1.2, 0.11, 0.4, paint(0xb9b6ae, 0.85), 0, 0.055, D / 2 + 0.3);
+  crate(g, -W / 2 - 0.45, 0, 0.6, 0.46, 0.34, 0x1e63b5);
+  crate(g, -W / 2 - 0.45, 0.3, 0.6, 0.46, 0.34, 0xc62828);
+  crate(g, -W / 2 - 0.45, 0, 0.1, 0.46, 0.34, 0xf2c230);
+  bakePlain(g, [boxes, fridge, fridge2, fan, cooler]);
+  g.name = 'betelNutKiosk';
+  return g;
+}

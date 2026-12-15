@@ -6264,3 +6264,34 @@ test('ring toss pitch and raincoat vendor: rebuilt within budget, off the carria
   assert.ok(Math.abs(xs[0] - 65) > 4.4 && Math.abs(xs[0] - 65) < 6, 'first pitch at the kerb of the back street');
   assert.ok(Math.abs(xs[1] - 210) > 5.4 && Math.abs(xs[1] - 210) < 7, 'second pitch at the kerb of the outer road');
 });
+
+test('betel-nut booths: rebuilt glass booths within budget, animated parts kept, none on the centre line', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const count = root => {
+    let meshes = 0, tris = 0;
+    root.traverse(o => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    return { meshes, tris };
+  };
+  const kiosk = factory.createBetelNutKiosk(), k = count(kiosk);
+  assert.ok(k.meshes <= 16 && k.tris < 6000, `kiosk budget (${k.meshes} meshes, ${k.tris} tris)`);
+  assert.equal(kiosk.userData.type, 'betelNutKiosk');
+  const bottle = kiosk.getObjectByName('nitroBottle');
+  // TrafficSystem tests the pickup at this fixed local spot.
+  assert.deepEqual(bottle.position.toArray(), [2.4, 1.1, 0.5]);
+  const wheel = kiosk.getObjectByName('peacockNeon');
+  assert.equal(count(wheel).meshes, 1, 'the neon wheel is one mesh');
+  let unlit = 0;
+  wheel.traverse(o => { if (o.isMesh && o.material.isMeshBasicMaterial) unlit++; });
+  assert.equal(unlit, 1, 'neon is unlit so it reads at night');
+  const glass = factory.createBetelNutGlassKiosk(), g = count(glass);
+  assert.ok(g.meshes <= 16 && g.tris < 7500, `glass kiosk budget (${g.meshes} meshes, ${g.tris} tris)`);
+  assert.equal(glass.name, 'betelNutKiosk');
+  assert.ok(glass.getObjectByName('betelNutNeonFan') && glass.getObjectByName('frozenWaterCooler') && glass.getObjectByName('drinkFridge'));
+  const src = fs.readFileSync(new URL('../src/traffic/TrafficSystem.js', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('const glassConfigs = ['), src.indexOf('glassConfigs.forEach'));
+  for (const m of block.matchAll(/x: (-?[\d.]+), z/g)) {
+    const x = +m[1];
+    assert.ok(Math.abs(x) > 7 && Math.abs(Math.abs(x) - 210) > 7, `glass kiosk at x=${x} is off the carriageway`);
+  }
+});
