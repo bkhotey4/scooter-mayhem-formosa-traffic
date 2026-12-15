@@ -5213,6 +5213,40 @@ test('chatter pool follows county, rain and night, and every line fits the subti
   for (const line of all) assert.ok(line.length <= 26, line);
 });
 
+test('rides are baked bodies: every selectable ride builds lazily into a few meshes and moves the rider to its seat', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { RIDE_IDS, isHeavyBike } = await import('../src/models/RideModels.js');
+  const factory = new ModelFactory();
+  const scooter = factory.createPlayerScooter({ lights: false });
+  const rider = scooter.getObjectByName('rider');
+  for (const id of ['bike_sport', 'bike_naked', 'bike_cruiser']) {
+    assert.ok(RIDE_IDS.includes(id), `${id} is a ride`);
+    assert.ok(isHeavyBike(id), `${id} counts as a heavy bike`);
+  }
+  assert.equal(scooter.getObjectByName('vehicleKit_bike_sport').children.length, 0, 'bodies that are not shown are not built');
+  for (const id of RIDE_IDS) {
+    scooter.userData.setVehicle(id);
+    const shown = RIDE_IDS.filter(other => scooter.getObjectByName(`vehicleKit_${other}`).visible);
+    assert.deepEqual(shown, [id], `only ${id} is shown`);
+    let meshes = 0, tris = 0;
+    scooter.getObjectByName(`vehicleKit_${id}`).traverse(o => {
+      if (!o.isMesh) return;
+      meshes++;
+      tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+    });
+    assert.ok(meshes > 0 && meshes <= 14, `${id} body is at most 14 draw calls (${meshes})`);
+    assert.ok(tris < 9000, `${id} body stays under 9,000 triangles (${tris})`);
+    assert.equal(scooter.userData.vehicleId, id);
+    assert.equal(rider.position.y, scooter.userData.rideLayout.pose.hip[0], `${id} seats the rider at its own seat height`);
+    assert.ok(scooter.getObjectByName('frontWheel').children.length > 0, `${id} has a front wheel`);
+  }
+  scooter.userData.setVehicle('bike_sport');
+  const sportLean = rider.getObjectByName('riderUpper').rotation.x;
+  assert.ok(rider.getObjectByName('riderHead').rotation.x < 0, 'a tucked rider lifts the head to look ahead');
+  scooter.userData.setVehicle('bike_cruiser');
+  assert.ok(rider.getObjectByName('riderUpper').rotation.x < sportLean, 'a cruiser sits upright compared with a sport bike');
+});
+
 test('red lights: warning ahead, side street not judged, standing riders are not knocked over', async () => {
   const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
   const traffic = new TrafficSystem(new THREE.Scene(), null, null);

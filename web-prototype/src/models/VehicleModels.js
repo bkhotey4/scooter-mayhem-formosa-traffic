@@ -125,39 +125,62 @@ export function createDetailedCar(factory, kind = 'van') {
   return g;
 }
 
+// Rider seated on a scooter. Everything above the hips hangs from `upper`, so a
+// ride can lean the torso; userData.setPose({ grip, foot, lean }) then bends the
+// arms to the grips and the legs to the footrests (positions in the rider's frame).
 export function createDetailedRider(factory) {
-  const g = new THREE.Group(), m = factory.materials;
+  const g = new THREE.Group(), upper = new THREE.Group(), m = factory.materials;
+  upper.name = 'riderUpper';
+  g.add(upper);
   const jacket = paint(0x0284c7, 0.75), jeans = paint(0x334155, 0.85);
-  const torso = part(g, new THREE.CapsuleGeometry(0.155, 0.22, 5, 12), jacket, 0, 0.26);
-  torso.scale.set(1.18, 1, 0.8); torso.rotation.x = 0.18;
+  const torso = part(upper, new THREE.CapsuleGeometry(0.15, 0.24, 5, 12), jacket, 0, 0.25);
+  torso.scale.set(1.2, 1, 0.82);
   torso.userData.partType = 'jacket';
+  const hips = part(g, new THREE.SphereGeometry(0.15, 12, 8), jeans, 0, 0.0, -0.02);
+  hips.scale.set(1.15, 0.7, 0.9);
+  hips.userData.partType = 'pants';
+  const neck = part(upper, new THREE.CylinderGeometry(0.05, 0.055, 0.08, 10), m.skin, 0, 0.5, 0.03);
+  neck.userData.partType = 'skin';
 
-  const face = part(g, new THREE.SphereGeometry(0.135, 20, 16), m.skin, 0, 0.6, 0.1);
+  const face = part(upper, new THREE.SphereGeometry(0.118, 16, 12), m.skin, 0, 0.62, 0.065);
   face.userData.partType = 'skin';
 
-  const helmet = part(g, new THREE.SphereGeometry(0.16, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.6), paint(0x10b981, 0.3, 0.1), 0, 0.63, 0.1);
+  // Three-quarter helmet: shell down to the nape, peak, chin strap and a tinted visor.
+  const helmet = part(upper, new THREE.SphereGeometry(0.152, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62), paint(0x10b981, 0.3, 0.1), 0, 0.64, 0.05);
+  helmet.scale.set(1, 1.04, 1.1);
   helmet.userData.partType = 'helmet';
-
-  const brim = part(g, new THREE.TorusGeometry(0.152, 0.01, 6, 24), m.blackPlastic, 0, 0.58, 0.1); brim.rotation.x = Math.PI / 2;
+  const nape = part(upper, new THREE.SphereGeometry(0.15, 16, 10, Math.PI * 0.95, Math.PI * 1.1, Math.PI * 0.45, Math.PI * 0.32), paint(0x10b981, 0.3, 0.1), 0, 0.64, 0.05);
+  nape.scale.set(1, 1.04, 1.1);
+  nape.userData.partType = 'helmet';
+  const brim = part(upper, new THREE.TorusGeometry(0.15, 0.011, 6, 24), m.blackPlastic, 0, 0.6, 0.055); brim.rotation.x = Math.PI / 2 - 0.12;
+  brim.scale.set(1, 1.1, 1);
   brim.userData.partType = 'helmet';
+  const visor = part(upper, new THREE.SphereGeometry(0.156, 18, 10, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.3, Math.PI * 0.3), m.glassTinted, 0, 0.635, 0.062);
+  visor.userData.partType = 'visor';
+  for (const side of [-1, 1]) part(upper, new THREE.BoxGeometry(0.012, 0.11, 0.02), m.blackPlastic, side * 0.105, 0.55, 0.09).rotation.x = -0.25;
 
   // Rider Backpack / Courier Thermal Bag
-  const backpack = box(g, 0.28, 0.32, 0.18, paint(0x0f766e, 0.6), 0, 0.26, -0.19, 0.02);
+  const backpack = box(upper, 0.28, 0.32, 0.18, paint(0x0f766e, 0.6), 0, 0.26, -0.19, 0.02);
   backpack.userData.partType = 'backpack';
 
+  const limbs = [];
   for (const side of [-1, 1]) {
     // Bent limbs connect shoulder → elbow → grip and hip → knee → footboard.
-    const uArm = rod(g, [side * 0.15, 0.4, 0.02], [side * 0.25, 0.19, 0.18], 0.062, jacket);
+    const uArm = rod(upper, [side * 0.15, 0.4, 0.02], [side * 0.25, 0.19, 0.18], 0.058, jacket);
     uArm.userData.partType = 'jacket';
-    const shld = part(g, new THREE.SphereGeometry(0.055, 12, 8), jacket, side * 0.25, 0.19, 0.18);
+    const shld = part(upper, new THREE.SphereGeometry(0.066, 12, 8), jacket, side * 0.16, 0.4, 0.02);
     shld.userData.partType = 'jacket';
-    const fArm = rod(g, [side * 0.25, 0.19, 0.18], [side * 0.32, 0.17, 0.43], 0.04, m.skin);
-    fArm.userData.partType = 'skin';
-    const hand = box(g, 0.08, 0.075, 0.09, m.blackPlastic, side * 0.32, 0.17, 0.43, 0.03);
+    const elbow = part(upper, new THREE.SphereGeometry(0.052, 12, 8), jacket, side * 0.25, 0.19, 0.18);
+    elbow.userData.partType = 'jacket';
+    const fArm = rod(upper, [side * 0.25, 0.19, 0.18], [side * 0.32, 0.17, 0.43], 0.042, jacket);
+    fArm.userData.partType = 'jacket';
+    const hand = box(upper, 0.08, 0.075, 0.1, m.blackPlastic, side * 0.32, 0.17, 0.43, 0.03);
     hand.userData.partType = 'hands';
 
     const thigh = rod(g, [side * 0.12, 0, 0], [side * 0.23, -0.12, 0.29], 0.078, jeans);
     thigh.userData.partType = 'pants';
+    const knee = part(g, new THREE.SphereGeometry(0.07, 12, 8), jeans, side * 0.23, -0.12, 0.29);
+    knee.userData.partType = 'pants';
     const calf = rod(g, [side * 0.23, -0.12, 0.29], [side * 0.23, -0.39, 0.24], 0.055, jeans);
     calf.userData.partType = 'pants';
     calf.userData.isLowerLeg = true;
@@ -168,11 +191,52 @@ export function createDetailedRider(factory) {
     const sole = box(g, 0.13, 0.012, 0.23, paint(0xf8fafc), side * 0.23, -0.43, 0.3);
     sole.userData.partType = 'sole';
 
-    const strap = box(g, 0.032, 0.32, 0.012, paint(0xfacc15), side * 0.1, 0.25, -0.123);
+    const strap = box(upper, 0.032, 0.32, 0.012, paint(0xfacc15), side * 0.1, 0.25, -0.123);
     strap.userData.partType = 'accent';
+    limbs.push({ side, uArm, elbow, fArm, hand, thigh, knee, calf, shoe, sole });
   }
-  const waistStrap = box(g, 0.26, 0.028, 0.012, paint(0xfacc15), 0, 0.25, -0.137);
+  const waistStrap = box(upper, 0.26, 0.028, 0.012, paint(0xfacc15), 0, 0.25, -0.137);
   waistStrap.userData.partType = 'accent';
+
+  const place = (mesh, a, b) => {
+    const dir = b.clone().sub(a), len = dir.length();
+    mesh.position.copy(a).add(b).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    mesh.scale.y = len / mesh.geometry.parameters.height;
+  };
+  // Two-bone bend in the side plane: the joint goes to the side `prefer` points to.
+  const bend = (a, b, l1, l2, prefer) => {
+    const d = Math.min(Math.hypot(b.y - a.y, b.z - a.z), l1 + l2 - 0.005) || 0.01;
+    const uy = (b.y - a.y) / Math.hypot(b.y - a.y, b.z - a.z), uz = (b.z - a.z) / Math.hypot(b.y - a.y, b.z - a.z);
+    const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d), out = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+    let py = -uz, pz = uy;
+    if (py * prefer[0] + pz * prefer[1] < 0) { py = -py; pz = -pz; }
+    return new THREE.Vector3((a.x + b.x) / 2, a.y + uy * along + py * out, a.z + uz * along + pz * out);
+  };
+  const footSlots = [];
+  g.userData.footSlots = footSlots;
+  g.userData.setPose = ({ grip = [0.32, 0.17, 0.43], foot = [0.23, -0.39, 0.24], lean = 0.18 } = {}) => {
+    upper.rotation.x = lean;
+    const riderHead = upper.getObjectByName('riderHead');
+    if (riderHead) riderHead.rotation.x = -Math.max(0, lean - 0.2) * 0.8;
+    const inv = new THREE.Matrix4().makeRotationX(-lean);
+    for (const L of limbs) {
+      const s = L.side;
+      const shoulder = new THREE.Vector3(s * 0.16, 0.4, 0.02), hold = new THREE.Vector3(s * grip[0], grip[1], grip[2]).applyMatrix4(inv);
+      const joint = bend(shoulder, hold, 0.28, 0.27, [-1, -0.3]);
+      joint.x = s * (Math.abs(shoulder.x) + Math.abs(hold.x)) / 2 + s * 0.04;
+      place(L.uArm, shoulder, joint); L.elbow.position.copy(joint); place(L.fArm, joint, hold);
+      L.hand.position.copy(hold);
+      const hip = new THREE.Vector3(s * 0.12, 0, 0), ankle = new THREE.Vector3(s * foot[0], foot[1] + 0.06, foot[2]);
+      const kneeAt = bend(hip, ankle, 0.34, 0.31, [0.6, 1]);
+      kneeAt.x = s * (0.12 + foot[0]) / 2 + s * 0.045;
+      place(L.thigh, hip, kneeAt); L.knee.position.copy(kneeAt); place(L.calf, kneeAt, ankle);
+      L.shoe.position.set(s * foot[0], foot[1] + 0.045, foot[2] + 0.06);
+      L.sole.position.set(s * foot[0], foot[1] + 0.006, foot[2] + 0.06);
+    }
+    // Footwear that an outfit swaps in follows the feet.
+    for (const slot of footSlots) slot.mesh.position.set(slot.side * foot[0] + slot.offset[0], foot[1] + slot.offset[1], foot[2] + slot.offset[2]);
+  };
 
   // --- Bespoke 3D Outfit Accessory Kits (5 大台灣穿搭專屬 3D 立體配件) ---
   // 1. Courier: Helmet GoPro Action Camera + Blinking Red Recording LED
@@ -184,7 +248,7 @@ export function createDetailedRider(factory) {
   const camLens = part(courierKit, new THREE.CylinderGeometry(0.016, 0.016, 0.02, 12), m.chrome, 0.015, 0.825, 0.16);
   camLens.rotation.x = Math.PI / 2;
   part(courierKit, new THREE.SphereGeometry(0.007, 8, 8), m.taillight, -0.022, 0.838, 0.158);
-  g.add(courierKit);
+  upper.add(courierKit);
 
   // 2. Hypebeast (西門町山道猴): Full-Face Aero Chin Guard + Rear Wing Spoiler + Devil Horns + Hoodie Hood
   const hypeKit = new THREE.Group();
@@ -201,7 +265,7 @@ export function createDetailedRider(factory) {
   }
   const hood = part(hypeKit, new THREE.TorusGeometry(0.135, 0.042, 8, 18), paint(0xec4899, 0.7), 0, 0.45, 0.02);
   hood.rotation.x = Math.PI / 2 + 0.25;
-  g.add(hypeKit);
+  upper.add(hypeKit);
 
   // 3. Taiwan Uncle (正宗藍白拖阿北): 3D Blue-White Slippers + Exposed Toes + Neck Sweat Towel
   const uncleKit = new THREE.Group();
@@ -214,9 +278,12 @@ export function createDetailedRider(factory) {
   for (const side of [-1, 1]) {
     box(uncleKit, 0.028, 0.13, 0.022, paint(0xffffff, 0.85), side * 0.095, 0.38, 0.12);
     // 3D Blue & White Slipper Strap + Exposed Toes
-    box(uncleKit, 0.135, 0.028, 0.11, paint(0x2563eb, 0.4), side * 0.23, -0.395, 0.31, 0.008);
-    box(uncleKit, 0.137, 0.03, 0.032, paint(0xffffff, 0.4), side * 0.23, -0.394, 0.31);
-    box(uncleKit, 0.115, 0.036, 0.075, m.skin, side * 0.23, -0.405, 0.385, 0.015);
+    const slippers = [
+      box(uncleKit, 0.135, 0.028, 0.11, paint(0x2563eb, 0.4), side * 0.23, -0.395, 0.31, 0.008),
+      box(uncleKit, 0.137, 0.03, 0.032, paint(0xffffff, 0.4), side * 0.23, -0.394, 0.31),
+      box(uncleKit, 0.115, 0.036, 0.075, m.skin, side * 0.23, -0.405, 0.385, 0.015)
+    ];
+    slippers.forEach((mesh, i) => footSlots.push({ mesh, side, offset: [0, [0.055, 0.056, 0.045][i], [0.07, 0.07, 0.145][i]] }));
   }
   g.add(uncleKit);
 
@@ -232,7 +299,7 @@ export function createDetailedRider(factory) {
   box(engKit, 0.028, 0.01, 0.015, paint(0x0f172a, 0.2), 0, 0.608, 0.235);
   box(engKit, 0.068, 0.09, 0.01, paint(0xf8fafc, 0.3), 0, 0.22, 0.15);
   box(engKit, 0.052, 0.024, 0.012, paint(0x0284c7, 0.3), 0, 0.248, 0.152);
-  g.add(engKit);
+  upper.add(engKit);
 
   // 5. Temple Rider (宮廟陣頭戰將): Twin Back Command Flags (雙背後令旗) + Golden Mazu Helmet Crest
   const templeKit = new THREE.Group();
@@ -251,8 +318,26 @@ export function createDetailedRider(factory) {
     border.rotation.z = -side * 0.24;
     border.rotation.x = -0.2;
   }
-  g.add(templeKit);
+  upper.add(templeKit);
 
+  // Head, helmet and helmet accessories pivot at the neck so the rider keeps looking
+  // down the road when a sport bike tips the torso forward.
+  const head = new THREE.Group();
+  head.name = 'riderHead';
+  head.position.set(0, 0.5, 0.03);
+  const toHead = (holder, o) => { o.position.sub(head.position); holder.add(o); };
+  for (const o of [...upper.children]) {
+    if (o.isMesh && o.position.y >= 0.48) toHead(head, o);
+    else if (o.userData.outfitOnly) {
+      const worn = new THREE.Group();
+      worn.userData.outfitOnly = o.userData.outfitOnly;
+      worn.visible = o.visible;
+      for (const c of [...o.children]) if (c.position.y >= 0.5) toHead(worn, c);
+      if (worn.children.length) head.add(worn);
+    }
+  }
+  upper.add(head);
+  g.userData.setPose();
   return g;
 }
 
