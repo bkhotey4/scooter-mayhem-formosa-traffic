@@ -479,22 +479,22 @@ export class ScooterController {
 
     // Road thermal plastic marking check (雙黃線、外側白線、斑馬線、減速標線)
     const onMainYellow = Math.abs(this.position.x) < 0.45;
-    const onCrossYellow = (Math.abs(this.position.z - (-90)) < 0.45 || Math.abs(this.position.z - 0) < 0.45 || Math.abs(this.position.z - 90) < 0.45) && (Math.abs(this.position.x) > 6.5 && Math.abs(this.position.x) < 34);
+    const onCrossYellow = (Math.abs(this.position.z - (-115)) < 0.45 || Math.abs(this.position.z - 0) < 0.45 || Math.abs(this.position.z - 115) < 0.45) && (Math.abs(this.position.x) > 6.5 && Math.abs(this.position.x) < 34);
     const onDoubleYellow = onMainYellow || onCrossYellow;
 
     const onMainWhite = Math.abs(Math.abs(this.position.x) - 5.5) < 0.45;
-    const onCrossWhite = (Math.abs(Math.abs(this.position.z - (-90)) - 4.5) < 0.45 || Math.abs(Math.abs(this.position.z - 0) - 4.5) < 0.45 || Math.abs(Math.abs(this.position.z - 90) - 4.5) < 0.45) && (Math.abs(this.position.x) > 6.5 && Math.abs(this.position.x) < 34);
+    const onCrossWhite = (Math.abs(Math.abs(this.position.z - (-115)) - 4.5) < 0.45 || Math.abs(Math.abs(this.position.z - 0) - 4.5) < 0.45 || Math.abs(Math.abs(this.position.z - 115) - 4.5) < 0.45) && (Math.abs(this.position.x) > 6.5 && Math.abs(this.position.x) < 34);
     const onWhiteBorder = onMainWhite || onCrossWhite;
 
-    const onMainCrosswalk = (Math.abs(this.position.z - (-90)) < 4.5 || Math.abs(this.position.z - 0) < 4.5 || Math.abs(this.position.z - 90) < 4.5) && Math.abs(this.position.x) < 5.5;
-    const onCrossCrosswalk = (Math.abs(Math.abs(this.position.x) - 6.5) < 2.0) && (Math.abs(this.position.z - (-90)) < 4.5 || Math.abs(this.position.z - 0) < 4.5 || Math.abs(this.position.z - 90) < 4.5);
+    const onMainCrosswalk = (Math.abs(this.position.z - (-115)) < 4.5 || Math.abs(this.position.z - 0) < 4.5 || Math.abs(this.position.z - 115) < 4.5) && Math.abs(this.position.x) < 5.5;
+    const onCrossCrosswalk = (Math.abs(Math.abs(this.position.x) - 6.5) < 2.0) && (Math.abs(this.position.z - (-115)) < 4.5 || Math.abs(this.position.z - 0) < 4.5 || Math.abs(this.position.z - 115) < 4.5);
     const onCrosswalk = onMainCrosswalk || onCrossCrosswalk;
 
-    const isNearInter = Math.abs(this.position.z - (-90)) < 26 || Math.abs(this.position.z - 0) < 26 || Math.abs(this.position.z - 90) < 26;
+    const isNearInter = Math.abs(this.position.z - (-115)) < 26 || Math.abs(this.position.z - 0) < 26 || Math.abs(this.position.z - 115) < 26;
     const onDecelStripes = isNearInter && (
-      Math.abs(Math.abs(this.position.z - (-90)) - 22) < 2.8 ||
+      Math.abs(Math.abs(this.position.z - (-115)) - 22) < 2.8 ||
       Math.abs(Math.abs(this.position.z - 0) - 22) < 2.8 ||
-      Math.abs(Math.abs(this.position.z - 90) - 22) < 2.8
+      Math.abs(Math.abs(this.position.z - 115) - 22) < 2.8
     ) && Math.abs(this.position.x) < 5.5;
     const onRumbleMarkings = onCrosswalk || onDecelStripes;
     const onMarking = onDoubleYellow || onWhiteBorder || onRumbleMarkings;
@@ -654,7 +654,7 @@ export class ScooterController {
 
     // 3.5. Kaohsiung Left Turn (高雄式左轉) Maneuver Detection
     if (this.kaohsiungTurnEnabled && Math.abs(this.speed) > 8) {
-      const nearIntersection = Math.abs(this.position.z - (-90)) < 15 || Math.abs(this.position.z - 0) < 15 || Math.abs(this.position.z - 90) < 15;
+      const nearIntersection = Math.abs(this.position.z - (-115)) < 15 || Math.abs(this.position.z - 0) < 15 || Math.abs(this.position.z - 115) < 15;
       if (nearIntersection && steer < -0.7) { // cutting hard left!
         this.kaohsiungTimer += dt;
         if (this.kaohsiungTimer > 0.6 && this.kaohsiungStep === 0) {
