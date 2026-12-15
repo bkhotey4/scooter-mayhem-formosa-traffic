@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { paint, part, box as roundedBox, rod } from './StreetArt.js';
 import { bodyShell, plate } from './VehicleModels.js';
+import { flattenRigid } from './Flatten.js';
 
 // Street traffic the player rubs shoulders with: the market grandma's 50cc,
 // the blue 發財車 and the yellow garbage truck. Every material comes from
@@ -36,6 +37,8 @@ export function lightWheel(parent, factory, x, y, z, radius, width, rimMat, spok
       side * width * 0.47, Math.sin(i / spokes * Math.PI * 2) * radius * 0.32, Math.cos(i / spokes * Math.PI * 2) * radius * 0.32);
     nut.rotation.z = Math.PI / 2;
   }
+  // Spinning wheels are kept apart from the body merge; fold the nuts into the cap.
+  if (spokes) flattenRigid(g);
   parent.add(g);
   return g;
 }

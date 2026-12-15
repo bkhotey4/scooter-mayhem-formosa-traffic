@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paint, part, rod } from './StreetArt.js';
 import { bodyShell, plate } from './VehicleModels.js';
 import { box, cached, lightWheel, createBlueTruckModel } from './TrafficModels.js';
+import { flattenRigid } from './Flatten.js';
 
 // Third batch: the roast-chicken 發財車 stall, the 叭噗 ice-cream tricycle,
 // the gas-delivery 野狼 and the Taipower bucket truck. Shared paint()
@@ -119,6 +120,7 @@ export function createBapuTricycleModel(factory) {
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI; rod(w, [0, Math.sin(a) * 0.27, Math.cos(a) * 0.27], [0, -Math.sin(a) * 0.27, -Math.cos(a) * 0.27], 0.004, m.chrome); }
     const hub = part(w, cached('bHub', () => new THREE.CylinderGeometry(0.03, 0.03, 0.08, 8)), m.chrome); hub.rotation.z = Math.PI / 2;
     trike.add(w);
+    flattenRigid(w);   // wheels spin, so main.js keeps them apart; merge their spokes here
     return w;
   };
   const front = spokeWheel(0, 1.05);
@@ -335,4 +337,259 @@ export function createTaipowerBucketTruckModel(factory) {
 
   for (const wz of [2.0, -1.2, -2.1]) for (const sx of [-1, 1]) lightWheel(truck, factory, sx * 1.02, 0.44, wz, 0.44, 0.3, steel, 6);
   return truck;
+}
+
+// Highway patrol cruiser: white body, black hood/trunk, push bar and lightbar.
+// userData.lightbarRed/Blue are toggled during the pursuit.
+export function createPolicePatrolCarModel(factory) {
+  const m = factory.materials;
+  const cruiser = new THREE.Group();
+  cruiser.name = 'policePatrolCruiser';
+  const white = paint(0xf5f6f4, 0.22, 0.2), black = paint(0x14181d, 0.25, 0.35), glass = GLASS(), frame = FRAME(), silver = paint(0xc7ced2, 0.25, 0.8);
+  const W = 1.0;
+  part(cruiser, bodyShell([[-2.18, 0.88, 0.38, 0.88], [-1.92, 0.98, 0.32, 0.98], [-0.95, 1.02, 0.32, 1.02], [0.85, 1.02, 0.32, 1.01], [1.9, 0.96, 0.35, 0.92], [2.2, 0.84, 0.42, 0.78]], 22), white);
+  part(cruiser, bodyShell([[-1.45, 0.78, 0.95, 1.06], [-0.92, 0.8, 0.96, 1.52], [0.32, 0.78, 0.96, 1.52], [1.05, 0.82, 0.95, 1.02]], 18), glass);
+  box(cruiser, 1.5, 0.06, 1.2, white, 0, 1.53, -0.3, 0.025);                 // roof skin
+  const hood = box(cruiser, 1.78, 0.06, 1.15, black, 0, 0.99, 1.5, 0.025); hood.rotation.x = 0.07;
+  box(cruiser, 1.72, 0.06, 0.8, black, 0, 1.0, -1.68, 0.025);
+  for (const sx of [-1, 1]) {
+    // Black lower doors with the white upper half, seams, handles, mirrors.
+    box(cruiser, 0.03, 0.42, 2.6, black, sx * 1.015, 0.56, -0.15);
+    for (const z of [-0.95, 0.25, 1.12]) rod(cruiser, [sx * 1.02, 0.36, z], [sx * 1.02, 1.0, z], 0.008, frame);
+    for (const z of [-0.75, 0.45]) box(cruiser, 0.04, 0.035, 0.16, m.chrome, sx * 1.03, 0.88, z);
+    rod(cruiser, [sx * 0.86, 1.06, 0.95], [sx * 1.08, 1.07, 0.88], 0.022, black);
+    box(cruiser, 0.16, 0.12, 0.2, black, sx * 1.12, 1.09, 0.86, 0.04);
+    lightWheel(cruiser, factory, sx * (W - 0.06), 0.34, 1.32, 0.34, 0.24, silver, 5);
+    lightWheel(cruiser, factory, sx * (W - 0.06), 0.34, -1.32, 0.34, 0.24, silver, 5);
+    box(cruiser, 0.42, 0.09, 0.06, m.headlight, sx * 0.66, 0.82, 2.17, 0.025);
+    box(cruiser, 0.46, 0.11, 0.06, m.taillight, sx * 0.64, 0.86, -2.17, 0.025);
+  }
+  // Door decals.
+  const decal = factory._policeDecal || (factory._policeDecal = new THREE.MeshStandardMaterial({
+    map: factory.createTextTexture('交通警察', '#ffffff', '#1b5e20', 36, 'POLICE 110'), roughness: 0.3
+  }));
+  for (const sx of [-1, 1]) {
+    const d = part(cruiser, cached('polDecal', () => new THREE.PlaneGeometry(1.3, 0.34)), decal, sx * 1.04, 0.92, -0.25);
+    d.rotation.y = sx * Math.PI / 2;
+  }
+  // Bumper, steel push bar and grille.
+  box(cruiser, 1.92, 0.3, 0.24, black, 0, 0.48, 2.18, 0.05);
+  box(cruiser, 1.0, 0.07, 0.06, frame, 0, 0.82, 2.36);
+  box(cruiser, 1.0, 0.07, 0.06, frame, 0, 0.5, 2.38);
+  for (const x of [-0.45, -0.15, 0.15, 0.45]) rod(cruiser, [x, 0.42, 2.36], [x, 0.84, 2.34], 0.03, frame);
+  box(cruiser, 0.9, 0.14, 0.04, frame, 0, 0.7, 2.2);
+  box(cruiser, 1.9, 0.26, 0.2, black, 0, 0.5, -2.17, 0.05);
+  plate(cruiser, factory, '警-1100', 2.3, 0.62);
+  plate(cruiser, factory, '警-1100', -2.29, 0.62, true);
+  rod(cruiser, [0.5, 1.53, -0.9], [0.5, 2.1, -1.0], 0.006, frame);           // antenna
+
+  // Lightbar: housing, clear lenses and the two named emitters.
+  const lightbar = new THREE.Group(); lightbar.position.set(0, 1.62, -0.22);
+  box(lightbar, 1.4, 0.07, 0.3, frame, 0, -0.04, 0, 0.02);
+  for (const sx of [-1, 1]) rod(lightbar, [sx * 0.5, -0.07, 0.1], [sx * 0.5, -0.1, 0.1], 0.02, frame);
+  const red = new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xd50000, emissiveIntensity: 2.2 });
+  const blue = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00b0ff, emissiveIntensity: 2.2 });
+  const redStrobe = new THREE.Mesh(cached('polStrobe', () => new THREE.BoxGeometry(0.58, 0.12, 0.24)), red);
+  redStrobe.name = 'lightbarRed'; redStrobe.position.set(-0.36, 0.05, 0);
+  const blueStrobe = new THREE.Mesh(redStrobe.geometry, blue);
+  blueStrobe.name = 'lightbarBlue'; blueStrobe.position.set(0.36, 0.05, 0);
+  lightbar.add(redStrobe, blueStrobe);
+  box(lightbar, 0.12, 0.1, 0.22, paint(0xf2f2ee, 0.2), 0, 0.05, 0);        // centre takedown lamp
+  cruiser.add(lightbar);
+
+  // The pursuit cruiser lives outside the traffic lists main.js flattens.
+  flattenRigid(cruiser, [lightbar]);
+  cruiser.userData = { lightbarRed: redStrobe, lightbarBlue: blueStrobe, strobeTimer: 0 };
+  return cruiser;
+}
+
+// Cardboard-recycling uncle on a cargo tricycle. The stack sways and spills:
+// userData.boxes are re-positioned by scatterBoxes/resetBoxes, so each box is
+// one mesh (or group) parented to cardboardStack.
+export function createCardboardTricycleModel(factory) {
+  const m = factory.materials;
+  const group = new THREE.Group();
+  group.userData = {
+    type: 'cardboardTricycle', isScattered: false, boxes: [], ropes: [],
+    scatterOffsets: [
+      { x: -1.6, y: 0.25, z: -1.8, ry: 0.45 }, { x: 1.8, y: 0.28, z: -0.9, ry: -0.6 },
+      { x: -1.2, y: 0.26, z: 1.2, ry: 0.8 }, { x: 1.5, y: 0.25, z: 2.1, ry: -0.3 }, { x: 0.2, y: 0.24, z: -3.2, ry: 1.1 }
+    ]
+  };
+  // Static parts go in `body` and are merged here, because the closures
+  // below stop main.js from flattening this model.
+  const body = new THREE.Group();
+  group.add(body);
+  const steel = paint(0x4e5b5f, 0.5, 0.6), rust = paint(0x6d4c41, 0.8, 0.2), wood = paint(0x5d4037, 0.9), tape = paint(0xc9a46a, 0.5);
+
+  const wheel = (x, z) => {
+    const w = new THREE.Group(); w.position.set(x, 0.33, z);
+    const t = part(w, cached('cTire', () => new THREE.TorusGeometry(0.31, 0.03, 6, 20)), m.tireRubber); t.rotation.y = Math.PI / 2;
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI; rod(w, [0, Math.sin(a) * 0.3, Math.cos(a) * 0.3], [0, -Math.sin(a) * 0.3, -Math.cos(a) * 0.3], 0.004, m.chrome); }
+    body.add(w);
+  };
+  wheel(0, 1.1); wheel(-0.55, -0.6); wheel(0.55, -0.6);
+  // Step-through frame, fork, bars, saddle, crank and chain guard.
+  rod(body, [0, 0.33, 1.1], [0, 1.0, 0.92], 0.022, steel);
+  rod(body, [0, 0.95, 0.9], [0, 0.45, 0.35], 0.03, rust);
+  rod(body, [0, 0.45, 0.35], [0, 0.9, 0.05], 0.028, rust);
+  rod(body, [0, 0.45, 0.35], [0, 0.45, -0.6], 0.028, rust);
+  rod(body, [-0.55, 0.33, -0.6], [0.55, 0.33, -0.6], 0.022, steel);
+  rod(body, [-0.36, 1.05, 0.85], [0.36, 1.05, 0.85], 0.016, m.chrome);
+  rod(body, [0, 1.0, 0.92], [0, 1.05, 0.86], 0.02, steel);
+  box(body, 0.18, 0.06, 0.26, m.blackPlastic, 0, 0.94, 0.03, 0.02);
+  const crank = part(body, cached('cCrank', () => new THREE.TorusGeometry(0.1, 0.012, 4, 14)), m.chrome, 0.06, 0.42, 0.35); crank.rotation.y = Math.PI / 2;
+  box(body, 0.03, 0.12, 0.6, m.blackPlastic, 0.09, 0.4, 0.0);
+  part(body, cached('cBell', () => new THREE.SphereGeometry(0.035, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2)), m.chrome, 0.25, 1.08, 0.85);
+
+  // Wooden bed with side rails.
+  box(body, 1.22, 0.08, 1.42, wood, 0, 0.55, -0.6);
+  for (const sx of [-1, 1]) rod(body, [sx * 0.6, 0.6, 0.1], [sx * 0.6, 0.6, -1.3], 0.02, steel);
+  rod(body, [-0.6, 0.6, -1.3], [0.6, 0.6, -1.3], 0.02, steel);
+
+  // The uncle: undershirt, towel, 斗笠, pedalling.
+  seatedWorker(body, factory, {
+    shirt: paint(0x1976d2, 0.75), pants: paint(0x4a4a3e, 0.85), helmet: paint(0x2e2a24, 0.9), towel: paint(0xf2f2ee, 0.85),
+    y: 0.98, z: 0.02, grip: [0.3, 1.05, 0.85], foot: [0.12, 0.42, 0.35]
+  });
+  const hat = part(body, cached('cHat', () => new THREE.ConeGeometry(0.36, 0.16, 14)), paint(0xd9c49a, 0.85), 0, 1.72, 0.14);
+  hat.rotation.x = 0.15;
+
+  flattenRigid(body);
+
+  // Swaying stack: corrugated boxes with tape and a flattened layer.
+  const stackPivot = new THREE.Group(); stackPivot.name = 'cardboardStack'; stackPivot.position.set(0, 0.6, -0.6);
+  group.add(stackPivot);
+  const layers = [
+    { w: 1.25, h: 0.5, d: 1.3, y: 0.25, c: 0xcaa472 }, { w: 1.15, h: 0.6, d: 1.25, y: 0.8, c: 0xd7b889 },
+    { w: 1.3, h: 0.55, d: 1.2, y: 1.35, c: 0xbfa06d }, { w: 1.1, h: 0.5, d: 1.15, y: 1.85, c: 0xd2b48c },
+    { w: 0.95, h: 0.45, d: 1.05, y: 2.3, c: 0xc49e68 }
+  ];
+  const initial = [];
+  layers.forEach((l, idx) => {
+    const b = new THREE.Group();
+    const mat = paint(l.c, 0.9);
+    part(b, new THREE.BoxGeometry(l.w, l.h, l.d), mat);
+    box(b, l.w + 0.01, 0.012, 0.08, tape, 0, l.h / 2, 0);                     // tape seam
+    box(b, 0.01, l.h * 0.6, 0.3, paint(0x8a6a3e, 0.9), l.w / 2 + 0.003, 0, (idx % 2 ? 0.2 : -0.2));   // printed panel
+    if (idx % 2 === 0) for (const sx of [-1, 1]) box(b, 0.02, 0.02, l.d * 0.9, paint(0xa88452, 0.9), sx * l.w * 0.3, l.h / 2 + 0.01, 0);  // flap creases
+    const ix = idx % 2 === 0 ? 0.04 : -0.04, iz = idx % 3 === 0 ? 0.05 : -0.05, ry = idx * 0.08 - 0.15;
+    flattenRigid(b);
+    b.position.set(ix, l.y, iz); b.rotation.y = ry;
+    initial.push({ mesh: b, origPos: { x: ix, y: l.y, z: iz }, origRy: ry });
+    stackPivot.add(b);
+    group.userData.boxes.push(b);
+  });
+  const twine = paint(0xffeb3b, 0.6);
+  for (const x of [-0.4, 0.4]) {
+    const rope = part(stackPivot, cached('cRope', () => new THREE.CylinderGeometry(0.015, 0.015, 2.5, 6)), twine, x, 1.25, 0.62);
+    group.userData.ropes.push(rope);
+    const back = part(stackPivot, rope.geometry, twine, x, 1.25, -0.6);
+    group.userData.ropes.push(back);
+  }
+
+  group.userData.scatterBoxes = function () {
+    if (this.isScattered) return;
+    this.isScattered = true;
+    this.ropes.forEach(r => { r.visible = false; });
+    this.boxes.forEach((b, idx) => {
+      const off = this.scatterOffsets[idx % this.scatterOffsets.length];
+      b.position.set(off.x, off.y - 0.6, off.z + 0.6);
+      b.rotation.y = off.ry;
+      b.rotation.z = idx % 2 === 0 ? 0.2 : -0.2;
+    });
+  };
+  group.userData.resetBoxes = function () {
+    this.isScattered = false;
+    this.ropes.forEach(r => { r.visible = true; });
+    initial.forEach(item => {
+      item.mesh.position.set(item.origPos.x, item.origPos.y, item.origPos.z);
+      item.mesh.rotation.y = item.origRy;
+      item.mesh.rotation.z = 0;
+    });
+  };
+  return group;
+}
+
+// Standing palanquin bearer with the pole on the shoulder, mid-stride.
+function bearer(parent, factory, x, z, stride) {
+  const g = new THREE.Group(); g.position.set(x, 0, z);
+  const skin = factory.materials.skin, vest = paint(0xffd600, 0.55), pants = paint(0x1565c0, 0.75), cap = paint(0xff6d00, 0.6);
+  for (const s of [-1, 1]) {
+    const k = s * stride;
+    rod(g, [s * 0.09, 0.86, 0], [s * 0.09, 0.47, k * 0.18], 0.065, pants);
+    rod(g, [s * 0.09, 0.47, k * 0.18], [s * 0.09, 0.08, k * 0.05], 0.05, pants);
+    box(g, 0.1, 0.06, 0.22, paint(0xf2f2ee, 0.5), s * 0.09, 0.04, k * 0.05 + 0.05);
+  }
+  part(g, cached('bHipsM', () => new THREE.SphereGeometry(0.15, 10, 8)), pants, 0, 0.88, 0).scale.set(1.1, 0.6, 0.9);
+  const torso = part(g, cached('bTorsoM', () => new THREE.CapsuleGeometry(0.15, 0.3, 4, 12)), vest, 0, 1.12, 0); torso.scale.set(1.15, 1, 0.8);
+  part(g, cached('bNeckM', () => new THREE.CylinderGeometry(0.045, 0.05, 0.08, 8)), skin, 0, 1.38, 0);
+  part(g, cached('bHeadM', () => new THREE.SphereGeometry(0.11, 14, 12)), skin, 0, 1.5, 0.01);
+  part(g, cached('bCapM', () => new THREE.SphereGeometry(0.12, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.45)), cap, 0, 1.54, 0);
+  box(g, 0.18, 0.015, 0.1, cap, 0, 1.55, 0.12);
+  // Arms up to the pole on the shoulder.
+  const sx = Math.sign(x) || 1;
+  rod(g, [sx * -0.17, 1.28, 0], [sx * -0.2, 1.05, 0.12], 0.042, vest);
+  rod(g, [sx * -0.2, 1.05, 0.12], [0, 1.3, 0.18], 0.035, skin);
+  rod(g, [sx * 0.17, 1.28, 0], [sx * 0.25, 1.45, 0.05], 0.042, vest);
+  rod(g, [sx * 0.25, 1.45, 0.05], [0, 1.38, 0.05], 0.035, skin);
+  parent.add(g);
+  return g;
+}
+
+// 粉紅超跑: the pink Mazu palanquin carried at a run by four bearers.
+export function createPinkSupercarMazuModel(factory) {
+  const g = new THREE.Group();
+  g.name = 'pinkSupercarMazu';
+  const gold = paint(0xf2c230, 0.25, 0.75), wood = paint(0x6b3a22, 0.6), red = paint(0xc62828, 0.5);
+  const pink = factory._mazuPink || (factory._mazuPink = new THREE.MeshStandardMaterial({ color: 0xff4f93, roughness: 0.4, emissive: 0xf50057, emissiveIntensity: 0.3 }));
+  const fringe = paint(0xffe082, 0.5, 0.2);
+
+  // Poles rest on the bearers' shoulders.
+  for (const px of [-0.65, 0.65]) {
+    part(g, cached('mzPole', () => { const p = new THREE.CylinderGeometry(0.045, 0.045, 4.4, 10); p.rotateX(Math.PI / 2); return p; }), wood, px, 1.4, 0);
+    for (const pz of [-2.2, 2.2]) part(g, cached('mzCap', () => new THREE.SphereGeometry(0.06, 8, 6)), gold, px, 1.4, pz);
+  }
+  // Chair body: base, carved skirt, pillars, curtains and the pink roof.
+  box(g, 1.05, 0.12, 1.25, wood, 0, 1.47, 0, 0.02);
+  for (const sx of [-1, 1]) {
+    box(g, 0.04, 0.3, 1.2, red, sx * 0.5, 1.3, 0);
+    for (let i = 0; i < 4; i++) box(g, 0.05, 0.05, 0.05, gold, sx * 0.52, 1.3, -0.45 + i * 0.3);
+  }
+  for (const [cx, cz] of [[-0.44, -0.54], [0.44, -0.54], [-0.44, 0.54], [0.44, 0.54]]) {
+    part(g, cached('mzPillar', () => new THREE.CylinderGeometry(0.04, 0.045, 1.0, 10)), gold, cx, 2.03, cz);
+    for (let i = 0; i < 3; i++) part(g, cached('mzRing', () => new THREE.TorusGeometry(0.05, 0.012, 4, 10)), red, cx, 1.75 + i * 0.28, cz).rotation.x = Math.PI / 2;
+  }
+  // Curtains on all four sides with a gold fringe.
+  for (const [w, x, z, ry] of [[0.88, 0, 0.55, 0], [0.88, 0, -0.55, 0], [1.08, 0.46, 0, Math.PI / 2], [1.08, -0.46, 0, Math.PI / 2]]) {
+    const c = box(g, w, 0.78, 0.02, pink, x, 2.0, z); c.rotation.y = ry;
+    const f = box(g, w, 0.06, 0.03, fringe, x, 1.6, z); f.rotation.y = ry;
+  }
+  const banner = factory._mazuBanner || (factory._mazuBanner = new THREE.MeshStandardMaterial({ map: factory.createTextTexture('粉紅超跑', '#ff4081', '#ffffff', 32, '★ 媽祖保庇 ★') }));
+  part(g, cached('mzBanner', () => new THREE.PlaneGeometry(0.8, 0.28)), banner, 0, 2.25, 0.57);
+  // Two-tier pagoda roof with upturned gold eaves.
+  const roof = part(g, cached('mzRoof', () => { const r = new THREE.ConeGeometry(0.88, 0.42, 4); r.rotateY(Math.PI / 4); return r; }), pink, 0, 2.75, 0);
+  roof.scale.set(1, 1, 1.18);
+  const roof2 = part(g, cached('mzRoof2', () => { const r = new THREE.ConeGeometry(0.5, 0.32, 4); r.rotateY(Math.PI / 4); return r; }), pink, 0, 3.02, 0);
+  roof2.scale.set(1, 1, 1.18);
+  box(g, 1.3, 0.06, 1.5, gold, 0, 2.54, 0, 0.02);
+  for (const [cx, cz] of [[-0.65, -0.75], [0.65, -0.75], [-0.65, 0.75], [0.65, 0.75]]) {
+    const tip = part(g, cached('mzEave', () => new THREE.ConeGeometry(0.05, 0.22, 6)), gold, cx, 2.62, cz);
+    tip.rotation.set(cz > 0 ? 0.6 : -0.6, 0, cx > 0 ? -0.6 : 0.6);
+  }
+  part(g, cached('mzGourd1', () => new THREE.SphereGeometry(0.1, 12, 10)), gold, 0, 3.22, 0);
+  part(g, cached('mzGourd2', () => new THREE.SphereGeometry(0.065, 10, 8)), gold, 0, 3.36, 0);
+  part(g, cached('mzGourd3', () => new THREE.ConeGeometry(0.03, 0.12, 6)), gold, 0, 3.46, 0);
+
+  // Four bearers at a run (alternating stride).
+  bearer(g, factory, -0.65, 1.5, 1);
+  bearer(g, factory, 0.65, 1.5, -1);
+  bearer(g, factory, -0.65, -1.5, -1);
+  bearer(g, factory, 0.65, -1.5, 1);
+
+  // Golden halo spins above the roof (named, rotated by TrafficSystem).
+  const halo = new THREE.Mesh(cached('mzHalo', () => { const h = new THREE.TorusGeometry(0.7, 0.035, 8, 24); h.rotateX(Math.PI / 2); return h; }), new THREE.MeshBasicMaterial({ color: 0xffea00 }));
+  halo.position.set(0, 3.6, 0); halo.name = 'mazuHalo';
+  g.add(halo);
+  return g;
 }
