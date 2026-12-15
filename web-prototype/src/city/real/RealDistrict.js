@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase } from './RealMapData.js';
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
 import { createTree } from '../../models/StreetsceneModels.js';
@@ -194,6 +194,18 @@ export class RealDistrictCity {
     const start = this.pickStart();
     const destinations = this.buildDeliveries(start);
     this.keepClear = [start, ...destinations.map(d => d.pos)];
+    // Street events get their spots before the parked scooters, which keep clear of them.
+    this.streetEvents = placeStreetEvents(this.map.ground, {
+      isRoad: (x, z) => !!grid.at(this.roadMask, x, z),
+      isBuilding: (x, z) => !!grid.at(this.buildingIds, x, z),
+      avoid: [start, ...destinations.map(d => d.pos), ...this.signalStops],
+      blocked: (x, z) => this.treeSpots.some(t => Math.abs(t[0] - x) < 3 && Math.abs(t[1] - z) < 3),
+      bounds: this.map.bounds
+    });
+    for (const e of this.streetEvents) {
+      this.keepClear.push({ x: e.x, z: e.z });
+      if (e.solid) this.colliders.push({ minX: e.x - e.solid.hx, maxX: e.x + e.solid.hx, minZ: e.z - e.solid.hz, maxZ: e.z + e.solid.hz, type: 'box' });
+    }
     this.buildParkedScooters();
     const landmarks = this.pickLandmarks();
 
@@ -204,7 +216,7 @@ export class RealDistrictCity {
       roads: roadSegments(map.ground),
       landmarks,
       mapLabels: landmarks.map(l => ({ text: l.name, x: l.x, z: l.z, color: '#ffe082' })),
-      gutters: [], segments: [], hookTurnBoxes: [], roadPatches: [], speedBumps: [],
+      gutters: [], segments: [], streetEvents: this.streetEvents, hookTurnBoxes: [], roadPatches: [], speedBumps: [],
       bobaShop: new THREE.Vector3(start.x, 0, start.z),
       startHeading: start.heading,
       destinations,
@@ -628,6 +640,7 @@ export class RealDistrictCity {
         if (this.grid.at(ids, px, pz) && free(px, pz)) spots.push([px, pz]);
       }
     }
+    this.treeSpots = spots;
     for (const [x, z] of spots) this.colliders.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3, type: 'box' });
     // The shared street-tree models (one vertex-coloured mesh each), instanced per tile.
     ['camphor', 'banyan', 'camphor'].forEach((kind, k) => {

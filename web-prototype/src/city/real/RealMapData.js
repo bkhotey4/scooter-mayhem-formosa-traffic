@@ -341,3 +341,105 @@ export function crossedStopLine(stop, px, pz, x, z) {
   const side = (x - stop.x) * -stop.dz + (z - stop.z) * stop.dx; // + = right of the centre line
   return side > (stop.oneway ? -stop.half : -0.6) && side < stop.half + 0.5;
 }
+
+// ---- Street events -----------------------------------------------------------
+// Where the game's street events (double-parked vans, potholes, stalls, the
+// citizen snitch...) go on a real district. Each kind names the roads it suits
+// and where across the road it sits:
+//   kerb      on the carriageway against the right-hand kerb, facing with traffic
+//   pavement  just off the carriageway, facing the road
+//   lane      anywhere on the carriageway
+export const STREET_EVENTS = [
+  { type: 'alphard', count: 8, where: 'kerb', inset: 1.5, kinds: ['primary', 'secondary', 'tertiary'], solid: [1.1, 2.4] },
+  { type: 'taxi', count: 8, where: 'kerb', inset: 1.3, kinds: ['primary', 'secondary', 'tertiary'], solid: [0.95, 2.2] },
+  { type: 'truck', count: 6, where: 'kerb', inset: 1.3, kinds: ['tertiary', 'residential'], minWidth: 7, solid: [1.0, 2.3] },
+  { type: 'busStop', count: 5, where: 'pavement', out: 1.7, kinds: ['primary', 'secondary'], solid: [0.7, 2.0] },
+  { type: 'speedCamera', count: 3, where: 'pavement', out: 0.9, kinds: ['primary', 'secondary'] },
+  { type: 'transformer', count: 8, where: 'pavement', out: 1.3, kinds: ['primary', 'secondary', 'tertiary'] },
+  { type: 'betelNut', count: 2, where: 'pavement', out: 2.0, kinds: ['secondary', 'tertiary'], solid: [1.4, 1.4] },
+  { type: 'marketStall', count: 6, where: 'pavement', out: 1.4, kinds: ['tertiary', 'residential'], solid: [0.8, 0.8] },
+  { type: 'shavedIce', count: 2, where: 'pavement', out: 1.5, kinds: ['tertiary', 'residential'], solid: [0.8, 0.8] },
+  { type: 'clawMachine', count: 3, where: 'pavement', out: 1.5, kinds: ['tertiary', 'residential'], solid: [0.8, 0.8] },
+  { type: 'snitch', count: 5, where: 'pavement', out: 1.2, kinds: ['primary', 'secondary', 'tertiary'] },
+  { type: 'photographer', count: 2, where: 'pavement', out: 1.2, kinds: ['primary', 'secondary'] },
+  { type: 'recycling', count: 6, where: 'pavement', out: 0.9, kinds: ['tertiary', 'residential'] },
+  { type: 'dog', count: 6, where: 'kerb', inset: 0.7, kinds: ['residential', 'service', 'living_street'] },
+  { type: 'streetHog', count: 10, where: 'kerb', inset: 0.9, kinds: ['residential', 'service', 'living_street'] },
+  { type: 'acDrip', count: 10, where: 'kerb', inset: 0.9, kinds: ['residential', 'service', 'living_street', 'tertiary'] },
+  { type: 'pothole', count: 10, where: 'lane', kinds: ['secondary', 'tertiary', 'residential'] },
+  { type: 'manhole', count: 12, where: 'lane', kinds: ['primary', 'secondary', 'tertiary', 'residential'] }
+];
+
+// options: isRoad(x, z), isBuilding(x, z), blocked(x, z), avoid [{x, z}] (start, drop-offs, stop lines),
+// bounds, spacing (metres between events), clear (metres from avoid points).
+// Returns [{ type, x, z, rot, variant, solid? }]; rot is a heading (0 faces +z).
+export function placeStreetEvents(roads, { isRoad, isBuilding, avoid = [], blocked = null, bounds = null, spacing = 18, clear = 12, specs = STREET_EVENTS } = {}) {
+  const placed = [];
+  const free = (x, z, gap) => placed.every(e => Math.hypot(e.x - x, e.z - z) >= gap) && avoid.every(a => Math.hypot(a.x - x, a.z - z) >= clear);
+  const inside = (x, z) => !bounds || (x > bounds.minX + 25 && x < bounds.maxX - 25 && z > bounds.minZ + 25 && z < bounds.maxZ - 25);
+  specs.forEach((spec, k) => {
+    // Every candidate spot for this kind, in a fixed shuffled order.
+    const spots = [];
+    for (const road of roads) {
+      if (road.elevated || !spec.kinds.includes(road.kind) || road.w < (spec.minWidth || 0) || road.len < 40) continue;
+      for (let s = 14; s < road.len - 14; s += 11) {
+        for (const side of road.oneway && spec.where !== 'pavement' ? [1] : [1, -1]) {
+          spots.push({ road, s, side, order: hash2(Math.round(road.pts[0][0] + s * 7), Math.round(road.pts[0][1] - s * 3), 31 + k * 5 + (side > 0 ? 0 : 1)) });
+        }
+      }
+    }
+    spots.sort((a, b) => a.order - b.order);
+    let made = 0;
+    for (const { road, s, side, order } of spots) {
+      if (made >= spec.count) break;
+      const p = pointAt(road, s), half = road.w / 2;
+      // Right of travel is (-dz, dx); side -1 is the opposite direction's right.
+      const rx = -p.dz * side, rz = p.dx * side;
+      const off = spec.where === 'kerb' ? half - spec.inset : spec.where === 'pavement' ? half + spec.out : (order * 2 - 1) * Math.max(0, half - 1.2) * side;
+      const x = p.x + rx * off, z = p.z + rz * off;
+      if (!inside(x, z) || !free(x, z, spacing) || blocked?.(x, z)) continue; // blocked: trees and other street furniture
+      if (spec.where === 'pavement') {
+        // Needs real pavement: clear of the carriageway and of the building behind.
+        if (isRoad(x, z) || isBuilding(x, z) || isBuilding(x + rx * 1.0, z + rz * 1.0) || isRoad(x + rx * 1.0, z + rz * 1.0)) continue;
+      } else if (!isRoad(x, z) || isBuilding(x, z)) continue;
+      const travel = Math.atan2(p.dx * side, p.dz * side);
+      const rot = spec.where === 'pavement' && !['speedCamera', 'transformer'].includes(spec.type) ? Math.atan2(-rx, -rz) : travel;
+      const e = { type: spec.type, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, rot, variant: made };
+      if (spec.solid) {
+        // Axis-aligned box round the turned footprint (half width, half length).
+        const [hw, hl] = spec.solid, c = Math.abs(Math.cos(rot)), sn = Math.abs(Math.sin(rot));
+        e.solid = { hx: hw * c + hl * sn, hz: hw * sn + hl * c };
+      }
+      placed.push(e);
+      made++;
+    }
+  });
+  return placed;
+}
+
+// The old city's street-segment record for one placed event, so the same
+// spawning code builds it (see TrafficSystem.spawnSegmentEvents).
+export function eventSegment(e) {
+  const { x, z, rot, variant: v } = e;
+  switch (e.type) {
+    case 'alphard': return { hasAlphard: true, alphardX: x, alphardZ: z, alphardRot: rot };
+    case 'taxi': return { hasTaxi: true, taxiX: x, taxiZ: z, taxiRot: rot };
+    case 'truck': return { hasTruck: true, truckX: x, truckZ: z, truckRot: rot };
+    case 'busStop': return { hasBusStop: true, busStopX: x, busStopZ: z, face: rot - Math.PI / 2 };
+    case 'speedCamera': return { hasSpeedCamera: true, camX: x, camZ: z, camRot: rot };
+    case 'transformer': return { hasTransformerBox: true, transformerX: x, transformerZ: z, transformerRot: rot };
+    case 'betelNut': return { hasBetelNut: true, kioskX: x, kioskZ: z, face: rot };
+    case 'marketStall': return { hasMarketStall: true, stallX: x, stallZ: z, stallType: v % 3, face: rot };
+    case 'shavedIce': return { hasShavedIce: true, iceX: x, iceZ: z, face: rot };
+    case 'clawMachine': return { hasClawMachine: true, clawX: x, clawZ: z, face: rot };
+    case 'snitch': return { hasSnitch: true, snitchX: x, snitchZ: z, face: rot };
+    case 'photographer': return { hasPhotographer: true, photographerX: x, photographerZ: z, face: rot };
+    case 'recycling': return { hasRecyclingBin: true, recyclingX: x, recyclingZ: z, recyclingColor: [0xffd600, 0x2e7d32, 0x1565c0][v % 3], face: rot };
+    case 'dog': return { hasDog: true, dogX: x, dogZ: z };
+    case 'streetHog': return { hasStreetHog: true, hogX: x, hogZ: z, hogType: v % 3 };
+    case 'acDrip': return { hasAcDrip: true, acX: x, acZ: z };
+    case 'pothole': return { hasPothole: true, potholeX: x, potholeZ: z };
+    case 'manhole': return { hasManhole: true, manholeX: x, manholeZ: z, manholeType: ['taipower', 'water', 'sewer'][v % 3] };
+    default: return null;
+  }
+}
