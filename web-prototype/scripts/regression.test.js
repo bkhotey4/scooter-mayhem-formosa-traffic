@@ -6468,3 +6468,29 @@ test('temple troupes: generals and lion dance rebuilt as figures, moving parts k
   const size = new THREE.Box3().setFromObject(lion).getSize(new THREE.Vector3());
   assert.ok(size.x > 1.8 && size.y > 1.6, 'a two-person lion, not a mask on a stick');
 });
+
+test('the area map zooms in on short screens and keeps the rider in view', async () => {
+  const { mapZoom, mapFocus } = await import('../src/game/WorldMap.js');
+  assert.equal(mapZoom(768), 1);
+  assert.equal(mapZoom(342), 2.4);
+  const w = 640, h = 760, z = 2.4;
+  const visible = (f, p) => Math.abs(p[0] - f[0]) <= w / (2 * z) && Math.abs(p[1] - f[1]) <= h / (2 * z);
+  // close drop: both in view, centred between them
+  let f = mapFocus([320, 300], [340, 380], w, h, z);
+  assert.deepEqual(f, [330, 340]);
+  // far drop: the rider stays in view, the view leans towards the drop
+  f = mapFocus([320, 150], [330, 700], w, h, z);
+  assert.ok(visible(f, [320, 150]));
+  assert.ok(f[1] > 150);
+  // rider at the edge of the city: the view stays inside the map
+  f = mapFocus([10, 10], null, w, h, z);
+  assert.deepEqual(f, [w / (2 * z), h / (2 * z)]);
+  assert.ok(visible(f, [10, 10]));
+});
+
+test('map text is drawn larger when the canvas is shown smaller than its pixels', async () => {
+  const { mapTextScale } = await import('../src/game/WorldMap.js');
+  assert.equal(mapTextScale(760, 768), 1.25, 'capped so labels do not pile up');
+  assert.equal(mapTextScale(760, 1440), 1, 'never smaller than designed');
+  assert.ok(mapTextScale(760, 900) > 1.1 && mapTextScale(760, 900) < 1.25);
+});

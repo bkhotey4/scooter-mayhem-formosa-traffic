@@ -85,6 +85,21 @@ export class WorldMap {
     ctx.fillRect(0, 0, w, h);
 
     if (cityData.real) this.dialog.querySelector('#world-map-title').textContent = `${cityData.name}・${cityData.subtitle}`;
+    // A landscape phone shows the canvas about 230 px wide, where the whole-city view
+    // and its labels are unreadable. Zoom in on the rider and the current drop instead.
+    const zoom = mapZoom(typeof window !== 'undefined' ? window.innerHeight : 1000);
+    // On a desktop the 760 px canvas is shown at about three quarters of its size, which
+    // shrinks the 11 px labels. Draw the text a little larger to make up for it.
+    const textScale = zoom > 1 ? 1 : mapTextScale(h, typeof window !== 'undefined' ? window.innerHeight : 1200);
+    const F = spec => spec.replace(/(\d+)px/, (_, n) => `${Math.round(n * textScale)}px`);
+    ctx.save();
+    if (zoom > 1) {
+      const target = gameMode.state === 'DELIVERING' ? gameMode.currentTarget?.pos : null;
+      const [fx, fy] = mapFocus(point(controller.position.x, controller.position.z), target ? point(target.x, target.z) : null, w, h, zoom);
+      ctx.translate(w / 2, h / 2);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-fx, -fy);
+    }
     // Western Tamsui River (淡水河水岸藍色公路)
     if (!cityData.real) {
     const [riverX1, riverY1] = point(-261, -440);
@@ -93,7 +108,7 @@ export class WorldMap {
     ctx.fillRect(riverX1, riverY1, riverX2 - riverX1, riverY2 - riverY1);
     ctx.save();
     ctx.fillStyle = 'rgba(128, 222, 234, 0.35)';
-    ctx.font = '13px sans-serif';
+    ctx.font = F('13px sans-serif');
     ctx.textAlign = 'center';
     ctx.fillText([...`${countyPlaces(this.app.countySystem?.currentCounty?.id).river}藍色公路`].join(' '), (riverX1 + riverX2) / 2, h / 2);
     ctx.restore();
@@ -123,7 +138,7 @@ export class WorldMap {
     }
 
     // 4 District Badges & Region Labels (Expanded to 9 Major Districts)
-    ctx.font = 'bold 12px sans-serif';
+    ctx.font = F('bold 12px sans-serif');
     const countyId = this.app.countySystem?.currentCounty?.id || 'TAIPEI';
     const districtLabels = cityData.real ? [] : worldMapLabels(countyId);
     districtLabels.forEach(dl => {
@@ -134,12 +149,12 @@ export class WorldMap {
     });
 
     // North Compass
-    ctx.font = '16px sans-serif';
+    ctx.font = F('16px sans-serif');
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ede2c2';
     ctx.fillText('北 ↑', 20, 28);
     if (cityData.attribution) {
-      ctx.font = '11px sans-serif';
+      ctx.font = F('11px sans-serif');
       ctx.fillStyle = 'rgba(237, 226, 194, 0.75)';
       ctx.fillText(`地圖資料 ${cityData.attribution}`, 20, h - 12);
     }
@@ -172,7 +187,7 @@ export class WorldMap {
     }
 
     // 12 Exploration Landmarks
-    ctx.font = '11px sans-serif';
+    ctx.font = F('11px sans-serif');
     for (const p of cityData.landmarks) {
       const [x, y] = point(p.x, p.z);
       const isVisited = visited.has(p.id);
@@ -195,7 +210,7 @@ export class WorldMap {
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
-      ctx.font = 'bold 12px sans-serif';
+      ctx.font = F('bold 12px sans-serif');
       ctx.textAlign = 'left';
       ctx.fillStyle = '#ffd9a8';
       ctx.fillText(`🙏 土地公廟 ${shrines.count} / ${shrines.total}`, 20, 46);
@@ -208,11 +223,11 @@ export class WorldMap {
       ctx.strokeStyle = '#7fd6e0';
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.font = '12px sans-serif';
+      ctx.font = F('12px sans-serif');
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffffff';
       ctx.fillText(poi.icon, x, y + 4);
-      ctx.font = 'bold 11px sans-serif';
+      ctx.font = F('bold 11px sans-serif');
       ctx.fillStyle = '#9fe8f0';
       ctx.textAlign = 'right';
       ctx.fillText(poi.label, x - 13, y + 4);
@@ -221,7 +236,7 @@ export class WorldMap {
     // 大台北外環挑戰 checkpoints
     const race = this.app.ringRace;
     if (race) {
-      ctx.font = 'bold 11px sans-serif';
+      ctx.font = F('bold 11px sans-serif');
       ctx.textAlign = 'center';
       (this.app.ringCheckpoints || []).forEach((cp, i, all) => {
         if (i === all.length - 1) return; // finish = start
@@ -251,5 +266,38 @@ export class WorldMap {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+    ctx.restore(); // zoom
+    if (zoom > 1) {
+      ctx.font = `${Math.round(16 * zoom)}px sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ede2c2';
+      ctx.fillText('北 ↑', 20, 16 * zoom + 12);
+    }
   }
+}
+
+// How much larger map text is drawn so it reads at its intended size: the canvas is
+// `canvasHeight` px tall but CSS shows it no taller than 74% of the viewport.
+export function mapTextScale(canvasHeight, viewportHeight) {
+  return Math.min(1.25, Math.max(1, canvasHeight / (viewportHeight * 0.74)));
+}
+
+// Screens this short (landscape phones) get a close-up instead of the whole city.
+export function mapZoom(viewportHeight) {
+  return viewportHeight <= 500 ? 2.4 : 1;
+}
+
+// Canvas point the close-up is centred on: between the rider and the drop when both
+// fit, otherwise the rider with the view shifted towards the drop. Kept inside the map.
+export function mapFocus(player, target, w, h, zoom) {
+  let [fx, fy] = player;
+  if (target) {
+    const dx = target[0] - player[0], dy = target[1] - player[1];
+    const d = Math.hypot(dx, dy);
+    const reach = Math.min(w, h) / zoom * 0.4; // half-view minus a margin
+    const t = d <= reach * 2 ? 0.5 : (reach * 0.7) / d;
+    fx += dx * t; fy += dy * t;
+  }
+  const hw = w / (2 * zoom), hh = h / (2 * zoom);
+  return [Math.min(w - hw, Math.max(hw, fx)), Math.min(h - hh, Math.max(hh, fy))];
 }
