@@ -34,6 +34,15 @@ export function dayAmbience(hour) {
 }
 
 // Loudness of a passing vehicle by distance (metres): silent beyond 22 m, full at 3 m.
+// Raindrop ticks per second on the visor. Capped: past ~14 a second the ear
+// hears a texture, not single drops, and the rain bed already supplies that.
+export const RAIN_DROP_PANS = [-0.8, -0.3, 0.3, 0.8];
+export const RAIN_DROP_MAX_RATE = 14;
+export function rainDropRate(rain) {
+  if (!(rain > 0)) return 0;
+  return Math.min(RAIN_DROP_MAX_RATE, 22 * rain);
+}
+
 export function passByGain(dist) {
   if (!Number.isFinite(dist) || dist >= 22) return 0;
   const t = 1 - Math.max(0, dist - 3) / 19;
@@ -240,7 +249,7 @@ export class StreetAmbience {
 
     // Raindrops ticking on the helmet visor and raincoat.
     if (w.rain > 0 && listener.active !== false) {
-      this.dropAcc = (this.dropAcc || 0) + dt * 22 * w.rain;
+      this.dropAcc = (this.dropAcc || 0) + dt * rainDropRate(w.rain);
       while (this.dropAcc >= 1) {
         this.dropAcc -= 1;
         this.drop(now + Math.random() * 0.05);
@@ -320,13 +329,19 @@ export class StreetAmbience {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.04 + Math.random() * 0.05, t);
     g.gain.exponentialRampToValueAtTime(0.0005, t + 0.015);
-    let dest = this.out;
-    if (this.ctx.createStereoPanner) {
-      const p = this.ctx.createStereoPanner();
-      p.pan.value = Math.random() * 1.6 - 0.8;
-      p.connect(this.out);
-      dest = p;
+    // A few fixed pan positions are shared by every drop: a panner per drop
+    // was the largest source of node churn in heavy rain.
+    if (!this.dropPans) {
+      this.dropPans = this.ctx.createStereoPanner
+        ? RAIN_DROP_PANS.map((pan) => {
+          const p = this.ctx.createStereoPanner();
+          p.pan.value = pan;
+          p.connect(this.out);
+          return p;
+        })
+        : [this.out];
     }
+    const dest = this.dropPans[Math.floor(Math.random() * this.dropPans.length)];
     s.connect(f); f.connect(g); g.connect(dest);
     s.start(t, Math.random() * 2.5);
     s.stop(t + 0.02);

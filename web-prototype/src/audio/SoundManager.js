@@ -162,6 +162,26 @@ export function crashImpact(impact) {
   return Number.isFinite(impact) ? Math.max(0.35, Math.min(1.4, impact)) : 1;
 }
 
+// World bus level: silent under menus, a little lower while a voice line plays.
+export const SPEECH_WORLD_DUCK = 0.65;
+export function worldBusLevel(active, speechDucked) {
+  if (!active) return 0;
+  return speechDucked ? SPEECH_WORLD_DUCK : 1;
+}
+
+// Longest a spoken line can plausibly last; the duck is released after this even if
+// the browser never fires the utterance's end event.
+export function speechMaxSeconds(text) {
+  return Math.min(12, 2.5 + String(text || '').length * 0.35);
+}
+
+// True when the audio clock is stopped although the page is on screen.
+export const RESUME_GESTURES = ['pointerdown', 'touchend', 'keydown'];
+export function shouldResumeAudio(state, hidden) {
+  if (hidden) return false;
+  return state === 'suspended' || state === 'interrupted';
+}
+
 export class SoundManager {
   constructor() {
     this.ctx = null;
@@ -311,16 +331,40 @@ export class SoundManager {
       }
       this.bgm = new CityPopBGM(ctx, this.musicOut, this.whiteNoiseBuffer());
       this.bgm.setMood(moodForWeather(this.weatherId));
-      if (typeof document !== 'undefined' && document.addEventListener) {
-        document.addEventListener('visibilitychange', () => {
-          if (!this.ctx) return;
-          if (document.hidden) this.ctx.suspend?.();
-          else this.ctx.resume?.();
-        });
-      }
+      this.bindResume();
       this.initialized = true;
     } catch (e) {
       console.warn("Web Audio not supported or blocked", e);
+    }
+  }
+
+  // Phones stop the audio clock on their own: a call or Siri ("interrupted" on iOS),
+  // a locked screen, a tab switch, or a page restored from the back/forward cache.
+  // Resume whenever the page is visible again and on the next touch or key, because
+  // some browsers only allow resume() inside a user gesture.
+  resumeContext() {
+    const ctx = this.ctx;
+    if (!ctx) return false;
+    const hidden = typeof document !== 'undefined' && !!document.hidden;
+    if (!shouldResumeAudio(ctx.state, hidden)) return false;
+    try { ctx.resume?.()?.catch?.(() => {}); } catch (e) { /* retried on the next gesture */ }
+    return true;
+  }
+
+  bindResume() {
+    if (this._resumeBound || typeof document === 'undefined' || !document.addEventListener) return;
+    this._resumeBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) this.ctx.suspend?.()?.catch?.(() => {});
+      else this.resumeContext();
+    });
+    const wake = () => this.resumeContext();
+    const opts = { capture: true, passive: true };
+    for (const type of RESUME_GESTURES) document.addEventListener(type, wake, opts);
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('pageshow', wake);
+      window.addEventListener('focus', wake);
     }
   }
 
@@ -425,7 +469,7 @@ export class SoundManager {
     // Measured mix (offline render): at 50 km/h the soundtrack sat 12 dB under the engine and
     // was effectively buried; with these levels it rides about 6 dB under.
     set(this.musicBus, faderToGain(this.settings.music) * 4.2);
-    set(this.worldBus, this.worldActive ? 1 : 0.0);
+    set(this.worldBus, worldBusLevel(this.worldActive, this.speechDucked));
   }
 
   // Engine, skid and street ambience fade out under pause/shop/map screens.
@@ -434,7 +478,7 @@ export class SoundManager {
     this.worldActive = !!active;
     if (!this.ctx || !this.worldBus) return;
     const now = this.ctx.currentTime;
-    this.worldBus.gain.setTargetAtTime(this.worldActive ? 1 : 0, now, this.worldActive ? 0.12 : 0.06);
+    this.worldBus.gain.setTargetAtTime(worldBusLevel(this.worldActive, this.speechDucked), now, this.worldActive ? 0.12 : 0.06);
     this.musicMuffle?.frequency.setTargetAtTime(this.worldActive ? 18000 : 900, now, 0.15);
   }
 
@@ -2038,8 +2082,22 @@ export class SoundManager {
       utter.rate = opts.rate ?? 1.3;
       utter.pitch = opts.pitch ?? 1.1;
       utter.volume = Math.min(1, Math.sqrt(voiceVol));
-      utter.onstart = () => this.duckMusic(true);
-      utter.onend = utter.onerror = () => this.duckMusic(false);
+      // Only the newest line may release the duck (a cancelled line ends after the next one
+      // starts), and a timer releases it if the browser never reports the end.
+      this._utter = utter;
+      const release = () => {
+        if (this._utter !== utter) return;
+        this._utter = null;
+        clearTimeout(this._duckTimer);
+        this.duckMusic(false);
+      };
+      utter.onstart = () => {
+        if (this._utter !== utter) return;
+        this.duckMusic(true);
+        clearTimeout(this._duckTimer);
+        this._duckTimer = setTimeout(release, speechMaxSeconds(text) * 1000);
+      };
+      utter.onend = utter.onerror = release;
       this.lastSpeech = { text, at: nowMs, priority };
       synth.speak(utter);
     } catch (e) {
@@ -2064,6 +2122,9 @@ export class SoundManager {
   duckMusic(on) {
     if (!this.ctx || !this.musicDuck) return;
     this.musicDuck.gain.setTargetAtTime(on ? 0.45 : 1, this.ctx.currentTime, on ? 0.08 : 0.4);
+    // The engine and street bed sit in the same band as a voice: pull them down a little too.
+    this.speechDucked = !!on;
+    this.worldBus?.gain.setTargetAtTime(worldBusLevel(this.worldActive, on), this.ctx.currentTime, on ? 0.08 : 0.4);
   }
 
   playEggCrack() {
