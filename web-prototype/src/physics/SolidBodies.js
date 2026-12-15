@@ -7,10 +7,12 @@ import * as THREE from 'three';
 
 // TrafficSystem lists whose entries drive around. Hazards meant to be knocked
 // over (stalls, cones, bins), flat things (puddles, plates) and ramps the player
-// rides onto (the Taipower bucket truck) are left out on purpose.
+// rides onto (the Taipower bucket truck) are left out on purpose. So is the pink
+// Mazu palanquin: riders are meant to duck under it (鑽轎底) for a blessing, and it
+// marches down the rider's own lane 20 m from where every shift starts.
 export const VEHICLE_LISTS = [
   'grandmas', 'commuterScooters', 'postalScooters', 'tricycles', 'bapuTricycles',
-  'garbageTrucks', 'pinkSupercars', 'towTrucks', 'weddingCars', 'tourBuses', 'cementMixers'
+  'garbageTrucks', 'towTrucks', 'weddingCars', 'tourBuses', 'cementMixers'
 ];
 const PEOPLE_LISTS = ['pedestrians', 'photographers', 'snitches'];
 const PERSON_RADIUS = 0.32;
