@@ -148,3 +148,35 @@ test('Audio pass 11: real-street traffic and signals are heard', async () => {
   assert.equal(back[0].timer, Infinity);
   assert.deepEqual(signalsForRider(null, { x: 0, z: 0 }), []);
 });
+
+test('Audio pass 12: viewing-deck sound starts and stops cleanly', async () => {
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  // Safe before audio has started (menus, tests, muted players).
+  const idle = new SoundManager();
+  idle.startDeck(3);
+  idle.stopDeck();
+  assert.equal(idle.deckVoice, undefined);
+
+  // With a (fake) audio context: one voice at a time, everything is told to stop on the way down.
+  const stopped = [];
+  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+  const node = kind => ({ kind, gain: param(), frequency: param(), Q: param(), connect() {}, start() {}, stop(t) { stopped.push(kind); } });
+  const s = new SoundManager();
+  s.initialized = true;
+  s.muted = false;
+  s.ctx = { currentTime: 10, sampleRate: 8000, createGain: () => node('gain'), createOscillator: () => node('osc'), createBiquadFilter: () => node('filter'),
+    createBufferSource: () => node('noise'), createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n) }) };
+  s.sfxBus = node('bus');
+  s.playTone = () => {};
+  s.startDeck(3);
+  const first = s.deckVoice;
+  assert.ok(first && first.nodes.length >= 6, 'motor, ding, wind and city voices');
+  s.startDeck(3);
+  assert.notEqual(s.deckVoice, first, 'restarting replaces the old voice');
+  assert.ok(stopped.length >= first.nodes.length, 'old voice was stopped');
+  stopped.length = 0;
+  s.stopDeck();
+  assert.equal(s.deckVoice, null);
+  assert.ok(stopped.includes('noise') && stopped.includes('osc'));
+  s.stopDeck(); // second call is a no-op
+});
