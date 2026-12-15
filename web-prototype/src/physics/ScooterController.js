@@ -1204,12 +1204,14 @@ export class ScooterController {
     const normalDot = (forward.x * nx + forward.z * nz) * Math.sign(this.speed);
     if (normalDot < -0.65 && Math.abs(this.speed) > 5) {
       if (Math.abs(this.speed) > 13 && !soft) {
+        const impact = Math.abs(this.speed) / 16;
         this.triggerCrash(12);
-        this.sound?.playCrash();
+        this.sound?.playCrash(impact);
         this.sound?.speak('碰！撞牆啦！');
       } else {
+        // Stopped dead at low speed: a bump, not a wreck.
+        this.sound?.playCrash(Math.abs(this.speed) / 16);
         this.speed = 0;
-        this.sound?.playCrash();
       }
       this.bumpJolt = 0.45;
     } else if (normalDot < -0.01 && Math.abs(this.speed) > 2) {
@@ -1283,9 +1285,11 @@ export class ScooterController {
     this.collisionCooldown = 1.6;
     this.crashTimer = 0;
     const force = knockbackForce * (this.crashResistance || 1.0);
+    // How hard it sounds: the rider's own speed, or how hard whatever hit them shoves.
+    const impact = Math.max(Math.abs(this.speed) / 16, knockbackForce / 17.5);
     this.speed = -force * 0.3; // bounce back
     this.rollAngle = (Math.random() > 0.5 ? 1 : -1) * (1.2 * (this.crashResistance || 1.0)); // fall sideways
-    this.sound?.playCrash();
+    this.sound?.playCrash(impact);
     this.sound?.speak(Math.random() > 0.5 ? '幹！開車不看路喔！' : '看三小啦！');
   }
 

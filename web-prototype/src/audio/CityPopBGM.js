@@ -31,6 +31,45 @@ const PROGRESSION = [
   { root: 43, chord: [50, 53, 55, 58] },
   { root: 36, chord: [48, 53, 55, 58] }
 ];
+// Bridge: Gm7 - C7 - Am7 - Dm7, then Gm7 - C7 - Fmaj7 - C7sus (two bars each, 16 bars).
+const BRIDGE = [
+  { root: 43, chord: [50, 53, 55, 58] },
+  { root: 36, chord: [48, 52, 55, 58] },
+  { root: 45, chord: [48, 52, 55, 57] },
+  { root: 38, chord: [50, 53, 57, 60] },
+  { root: 43, chord: [50, 53, 55, 58] },
+  { root: 36, chord: [48, 52, 55, 58] },
+  { root: 41, chord: [53, 57, 60, 64] },
+  { root: 36, chord: [48, 53, 55, 58] }
+];
+// Song form in 16-bar blocks: verse, verse with the hook, bridge, last verse with the
+// hook doubled by a bell. 64 bars is about two and a half minutes before it repeats.
+export const SONG_FORM = [
+  { name: 'A', hook: false },
+  { name: 'A', hook: true },
+  { name: 'B', hook: true },
+  { name: 'A', hook: true, bell: true }
+];
+export const SONG_BARS = SONG_FORM.length * 16;
+
+// Where a bar sits in the song: which block, which chord, and whether it is the quiet
+// first half of the bridge or the last bar of an 8-bar phrase (drum fill).
+export function songSection(bar) {
+  const b = ((Math.floor(bar) % SONG_BARS) + SONG_BARS) % SONG_BARS;
+  const block = Math.floor(b / 16);
+  const inBlock = b % 16;
+  const form = SONG_FORM[block];
+  return {
+    ...form,
+    block,
+    inBlock,
+    chordIndex: Math.floor(inBlock / 2),
+    breakdown: form.name === 'B' && inBlock < 8,
+    fill: inBlock % 8 === 7,
+    downbeat: inBlock === 0
+  };
+}
+
 // Syncopated bass pattern over one bar (8 eighths): semitone offset or null.
 const BASS = [0, null, 12, 0, null, 7, 12, 10];
 // Driving octave bass for pursuits.
@@ -41,6 +80,11 @@ const STABS = [0, 3, 6];
 const HOOK = [
   [0, 72], [2, 74], [3, 77], [6, 74], [8, 72], [11, 69], [12, 72],
   [16, 77], [18, 76], [19, 74], [22, 72], [24, 74], [27, 72], [28, 69]
+];
+// Bridge melody: higher and more sustained, same pentatonic so it sits on every bridge chord.
+const HOOK_B = [
+  [0, 81], [3, 79], [4, 77], [10, 74], [12, 77], [14, 79],
+  [16, 81], [19, 84], [20, 81], [26, 79], [28, 77], [30, 74]
 ];
 
 export class CityPopBGM {
@@ -58,7 +102,10 @@ export class CityPopBGM {
   }
 
   setIntensity(level) {
-    this.intensity = Math.max(0, Math.min(3, level | 0));
+    const next = Math.max(0, Math.min(3, level | 0));
+    // Stepping up (order accepted, clock running out, police) lands on a cymbal at the next bar.
+    if (next > this.intensity && this.playing) this.accent = true;
+    this.intensity = next;
   }
 
   setMood(mood) {
@@ -105,36 +152,57 @@ export class CityPopBGM {
     const bar = Math.floor(step / 8);
     const lvl = this.intensity;
     const mood = MOOD[this.mood];
+    const song = songSection(bar);
     // Pursuits stay on a tense two-chord vamp (Dm7 / C) instead of the full progression.
     const section = lvl === 3
       ? PROGRESSION[(Math.floor(bar / 2) % 2) ? 3 : 2]
-      : PROGRESSION[Math.floor(bar / 2) % PROGRESSION.length];
-    const loopBar = bar % 32;
+      : (song.name === 'B' ? BRIDGE : PROGRESSION)[song.chordIndex];
     const swing = barStep % 2 === 1 ? STEP * (lvl >= 2 ? 0.04 : mood.swing) : 0;
     const tt = t + swing;
+    // The first half of the bridge thins out so the last verse lands harder.
+    const quiet = song.breakdown && lvl === 1;
+    const fill = song.fill && lvl >= 1 && lvl < 3 && barStep >= 6;
+
+    if (barStep === 0 && ((song.downbeat && lvl >= 1 && step > 0) || this.accent)) {
+      this.crash(t);
+      this.accent = false;
+    }
 
     // Drums: cruising drops the snare to a rim-light backbeat on 2 only.
-    if (barStep === 0 || barStep === 4 || (lvl === 3 && barStep % 2 === 0)) this.kick(t);
-    if ((barStep === 2 && lvl > 0) || barStep === 6) this.snare(t, lvl === 0 ? 0.6 : 1);
+    if (barStep === 0 || (barStep === 4 && !quiet) || (lvl === 3 && barStep % 2 === 0)) this.kick(t);
+    if (fill) {
+      // Phrase-end fill: four sixteenths walking down the toms.
+      const k = (barStep - 6) * 2;
+      this.tom(t, 190 - k * 22, 0.11);
+      this.tom(t + STEP * 0.5, 190 - (k + 1) * 22, 0.09);
+    } else if ((barStep === 2 && lvl > 0 && !quiet) || barStep === 6) {
+      this.snare(t, lvl === 0 || quiet ? 0.6 : 1);
+    }
     this.hat(tt, (barStep % 2 === 0 ? 0.022 : 0.012) * mood.hat);
     if (lvl >= 2) this.hat(tt + STEP * 0.5, 0.01 * mood.hat); // sixteenth hats when the clock is short
-    else if (barStep === 7 && bar % 4 === 3) this.hat(tt + STEP * 0.5, 0.012 * mood.hat);
+    else if (barStep === 7 && bar % 4 === 3 && !fill) this.hat(tt + STEP * 0.5, 0.012 * mood.hat);
 
     // Bass
     const b = (lvl === 3 ? BASS_CHASE : BASS)[barStep];
-    if (b !== null) this.bass(midi(section.root + b), tt, STEP * (barStep === 0 && lvl < 3 ? 1.6 : 0.85));
+    if (b !== null && !(quiet && barStep % 4 !== 0)) {
+      this.bass(midi(section.root + b), tt, STEP * (quiet ? 3 : barStep === 0 && lvl < 3 ? 1.6 : 0.85));
+    }
 
-    // Electric-piano stabs (sustained pads while cruising)
-    if (lvl === 0) {
+    // Electric-piano stabs (sustained pads while cruising and in the quiet half of the bridge)
+    if (lvl === 0 || quiet) {
       if (barStep === 0) this.keys(section.chord, tt, STEP * 7, mood.keysCut);
     } else if (STABS.includes(barStep)) {
       this.keys(section.chord, tt, barStep === 0 ? 0.55 : 0.28, mood.keysCut + (lvl >= 2 ? 800 : 0));
     }
 
-    // Hook: second half of the loop normally, every bar when time is short; none in pursuits.
-    if (lvl !== 3 && (loopBar >= 16 || lvl === 2)) {
-      const idx = (loopBar % 4) * 8 + barStep;
-      for (const [pos, note] of HOOK) if (pos === idx) this.lead(midi(note), tt, STEP * 1.6);
+    // Hook: on the blocks that carry it, or every bar when time is short; none in pursuits.
+    if (lvl !== 3 && (song.hook || lvl === 2)) {
+      const idx = (song.inBlock % 4) * 8 + barStep;
+      for (const [pos, note] of (song.name === 'B' ? HOOK_B : HOOK)) {
+        if (pos !== idx) continue;
+        this.lead(midi(note), tt, STEP * (song.name === 'B' ? 2.4 : 1.6));
+        if (song.bell) this.bell(midi(note + 12), tt, STEP * 2);
+      }
     }
     // Pursuit: a pulsing high alarm stab on the off-beats.
     if (lvl === 3 && (barStep === 3 || barStep === 7)) this.lead(midi(section.root + 36), tt, STEP * 0.6);
@@ -181,6 +249,39 @@ export class CityPopBGM {
     this.env(g, t, 0.07, 0.002, 0.09);
     o.connect(g); g.connect(this.dest);
     o.start(t); o.stop(t + 0.12);
+  }
+
+  tom(t, freq, peak) {
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq * 1.5, t);
+    o.frequency.exponentialRampToValueAtTime(freq, t + 0.06);
+    this.env(g, t, peak, 0.003, 0.16);
+    o.connect(g); g.connect(this.dest);
+    o.start(t); o.stop(t + 0.2);
+    this.noiseHit(t, 'bandpass', 1200, peak * 0.25, 0.05, 0.7);
+  }
+
+  crash(t) {
+    this.noiseHit(t, 'highpass', 5200, 0.045, 0.9, 0.5);
+    this.noiseHit(t, 'bandpass', 3400, 0.03, 0.35, 0.6);
+  }
+
+  // Soft glassy double of the melody for the last verse.
+  bell(freq, t, dur) {
+    const g = this.ctx.createGain();
+    this.env(g, t, 0.022, 0.004, dur);
+    g.connect(this.dest);
+    [1, 3.01].forEach((r, k) => {
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq * r;
+      const og = this.ctx.createGain();
+      og.gain.value = k ? 0.3 : 1;
+      o.connect(og); og.connect(g);
+      o.start(t); o.stop(t + dur + 0.05);
+    });
   }
 
   hat(t, peak) {

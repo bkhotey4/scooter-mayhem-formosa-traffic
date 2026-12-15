@@ -99,6 +99,16 @@ export const STORY_CALLS = {
       `表弟，${p.town}已經沒人追得上你了。`,
       `${p.region}外環有一圈計時賽，起點在${p.ring}，去把紀錄刷下來，讓全${p.city}都知道你！`
     ]
+  }),
+  // Ending: the ring lap is done. Ah-Qiang grabs the phone, so a line can
+  // name its own speaker ({ who, text }) instead of Ming.
+  ch6_legend: p => ({
+    objective: '',
+    call: [
+      `外環跑完了？！全${p.city}的外送群組都在傳你的影片！`,
+      { who: `${p.pass}過彎王阿強`, text: '喂，電話借我講一下。菜鳥……不對，老大。下次跑外環，我們車隊跟你一起跑。' },
+      `聽到沒？從今天起你就是${p.region}車神。車行招牌要換成你的照片了，這 $2000 是簽名費！`
+    ]
   })
 };
 
@@ -203,8 +213,36 @@ export const MING_REACTIONS = p => ({
   one_star: '客人給一星？貨要顧好啦，過彎跟壓坑都慢一點。',
   cargo_fail: '貨壞了沒差啦，表哥以前也摔過，再接一單！',
   orders_10: `十單了！今天油錢穩了，收工來${p.town}車行吃宵夜。`,
-  orders_25: `二十五單？！${p.town}的阿伯阿姨都認得你的車了。`
+  orders_25: `二十五單？！${p.town}的阿伯阿姨都認得你的車了。`,
+  // First time the weather turns during a session.
+  rain: '下雨了！雨衣在車廂裡。煞車提早按，斑馬線跟水溝蓋不要壓。',
+  typhoon: `颱風天還在跑？！注意招牌跟路樹，真的不行就回${p.town}車行躲一下。`,
+  night: '半夜單價比較高，但是酒駕的也多，綠燈也要多看一眼再過。',
+  // Before the story race, Ah-Qiang himself calls after a 搶單 order: the
+  // player hears the rival before Ming names him.
+  qiang_taunt_win: { who: '陌生來電', text: `喂，你就是阿明的表弟？我的人說單被你搶了。${p.town}這條街是誰的，你很快就會知道。` },
+  qiang_taunt_lost: { who: '陌生來電', text: `哈，聽說你的單被我的人送走了？在${p.town}跑外送，先打聽一下過彎王是誰啦。` }
 });
+
+// Ming's text when a saved story is picked up again in a new session.
+export const RESUME_LINE = objective => (objective
+  ? `表弟，回來啦！上次講到哪……對，${objective}。`
+  : '表弟，回來啦！今天也衝一波！');
+
+// Ah-Qiang's call that follows Ming's text about a 搶單 order (pre-race only).
+export function tauntFor(reaction, raceDone) {
+  if (raceDone) return null;
+  return { rival_win: 'qiang_taunt_win', rival_lost: 'qiang_taunt_lost' }[reaction] || null;
+}
+
+// Which one-off weather text fits a TimeWeatherSystem mode.
+export function weatherReaction(mode) {
+  if (!mode) return null;
+  if (mode.typhoon) return 'typhoon';
+  if (mode.rain) return 'rain';
+  if (mode.night) return 'night';
+  return null;
+}
 
 // Which reaction (if any) an order result or a failed order earns.
 export function reactionFor(event, s) {
@@ -226,6 +264,16 @@ export const REMATCH_REWARD = 800;
 export function rematchClock(round) {
   return Math.max(34, 50 - round * 4);
 }
+// Where Ah-Qiang is during the race. He rides the clock: he leaves his corner,
+// holds the northbound lane and reaches the finish exactly as time runs out,
+// so being ahead of him on the road means being ahead of the clock.
+export function racePacerPos(start, target, frac) {
+  const t = Math.min(1, Math.max(0, frac));
+  const lane = target.x + 3;
+  const merge = Math.min(1, t / 0.06); // pulls out of his corner in the first few seconds
+  return { x: start.x + (lane - start.x) * merge, z: start.z + (target.z - start.z) * t };
+}
+
 export const REMATCH = (p, round) => {
   const secs = rematchClock(round);
   const wins = ['……又輸了？我回去調一下化油器。', '你到底是人還是機車？', '好啦好啦，你是老大，我服了。下次再來！'];
@@ -273,3 +321,53 @@ export const COUNTY_TIPS = {
   YILAN: '宜蘭路邊都是拍照的，過彎壓漂亮一點，說不定會上粉專。',
   HUALIEN: '花蓮路長車少，砂石車很多，跟它保持距離啦。'
 };
+
+// Lines said while a quest run is under way, so the ride isn't silent between
+// the briefing and the finish: one about halfway, one near the end, and one
+// if the clock is nearly out. `again` is the set for rematches / repeat runs.
+export const RUN_CHATTER = {
+  ming_tea: p => ({
+    speaker: '表哥阿明（電話）',
+    mid: `過${p.roads.crossC}了沒？客人已經站在樓下等了！`,
+    near: `${p.roads.crossS}路口就在前面，茶葉箱不要摔到喔！`,
+    hurry: '剩沒幾秒了！油門催下去啦表弟！'
+  }),
+  xiaomei_betelnut: () => ({
+    speaker: '檳榔西施小美（LINE）',
+    mid: '騎到哪了～阿國師一直在問他的檳榔。',
+    near: '前面就是阿明車行了，招牌很大不會錯過～',
+    hurry: '快一點啦～阿國師餓到在啃扳手了！',
+    again: {
+      mid: '袋子不要晃太大力喔～',
+      near: '快到了齁？幫我跟車行的人說聲辛苦了～',
+      hurry: '再不到冰塊都要融光了啦～'
+    }
+  }),
+  strong_race: p => ({
+    mid: `過了${p.roads.crossC}又怎樣，後面還有${p.roads.crossN}！`,
+    near: `可惡……${p.roads.northGate}就在前面了！`,
+    hurry: '時間快到了！大腸包小腸我要加蒜喔！',
+    again: {
+      mid: '這次我換了新輪胎，你甩不掉我的！',
+      near: '不可能……怎麼又被你拉開了！',
+      hurry: '哈哈，快沒時間了，洗車的水桶我幫你準備好了！'
+    }
+  })
+};
+
+// Which line is due: progress is 0..1 of the way there, `said` the stages
+// already spoken on this run. A late runner gets the hurry line instead of
+// the halfway one, never both on top of each other.
+export function runChatterStage(progress, secsLeft, said) {
+  if (secsLeft <= 12 && progress < 0.8) return said.has('hurry') ? null : 'hurry';
+  if (progress >= 0.75) return said.has('near') ? null : 'near';
+  if (progress >= 0.45 && !said.has('mid') && !said.has('hurry')) return 'mid';
+  return null;
+}
+
+export function runChatterLine(quest, places, stage) {
+  const c = RUN_CHATTER[quest.id]?.(places);
+  if (!c) return null;
+  const set = quest.rematchRound && c.again ? c.again : c;
+  return set[stage] ? { speaker: c.speaker || quest.npcName, text: set[stage] } : null;
+}

@@ -634,7 +634,78 @@ test('story director rings Ming after the first order and walks the quest chain,
   assert.equal(calls.length, 3, 'epilogue waits for a couple more orders after the finale');
   gameMode.ordersCompleted = 3; tick();
   assert.deepEqual(calls.at(-1), 'ch5_ring');
-  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch5_ring');
+  // Ending: one finished ring lap closes the story.
+  tick();
+  assert.equal(calls.length, 4, 'the ending waits for a ring lap');
+  story.ringRace = { laps: 1 };
+  tick();
+  assert.deepEqual(calls.at(-1), 'ch6_legend');
+  assert.equal(STORY_CHAPTERS.at(-1).id, 'ch6_legend');
+  tick();
+  assert.equal(calls.length, 5, 'nothing rings after the ending');
+});
+
+test('a ring lap ridden before the epilogue skips straight to the ending', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
+  const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 4 };
+  const said = [];
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: { say: (who, text) => said.push([who, text]) }, sound: null });
+  story.tippedCounties = new Set(['TAIPEI']);
+  story.ringRace = { laps: 1 };
+  story.wait = () => Promise.resolve();
+  story.update(0.1, new THREE.Vector3());
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(story.chapterIdx, 4, 'finale rang');
+  gameMode.ordersCompleted = 5; story.callCooldown = 0;
+  story.update(0.1, new THREE.Vector3());
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(story.chapterIdx, 6, 'the ring call is skipped, the ending rings');
+  assert.equal(gameMode.totalEarnings, 3000);
+  assert.ok(said.some(([who]) => who.includes('阿強')), 'Ah-Qiang takes the phone in the ending');
+});
+
+test('quest runs talk on the way: halfway, near the end, or when late', async () => {
+  const { runChatterStage, runChatterLine, RUN_CHATTER } = await import('../src/game/StoryScript.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const said = new Set();
+  assert.equal(runChatterStage(0.2, 40, said), null);
+  assert.equal(runChatterStage(0.5, 30, said), 'mid'); said.add('mid');
+  assert.equal(runChatterStage(0.6, 25, said), null, 'each stage once');
+  assert.equal(runChatterStage(0.8, 20, said), 'near');
+  assert.equal(runChatterStage(0.3, 10, new Set()), 'hurry');
+  assert.equal(runChatterStage(0.5, 10, new Set(['hurry'])), null, 'no halfway line on top of the hurry line');
+  const p = storyPlaces('HUALIEN');
+  const race = { id: 'strong_race', npcName: '阿強' };
+  assert.equal(runChatterLine(race, p, 'mid').speaker, '阿強');
+  assert.notEqual(runChatterLine({ ...race, rematchRound: 1 }, p, 'mid').text, runChatterLine(race, p, 'mid').text);
+  assert.equal(runChatterLine({ id: 'ming_tea', rematchRound: 0 }, p, 'near').speaker, '表哥阿明（電話）');
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const text = JSON.stringify(Object.values(RUN_CHATTER).map(f => f(storyPlaces(id))));
+    assert.doesNotMatch(text, /西門町|台北|重慶南路|北門圓環|undefined/);
+  }
+});
+
+test('Ming texts once when the weather turns, after the first order', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { MING_REACTIONS, weatherReaction } = await import('../src/game/StoryScript.js');
+  assert.equal(weatherReaction({ id: 'DUSK' }), null);
+  assert.equal(weatherReaction({ night: true, rain: true, typhoon: true }), 'typhoon');
+  const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 0 };
+  const said = [];
+  const story = new StoryDirector({ sandbox: { quests: [], prologueActive: false }, gameMode, tutorial: { say: (who, text) => said.push(text) }, sound: null });
+  story.chapterIdx = 99;
+  story.tippedCounties = new Set(['TAIPEI']);
+  let mode = { night: true, rain: true };
+  story.weather = () => mode;
+  story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 0, 'quiet before the first order');
+  gameMode.ordersCompleted = 1;
+  story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [MING_REACTIONS(story.places).rain]);
+  mode = { night: true }; story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  mode = { night: true, rain: true }; story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [MING_REACTIONS(story.places).rain, MING_REACTIONS(story.places).night], 'rain is not repeated');
 });
 
 test('story script speaks every county\'s own place names', async () => {
@@ -694,7 +765,16 @@ test('Ming texts once about how the shift is going, between rides', async () => 
   gameMode.lastOrder = { stars: 5, orderType: 'rival', at: 4 };
   story.callCooldown = 0;
   story.update(0.1, new THREE.Vector3());
-  assert.equal(said.length, 1, 'each reaction plays once');
+  assert.deepEqual(said.at(-1), ['陌生來電', MING_REACTIONS(story.places).qiang_taunt_win.text], 'Ah-Qiang calls about it before the race');
+  story.callCooldown = 0;
+  story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 2, 'each reaction plays once');
+  quests[2].completed = true;
+  gameMode.lastFail = { reason: RIVAL_LINES.lost };
+  story.update(0.1, new THREE.Vector3());
+  story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  story.callCooldown = 0; story.update(0.1, new THREE.Vector3());
+  assert.equal(said.length, 3, 'no taunt call once he has been beaten');
 });
 
 test('Ah-Qiang offers rematches on a shorter clock after the story race', async () => {
@@ -4409,6 +4489,221 @@ test('pause menu puts resume first and keeps key help folded', () => {
   assert.ok(box.indexOf('btn-resume') < box.indexOf('pause-quick'), 'resume comes before settings');
   assert.match(box, /<details class="pause-help-details">/);
   assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
+});
+
+test('the story is saved and picked up again in a new session', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { RESUME_LINE } = await import('../src/game/StoryScript.js');
+  const data = new Map();
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  const mkQuests = () => ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: false, pos: new THREE.Vector3() }));
+  const mk = (quests, gameMode, said = []) => {
+    const applied = [];
+    const story = new StoryDirector({ sandbox: { quests, prologueActive: false, applyRematch: q => applied.push(q.id) }, gameMode, tutorial: { say: (who, text) => said.push(text) }, sound: null, storage });
+    story.startCall = ch => { story.activeObjective = ch.questId ? ch : null; };
+    return { story, applied };
+  };
+  const q1 = mkQuests();
+  const a = mk(q1, { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 1 }).story;
+  a.update(1, new THREE.Vector3()); // ch1 rings
+  q1[0].completed = true; a.update(1, new THREE.Vector3()); // ch2 rings
+  q1[1].completed = true; q1[1].rematchRound = 2;
+  a.update(1, new THREE.Vector3()); // ch3 rings
+  a.update(1, new THREE.Vector3());
+  assert.equal(a.chapterIdx, 3);
+
+  const q2 = mkQuests(), said = [];
+  const { story: b, applied } = mk(q2, { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 0 }, said);
+  assert.equal(b.chapterIdx, 3, 'chapter carried over');
+  assert.deepEqual(q2.map(q => q.completed), [true, true, false]);
+  assert.equal(q2[1].rematchRound, 2);
+  assert.deepEqual(applied, ['xiaomei_betelnut'], 'repeat runs are set up again');
+  assert.equal(b.activeObjective?.id, 'ch3_race', 'the open objective is back without replaying the call');
+  b.update(0.1, new THREE.Vector3());
+  assert.deepEqual(said, [RESUME_LINE(b.script(b.activeObjective).objective)], 'Ming says where things stand, once');
+
+  b.resetProgress();
+  assert.equal(mk(mkQuests(), { state: 'DELIVERING', ordersCompleted: 0 }).story.chapterIdx, 0);
+  data.set('formosa.story.v1', '{broken');
+  assert.equal(mk(mkQuests(), { state: 'DELIVERING', ordersCompleted: 0 }).story.chapterIdx, 0, 'a broken save starts over');
+});
+
+test('Ah-Qiang rides the race clock up the northbound lane', async () => {
+  const { racePacerPos } = await import('../src/game/StoryScript.js');
+  const start = { x: 6.5, z: 110 }, target = { x: 0, z: -212 };
+  assert.deepEqual(racePacerPos(start, target, 0), { x: 6.5, z: 110 });
+  const mid = racePacerPos(start, target, 0.5);
+  assert.equal(mid.x, 3);
+  assert.equal(mid.z, -51);
+  assert.deepEqual(racePacerPos(start, target, 1.4), { x: 3, z: -212 }, 'he waits at the finish');
+});
+
+test('Ah-Qiang swerves around traffic, pauses at a red, and gets back on the clock', async () => {
+  const { createPacer, stepPacer } = await import('../src/game/RacePacer.js');
+  const start = { x: 6.5, z: 110 }, finishZ = -212, limit = 50, base = (110 - finishZ) / limit;
+  const run = (blockers, signals, until = limit) => {
+    const p = createPacer(start);
+    const log = { minGap: Infinity, stops: 0, lanes: new Set() };
+    let wasStopped = false;
+    for (let t = 0; t < until; t += 1 / 60) {
+      const clockZ = start.z + (finishZ - start.z) * Math.min(1, t / limit);
+      stepPacer(p, 1 / 60, { clockZ, finishZ, base, blockers, signals });
+      for (const b of blockers) if (Math.abs(b.z - p.z) < 2.2) log.minGap = Math.min(log.minGap, Math.abs(b.x - p.x));
+      if (p.stopped && !wasStopped) log.stops++;
+      wasStopped = p.stopped;
+      log.lanes.add(p.lane);
+    }
+    return { p, log };
+  };
+  const clear = run([], []);
+  assert.ok(Math.abs(clear.p.z - finishZ) < 1, 'on an empty road he arrives with the clock');
+  assert.equal(clear.p.x, 3);
+
+  const parked = run([{ x: 3, z: 40 }, { x: 3.4, z: -120 }], []);
+  assert.ok(parked.log.minGap > 1.5, `passes beside parked cars, not through them (${parked.log.minGap})`);
+  assert.ok(parked.log.lanes.size > 1);
+  assert.equal(parked.p.lane, 3, 'returns to his lane');
+
+  const red = run([], [{ z: 90, state: 'RED' }, { z: 0, state: 'GREEN' }, { z: -90, state: 'YELLOW' }]);
+  assert.equal(red.log.stops, 2, 'stops to look at the red and the yellow, not at the green');
+  assert.ok(Math.abs(red.p.z - finishZ) < 2, 'and still makes the clock');
+
+  const jam = run([-3.2, -1.2, 1.1, 3, 4.9].map(x => ({ x, z: 60 })), [], 9);
+  assert.ok(jam.p.z > 62, 'waits behind a wall of cars while he can afford to');
+});
+
+test('restarting the story clears the save, the chapters and the quests', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const data = new Map();
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  let reset = 0;
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
+  const sandbox = { quests, prologueActive: false, resetQuests: () => { reset++; quests.forEach(q => { q.completed = false; }); } };
+  const story = new StoryDirector({ sandbox, gameMode: { state: 'SUMMARY', ordersCompleted: 5 }, tutorial: null, sound: null, storage });
+  story.chapterIdx = 4; story.ordersAtFinale = 3; story.said = new Set(['rain']);
+  story.update(1, new THREE.Vector3());
+  assert.ok(data.has('formosa.story.v1'));
+  story.restart();
+  assert.equal(reset, 1);
+  assert.equal(story.chapterIdx, 0);
+  assert.equal(story.said.size, 0);
+  assert.equal(data.has('formosa.story.v1'), false);
+  assert.equal(new StoryDirector({ sandbox, gameMode: { state: 'SUMMARY', ordersCompleted: 0 }, tutorial: null, sound: null, storage }).chapterIdx, 0);
+});
+
+test('Audio pass 6: traffic voices, song form and crash strength', async () => {
+  const { nearbyVehicles, assignVoiceSlots, TRAFFIC_TIMBRE, TRAFFIC_VOICES } = await import('../src/audio/Ambience.js');
+  const { songSection, SONG_BARS, CityPopBGM } = await import('../src/audio/CityPopBGM.js');
+  const { crashImpact } = await import('../src/audio/SoundManager.js');
+
+  // The three closest vehicles are heard, nearest first, each with its own kind.
+  const car = (x, z, extra = {}) => ({ mesh: { position: { x, z }, visible: true }, ...extra });
+  const bus = car(6, 0);
+  const scooter = car(0, 3);
+  const traffic = {
+    tourBuses: [bus],
+    commuterScooters: [scooter, car(0, 15), car(0, 18), car(0, 2, { crashed: true })],
+    weddingCars: [car(-9, 0), car(0, 80), car(NaN, 1)]
+  };
+  const outer = { kinds: [
+    { spec: { radius: 0.6 }, items: [{ lane: { vertical: true, fixed: 1, dir: 1 }, s: 4 }, { lane: null, s: 0 }] },
+    { spec: { radius: 1.2 }, items: [{ lane: { vertical: false, fixed: 60, dir: 1 }, s: 0 }] }
+  ] };
+  const near = nearbyVehicles(traffic, { x: 0, z: 0 }, 0, ['tourBuses', 'commuterScooters', 'weddingCars'], outer);
+  assert.equal(near.length, TRAFFIC_VOICES);
+  assert.deepEqual(near.map(v => v.kind), ['scooter', 'scooter', 'heavy']);
+  assert.equal(near[0].ref, scooter, 'crashed scooter at 2 m is skipped, the one at 3 m is nearest');
+  assert.equal(near[1].ref, outer.kinds[0].items[0], 'outer-district scooters are heard too');
+  assert.ok(near[2].ref === bus && near[2].side < -0.9 && near[2].heavy, 'bus at +X pans left');
+  assert.deepEqual(nearbyVehicles(traffic, { x: 500, z: 500 }, 0, ['tourBuses'], outer), []);
+  for (const v of near) assert.ok(TRAFFIC_TIMBRE[v.kind]);
+  assert.ok(TRAFFIC_TIMBRE.heavy.hz[1] < TRAFFIC_TIMBRE.car.hz[1] && TRAFFIC_TIMBRE.car.hz[1] < TRAFFIC_TIMBRE.scooter.hz[0], 'bigger vehicles sound lower');
+
+  // A vehicle keeps its voice while it stays in range; newcomers take free voices.
+  const a = { ref: 'a' }, b = { ref: 'b' }, c = { ref: 'c' }, d = { ref: 'd' };
+  let slots = assignVoiceSlots([null, null, null], [a, b]);
+  assert.deepEqual(slots, [a, b, null]);
+  slots = assignVoiceSlots(['a', 'b', null], [b, c, a]);
+  assert.deepEqual(slots, [a, b, c], 'reordering by distance does not move voices');
+  slots = assignVoiceSlots(['a', 'b', 'c'], [c, d]);
+  assert.deepEqual(slots, [d, null, c], 'a departed vehicle frees its voice for the next one');
+
+  // Song form: verse, verse + hook, bridge (quiet first half), last verse with the bell.
+  assert.equal(SONG_BARS, 64);
+  assert.deepEqual([0, 16, 32, 48].map(bar => songSection(bar).name), ['A', 'A', 'B', 'A']);
+  assert.equal(songSection(3).hook, false);
+  assert.ok(songSection(20).hook && !songSection(20).bell && songSection(50).bell);
+  assert.ok(songSection(33).breakdown && !songSection(41).breakdown && !songSection(1).breakdown);
+  assert.ok(songSection(7).fill && songSection(47).fill && !songSection(6).fill);
+  assert.equal(songSection(64 + 35).chordIndex, 1, 'the song loops');
+  // Stepping the intensity up queues a cymbal accent, stepping down does not.
+  const bgm = new CityPopBGM(null, null, null);
+  bgm.playing = true;
+  bgm.setIntensity(0);
+  assert.ok(!bgm.accent);
+  bgm.setIntensity(2);
+  assert.equal(bgm.accent, true);
+
+  // Crash strength is clamped to the range the sound is tuned for.
+  assert.equal(crashImpact(0), 0.35);
+  assert.equal(crashImpact(9), 1.4);
+  assert.equal(crashImpact(undefined), 1);
+  assert.equal(crashImpact(0.8), 0.8);
+});
+
+test('Audio pass 7: traffic revs with road speed, honk-backs and crossing chirps', async () => {
+  const { trafficRev, crossingCue, nearbyVehicles, CROSSING_RANGE } = await import('../src/audio/Ambience.js');
+  const { pickHonkBack, TRAFFIC_HORNS, HONK_BACK_GAP, SoundManager } = await import('../src/audio/SoundManager.js');
+
+  // A vehicle waiting at a light idles low and quiet with no tyre noise; at speed it revs.
+  const idle = trafficRev(0), cruise = trafficRev(12);
+  assert.equal(idle.tyre, 0);
+  assert.ok(idle.pitch < cruise.pitch && idle.level < cruise.level && cruise.tyre === 1);
+  assert.ok(trafficRev(100).pitch <= 1.25, 'pitch is capped');
+  assert.ok(trafficRev(NaN).tyre > 0, 'unknown speed is treated as moving');
+
+  // Scan results carry world positions so voices can measure speed and horns can be placed.
+  const near = nearbyVehicles({ tourBuses: [{ mesh: { position: { x: 6, z: 2 }, visible: true } }] }, { x: 0, z: 0 }, 0, ['tourBuses']);
+  assert.deepEqual([near[0].x, near[0].z, near[0].kind], [6, 2, 'heavy']);
+
+  // Honk-back: nearest vehicle in range, only some of the time, never in quick succession.
+  const list = [{ ref: 1, kind: 'scooter', dist: 6, x: 1, z: 6 }, { ref: 2, kind: 'heavy', dist: 12, x: 0, z: 12 }];
+  assert.equal(pickHonkBack(list, 99, 0.1).ref, 1);
+  assert.equal(pickHonkBack(list, 99, 0.9), null, 'most honks go unanswered');
+  assert.equal(pickHonkBack(list, HONK_BACK_GAP - 0.1, 0.1), null);
+  assert.equal(pickHonkBack([{ ref: 3, kind: 'car', dist: 20, x: 0, z: 20 }], 99, 0.1), null, 'too far to bother');
+  assert.equal(pickHonkBack([], 99, 0.1), null);
+  for (const kind of ['scooter', 'trike', 'car', 'sports', 'heavy']) assert.ok(TRAFFIC_HORNS[kind].beeps.length);
+  assert.ok(TRAFFIC_HORNS.heavy.hz[0] < TRAFFIC_HORNS.car.hz[0] && TRAFFIC_HORNS.car.hz[0] < TRAFFIC_HORNS.scooter.hz[0]);
+
+  // Crossing chirp: nearest red signal in range, louder when closer, hurried near the end.
+  const signals = [
+    { x: 0, z: 0, state: 'GREEN', timer: 9 },
+    { x: 0, z: 90, state: 'RED', timer: 20 },
+    { x: 0, z: -90, state: 'RED', timer: 3 }
+  ];
+  assert.equal(crossingCue(signals, { x: 0, z: 0 }), null, 'green light and far reds are silent');
+  const slow = crossingCue(signals, { x: 0, z: 70 });
+  assert.ok(slow && slow.z === 90 && slow.interval > 1);
+  const closer = crossingCue(signals, { x: 0, z: 85 });
+  assert.ok(closer.level > slow.level && closer.level <= 1);
+  const hurry = crossingCue(signals, { x: 0, z: -80 });
+  assert.ok(hurry.interval < 0.5, 'last seconds of red chirp faster');
+  assert.equal(crossingCue(signals, { x: 0, z: 90 + CROSSING_RANGE }), null);
+  assert.equal(crossingCue(null, { x: 0, z: 0 }), null);
+
+  // The manager chirps on the cue's rhythm and stops when the light turns green.
+  const sm = new SoundManager();
+  sm.listener = { pos: { x: 0, z: 85 }, heading: 0 };
+  const chirps = [];
+  sm.playAt = (pos, method, level, fast) => chirps.push([method, fast]);
+  for (let k = 0; k < 60; k++) sm.updateCrossing(0.05, signals); // 3 s
+  assert.ok(chirps.length >= 2 && chirps.length <= 4, `slow chirps in 3 s: ${chirps.length}`);
+  assert.deepEqual(chirps[0], ['playCrossingChirp', false]);
+  chirps.length = 0;
+  signals[1].state = 'GREEN';
+  for (let k = 0; k < 60; k++) sm.updateCrossing(0.05, signals);
+  assert.equal(chirps.length, 0);
 });
 
 test('moving props merge look-alike paints into one vertex-coloured mesh', async () => {

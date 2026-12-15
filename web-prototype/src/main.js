@@ -38,7 +38,7 @@ import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
-import { nearestVehicle } from './audio/Ambience.js';
+import { nearbyVehicles } from './audio/Ambience.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
@@ -998,6 +998,8 @@ class GameApp {
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
+    this.story.ringRace = this.ringRace;
+    this.story.weather = () => this.timeWeather?.currentMode;
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {
@@ -1051,6 +1053,23 @@ class GameApp {
     document.getElementById('btn-pause')?.addEventListener('click', () => this.setPaused(true));
     document.getElementById('btn-rotate-dismiss')?.addEventListener('click', () => document.body.classList.add('rotate-dismissed'));
     document.getElementById('btn-resume')?.addEventListener('click', () => this.setPaused(false));
+    // Restart the story: asks once more on the same button before doing it.
+    const btnStory = document.getElementById('btn-restart-story');
+    const storyLabel = btnStory?.textContent;
+    let storyArmed = 0;
+    btnStory?.addEventListener('click', () => {
+      clearTimeout(storyArmed);
+      if (btnStory.dataset.armed) {
+        delete btnStory.dataset.armed;
+        this.story?.restart();
+        btnStory.textContent = '✅ 劇情已重新開始，表哥等等會再打來';
+        storyArmed = setTimeout(() => { btnStory.textContent = storyLabel; }, 3000);
+        return;
+      }
+      btnStory.dataset.armed = '1';
+      btnStory.textContent = '⚠️ 再按一次確認：主線從頭開始（收益與等級不變）';
+      storyArmed = setTimeout(() => { delete btnStory.dataset.armed; btnStory.textContent = storyLabel; }, 4000);
+    });
     this.ui.btnHudQuit?.addEventListener('click', () => this.setPaused(true));
     this.ui.btnReturnMenu?.addEventListener('click', () => this.returnToMainMenu());
     this.ui.btnQuitGame?.addEventListener('click', () => this.quitGame());
@@ -2803,7 +2822,7 @@ class GameApp {
   }
 
   // Street ambience, passing traffic and menu ducking follow the rider every frame;
-  // the nearest-vehicle scan only runs every few frames.
+  // the nearby-vehicle scan only runs every few frames.
   updateAudioListener(dt, active) {
     if (!this.sound?.initialized) return;
     if (!this.audioZonesSet && this.cityData?.landmarks) {
@@ -2812,9 +2831,14 @@ class GameApp {
     }
     this.audioScanFrame = ((this.audioScanFrame || 0) + 1) % 4;
     if (this.audioScanFrame === 0) {
-      this.audioNearest = active
-        ? nearestVehicle(this.traffic, this.controller.position, this.controller.heading, VEHICLE_LISTS)
-        : null;
+      const onFootNow = this.taiwanSandbox?.playerMode === 'on_foot';
+      this.audioNearby = active
+        ? nearbyVehicles(
+          this.traffic,
+          onFootNow ? this.taiwanSandbox.footPos : this.controller.position,
+          onFootNow ? this.taiwanSandbox.footHeading : this.controller.heading,
+          VEHICLE_LISTS, this.outerTraffic)
+        : [];
     }
     const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
     const t = this.traffic;
@@ -2828,7 +2852,10 @@ class GameApp {
       active,
       speedKmH: active ? (this.controller.getSpeedKmH?.() ?? 0) : 0,
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
-      nearest: this.audioNearest
+      nearby: this.audioNearby || [],
+      signals: t?.trafficSignals?.map(sig => ({
+        x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
+      }))
     });
   }
 

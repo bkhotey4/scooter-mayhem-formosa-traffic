@@ -30,6 +30,7 @@ export class RingRace {
     this.active = false;
     this.index = 0;
     this.time = 0;
+    this.laps = 0; // laps finished this session; the story's ending waits for one
     this.best = Number(storage?.getItem(BEST_KEY)) || null;
     this.region = '大台北';
     this.onCombo = null;
@@ -96,6 +97,7 @@ export class RingRace {
       this.index++;
     } else {
       const lap = this.time;
+      this.laps++;
       const record = !this.best || lap < this.best;
       if (record) {
         this.best = lap;
