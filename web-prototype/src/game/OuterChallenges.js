@@ -25,13 +25,16 @@ export function formatLap(seconds) {
 function store() { try { return localStorage; } catch { return null; } }
 
 export class RingRace {
-  constructor(scene, storage = store()) {
+  // checkpoints: start, the stops in order, and the start again as the finish.
+  constructor(scene, storage = store(), { checkpoints = RING_CHECKPOINTS, bestKey = BEST_KEY } = {}) {
     this.storage = storage;
+    this.checkpoints = checkpoints;
+    this.bestKey = bestKey;
     this.active = false;
     this.index = 0;
     this.time = 0;
     this.laps = 0; // laps finished this session; the story's ending waits for one
-    this.best = Number(storage?.getItem(BEST_KEY)) || null;
+    this.best = Number(storage?.getItem(bestKey)) || null;
     this.region = '大台北';
     this.onCombo = null;
     this.onMessage = null;
@@ -60,7 +63,7 @@ export class RingRace {
     this.render(null);
   }
 
-  get target() { return RING_CHECKPOINTS[this.active ? this.index : 0]; }
+  get target() { return this.checkpoints[this.active ? this.index : 0]; }
 
   place() {
     const t = this.target;
@@ -91,9 +94,9 @@ export class RingRace {
       this.index = 1;
       this.time = 0;
       this.onCheckpoint?.('start', 0, false);
-      this.onMessage?.(`${this.region}外環挑戰開始！依序通過 ${RING_CHECKPOINTS.length - 2} 個檢查點再回到${RING_CHECKPOINTS[0].name}`);
-    } else if (this.index < RING_CHECKPOINTS.length - 1) {
-      const cp = RING_CHECKPOINTS[this.index];
+      this.onMessage?.(`${this.region}外環挑戰開始！依序通過 ${this.checkpoints.length - 2} 個檢查點再回到${this.checkpoints[0].name}`);
+    } else if (this.index < this.checkpoints.length - 1) {
+      const cp = this.checkpoints[this.index];
       this.onCombo?.(`外環檢查點・${cp.name}`, 250);
       this.onCheckpoint?.('checkpoint', this.index, false);
       this.index++;
@@ -103,7 +106,7 @@ export class RingRace {
       const record = !this.best || lap < this.best;
       if (record) {
         this.best = lap;
-        try { this.storage?.setItem(BEST_KEY, String(lap)); } catch { /* best lap stays for this session */ }
+        try { this.storage?.setItem(this.bestKey, String(lap)); } catch { /* best lap stays for this session */ }
       }
       this.onCheckpoint?.('finish', this.index, record);
       this.onCombo?.(record ? '【外環挑戰・新紀錄！】' : '外環挑戰完成', record ? 2500 : 1500);
@@ -120,7 +123,7 @@ export class RingRace {
     const best = this.best ? `最佳 ${formatLap(this.best)}` : '尚無紀錄';
     const text = this.active
       ? `🏁 外環挑戰 ${formatLap(this.time)}　下一站 ${t.name}${dist !== null ? ` ${dist} m` : ''}　${best}`
-      : `🏁 外環挑戰：到${RING_CHECKPOINTS[0].name}（綠色光柱）開始${dist !== null ? `　${dist} m` : ''}　${best}`;
+      : `🏁 外環挑戰：到${this.checkpoints[0].name}（綠色光柱）開始${dist !== null ? `　${dist} m` : ''}　${best}`;
     if (text !== this.lastText) { this.hud.textContent = text; this.lastText = text; }
     this.hud.classList.toggle('racing', this.active);
   }

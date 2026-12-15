@@ -494,3 +494,46 @@ export function hookTurnBoxSpots(stops, { isRoad, bounds = null, minHalf = 4.5, 
   }
   return out;
 }
+
+// A lap of the district for the ring challenge: a start on a wide street near
+// `start`, then one checkpoint towards each corner of the map (clockwise on
+// screen: x east, z south), and the start again. Every checkpoint sits on the
+// centre line of a wide street, so its 9 m trigger ring is reachable.
+// Returns [{ x, z, name }] or [] when the district has too few wide streets.
+export function ringLoop(roads, bounds, { start = { x: 0, z: 0 }, clear = 0, isRoad = null, inset = 70, minWidth = 10, kinds = ['primary', 'secondary', 'tertiary'] } = {}) {
+  const wide = roads.filter(r => !r.elevated && kinds.includes(r.kind) && r.w >= minWidth && r.len >= 60);
+  if (!wide.length) return [];
+  const inside = (x, z) => x > bounds.minX + 30 && x < bounds.maxX - 30 && z > bounds.minZ + 30 && z < bounds.maxZ - 30;
+  // Nearest point of a wide street to (x, z), sampled every 6 m.
+  const nearest = (x, z, away = 0) => {
+    let best = null;
+    for (const road of wide) {
+      for (let s = 10; s <= road.len - 10; s += 6) {
+        const p = pointAt(road, s), d = Math.hypot(p.x - x, p.z - z);
+        if (d >= away && (!best || d < best.d) && inside(p.x, p.z) && (!isRoad || isRoad(p.x, p.z))) best = { d, x: p.x, z: p.z, road };
+      }
+    }
+    return best;
+  };
+  const cx = (bounds.minX + bounds.maxX) / 2, cz = (bounds.minZ + bounds.maxZ) / 2;
+  const corners = [
+    { x: bounds.maxX - inset, z: bounds.minZ + inset, tag: '東北' }, { x: bounds.maxX - inset, z: bounds.maxZ - inset, tag: '東南' },
+    { x: bounds.minX + inset, z: bounds.maxZ - inset, tag: '西南' }, { x: bounds.minX + inset, z: bounds.minZ + inset, tag: '西北' }
+  ];
+  // `clear`: keep the start line that far from where the rider sets off, so a
+  // shift does not begin (or a lap restart) on top of it.
+  const first = nearest(start.x, start.z, clear);
+  if (!first) return [];
+  // Clockwise from the start: sort the corners by angle round the map centre.
+  const angle = p => Math.atan2(p.z - cz, p.x - cx);
+  const turn = p => (angle(p) - angle(first) + Math.PI * 4) % (Math.PI * 2);
+  const loop = [{ x: first.x, z: first.z, name: `${first.road.name || '大路'}起點` }];
+  for (const c of [...corners].sort((a, b) => turn(a) - turn(b))) {
+    const p = nearest(c.x, c.z);
+    if (!p || loop.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 90)) continue;
+    loop.push({ x: p.x, z: p.z, name: `${c.tag}角・${p.road.name || '大路'}` });
+  }
+  if (loop.length < 4) return [];
+  loop.push({ x: first.x, z: first.z, name: '終點' });
+  return loop.map(p => ({ x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, name: p.name }));
+}
