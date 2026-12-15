@@ -4352,9 +4352,32 @@ body.deck-view #deck-caption { display: block; }
   body.touch-enabled:has(.tut-subtitle:not(.hidden)) .radio-banner { opacity: 0; }
 }
 
+/* Eight starting rides: each card is one compact row (icon | name over description). */
+.start-three-col #starter-vehicle-grid { gap: 7px !important; }
+.start-three-col #starter-vehicle-grid .starter-card {
+  display: grid !important; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center;
+  padding: 7px 10px !important;
+}
+.start-three-col #starter-vehicle-grid .starter-card-icon { grid-row: span 2; font-size: 22px !important; margin: 0 !important; }
+.start-three-col #starter-vehicle-grid .starter-card-name { font-size: 13.5px !important; margin: 0 !important; }
+.start-three-col #starter-vehicle-grid .starter-card-desc { font-size: 11.5px !important; line-height: 1.3 !important; }
+
 /* Round 7: failure dialog gives one line of advice; key hints are for keyboards only. */
 .gameover-tip { margin: 6px 0 12px; padding: 8px 12px; border-left: 3px solid #efc786; background: #ffffff10; color: #f6e7cb; font-size: 14px; line-height: 1.5; text-align: left; border-radius: 0 6px 6px 0; }
 body.touch-enabled .key-hint { display: none; }
 @media (orientation: landscape) and (max-height: 500px) {
   .gameover-tip { margin: 2px 0 6px; padding: 4px 10px; font-size: 12px; }
 }
+
+/* Train ride between counties: a closed curtain with a carriage window */
+#train-ride { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #0b1417; color: #f6e7cb; pointer-events: all; }
+#train-ride.hidden { display: none; }
+.train-ride-window { position: relative; width: min(560px, 78vw); height: min(190px, 38vh); border-radius: 26px; border: 6px solid #2c3b40; overflow: hidden; background: linear-gradient(#f3b46a 0%, #f7d9a0 46%, #8fb48a 46%, #5e8a63 100%); box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.35); }
+.train-ride-hills { position: absolute; left: 0; right: 0; bottom: 52%; height: 30%; background: linear-gradient(rgba(70, 110, 104, 0.9), rgba(96, 140, 118, 0.9)); clip-path: polygon(0 100%, 0 62%, 9% 38%, 17% 58%, 28% 14%, 39% 52%, 47% 40%, 58% 8%, 70% 50%, 79% 30%, 90% 60%, 100% 36%, 100% 100%); }
+.train-ride-poles { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 172px, rgba(30, 36, 38, 0.9) 172px 180px); background-size: 180px 100%; animation: train-ride-scroll 0.55s linear infinite; }
+.train-ride-poles::after { content: ''; position: absolute; left: 0; right: 0; top: 22%; height: 2px; background: rgba(30, 36, 38, 0.8); }
+.train-ride-route { font-size: 22px; font-weight: 800; letter-spacing: 1px; }
+.train-ride-next { font-size: 14px; color: #bacfc5; }
+@keyframes train-ride-scroll { from { background-position-x: 0; } to { background-position-x: -180px; } }
+@media (prefers-reduced-motion: reduce) { .train-ride-poles { animation: none; } }
+@media (max-height: 500px) { .train-ride-route { font-size: 17px; } #train-ride { gap: 8px; } }

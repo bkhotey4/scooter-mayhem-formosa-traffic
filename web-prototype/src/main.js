@@ -28,9 +28,10 @@ import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
 import { StreetChatter } from './game/StreetChatter.js';
-import { STATION, StationGate, buildStation, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
+import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
+import { TrainRide, rideCaption } from './game/TrainRide.js';
 import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
@@ -51,6 +52,7 @@ import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
 import { nearbyVehicles, signalsForRider } from './audio/Ambience.js';
+import { drivenEngineId } from './audio/SoundManager.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
@@ -637,7 +639,7 @@ class GameApp {
 
   // Landmark lift: the ride freezes and the camera goes up to the viewing deck.
   openDeck() {
-    if (this.deck.active || !this.running || this.paused || this.stationOpen) return;
+    if (this.deck.active || !this.running || this.paused || this.stationOpen || this.trainRide?.active) return;
     this.deck.start(this.countySystem?.currentCounty?.id);
     this.controller.keys = {};
     this.controller.speed = 0;
@@ -710,10 +712,20 @@ class GameApp {
     });
     document.body.append(modal);
     this.stationModal = modal;
+
+    this.trainRide = new TrainRide();
+    const ride = document.createElement('div');
+    ride.id = 'train-ride';
+    ride.className = 'hidden';
+    ride.setAttribute('role', 'status');
+    ride.innerHTML = `<div class="train-ride-window"><div class="train-ride-hills"></div><div class="train-ride-poles"></div></div>
+      <div class="train-ride-route"></div><div class="train-ride-next"></div>`;
+    document.body.append(ride);
+    this.trainRideEl = ride;
   }
 
   openStationDialog() {
-    if (!this.stationModal || this.stationOpen || !this.running || this.paused) return;
+    if (!this.stationModal || this.stationOpen || this.trainRide?.active || !this.running || this.paused) return;
     this.sound?.playStationChime?.();
     const here = this.countySystem?.currentCounty?.id;
     this.stationModal.querySelectorAll('.station-dest').forEach(b => {
@@ -738,9 +750,32 @@ class GameApp {
 
   rideTrainTo(cid) {
     if (!COUNTIES[cid] || cid === this.countySystem?.currentCounty?.id) return;
-    this.triggerScreenFlash();
-    this.chooseCounty(cid);
-    this.showOuterToast(`🚉 抵達${countyPlaces(cid).city}車站 · 歡迎來到${COUNTIES[cid].name}`);
+    const from = this.countySystem?.currentCounty?.id;
+    if (!this.trainRide.start(cid)) return;
+    this.controller.keys = {};
+    this.controller.speed = 0;
+    this.sound?.updateEngine(0, false);
+    this.sound?.playStationChime?.();
+    const el = this.trainRideEl;
+    el.querySelector('.train-ride-route').textContent = rideCaption(stationName(countyPlaces(from).city), stationName(countyPlaces(cid).city));
+    el.querySelector('.train-ride-next').textContent = `下一站　${COUNTIES[cid].name}`;
+    el.style.opacity = '0';
+    el.classList.remove('hidden');
+  }
+
+  // Runs every frame, also while the game itself is held still by the ride.
+  updateTrainRide(dt) {
+    const ride = this.trainRide;
+    if (!ride?.active || this.paused) return;
+    const { swap, done } = ride.update(dt);
+    if (swap) this.chooseCounty(swap);
+    this.trainRideEl.style.opacity = String(ride.cover);
+    if (done) {
+      this.trainRideEl.classList.add('hidden');
+      this.controller.keys = {};
+      const cid = ride.to;
+      this.showOuterToast(`🚉 抵達${countyPlaces(cid).city}車站 · 歡迎來到${COUNTIES[cid].name}`);
+    }
   }
 
   // Where the player is, for the pause menu: region, district, road and a one-line intro.
@@ -1016,7 +1051,8 @@ class GameApp {
     this.traffic.onFineEvent = (reason, amount) => {
       if (this.gameMode.state !== 'DELIVERING') return;
       this.gameMode.totalEarnings = Math.max(0, this.gameMode.totalEarnings - amount);
-      this.showFineToast(`${reason} - 扣除小費 $${amount}！`);
+      // A negative amount is a reward (e.g. passing a breath test), not a deduction.
+      this.showFineToast(amount < 0 ? `${reason} +$${-amount}！` : `${reason} - 扣除小費 $${amount}！`);
     };
 
     this.traffic.onScreenFlash = () => {
@@ -1185,6 +1221,8 @@ class GameApp {
     this.story.noRing = !!this.cityData.real;
     this.gameMode.rivalStage = () => this.story.rivalStage();
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
+    // Xiaomei's side story: Ming reacts to the second and third steps.
+    this.taiwanSandbox.onXiaomeiArc = step => this.story.queueOnce({ 0: 'xiaomei_arc_open', 2: 'xiaomei_arc_2', 3: 'xiaomei_arc_3' }[step]);
     this.refreshQuickStartSub();
     if (this.ringRace) this.ringRace.onCheckpoint = (kind, index, record) => {
       const line = this.story.ringCheer(kind, index, record);
@@ -1790,7 +1828,7 @@ class GameApp {
 
   cycleVehicle() {
     if (!this.shop) return;
-    const vids = ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank', 'breeze50', 'wolf125'].filter(v => this.career.isUnlocked('vehicle', v));
+    const vids = ['cygnus', 'haomai', 'many', 'bike_naked', 'bike_sport', 'bike_cruiser', 'vespa', 'gas_tank', 'breeze50', 'wolf125'].filter(v => this.career.isUnlocked('vehicle', v));
     const currentIdx = vids.indexOf(this.shop.equipped.vehicle);
     const nextVid = vids[(currentIdx + 1) % vids.length];
     this.shop.equipped.vehicle = nextVid;
@@ -2348,7 +2386,7 @@ class GameApp {
     const guidance = this.deliveryGuidance();
     if (guidanceEl.textContent !== guidance) {
       guidanceEl.textContent = guidance;
-      guidanceEl.classList.toggle('guidance-alert', guidance.startsWith('🔴'));
+      guidanceEl.classList.toggle('guidance-alert', /^(🔴|🚸|👮)/u.test(guidance));
     }
     const deliveryProgress = document.getElementById('delivery-progress');
     deliveryProgress.value = this.gameMode.arrivalProgress;
@@ -3092,6 +3130,7 @@ class GameApp {
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
       nearby: this.audioNearby || [],
       hour: this.timeWeather?.hour,
+      engineId: drivenEngineId(this.taiwanSandbox?.drivenVehicleType),
       signals: this.cityData?.signalStops
         ? signalsForRider(this.cityData.signalStops, this.controller.position, this.controller.heading,
           stop => signalPhase(stop, this.city.signalTime))
@@ -3113,7 +3152,7 @@ class GameApp {
       dt *= 0.35;
     }
     this.lastFrameTime = now;
-    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.deck?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.trainRide?.active && !this.deck?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
     this.updateAudioListener(dt, active);
     // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
     const menuUp = this.running && !active;
@@ -3287,6 +3326,7 @@ class GameApp {
     }
 
     this.updateDeckView(dt);
+    this.updateTrainRide(dt);
     // Pick up objects spawned after load (remote riders, events) every ~2 s.
     if (this.culler) {
       this.cullerCollectTimer = (this.cullerCollectTimer || 0) - dt;
@@ -3512,6 +3552,9 @@ class GameApp {
     const red = onFoot ? null : this.traffic.redLightAhead(this.controller);
     if (red && (this.controller.getSpeedKmH() > 8 || red.dist > RED_WAIT_RANGE)) return `🔴 前方 ${Math.max(5, Math.round(red.dist / 5) * 5)}m 紅燈 · 停等線前停車`;
     if (red) return `🔴 紅燈 ${red.seconds} 秒 · 停等不扣時間`;
+    const rule = onFoot ? null : this.traffic.ruleAhead(this.controller);
+    if (rule?.kind === 'crosswalk') return '🚸 前方有行人過馬路 · 減速禮讓';
+    if (rule?.kind === 'checkpoint') return '👮 前方臨檢 · 慢到 20 以下通過有獎金';
     return guidanceText({
       distance: Math.hypot(g.currentTarget.pos.x - pos.x, g.currentTarget.pos.z - pos.z),
       radius: g.deliveryRadius,

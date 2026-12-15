@@ -346,6 +346,13 @@ test('story: every quest, shop and fare gets a usable spot with real road names'
   for (const s of layout.shops) assert.ok(!isRoad(s.x, s.z) && !isBuilding(s.x, s.z), 'a shop front is on the pavement');
   assert.equal(layout.taxi.pickups.length, 3);
   assert.equal(layout.taxi.destinations.length, 4);
+  // Xiaomei's own story: each stop is where the two roads the script names really meet.
+  const idx = name => new RoadIndex(map.ground.filter(r => r.name === name));
+  for (const [key, cross] of [['market', 'crossC'], ['finance', 'crossN'], ['oldStreet', 'crossN']]) {
+    const p = layout.arc[key], R = layout.places.roads;
+    assert.ok(p && isRoad(p.x, p.z), `${key} stop is missing`);
+    assert.ok(idx(R[key]).nearest(p.x, p.z, 8) && idx(R[cross]).nearest(p.x, p.z, key === 'oldStreet' ? 80 : 25), `${R[key]} and ${R[cross]} do not meet at the ${key} stop`);
+  }
   const names = new Set(map.ground.map(r => r.name));
   for (const name of Object.values(layout.places.roads)) assert.ok(names.has(name), `${name} is not a road of this district`);
   // Nothing shares a spot.

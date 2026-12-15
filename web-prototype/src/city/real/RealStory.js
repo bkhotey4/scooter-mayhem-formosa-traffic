@@ -12,7 +12,9 @@ export const TAIPEI_EAST_CAST = {
     // first run goes to the nearer cross street so it stays a short ride.
     main: '忠孝東路四段', crossN: '敦化南路一段', crossC: '光復南路', crossS: '延吉街',
     northGate: '仁愛敦南圓環', oldStreet: '仁愛路四段', riverside: '市民大道四段',
-    finance: '安和路一段', market: '延吉街', northBlvd: '市民大道四段', southBlvd: '仁愛路四段',
+    // These three must really meet the cross streets the script pairs them with
+    // (market x crossC, finance x crossN, oldStreet x crossN and crossS).
+    finance: '敦化南路一段187巷', market: '光復南路96巷', northBlvd: '市民大道四段', southBlvd: '仁愛路四段',
     westRing: '敦化南路一段', eastRing: '光復南路'
   },
   // The script calls the race's finish the "south end" of the main road; here it runs east.
@@ -97,8 +99,15 @@ export function realStoryLayout(roads, cast, { isRoad, isBuilding, bounds, start
     leopard_race: { pos: kerb(R.main, { x: shop.x - 90, z: shop.z }), target: road(along(R.main, p => -Math.abs(p.x - (centre.x + 110)))), targetName: cast.targets?.leopard_race }
   };
   for (const [id, q] of Object.entries(quests)) if (!q.pos || !q.target) delete quests[id];
+  // Where Xiaomei's own story sends the rider (StoryScript's XIAOMEI_ARC `to`).
+  const arc = {
+    market: road(meet(R.market, R.crossC, { x: bounds.maxX, z: bounds.minZ })),
+    finance: road(meet(R.finance, R.crossN, shop)),
+    // These two meet at the roundabout, which has its own name: take the nearest point to it.
+    oldStreet: road(meet(R.oldStreet, R.crossN, gate || { x: bounds.minX, z: bounds.maxZ }))
+  };
 
-  const occupied = [...taken, ...Object.values(quests).map(q => q.target)];
+  const occupied = [...taken, ...Object.values(quests).map(q => q.target), ...Object.values(arc).filter(Boolean)];
   const spots = placeStreetEvents(roads, { isRoad, isBuilding, bounds, blocked, avoid: occupied, spacing: 30, clear: 14, specs: [SHOPS, FARES] });
   // Of the candidate spots keep the ones nearest the heart of the district,
   // spread out, so shops and fares are met on ordinary rides.
@@ -117,17 +126,17 @@ export function realStoryLayout(roads, cast, { isRoad, isBuilding, bounds, start
     dest(`${R.riverside}口`, meet(R.crossS, R.riverside, { x: centre.x, z: bounds.minZ })),
     dest(`${cast.town}商圈`, centre),
     dest(R.oldStreet, meet(R.oldStreet, R.crossC, { x: bounds.maxX, z: bounds.maxZ }) || along(R.oldStreet, p => -Math.abs(p.x))),
-    dest(R.finance, along(R.finance, p => -Math.hypot(p.x - shop.x, p.z - (shop.z + 200))))
+    dest('安和路一段', along('安和路一段', p => -Math.hypot(p.x - shop.x, p.z - (shop.z + 200))))
   ].filter(Boolean);
 
   const places = { id: 'TAIPEI', city: cast.city, town: cast.town, region: cast.region, roads: { ...R } };
-  return { places, quests, shops, taxi: { pickups, destinations } };
+  return { places, quests, arc, shops, taxi: { pickups, destinations } };
 }
 
 // Every spot the story uses, for keeping parked scooters and street events clear of it.
 export function storySpots(layout) {
   return [
-    ...Object.values(layout.quests).flatMap(q => [q.pos, q.target]),
+    ...Object.values(layout.quests).flatMap(q => [q.pos, q.target]), ...Object.values(layout.arc || {}).filter(Boolean),
     ...layout.shops, ...layout.taxi.pickups, ...layout.taxi.destinations
   ];
 }

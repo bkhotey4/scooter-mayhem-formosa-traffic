@@ -5540,6 +5540,40 @@ test('the lift tiles are off the roads and need a full stop', () => {
   assert.equal(opened, 1);
 });
 
+test('heavy bikes: selectable from level 1, each with its own speed, handling and drink trade-off', async () => {
+  const { Career, unlockLevel } = await import('../src/game/Career.js');
+  const { RIDE_FEEL } = await import('../src/game/UpgradeShop.js');
+  const career = new Career({ getItem: () => null, setItem: () => {} });
+  const starters = ['cygnus', 'haomai', 'many', 'bike_naked', 'bike_sport', 'bike_cruiser'];
+  for (const id of starters) {
+    assert.equal(unlockLevel('vehicle', id), 1, `${id} is a starting ride`);
+    assert.ok(career.isUnlocked('vehicle', id));
+  }
+  for (const id of ['vespa', 'gas_tank', 'breeze50', 'wolf125']) assert.equal(career.isUnlocked('vehicle', id), false, `${id} is still earned`);
+
+  const c = controller(), boba = new BobaPhysics(null);
+  const shop = new UpgradeShop(null, boba, c);
+  career.applyTo(shop);
+  assert.equal(shop.equipped.vehicle, 'cygnus', 'a new save still starts on the scooter');
+  const ride = id => {
+    shop.equipped.vehicle = id;
+    shop.applyUpgrades();
+    return { top: c.maxSpeed, accel: c.acceleration, crash: c.crashResistance, lean: c.maxLean, agility: c.steerAgility, bump: boba.bumpFactor };
+  };
+  const scooter = ride('cygnus'), sport = ride('bike_sport'), naked = ride('bike_naked'), cruiser = ride('bike_cruiser');
+  for (const id of Object.keys(RIDE_FEEL)) assert.ok(shop.items.vehicle.some(v => v.id === id), `${id} is in the shop`);
+  assert.ok(sport.top > naked.top && naked.top > cruiser.top && cruiser.top > scooter.top, 'top speed: sport > naked > cruiser > scooter');
+  assert.ok(sport.accel > naked.accel && naked.accel > cruiser.accel);
+  assert.ok(sport.lean > naked.lean && naked.lean > scooter.lean && scooter.lean > cruiser.lean, 'lean angle by type');
+  // The price of speed: the scooter turns tighter in traffic, and stiff bikes shake the drink more.
+  assert.ok(scooter.agility > naked.agility && naked.agility > sport.agility);
+  assert.ok(sport.bump > naked.bump && naked.bump > scooter.bump && scooter.bump > cruiser.bump);
+  assert.ok(sport.crash > scooter.crash && cruiser.crash < scooter.crash, 'sport falls hardest, cruiser is sturdy');
+  // Going back to a scooter restores the stock feel.
+  const again = ride('cygnus');
+  assert.deepEqual(again, scooter);
+});
+
 test('small talk moves on with the story and customer notes match the food', async () => {
   const { afterChatLines, AFTER_CHATTER, LATER_CHATTER } = await import('../src/game/StoryScript.js');
   const { customerNote, CARGO_NOTES, QUIRKY_CUSTOMER_NOTES, CARGO_TYPES } = await import('../src/game/GameMode.js');
@@ -5577,6 +5611,33 @@ test('continuity: lines written before acts 2 and 3 agree with them', async () =
   assert.ok(MING_REACTIONS(p).rival_lost_allied);
 });
 
+test('checkpoint and crosswalk cues appear only when the rider is about to be fined', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), null, null);
+  traffic.sobrietyStationPos = null;
+  traffic.policeCheckpoints.push({ pos: new THREE.Vector3(2, 0, 30), checked: false });
+  const c = controller();
+  c.position.set(0, 0, 0);
+  c.heading = 0;
+  c.speed = 12; // 43 km/h
+  assert.deepEqual(traffic.ruleAhead(c)?.kind, 'checkpoint');
+  c.speed = 5; // 18 km/h: slow enough to pass
+  assert.equal(traffic.ruleAhead(c), null);
+  c.speed = 12;
+  c.heading = Math.PI; // riding away
+  assert.equal(traffic.ruleAhead(c), null);
+  c.heading = 0;
+  traffic.policeCheckpoints[0].checked = true;
+  assert.equal(traffic.ruleAhead(c), null, 'already dealt with');
+
+  traffic.pedestrians.push({ pos: new THREE.Vector3(1, 0, 15), mesh: new THREE.Group() });
+  assert.equal(traffic.ruleAhead(c)?.kind, 'crosswalk');
+  traffic.pedestrians[0].pos.x = 7; // back on the pavement
+  assert.equal(traffic.ruleAhead(c), null);
+  traffic.pedestrians[0].pos.set(1, 0, 40); // too far to matter yet
+  assert.equal(traffic.ruleAhead(c), null);
+});
+
 test('Ming remarks on the shift report and the start button says where the story stands', async () => {
   const { shiftRemark, SHIFT_REMARKS, startBlurb } = await import('../src/game/StoryScript.js');
   const base = { orders: 4, knocked: 0, fails: 0, avgStars: 3, earnings: 1000, bestChain: 2 };
@@ -5589,4 +5650,118 @@ test('Ming remarks on the shift report and the start button says where the story
   assert.equal(startBlurb({ storyLine: '📖 第二幕・車行與車隊：去車行對面找阿國師' }), '繼續第二幕・車行與車隊：去車行對面找阿國師');
   assert.match(startBlurb({}), /直接上車接單/);
   assert.doesNotMatch(startBlurb({ firstTime: true }), /台北/);
+});
+
+test("Xiaomei's own story: three runs open after the race, then she owns a drink shop", async () => {
+  const { XIAOMEI_ARC, XIAOMEI_ARC_STEPS, XIAOMEI_RUN, xiaomeiIdentity, afterChatLines, runChatterLine, questHint, MING_REACTIONS } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+
+  // The words follow the county and stay off Taipei's names elsewhere.
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(id);
+    const all = [0, 1, 2].map(i => XIAOMEI_ARC(p, i)).concat([1, 2, 3].map(r => XIAOMEI_RUN(p, r, true)), xiaomeiIdentity(p, true), MING_REACTIONS(p).xiaomei_arc_3);
+    assert.doesNotMatch(JSON.stringify(all), /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+  }
+  assert.equal(XIAOMEI_ARC(storyPlaces('TAINAN'), XIAOMEI_ARC_STEPS), null);
+
+  const c = controller();
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, c, null, null);
+  sb.showActionToast = () => {}; sb.speakVoice = () => {};
+  const mei = sb.quests.find(q => q.id === 'xiaomei_betelnut');
+  const race = sb.quests.find(q => q.id === 'strong_race');
+  const shop = mei.targetPos;
+  const steps = [];
+  sb.onXiaomeiArc = s => steps.push(s);
+
+  // Before the race is won she only has the small runs to Ming's shop.
+  sb.completeQuest(mei);
+  assert.equal(mei.arcRun, false);
+  assert.equal(mei.rematchRound, 1);
+  assert.equal(mei.targetPos, shop);
+  sb.completeQuest(race);
+  assert.deepEqual(steps, [0], 'she messages once the race is won');
+  assert.equal(mei.arcRun, true);
+  assert.match(mei.dialogue, /冬瓜檸檬/);
+  assert.notEqual(mei.targetPos, shop);
+  assert.equal(mei.rewardMoney, 1200);
+  assert.match(runChatterLine(mei, sb.storyPlaces, 'mid').text, /四十幾次/);
+  assert.equal(questHint(mei.id, sb.storyPlaces, 2, mei), null, 'the route tip is for the run to the shop');
+
+  // Each step goes somewhere else and does not count as a small run.
+  const spots = new Set();
+  for (let i = 0; i < XIAOMEI_ARC_STEPS; i++) {
+    spots.add(`${mei.targetPos.x},${mei.targetPos.z}`);
+    assert.ok(Math.hypot(mei.targetPos.x - mei.pos.x, mei.targetPos.z - mei.pos.z) > 60, 'a real ride');
+    sb.completeQuest(mei);
+  }
+  assert.equal(spots.size, 3);
+  assert.deepEqual(steps, [0, 1, 2, 3]);
+  assert.equal(mei.rematchRound, 1);
+
+  // Shop open: new name, her own drinks, back to Ming's shop, and new small talk.
+  assert.equal(mei.arcRun, false);
+  assert.equal(mei.npcName, '手搖店老闆小美');
+  assert.match(mei.dialogue, /小美的店/);
+  assert.equal(mei.targetPos, shop);
+  assert.equal(mei.rewardMoney, 500);
+  sb.completeQuest(mei);
+  assert.equal(mei.rematchRound, 2);
+  assert.equal(mei.arcStep, 3);
+  assert.match(afterChatLines(mei.id, sb.storyPlaces, { shopOpen: true })[0], /八十杯/);
+  assert.doesNotMatch(afterChatLines(mei.id, sb.storyPlaces, {}).join(''), /八十杯/);
+
+  // The arc survives a reload, and a county switch keeps it.
+  const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; }, removeItem() { this.v = null; } };
+  const gm = { ordersCompleted: 3, state: 'IDLE' };
+  mei.arcStep = 2; sb.applyRematch(mei);
+  const story = new StoryDirector({ sandbox: sb, gameMode: gm, storage: store });
+  story.buildDom = () => {};
+  store.setItem('k', JSON.stringify(story.snapshot()));
+  assert.equal(JSON.parse(store.v).arc, 2);
+  const sb2 = new TaiwanSandboxSystem(new THREE.Scene(), null, null, c, null, null);
+  new StoryDirector({ sandbox: sb2, gameMode: gm, storage: store });
+  const mei2 = sb2.quests.find(q => q.id === 'xiaomei_betelnut');
+  assert.equal(mei2.arcStep, 2);
+  assert.equal(mei2.arcRun, true);
+  assert.match(mei2.dialogue, /開幕/);
+  sb2.setStoryPlaces(storyPlaces('HUALIEN'));
+  assert.match(mei2.dialogue, /將軍府老街/);
+  sb2.resetQuests();
+  assert.equal(mei2.arcStep, 0);
+  assert.equal(mei2.npcName, '檳榔西施小美');
+  assert.equal(mei2.targetPos.z, -110);
+});
+
+// --- Train ride between counties ---
+test('the train ride swaps county exactly once, only while the screen is covered', async () => {
+  const { TrainRide, TRAIN_RIDE, TRAIN_RIDE_SECONDS, rideCaption } = await import('../src/game/TrainRide.js');
+  const ride = new TrainRide();
+  assert.equal(ride.update(1).done, false, 'an idle ride does nothing');
+  assert.equal(ride.start('HUALIEN'), true);
+  assert.equal(ride.start('TAINAN'), false, 'a second ticket cannot interrupt the ride');
+  const swaps = [];
+  let frames = 0;
+  let finished = false;
+  while (!finished && frames < 400) {
+    const { swap, done } = ride.update(1 / 30);
+    if (swap) { swaps.push(swap); assert.equal(ride.cover, 1, 'the county changes behind a closed curtain'); }
+    assert.ok(ride.cover >= 0 && ride.cover <= 1);
+    finished = done;
+    frames++;
+  }
+  assert.deepEqual(swaps, ['HUALIEN']);
+  assert.ok(finished && !ride.active && ride.cover === 0);
+  assert.ok(Math.abs(frames / 30 - TRAIN_RIDE_SECONDS) < 0.1);
+  assert.ok(TRAIN_RIDE_SECONDS <= 3.5, 'the ride must stay short');
+  assert.ok(TRAIN_RIDE.travel > 1.5);
+
+  // One huge frame (a background tab) still swaps and ends cleanly.
+  const slow = new TrainRide();
+  slow.start('YILAN');
+  const once = slow.update(30);
+  assert.equal(once.swap, 'YILAN');
+  assert.equal(once.done, true);
+  assert.equal(rideCaption('台北車站', '花蓮車站'), '台北車站 → 花蓮車站');
 });

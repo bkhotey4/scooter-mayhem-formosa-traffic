@@ -48,7 +48,9 @@ export class StoryDirector {
     const quests = {};
     for (const q of this.sandbox?.quests || []) if (q.completed) quests[q.id] = q.rematchRound || 0;
     const since = this.context().ordersSinceFinale;
+    const arc = this.sandbox?.quests?.find(q => q.id === 'xiaomei_betelnut')?.arcStep || 0;
     return {
+      ...(arc ? { arc } : {}),
       chapter: this.chapterIdx,
       next: STORY_CHAPTERS[this.chapterIdx]?.id || 'end',
       quests,
@@ -71,9 +73,12 @@ export class StoryDirector {
     let data = null;
     try { data = JSON.parse(this.storage?.getItem(SAVE_KEY) || 'null'); } catch { /* start over */ }
     if (!data || typeof data !== 'object') return;
-    for (const q of this.sandbox?.quests || []) {
+    // Quests in order, so Xiaomei's offer is worked out after the race's result is known.
+    const order = [...(this.sandbox?.quests || [])].sort((a, b) => (a.id === 'xiaomei_betelnut') - (b.id === 'xiaomei_betelnut'));
+    for (const q of order) {
       if (!(q.id in (data.quests || {}))) continue;
       q.completed = true;
+      if (q.id === 'xiaomei_betelnut') q.arcStep = Math.max(0, Number(data.arc) || 0);
       const round = Number(data.quests[q.id]) || 0;
       if (round) { q.rematchRound = round; this.sandbox.applyRematch?.(q); }
     }
