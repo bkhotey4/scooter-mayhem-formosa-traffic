@@ -304,6 +304,11 @@ export const AFTER_CHATTER = {
     '阿國師說你上次送得超快，他現在都指定你～',
     '最近檢舉魔人很多，紅燈記得停一下啦～'
   ],
+  leopard_race: p => [
+    `${p.town}的滷肉飯不錯，我是順路來吃的，不是來找你。`,
+    '我的人都乖乖待在海線，放心。',
+    '你那台車到底改了什麼？……算了，不要講，我自己看。'
+  ],
   guoshi_wolf: p => [
     '野狼還差一條鏈條，快好了。',
     '車有怪聲就牽過來，不要自己亂拆。',
@@ -497,6 +502,38 @@ export const REMATCH = (p, round) => {
   };
 };
 
+// A-Bao keeps his word (his crew stays away) but comes back alone for
+// rematches down the same southbound road, each on a shorter clock. He goes
+// from sore loser to a rival who respects the town.
+export const LEOPARD_REMATCH_REWARD = 1200;
+export function leopardClock(round) {
+  return Math.max(44, 60 - round * 4);
+}
+export const LEOPARD_REMATCH = (p, round) => {
+  const secs = leopardClock(round);
+  const asks = [
+    `「我說車隊不踏進${p.town}，沒說我自己不來。一個人，不算違約。再一場，一樣往南衝過${p.roads.crossS}，這次 ${secs} 秒。」`,
+    `「我回海線練了一個禮拜，每天跑到輪胎冒煙。${secs} 秒，往南到底。這次我有帶便當，輸了請你。」`,
+    `「老實講，我現在來${p.town}不是為了贏。是跟你跑過之後，別的地方都太無聊。${secs} 秒，來不來？」`,
+    `「又是我。阿強說我比他還常來，叫我乾脆入隊。${secs} 秒，老路線，輸的請整條街喝飲料。」`
+  ];
+  const wins = [
+    '……又輸。好，我記住這條路了，下次不一樣。',
+    `便當拿去。${p.town}的路我越跑越熟，你等著。`,
+    '哈，還是追不到。沒關係，我下禮拜還來。',
+    '飲料我請。……欸，你們車隊還缺人嗎？我是問問而已。'
+  ];
+  const i = Math.min(round - 1, asks.length - 1);
+  return {
+    dialogue: asks[i],
+    voice: `再一場！${secs} 秒，往南到底！`,
+    win: wins[i],
+    fail: `贏了！……等一下，這樣才贏你一場而已。再來！`,
+    rewardText: `現金 $${LEOPARD_REMATCH_REWARD} ＋ 海線閃電的尊敬`,
+    timeLimit: secs
+  };
+};
+
 // Xiaomei's stand keeps sending small runs to Ming's shop after her quest.
 export const XIAOMEI_RUN_REWARD = 500;
 export const XIAOMEI_RUN = (p, round, shopOpen = false) => {
@@ -627,7 +664,12 @@ export const RUN_CHATTER = {
   leopard_race: p => ({
     mid: `才過${p.roads.crossN}而已，後照鏡裡看得到我吧？`,
     near: '怎麼可能……那台是送外送的車耶！',
-    hurry: '時間要到了！回去多送幾年珍奶再來！'
+    hurry: '時間要到了！回去多送幾年珍奶再來！',
+    again: {
+      mid: `${p.roads.crossC}這個路口我練過了，這次不會讓你！`,
+      near: '又是這段……你最後這段到底怎麼騎的！',
+      hurry: '時間快到了！這次便當是我的了！'
+    }
   }),
   strong_race: p => ({
     mid: `過了${p.roads.crossC}又怎樣，後面還有${p.roads.crossN}！`,
