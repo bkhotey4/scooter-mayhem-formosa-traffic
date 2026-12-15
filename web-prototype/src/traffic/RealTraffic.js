@@ -41,6 +41,23 @@ export function linkLanes(lanes) {
   return lanes;
 }
 
+// Moves a rail { lane, s, minWidth } on by `dist` metres, carrying on into a
+// following lane at the end (wide enough for the actor; a U-turn onto the
+// opposite lane when the street just ends). Returns the new lanePoint.
+export function advanceRail(rail, dist, random = Math.random) {
+  rail.s += dist;
+  rail.speed = dist; // metres this step: lets traffic behind keep its distance
+  for (let guard = 0; rail.s > rail.lane.len && guard < 8; guard++) {
+    const over = rail.s - rail.lane.len;
+    const options = rail.lane.next.filter(n => n.lane.road.w >= (rail.minWidth || 0));
+    const next = options.length ? options[Math.floor(random() * options.length) % options.length] : null;
+    rail.lane = next ? next.lane : (rail.lane.back || rail.lane);
+    rail.s = (next ? next.s : 0) + over;
+  }
+  if (rail.s > rail.lane.len) rail.s = 0;
+  return lanePoint(rail.lane, rail.s);
+}
+
 // Obstacles a lane's traffic has to pass: [{ s, edge }] with s along the lane and
 // edge = how far right of the road's centre line (in the lane's direction) is still free.
 export function laneBlocks(lane, obstacles, clearance = 0.5) {
@@ -72,6 +89,7 @@ export class RealTraffic {
     // Weight busy roads so the avenues carry most of the traffic.
     this.pool = this.lanes.flatMap(l => Array(l.road.kind === 'primary' || l.road.kind === 'secondary' ? 5 : l.road.kind === 'tertiary' ? 3 : 1).fill(l));
     this.onCombo = null;
+    this.guests = []; // rails of street actors sharing the lanes (TrafficSystem.putOnRails)
     // Things standing in the carriageway (double-parked vans, taxis): each lane
     // notes where they are so its traffic can pull out round them.
     for (const lane of this.lanes) lane.blocks = laneBlocks(lane, obstacles);
@@ -218,6 +236,12 @@ export class RealTraffic {
           if (other === v || other.lane !== v.lane) continue;
           const gap = other.s - v.s;
           if (gap > 0 && gap < FOLLOW_GAP + spec.length) target = Math.min(target, Math.max(0, other.speed - 0.5));
+        }
+        // Street actors riding this lane (garbage truck, grandma...) are followed like any vehicle.
+        for (const guest of this.guests) {
+          if (guest.lane !== v.lane) continue;
+          const gap = guest.s - v.s;
+          if (gap > 0 && gap < FOLLOW_GAP + spec.length + 1) target = Math.min(target, Math.max(0, guest.speed / Math.max(dt, 1e-3) - 0.5));
         }
         // Wait at a red light; on yellow, stop only if there is still room to.
         for (const { s, stop } of v.lane.stops) {
