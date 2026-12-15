@@ -6202,3 +6202,40 @@ test('getting off and back on keeps the chosen ride\'s top speed', async () => {
   sb.update(1 / 60, {}, []);
   assert.equal(c.maxSpeed, 36, 'the buff ends at the bike\'s own top speed');
 });
+
+test('street carts: rebuilt push carts within budget, animated parts kept, parked at the kerb', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const count = root => {
+    let meshes = 0, tris = 0;
+    root.traverse(o => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    return { meshes, tris };
+  };
+  const carts = {
+    shavedIceStall: factory.createShavedIceStall(), bbqCornStall: factory.createBbqCornStall(),
+    sugarCaneCart: factory.createSugarCaneCart(), sausageCart: factory.createSausageCart()
+  };
+  for (const [name, cart] of Object.entries(carts)) {
+    const c = count(cart), size = new THREE.Box3().setFromObject(cart).getSize(new THREE.Vector3());
+    assert.equal(cart.name, name);
+    assert.ok(c.meshes <= 8 && c.tris < 5000, `${name} budget (${c.meshes} meshes, ${c.tris} tris)`);
+    assert.ok(size.y > 1.9 && size.y < 2.6 && size.x < 3, `${name} is cart sized`);
+  }
+  assert.ok(carts.shavedIceStall.getObjectByName('shavedIceWheel'));
+  assert.equal(carts.bbqCornStall.userData.cornRotisserie.name, 'cornRotisserie');
+  assert.equal(carts.bbqCornStall.userData.bbqBrush.name, 'bbqBrush');
+  assert.equal(carts.sugarCaneCart.userData.caneGears.name, 'caneGears');
+  assert.equal(carts.sugarCaneCart.userData.caneBundle.name, 'caneBundle');
+  assert.equal(carts.sausageCart.userData.rawGarlicBunch.name, 'rawGarlicBunch');
+  assert.equal(carts.sausageCart.userData.diceBowl.name, 'diceBowl');
+  // The sausage and cane carts stand at the kerb of their road, not on the centre line or in a building.
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const src = fs.readFileSync(new URL('../src/traffic/TrafficSystem.js', import.meta.url), 'utf8');
+  for (const [key, roadX] of [['sausageConfigs', -210], ['caneConfigs', -125]]) {
+    const m = src.slice(src.indexOf(`const ${key} = [`)).match(/x: (-?[\d.]+), z: (-?[\d.]+)/), x = +m[1], z = +m[2];
+    const road = ROADS.find(r => r.x1 === roadX && r.x2 === roadX && Math.min(r.z1, r.z2) <= z && Math.max(r.z1, r.z2) >= z);
+    assert.ok(road, `${key} road exists`);
+    const off = Math.abs(x - roadX), half = road.width / 2;
+    assert.ok(off > half - 1.6 && off < half + 0.5, `${key} is at the kerb (offset ${off}, half width ${half})`);
+  }
+});

@@ -588,3 +588,208 @@ export function createPinballStallModel(factory) {
   g.userData = { type: 'pinballStall' };
   return finish(g, [plunger, lightBar], 'pinballStall', 'pinballStall');
 }
+
+// ---- Street carts -------------------------------------------------------
+// A hawker's push cart: steel frame on two spoked wheels and a prop leg,
+// coloured body panels with the sign on the front, stainless top, push
+// handle, and a striped canopy with a bare bulb. Faces +Z, about 1.8 m long.
+function cart(look) {
+  const g = new THREE.Group(), L = look.length ?? 1.8, Dp = 0.82, top = 0.9;
+  const body = paint(look.body, 0.6), frame = steel();
+  box(g, L, 0.5, Dp, body, 0, top - 0.29, 0, 0.02);
+  box(g, L + 0.06, 0.04, Dp + 0.06, frame, 0, top - 0.02, 0);
+  box(g, L - 0.1, 0.03, Dp - 0.1, paint(0x4a4f55, 0.6), 0, 0.3, 0);                 // under-shelf
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.035, top - 0.3, 0.035, frame, sx * (L / 2 - 0.03), (top - 0.3) / 2 + 0.28 - 0.14, sz * (Dp / 2 - 0.03));
+  board(g, look.sign, L - 0.16, 0.42, 0, top - 0.29, Dp / 2 + 0.012);
+  // Wheels at the back third, prop leg at the front end.
+  for (const sz of [-1, 1]) {
+    const w = part(g, cached('shop-cart-wheel', () => new THREE.TorusGeometry(0.26, 0.03, 6, 16)), rubber(), -L * 0.22, 0.29, sz * (Dp / 2 + 0.05));
+    for (let k = 0; k < 4; k++) { const spoke = box(g, 0.5, 0.012, 0.012, frame, -L * 0.22, 0.29, sz * (Dp / 2 + 0.05)); spoke.rotation.z = k * Math.PI / 4; }
+    cyl(g, frame, 0.04, 0.04, 0.05, -L * 0.22, 0.29, sz * (Dp / 2 + 0.05), 8).rotation.x = Math.PI / 2;
+    void w;
+  }
+  box(g, 0.04, 0.3, 0.04, frame, L / 2 - 0.12, 0.15, 0);
+  box(g, 0.14, 0.02, 0.14, dark(), L / 2 - 0.12, 0.01, 0);
+  // Push handle and a gas bottle on the shelf.
+  for (const sz of [-1, 1]) rod(g, [-L / 2, top - 0.1, sz * 0.3], [-L / 2 - 0.3, top + 0.05, sz * 0.3], 0.016, frame);
+  rod(g, [-L / 2 - 0.3, top + 0.05, -0.3], [-L / 2 - 0.3, top + 0.05, 0.3], 0.018, dark());
+  if (look.gas !== false) {
+    cyl(g, paint(0x8a9197, 0.5, 0.4), 0.13, 0.13, 0.36, L / 2 - 0.35, 0.5, -0.1, 10);
+    ball(g, paint(0x8a9197, 0.5, 0.4), L / 2 - 0.35, 0.68, -0.1, 0.13, 0.07, 0.13, 8, 4);
+    cyl(g, paint(0xb71c1c, 0.5), 0.03, 0.03, 0.06, L / 2 - 0.35, 0.77, -0.1, 6);
+  }
+  // Canopy on four posts, with a striped valance and a bulb.
+  if (look.canopy) {
+    const [a, b] = look.canopy.map(c => paint(c, 0.85)), ch = 2.05;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(g, frame, 0.014, 0.014, ch - top, sx * (L / 2 - 0.03), (ch + top) / 2, sz * (Dp / 2 - 0.03), 6);
+    const n = 6, sw = (L + 0.3) / n;
+    for (let i = 0; i < n; i++) {
+      const x = -L / 2 - 0.15 + sw * (i + 0.5), strip = box(g, sw, 0.02, Dp + 0.5, i % 2 ? a : b, x, ch + 0.04, 0.08);
+      strip.rotation.x = 0.1;
+      box(g, sw, 0.13, 0.015, i % 2 ? a : b, x, ch - 0.06, Dp / 2 + 0.33);
+    }
+    cyl(g, dark(), 0.004, 0.004, 0.16, 0, ch - 0.08, 0.2, 4);
+    ball(g, paint(0xfff1b8, 0.3), 0, ch - 0.2, 0.2, 0.045, 0.055, 0.045, 6, 5);
+  }
+  return { g, L, Dp, top };
+}
+
+// 黑糖剉冰: hand-cranked ice shaver, block of ice, topping tubs, bowls and the syrup pot.
+export function createShavedIceStallModel(factory) {
+  const { g, top } = cart({ body: 0x2e6f9e, canopy: [0x1e88e5, 0xf6f1e4], sign: signMaterial(factory, 'ice', '黑糖剉冰', '#d50000', '#ffd600', 32, '手工芋圓 仙草'), gas: false });
+  const iron = paint(0x2f4f3a, 0.5, 0.4);
+  // The shaver: cast frame, ice block clamped under the screw, blade bed, catch bowl.
+  box(g, 0.34, 0.06, 0.3, iron, -0.45, top + 0.03, 0);
+  for (const sz of [-1, 1]) box(g, 0.05, 0.62, 0.05, iron, -0.45, top + 0.34, sz * 0.13);
+  box(g, 0.3, 0.06, 0.32, iron, -0.45, top + 0.66, 0);
+  box(g, 0.24, 0.22, 0.22, paint(0xd8f1f8, 0.1, 0.2), -0.45, top + 0.36, 0, 0.02);
+  cyl(g, steel(), 0.02, 0.02, 0.3, -0.45, top + 0.78, 0, 6);
+  box(g, 0.3, 0.03, 0.26, steel(), -0.45, top + 0.22, 0);
+  cyl(g, white(), 0.14, 0.09, 0.08, -0.45, top + 0.12, 0, 12);
+  ball(g, white(), -0.45, top + 0.19, 0, 0.11, 0.08, 0.11, 8, 5);
+  const wheel = new THREE.Mesh(cached('shop-ice-wheel', () => new THREE.TorusGeometry(0.15, 0.02, 6, 16)), iron);
+  wheel.name = 'shavedIceWheel';
+  wheel.rotation.y = Math.PI / 2;
+  wheel.position.set(-0.66, top + 0.5, 0);
+  wheel.castShadow = true;
+  for (let k = 0; k < 2; k++) { const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.016, 0.016), iron); spoke.rotation.z = k * Math.PI / 2; wheel.add(spoke); }
+  g.add(wheel);
+  // Topping tubs under a low glass guard, stacked bowls, syrup pot with ladle.
+  const toppings = [0x7b3f1d, 0x2b2b2b, 0xc9a0dc, 0xd32f2f, 0x8bc34a, 0xf2d13a];
+  toppings.forEach((c, i) => {
+    const x = 0.02 + (i % 3) * 0.24, z = -0.16 + Math.floor(i / 3) * 0.26;
+    box(g, 0.2, 0.1, 0.2, steel(), x, top + 0.05, z);
+    box(g, 0.17, 0.02, 0.17, paint(c, 0.7), x, top + 0.1, z);
+  });
+  box(g, 0.78, 0.26, 0.015, paint(0xbfe1ee, 0.1, 0.3), 0.26, top + 0.2, 0.3);
+  for (let i = 0; i < 4; i++) cyl(g, white(), 0.1, 0.06, 0.035, 0.74, top + 0.02 + i * 0.03, 0.2, 10);
+  cyl(g, steel(), 0.11, 0.1, 0.18, 0.74, top + 0.09, -0.2, 12);
+  rod(g, [0.74, top + 0.15, -0.2], [0.86, top + 0.36, -0.14], 0.01, steel());
+  stool(g, 0.3, 0.95); stool(g, -0.4, 1.0);
+  g.userData = { type: 'shavedIce', iceServed: false };
+  bakePlain(g, [wheel]);
+  g.name = 'shavedIceStall';
+  return g;
+}
+
+// 石頭炭烤玉米: charcoal trough with turning corn, sauce tins and brush, raw cobs in a basket.
+export function createBbqCornStallModel(factory) {
+  const { g, top } = cart({ body: 0xb23b2a, canopy: [0xc62828, 0xf6f1e4], sign: signMaterial(factory, 'corn', '石頭炭烤玉米', '#ffffff', '#b71c1c', 32, '現烤珍珠玉米 獨門沙茶醬 素食可') });
+  box(g, 0.95, 0.16, 0.42, dark(), -0.3, top + 0.08, 0);
+  box(g, 0.87, 0.02, 0.34, paint(0xd84a1b, 0.6), -0.3, top + 0.15, 0);              // embers
+  for (let i = 0; i < 7; i++) ball(g, paint(i % 2 ? 0x3a3a3a : 0x1f1f1f, 0.9), -0.68 + i * 0.125, top + 0.165, (i % 3 - 1) * 0.09, 0.045, 0.03, 0.045, 5, 4);
+  const rotisserie = new THREE.Group();
+  rotisserie.name = 'cornRotisserie';
+  rotisserie.position.set(-0.3, top + 0.27, 0);
+  for (let i = 0; i < 4; i++) {
+    const x = -0.33 + i * 0.22, cob = cyl(rotisserie, paint(i % 2 ? 0xe0a526 : 0xc98a1a, 0.7), 0.035, 0.03, 0.2, x, 0, (i % 2 ? 0.07 : -0.07), 8);
+    cob.rotation.z = Math.PI / 2;
+    cyl(rotisserie, wood(), 0.006, 0.006, 0.34, x, 0, (i % 2 ? 0.07 : -0.07), 4).rotation.z = Math.PI / 2;
+  }
+  bakePlain(rotisserie);
+  g.add(rotisserie);
+  for (const sz of [-1, 1]) box(g, 0.95, 0.02, 0.02, steel(), -0.3, top + 0.27, sz * 0.2);
+  // Sauce tins, brush, bagged corn and a basket of raw cobs.
+  [0x5a2d0c, 0x8a1c1c, 0x3a2a12].forEach((c, i) => {
+    cyl(g, steel(), 0.07, 0.07, 0.12, 0.4 + i * 0.17, top + 0.06, -0.2, 10);
+    cyl(g, paint(c, 0.5), 0.062, 0.062, 0.01, 0.4 + i * 0.17, top + 0.122, -0.2, 10);
+  });
+  const brush = new THREE.Group();
+  brush.name = 'bbqBrush';
+  brush.position.set(0.4, top + 0.2, -0.2);
+  rod(brush, [0, 0, 0], [0.1, 0.2, 0.05], 0.012, wood());
+  box(brush, 0.04, 0.05, 0.03, paint(0xd9c59a, 0.9), 0, -0.02, 0);
+  bakePlain(brush);
+  g.add(brush);
+  crate(g, 0.55, top + 0.01, 0.15, 0.5, 0.36, 0x8a6548);
+  for (let i = 0; i < 5; i++) { const cob = cyl(g, paint(0xa8c256, 0.8), 0.045, 0.03, 0.26, 0.37 + i * 0.09, top + 0.12, 0.15, 6); cob.rotation.x = Math.PI / 2 - 0.2; }
+  box(g, 0.02, 0.3, 0.2, paint(0xfff6d5, 0.5), 0.86, top + 0.15, 0.15);            // price card
+  g.userData = { type: 'bbqCornStall', cornRotisserie: rotisserie, bbqBrush: brush };
+  bakePlain(g, [rotisserie, brush]);
+  g.name = 'bbqCornStall';
+  return g;
+}
+
+// 白玉甘蔗原汁: roller press with a hand wheel, cane bundle, juice bottles on ice.
+export function createSugarCaneCartModel(factory) {
+  const { g, top } = cart({ body: 0x3f7d4e, canopy: [0x2e7d32, 0xf6f1e4], sign: signMaterial(factory, 'cane', '白玉甘蔗原汁', '#ffffff', '#1b5e20', 32, '現點現榨 產地直送 天然甘甜 生津解渴'), gas: false });
+  // Press housing with the two rollers showing at the front.
+  box(g, 0.5, 0.5, 0.4, paint(0x7c8790, 0.4, 0.5), -0.4, top + 0.25, -0.05, 0.02);
+  box(g, 0.34, 0.2, 0.02, dark(), -0.4, top + 0.24, 0.155);
+  for (const sy of [-1, 1]) cyl(g, steel(), 0.045, 0.045, 0.3, -0.4, top + 0.24 + sy * 0.05, 0.17, 10).rotation.z = Math.PI / 2;
+  // The drive gear on the face of the press turns (TrafficSystem spins it about z).
+  const gears = new THREE.Group();
+  gears.name = 'caneGears';
+  gears.position.set(-0.4, top + 0.42, 0.165);
+  cyl(gears, paint(0x3b4046, 0.5, 0.5), 0.07, 0.07, 0.03, 0, 0, 0, 12).rotation.x = Math.PI / 2;
+  for (let k = 0; k < 8; k++) { const tooth = box(gears, 0.03, 0.025, 0.03, paint(0x3b4046, 0.5, 0.5), Math.cos(k * Math.PI / 4) * 0.078, Math.sin(k * Math.PI / 4) * 0.078, 0); tooth.rotation.z = k * Math.PI / 4 + Math.PI / 2; }
+  box(gears, 0.1, 0.02, 0.034, steel(), 0, 0, 0);
+  bakePlain(gears);
+  g.add(gears);
+  const crank = part(g, cached('shop-cane-wheel', () => new THREE.TorusGeometry(0.17, 0.018, 6, 16)), paint(0xb71c1c, 0.4, 0.3), -0.68, top + 0.3, -0.05);
+  crank.rotation.y = Math.PI / 2;
+  box(g, 0.22, 0.03, 0.16, steel(), -0.4, top + 0.1, 0.24).rotation.x = 0.3;       // juice chute
+  cyl(g, steel(), 0.1, 0.09, 0.16, -0.4, top + 0.08, 0.36, 10);                     // catch pail
+  // Cane bundle leaning at the end, cut lengths on the top.
+  const bundle = new THREE.Group();
+  bundle.name = 'caneBundle';
+  bundle.position.set(0.98, 0, -0.1);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9, x = Math.cos(a) * 0.07, z = Math.sin(a) * 0.07, cane = cyl(bundle, paint(i % 2 ? 0x8fae4a : 0xa9b85a, 0.7), 0.025, 0.028, 2.0, x, 1.0, z, 6);
+    cane.rotation.z = -0.1;
+    for (let k = 1; k < 5; k++) cyl(bundle, paint(0x5f7a2c, 0.7), 0.03, 0.03, 0.02, x + (0.4 * k - 1.0) * 0.1, 0.4 * k, z, 6);
+  }
+  for (const y of [0.5, 1.5]) cyl(bundle, paint(0xc62828, 0.6), 0.11, 0.11, 0.03, 0, y, 0, 8);
+  bakePlain(bundle);
+  g.add(bundle);
+  for (let i = 0; i < 4; i++) cyl(g, paint(0xa9b85a, 0.7), 0.026, 0.026, 0.42, 0.0, top + 0.03 + (i > 1 ? 0.05 : 0), -0.2 + (i % 2) * 0.06, 6).rotation.z = Math.PI / 2;
+  // Ice chest of bottled juice and paper cups.
+  box(g, 0.5, 0.2, 0.36, paint(0xe8f1f4, 0.4), 0.5, top + 0.1, 0.1);
+  for (let i = 0; i < 6; i++) {
+    cyl(g, paint(0xcdd88a, 0.3), 0.035, 0.035, 0.18, 0.33 + (i % 3) * 0.16, top + 0.25, 0.02 + Math.floor(i / 3) * 0.16, 6);
+    cyl(g, paint(0x2e7d32, 0.5), 0.02, 0.02, 0.03, 0.33 + (i % 3) * 0.16, top + 0.355, 0.02 + Math.floor(i / 3) * 0.16, 6);
+  }
+  for (let i = 0; i < 3; i++) cyl(g, white(), 0.045, 0.035, 0.22, 0.1, top + 0.11, 0.26, 8);
+  g.userData = { type: 'sugarCaneCart', caneGears: gears, caneBundle: bundle };
+  bakePlain(g, [gears, bundle]);
+  g.name = 'sugarCaneCart';
+  return g;
+}
+
+// 香腸伯炭烤香腸: charcoal grill of sausages, strings of garlic, and the dice bowl for 十八仔.
+export function createSausageCartModel(factory) {
+  const { g, top, L } = cart({ body: 0xc62828, canopy: [0xf2c230, 0xc62828], sign: signMaterial(factory, 'sausage', '香腸伯炭烤香腸', '#d32f2f', '#ffd600', 32, '黑豬肉古早味 免費附大蒜 十八仔打香腸') });
+  box(g, 0.9, 0.14, 0.4, dark(), -0.32, top + 0.07, 0);
+  box(g, 0.82, 0.02, 0.32, paint(0xd84a1b, 0.6), -0.32, top + 0.13, 0);
+  for (let i = 0; i < 9; i++) cyl(g, steel(), 0.005, 0.005, 0.4, -0.7 + i * 0.095, top + 0.16, 0, 4).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 6; i++) {
+    const s = cyl(g, paint(i % 2 ? 0x9c2f22 : 0xb23b2a, 0.5), 0.028, 0.028, 0.24, -0.64 + i * 0.13, top + 0.19, (i % 2 ? 0.04 : -0.04), 6);
+    s.rotation.x = Math.PI / 2;
+  }
+  // Raw sausages hanging from the canopy rail.
+  rod(g, [-L / 2 + 0.1, 1.9, -0.3], [L / 2 - 0.1, 1.9, -0.3], 0.01, steel());
+  for (let i = 0; i < 8; i++) cyl(g, paint(0xc65a4a, 0.5), 0.026, 0.026, 0.22, -0.7 + i * 0.2, 1.77, -0.3, 6);
+  const garlic = new THREE.Group();
+  garlic.name = 'rawGarlicBunch';
+  garlic.position.set(0.72, 1.9, 0.25);
+  for (let i = 0; i < 7; i++) ball(garlic, paint(0xf3efe2, 0.7), (i % 2 ? 0.04 : -0.04), -0.08 - i * 0.07, (i % 3 - 1) * 0.02, 0.045, 0.04, 0.045, 6, 4);
+  cyl(garlic, paint(0xb9a878, 0.8), 0.008, 0.008, 0.56, 0, -0.28, 0, 4);
+  bakePlain(garlic);
+  g.add(garlic);
+  const diceBowl = new THREE.Group();
+  diceBowl.name = 'diceBowl';
+  diceBowl.position.set(0.45, top, 0.12);
+  cyl(diceBowl, white(), 0.13, 0.07, 0.07, 0, 0.035, 0, 12);
+  cyl(diceBowl, paint(0x1565c0, 0.5), 0.132, 0.132, 0.012, 0, 0.07, 0, 12);
+  for (let i = 0; i < 3; i++) box(diceBowl, 0.03, 0.03, 0.03, white(), -0.03 + i * 0.03, 0.055, (i % 2) * 0.03 - 0.015).rotation.y = i * 0.6;
+  bakePlain(diceBowl);
+  g.add(diceBowl);
+  // Peeled garlic dish, sauce bottles, bag hook.
+  cyl(g, white(), 0.08, 0.05, 0.03, 0.72, top + 0.015, 0.2, 10);
+  for (let i = 0; i < 5; i++) ball(g, paint(0xf3efe2, 0.7), 0.7 + (i % 3) * 0.02, top + 0.045, 0.19 + (i % 2) * 0.025, 0.018, 0.014, 0.018, 5, 4);
+  bottleRow(g, 0.3, 0.74, top, -0.25, [0x3e2723, 0xb71c1c, 0xf2c230], 0.11);
+  g.userData = { type: 'sausageCart', garlic, rawGarlicBunch: garlic, diceBowl };
+  bakePlain(g, [garlic, diceBowl]);
+  g.name = 'sausageCart';
+  return g;
+}
