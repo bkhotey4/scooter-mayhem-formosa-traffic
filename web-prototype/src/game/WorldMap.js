@@ -92,6 +92,23 @@ export class WorldMap {
     // shrinks the 11 px labels. Draw the text a little larger to make up for it.
     const textScale = zoom > 1 ? 1 : mapTextScale(h, typeof window !== 'undefined' ? window.innerHeight : 1200);
     const F = spec => spec.replace(/(\d+)px/, (_, n) => `${Math.round(n * textScale)}px`);
+    // Slice of the canvas that is on screen (all of it unless zoomed); labels are nudged to stay inside it.
+    // A name that would land on one already drawn is left out (the dots and the list beside the map remain).
+    let viewX0 = 0, viewX1 = w, viewY0 = 0;
+    const placed = [];
+    const label = (text, x, y) => {
+      const width = ctx.measureText?.(text)?.width ?? String(text).length * 11, size = parseInt(String(ctx.font ?? '').match(/(\d+)px/)?.[1] || 12, 10);
+      const lx = labelX(x, width, ctx.textAlign, viewX0, viewX1);
+      const left = lx - (ctx.textAlign === 'center' ? width / 2 : ctx.textAlign === 'right' ? width : 0);
+      const box = { x0: left, x1: left + width, y0: y - size, y1: y + size * 0.25 };
+      if (reserved.has(text)) { ctx.fillText(text, lx, y); return; }
+      if (!labelFits(box, placed)) return;
+      placed.push(box);
+      if (!reserving) ctx.fillText(text, lx, y);
+    };
+    // Station and deck names are drawn last but matter most: their room is booked first.
+    const reserved = new Set();
+    let reserving = false;
     ctx.save();
     if (zoom > 1) {
       const target = gameMode.state === 'DELIVERING' ? gameMode.currentTarget?.pos : null;
@@ -99,7 +116,9 @@ export class WorldMap {
       ctx.translate(w / 2, h / 2);
       ctx.scale(zoom, zoom);
       ctx.translate(-fx, -fy);
+      viewX0 = fx - w / (2 * zoom); viewX1 = fx + w / (2 * zoom); viewY0 = fy - h / (2 * zoom);
     }
+    placed.push({ x0: viewX0, x1: viewX0 + 150 / zoom, y0: viewY0, y1: viewY0 + 56 / zoom }); // the "北 ↑" corner
     // Western Tamsui River (淡水河水岸藍色公路)
     if (!cityData.real) {
     const [riverX1, riverY1] = point(-261, -440);
@@ -137,6 +156,16 @@ export class WorldMap {
       ctx.stroke();
     }
 
+    reserving = true;
+    ctx.font = F('bold 11px sans-serif');
+    ctx.textAlign = 'right';
+    for (const poi of this.app.mapPois?.() || []) {
+      const [x, y] = point(poi.x, poi.z);
+      const before = placed.length;
+      label(poi.label, x - 13, y + 4);
+      if (placed.length > before) reserved.add(poi.label);
+    }
+    reserving = false;
     // 4 District Badges & Region Labels (Expanded to 9 Major Districts)
     ctx.font = F('bold 12px sans-serif');
     const countyId = this.app.countySystem?.currentCounty?.id || 'TAIPEI';
@@ -145,7 +174,7 @@ export class WorldMap {
       const [lx, ly] = point(dl.x, dl.z);
       ctx.fillStyle = dl.color;
       ctx.textAlign = 'center';
-      ctx.fillText(dl.text, lx, ly);
+      label(dl.text, lx, ly);
     });
 
     // North Compass
@@ -197,7 +226,7 @@ export class WorldMap {
       ctx.fill();
       ctx.fillStyle = isVisited ? '#ffe082' : '#b0bec5';
       ctx.textAlign = p.x < 0 ? 'right' : 'left';
-      ctx.fillText(p.name, x + (p.x < 0 ? -9 : 9), y + 3);
+      label(p.name, x + (p.x < 0 ? -9 : 9), y + 3);
     }
 
     // Shrines already found: small red marks and a tally, never the undiscovered ones.
@@ -230,7 +259,7 @@ export class WorldMap {
       ctx.font = F('bold 11px sans-serif');
       ctx.fillStyle = '#9fe8f0';
       ctx.textAlign = 'right';
-      ctx.fillText(poi.label, x - 13, y + 4);
+      label(poi.label, x - 13, y + 4);
     }
 
     // 大台北外環挑戰 checkpoints
@@ -300,4 +329,20 @@ export function mapFocus(player, target, w, h, zoom) {
   }
   const hw = w / (2 * zoom), hh = h / (2 * zoom);
   return [Math.min(w - hw, Math.max(hw, fx)), Math.min(h - hh, Math.max(hh, fy))];
+}
+
+// Where to anchor a label so text that straddles the edge of the visible slice [x0, x1]
+// is pulled fully inside it. Text that is wholly off screen is left where it is.
+export function labelX(x, width, align, x0, x1, pad = 4) {
+  const lead = align === 'center' ? width / 2 : align === 'right' ? width : 0;
+  const left = x - lead, right = left + width;
+  if (right <= x0 || left >= x1 || width + pad * 2 >= x1 - x0) return x;
+  if (left < x0 + pad) return x0 + pad + lead;
+  if (right > x1 - pad) return x1 - pad - width + lead;
+  return x;
+}
+
+// True when `box` ({x0,x1,y0,y1}) overlaps none of the boxes already placed.
+export function labelFits(box, placed, gap = 2) {
+  return !placed.some(o => box.x0 < o.x1 + gap && o.x0 < box.x1 + gap && box.y0 < o.y1 + gap && o.y0 < box.y1 + gap);
 }
