@@ -5245,3 +5245,31 @@ test('Ah-Qiang\'s crew changes its tone on rival orders and cheers on the ring o
     assert.deepEqual(seen, ['start0', 'checkpoint1', 'checkpoint2', 'checkpoint3', 'checkpoint4', 'checkpoint5', 'finish6']);
   }
 });
+
+test('courier titles, time modes and food spots take the picked county\'s names', async () => {
+  const { countyFlavor, applyCountyFlavor } = await import('../src/game/CountyFlavor.js');
+  const { COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const { LEVELS } = await import('../src/game/Career.js');
+  const { TIME_MODES } = await import('../src/game/TimeWeatherSystem.js');
+  const { DAILY_CHALLENGES } = await import('../src/game/ShiftManager.js');
+  const { CARGO_TYPES } = await import('../src/game/GameMode.js');
+  const taipei = countyFlavor('TAIPEI');
+  assert.equal(taipei.titles[4], '西門快遞員');
+  assert.equal(taipei.modes.DUSK, '淡水河黃昏', 'no more Taichung name for Taipei\'s dusk');
+  assert.equal(taipei.cargo.beef_noodles, '永康街紅燒牛肉麵');
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const text = JSON.stringify(countyFlavor(id));
+    assert.doesNotMatch(text, /西門町|台北|通化|永康街|士林|undefined/, id);
+  }
+  assert.equal(new Set(COUNTY_PLACE_IDS.map(id => countyFlavor(id).cargo.fried_chicken)).size, COUNTY_PLACE_IDS.length);
+
+  applyCountyFlavor('KAOHSIUNG');
+  assert.equal(LEVELS.find(l => l.level === 8).title, '高雄傳說外送員');
+  assert.equal(TIME_MODES.DUSK.name, '🌅 愛河黃昏');
+  assert.equal(DAILY_CHALLENGES.find(c => c.id === 'midnight_money').title, '六合夜市深夜');
+  assert.equal(CARGO_TYPES.find(c => c.id === 'fried_chicken').name, '瑞豐夜市大雞排+甜不辣');
+  assert.equal(CARGO_TYPES.find(c => c.id === 'eggs').name, '特選紅殼土雞蛋一箱', 'other cargo keeps its name');
+  applyCountyFlavor('TAIPEI');
+  assert.equal(LEVELS.find(l => l.level === 4).title, '西門快遞員');
+  assert.equal(TIME_MODES.RAIN_NIGHT.name, '🌧️ 西門雨夜');
+});
