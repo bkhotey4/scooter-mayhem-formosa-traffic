@@ -321,6 +321,44 @@ export const AFTER_CHATTER = {
   ]
 };
 
+// What the same people say once the story has moved on. Newest news first:
+// the next time the player rides past, the NPC talks about what just happened.
+export const LATER_CHATTER = {
+  ming_tea: p => ({
+    raceDone: ['贏了阿強之後，車行的生意好到阿國師在抱怨。', '隔壁攤都在問你是不是我親表弟。當然是啊！'],
+    convoyDone: ['你去幫阿強車隊送便當？不錯嘛，做人留一線。', '小黑昨天牽車來修，還帶飲料來，說是謝你的。'],
+    leopardDone: [`阿豹那天走的時候臉超臭，整個${p.town}都在笑。`, '現在連阿強都來車行泡茶了，你說誇不誇張。']
+  }),
+  xiaomei_betelnut: p => ({
+    raceDone: ['聽說你贏了阿強？他昨天來買檳榔都不講話耶～', '現在客人都問我認不認識那個很快的外送員～'],
+    convoyDone: ['阿強車隊的人最近變好客氣，還會說謝謝，好不習慣～', '廟會那天的便當是你送的喔？難怪沒有遲到～'],
+    leopardDone: [`外地那群走了以後，${p.roads.crossC}安靜多了，謝謝你喔～`, '阿強說要請你吃飯，叫我一起去，你說我要不要去～']
+  }),
+  strong_race: p => ({
+    convoyDone: ['便當那次……算我欠你的。再戰照樣不會放水喔。', '小黑說你騎得比他穩。我說廢話，他贏過我耶。'],
+    leopardDone: [`阿豹走了。${p.town}這條街，現在是我們的。……好啦，是你的。`, '下次外地的再來，我跟你一起上。']
+  }),
+  guoshi_wolf: () => ({
+    convoyDone: ['阿強的人最近都牽車來我這修，你介紹的喔？', '野狼發得動了，等你有空來試。'],
+    leopardDone: ['阿豹那台車我看過，改得亂七八糟，難怪輸你。', '野狼給你留著，鑰匙在阿明那。']
+  }),
+  crew_convoy: () => ({
+    leopardDone: ['你跑贏阿豹那天，我們整隊在路邊看，喊到沒聲音。', '老大說以後車隊的貼紙也給你一張。']
+  })
+};
+
+// The lines an NPC cycles through when passed, for where the story stands.
+export function afterChatLines(questId, places, { raceDone = false, convoyDone = false, leopardDone = false } = {}) {
+  const base = AFTER_CHATTER[questId]?.(places) || [];
+  const later = LATER_CHATTER[questId]?.(places) || {};
+  return [
+    ...(leopardDone ? later.leopardDone || [] : []),
+    ...(convoyDone ? later.convoyDone || [] : []),
+    ...(raceDone ? later.raceDone || [] : []),
+    ...base
+  ];
+}
+
 // Customer reviews by cargo and star tier; one is picked at random so a
 // run of the same cargo doesn't repeat the same line.
 export const CUSTOMER_REVIEWS = {
