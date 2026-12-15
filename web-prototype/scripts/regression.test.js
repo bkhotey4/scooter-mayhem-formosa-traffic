@@ -4417,8 +4417,9 @@ test('day clock: clear modes follow the time of day, rainy modes hold it, and th
   assert.deepStrictEqual([5.5, 12, 17, 23, 2].map(clearModeForHour), ['DAWN', 'DAY', 'DUSK', 'MIDNIGHT', 'MIDNIGHT']);
 
   const noon = clearPalette(12), night = clearPalette(0), sunset = clearPalette(18.2);
-  assert.ok(noon.sunInt > 3 && night.sunInt < 0.6, 'sunlight is strong at noon and weak at night');
+  assert.ok(noon.sunInt > 3 && night.sunInt < 0.8, 'sunlight is strong at noon and weak at night');
   assert.ok(night.stars > 0.9 && noon.stars === 0, 'stars only at night');
+  assert.ok(night.cityGlow === 1 && noon.cityGlow === 0, 'street light only enters the reflection map after dark');
   assert.ok(night.moonDir.y > 0.3 && night.lightDir.y >= 0.52, 'the moon is up at night and lights the street from above');
   assert.ok(night.fogDensity <= 0.012 && noon.fogDensity >= 0.006, 'fog stays inside the range the distance culler was tuned for');
   // Fog takes the horizon colour of the direction looked at: warmer towards the setting sun.
@@ -4442,7 +4443,7 @@ test('day clock: clear modes follow the time of day, rainy modes hold it, and th
   assert.strictEqual(tws.currentMode.id, 'MIDNIGHT', 'dusk runs into night');
   assert.ok(tws.currentMode.night && modes.at(-1) === 'MIDNIGHT');
   tws.updateSky(0.016, null, null);
-  assert.ok(sun.intensity < 0.6 && scene.fog.density > 0.009, 'night light and fog are applied');
+  assert.ok(sun.intensity < 0.8 && scene.fog.density > 0.009, 'night light and fog are applied');
   const hourBefore = tws.hour;
   tws.setMode('MIDNIGHT');
   assert.strictEqual(tws.hour, hourBefore, 're-applying the current mode keeps the clock');

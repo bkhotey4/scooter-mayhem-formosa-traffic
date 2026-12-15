@@ -11,20 +11,21 @@ const WEST = new THREE.Vector3(Math.sin(8 * DEG), 0, Math.cos(8 * DEG));
 const NORTH = new THREE.Vector3(-WEST.z, 0, WEST.x);
 
 const COLOR_KEYS = ['zenith', 'horizon', 'glow', 'sunLight', 'amb', 'fillSky', 'fillGround', 'cloudLit', 'cloudDark', 'disc'];
-const NUM_KEYS = ['glowAmt', 'sunInt', 'ambInt', 'fillInt', 'env', 'fogDensity', 'stars', 'coverage', 'cloudOpacity', 'cirrus', 'sunDisc', 'moonDisc', 'wind'];
+const NUM_KEYS = ['glowAmt', 'sunInt', 'ambInt', 'fillInt', 'env', 'fogDensity', 'stars', 'coverage', 'cloudOpacity', 'cirrus', 'sunDisc', 'moonDisc', 'wind', 'cityGlow'];
 
 const c = hex => new THREE.Color(hex);
 
+// `cityGlow` is how much street and shop light the reflection map carries (see ArtDirection).
 // Clear-sky look by sun elevation (degrees). Hex values are sRGB; they are lerped in linear.
 const CLEAR_KEYS = [
-  { e: -90, zenith: 0x04091a, horizon: 0x27354b, glow: 0x27354b, glowAmt: 0, sunLight: 0x5d78b4, sunInt: 0.5, amb: 0x223355, ambInt: 0.36, fillSky: 0x9fb6d6, fillGround: 0x5a5048, fillInt: 0.62, env: 0.3, cloudLit: 0x34405c, cloudDark: 0x121a2c, disc: 0xfff2d8, fogDensity: 0.0115, stars: 1, sunDisc: 0, moonDisc: 1 },
-  { e: -14, zenith: 0x060d22, horizon: 0x2a3650, glow: 0x3a3a5c, glowAmt: 0.5, sunLight: 0x5d78b4, sunInt: 0.45, amb: 0x25355a, ambInt: 0.38, fillSky: 0x9fb6d6, fillGround: 0x5a5048, fillInt: 0.65, env: 0.3, cloudLit: 0x39425f, cloudDark: 0x141b2e, disc: 0xfff2d8, fogDensity: 0.011, stars: 0.9, sunDisc: 0, moonDisc: 1 },
-  { e: -7, zenith: 0x1a2c5a, horizon: 0x54506f, glow: 0xc46a4c, glowAmt: 0.9, sunLight: 0x6f80b4, sunInt: 0.3, amb: 0x3a466c, ambInt: 0.42, fillSky: 0x8fa2d6, fillGround: 0x62564e, fillInt: 0.72, env: 0.34, cloudLit: 0x86586c, cloudDark: 0x242a46, disc: 0xff7a3c, fogDensity: 0.0095, stars: 0.4, sunDisc: 0, moonDisc: 0.8 },
-  { e: -3.5, zenith: 0x34589a, horizon: 0x9a7f8c, glow: 0xf0824a, glowAmt: 1, sunLight: 0xd08a78, sunInt: 0.12, amb: 0x5b6488, ambInt: 0.5, fillSky: 0x9aaad8, fillGround: 0x6c5c50, fillInt: 0.85, env: 0.4, cloudLit: 0xe28468, cloudDark: 0x3c3c5c, disc: 0xff6a30, fogDensity: 0.008, stars: 0.08, sunDisc: 0, moonDisc: 0.5 },
-  { e: 0, zenith: 0x4a7abc, horizon: 0xcfa58e, glow: 0xff9040, glowAmt: 1, sunLight: 0xff9a5a, sunInt: 1.5, amb: 0x76809c, ambInt: 0.58, fillSky: 0xa9b8dc, fillGround: 0x74604c, fillInt: 1.05, env: 0.46, cloudLit: 0xffa468, cloudDark: 0x5a4c6a, disc: 0xff7030, fogDensity: 0.007, stars: 0, sunDisc: 1, moonDisc: 0.25 },
-  { e: 7, zenith: 0x3b72b4, horizon: 0xe4c4a2, glow: 0xffc07a, glowAmt: 0.9, sunLight: 0xffcb94, sunInt: 2.9, amb: 0x8899aa, ambInt: 0.7, fillSky: 0xc1d7e3, fillGround: 0x776047, fillInt: 1.45, env: 0.55, cloudLit: 0xffdcae, cloudDark: 0x8a8094, disc: 0xffb060, fogDensity: 0.0062, stars: 0, sunDisc: 1, moonDisc: 0 },
-  { e: 22, zenith: 0x3478c8, horizon: 0xbfd5e6, glow: 0xfff0d6, glowAmt: 0.55, sunLight: 0xfff0dc, sunInt: 3.2, amb: 0x8fa0b4, ambInt: 0.74, fillSky: 0xc4dcee, fillGround: 0x7a6650, fillInt: 1.65, env: 0.55, cloudLit: 0xffffff, cloudDark: 0x8fa0b6, disc: 0xfff4dc, fogDensity: 0.006, stars: 0, sunDisc: 1, moonDisc: 0 },
-  { e: 90, zenith: 0x2a69c4, horizon: 0xadcdea, glow: 0xffffff, glowAmt: 0.3, sunLight: 0xfffaf0, sunInt: 3.4, amb: 0x94a6bc, ambInt: 0.74, fillSky: 0xc8e0f2, fillGround: 0x7c6a54, fillInt: 1.6, env: 0.55, cloudLit: 0xffffff, cloudDark: 0x98aabf, disc: 0xfffaf0, fogDensity: 0.006, stars: 0, sunDisc: 1, moonDisc: 0 }
+  { e: -90, zenith: 0x04091a, horizon: 0x27354b, glow: 0x27354b, glowAmt: 0, sunLight: 0x5d78b4, sunInt: 0.65, amb: 0x223355, ambInt: 0.48, fillSky: 0x9fb6d6, fillGround: 0x5a5048, fillInt: 1.1, env: 1.4, cloudLit: 0x34405c, cloudDark: 0x121a2c, disc: 0xfff2d8, fogDensity: 0.0115, stars: 1, sunDisc: 0, cityGlow: 1, moonDisc: 1 },
+  { e: -14, zenith: 0x060d22, horizon: 0x2a3650, glow: 0x3a3a5c, glowAmt: 0.5, sunLight: 0x5d78b4, sunInt: 0.6, amb: 0x25355a, ambInt: 0.48, fillSky: 0x9fb6d6, fillGround: 0x5a5048, fillInt: 1.1, env: 1.4, cloudLit: 0x39425f, cloudDark: 0x141b2e, disc: 0xfff2d8, fogDensity: 0.011, stars: 0.9, sunDisc: 0, cityGlow: 1, moonDisc: 1 },
+  { e: -7, zenith: 0x1a2c5a, horizon: 0x54506f, glow: 0xc46a4c, glowAmt: 0.9, sunLight: 0x6f80b4, sunInt: 0.4, amb: 0x3a466c, ambInt: 0.5, fillSky: 0x8fa2d6, fillGround: 0x62564e, fillInt: 1.1, env: 1.5, cloudLit: 0x86586c, cloudDark: 0x242a46, disc: 0xff7a3c, fogDensity: 0.0095, stars: 0.4, sunDisc: 0, cityGlow: 0.8, moonDisc: 0.8 },
+  { e: -3.5, zenith: 0x34589a, horizon: 0x9a7f8c, glow: 0xf0824a, glowAmt: 1, sunLight: 0xd08a78, sunInt: 0.12, amb: 0x5b6488, ambInt: 0.54, fillSky: 0x9aaad8, fillGround: 0x6c5c50, fillInt: 1.15, env: 1.4, cloudLit: 0xe28468, cloudDark: 0x3c3c5c, disc: 0xff6a30, fogDensity: 0.008, stars: 0.08, sunDisc: 0, cityGlow: 0.5, moonDisc: 0.5 },
+  { e: 0, zenith: 0x4a7abc, horizon: 0xcfa58e, glow: 0xff9040, glowAmt: 1, sunLight: 0xff9a5a, sunInt: 1.5, amb: 0x76809c, ambInt: 0.58, fillSky: 0xa9b8dc, fillGround: 0x74604c, fillInt: 1.3, env: 1.35, cloudLit: 0xffa468, cloudDark: 0x5a4c6a, disc: 0xff7030, fogDensity: 0.007, stars: 0, sunDisc: 1, cityGlow: 0.2, moonDisc: 0.25 },
+  { e: 7, zenith: 0x3b72b4, horizon: 0xe4c4a2, glow: 0xffc07a, glowAmt: 0.9, sunLight: 0xffcb94, sunInt: 2.9, amb: 0x8899aa, ambInt: 0.7, fillSky: 0xc1d7e3, fillGround: 0x776047, fillInt: 1.45, env: 1.5, cloudLit: 0xffdcae, cloudDark: 0x8a8094, disc: 0xffb060, fogDensity: 0.0062, stars: 0, sunDisc: 1, cityGlow: 0, moonDisc: 0 },
+  { e: 22, zenith: 0x3478c8, horizon: 0xbfd5e6, glow: 0xfff0d6, glowAmt: 0.55, sunLight: 0xfff0dc, sunInt: 3.2, amb: 0x8fa0b4, ambInt: 0.74, fillSky: 0xc4dcee, fillGround: 0x7a6650, fillInt: 1.65, env: 1.5, cloudLit: 0xffffff, cloudDark: 0x8fa0b6, disc: 0xfff4dc, fogDensity: 0.006, stars: 0, sunDisc: 1, cityGlow: 0, moonDisc: 0 },
+  { e: 90, zenith: 0x2a69c4, horizon: 0xadcdea, glow: 0xffffff, glowAmt: 0.3, sunLight: 0xfffaf0, sunInt: 3.4, amb: 0x94a6bc, ambInt: 0.74, fillSky: 0xc8e0f2, fillGround: 0x7c6a54, fillInt: 1.6, env: 1.5, cloudLit: 0xffffff, cloudDark: 0x98aabf, disc: 0xfffaf0, fogDensity: 0.006, stars: 0, sunDisc: 1, cityGlow: 0, moonDisc: 0 }
 ].map(k => {
   const out = { ...k };
   COLOR_KEYS.forEach(key => { out[key] = c(k[key]); });
@@ -34,9 +35,9 @@ const CLEAR_KEYS = [
 // Bad weather hides the sun, so each rainy mode is one fixed, hand-tuned look.
 // Light and fog numbers are the ones the game already shipped with.
 const WEATHER_LOOKS = {
-  RAIN_NIGHT: { zenith: 0x0b1422, horizon: 0x1b2633, glow: 0x1b2633, glowAmt: 0, sunLight: 0x3d5a80, sunInt: 0.35, amb: 0x22324a, ambInt: 0.32, fillSky: 0xc1d7e3, fillGround: 0x776047, fillInt: 0.55, env: 0.3, cloudLit: 0x2c3a4d, cloudDark: 0x0c1420, disc: 0x000000, fogDensity: 0.014, stars: 0, coverage: 1, cloudOpacity: 1, cirrus: 0, sunDisc: 0, moonDisc: 0, wind: 2.2 },
-  STORM: { zenith: 0x4a5c66, horizon: 0x647983, glow: 0x647983, glowAmt: 0, sunLight: 0x667799, sunInt: 0.5, amb: 0x334455, ambInt: 0.4, fillSky: 0xc1d7e3, fillGround: 0x776047, fillInt: 1.0, env: 0.55, cloudLit: 0x7d9096, cloudDark: 0x2c3c46, disc: 0x000000, fogDensity: 0.016, stars: 0, coverage: 1, cloudOpacity: 1, cirrus: 0, sunDisc: 0, moonDisc: 0, wind: 3 },
-  TYPHOON: { zenith: 0x0a111c, horizon: 0x1f2937, glow: 0x1f2937, glowAmt: 0, sunLight: 0x38bdf8, sunInt: 0.25, amb: 0x1e293b, ambInt: 0.28, fillSky: 0xc1d7e3, fillGround: 0x776047, fillInt: 0.55, env: 0.3, cloudLit: 0x334256, cloudDark: 0x0a101a, disc: 0x000000, fogDensity: 0.022, stars: 0, coverage: 1, cloudOpacity: 1, cirrus: 0, sunDisc: 0, moonDisc: 0, wind: 9 }
+  RAIN_NIGHT: { zenith: 0x0b1422, horizon: 0x1b2633, glow: 0x1b2633, glowAmt: 0, sunLight: 0x3d5a80, sunInt: 0.35, amb: 0x22324a, ambInt: 0.42, fillSky: 0xc1d7e3, fillGround: 0x776047, fillInt: 1.1, env: 1.5, cloudLit: 0x2c3a4d, cloudDark: 0x0c1420, disc: 0x000000, fogDensity: 0.014, stars: 0, coverage: 1, cloudOpacity: 1, cirrus: 0, sunDisc: 0, cityGlow: 1, moonDisc: 0, wind: 2.2 },
+  STORM: { zenith: 0x4a5c66, horizon: 0x647983, glow: 0x647983, glowAmt: 0, sunLight: 0x667799, sunInt: 0.5, amb: 0x334455, ambInt: 0.4, fillSky: 0xc1d7e3, fillGround: 0x776047, fillInt: 1.15, env: 1.5, cloudLit: 0x7d9096, cloudDark: 0x2c3c46, disc: 0x000000, fogDensity: 0.016, stars: 0, coverage: 1, cloudOpacity: 1, cirrus: 0, sunDisc: 0, cityGlow: 0.15, moonDisc: 0, wind: 3 },
+  TYPHOON: { zenith: 0x0a111c, horizon: 0x1f2937, glow: 0x1f2937, glowAmt: 0, sunLight: 0x38bdf8, sunInt: 0.25, amb: 0x1e293b, ambInt: 0.38, fillSky: 0xc1d7e3, fillGround: 0x776047, fillInt: 1.0, env: 1.5, cloudLit: 0x334256, cloudDark: 0x0a101a, disc: 0x000000, fogDensity: 0.022, stars: 0, coverage: 1, cloudOpacity: 1, cirrus: 0, sunDisc: 0, cityGlow: 0.8, moonDisc: 0, wind: 9 }
 };
 Object.values(WEATHER_LOOKS).forEach(look => COLOR_KEYS.forEach(key => { look[key] = c(look[key]); }));
 
@@ -103,7 +104,7 @@ export function clearPalette(hour, out = createPalette()) {
   const a = CLEAR_KEYS[i], b = CLEAR_KEYS[i + 1];
   const t = THREE.MathUtils.clamp((e - a.e) / (b.e - a.e), 0, 1);
   COLOR_KEYS.forEach(key => out[key].lerpColors(a[key], b[key], t));
-  ['glowAmt', 'sunInt', 'ambInt', 'fillInt', 'env', 'fogDensity', 'stars', 'sunDisc', 'moonDisc'].forEach(key => { out[key] = a[key] + (b[key] - a[key]) * t; });
+  ['glowAmt', 'sunInt', 'ambInt', 'fillInt', 'env', 'fogDensity', 'stars', 'sunDisc', 'moonDisc', 'cityGlow'].forEach(key => { out[key] = a[key] + (b[key] - a[key]) * t; });
   // Fair-weather cumulus that thickens and thins slowly through the day.
   out.coverage = 0.46 + 0.14 * Math.sin(hour * 0.9 + 1.3) + 0.06 * Math.sin(hour * 2.3);
   out.cloudOpacity = 1;
