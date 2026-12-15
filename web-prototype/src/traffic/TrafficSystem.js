@@ -140,6 +140,16 @@ export class TrafficSystem {
     this.onBonusCash = null; // callback (amount)
   }
 
+  // Real-street districts (city/real/RealDistrict.js) have none of the hand-placed
+  // events of the original avenue: nothing is spawned, and the checks tied to
+  // its fixed junctions and stations are switched off.
+  useRealStreets() {
+    this.realStreets = true;
+    this.intersectionCheckers = [];
+    this.airPitstopPos = null;
+    this.sobrietyStationPos = null;
+  }
+
   // Populate street with parked cars & dynamic hazards
   spawnTrafficGrid(streetSegments = []) {
     streetSegments.forEach(seg => {
@@ -3325,8 +3335,10 @@ export class TrafficSystem {
         sig.mesh.userData.updateSignal(sig.timer, sig.state);
       }
 
-      // Check player crossing stopline at intersection
-      const inStopZone = Math.abs(playerPos.z - sig.interZ) < 5.5 && Math.abs(playerPos.x) < 5.0;
+      // Check player crossing stopline at intersection. The light governs the avenue:
+      // a rider crossing it on the side street has their own green and is not judged.
+      const alongAvenue = Math.abs(Math.cos(playerController.heading)) > 0.7;
+      const inStopZone = alongAvenue && Math.abs(playerPos.z - sig.interZ) < 5.5 && Math.abs(playerPos.x) < 5.0;
       if (inStopZone && !playerController.isCrashed) {
         // Jump start bonus in last 3s of Red Light (偷跑彈射起步)
         if (sig.state === 'RED' && sig.timer <= 3.0 && sig.timer > 0.2) {
@@ -4505,6 +4517,21 @@ export class TrafficSystem {
         if (this.onWantedChange) this.onWantedChange(this.wantedHeat);
       }
     }
+  }
+
+  // The red light the rider is about to reach on the avenue, if any:
+  // { dist, seconds } within `range` metres ahead, else null.
+  redLightAhead(player, range = 60) {
+    if (Math.abs(player.position.x) > 5) return null;
+    const fwd = Math.cos(player.heading);
+    if (Math.abs(fwd) < 0.7) return null;
+    let best = null;
+    for (const sig of this.trafficSignals) {
+      if (sig.state !== 'RED' || sig.timer <= 5) continue;
+      const ahead = (sig.interZ - player.position.z) * Math.sign(fwd) - 5.5;
+      if (ahead > 0 && ahead < range && (!best || ahead < best.dist)) best = { dist: ahead, seconds: Math.ceil(sig.timer) };
+    }
+    return best;
   }
 
   addWantedHeat(amount) {

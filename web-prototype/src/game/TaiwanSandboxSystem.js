@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
-import { PROLOGUE, QUEST_SCRIPT, RADIO_ALERTS, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -112,6 +112,34 @@ export class TaiwanSandboxSystem {
         color: 0x06b6d4,
         symbol: '強',
         completed: false
+      },
+      // Act 2: both appear only after the race is won (`requires`).
+      {
+        id: 'guoshi_wolf',
+        avatar: '🔧',
+        pos: new THREE.Vector3(6.2, 0, -100),
+        rewardText: '現金 $1800 ＋ 阿國師的一句稱讚',
+        rewardMoney: 1800,
+        timeLimit: 70,
+        targetPos: new THREE.Vector3(-65, 0, 115),
+        color: 0xff7043,
+        symbol: '國',
+        requires: 'strong_race',
+        completed: false
+      },
+      {
+        id: 'crew_convoy',
+        avatar: '🍱',
+        pos: new THREE.Vector3(50, 0, 5.5),
+        rewardText: '現金 $2200 ＋ 阿強車隊群組邀請',
+        rewardMoney: 2200,
+        timeLimit: 80,
+        // Just short of the junction's landmark sign post.
+        targetPos: new THREE.Vector3(-117, 0, -115),
+        color: 0x7e57c2,
+        symbol: '黑',
+        requires: 'guoshi_wolf',
+        completed: false
       }
     ];
 
@@ -199,6 +227,20 @@ export class TaiwanSandboxSystem {
     this.setupTrafficRadioBroadcasts();
   }
 
+  // Real-street districts do not have the quest givers, walk-in shops and taxi
+  // fares yet: their spots belong to the original avenue.
+  clearWorldContent() {
+    for (const b of this.beaconMeshes || []) this.scene.remove(b.group);
+    for (const b of this.storeBeacons || []) this.scene.remove(b.group);
+    for (const p of this.taxiPassengers || []) this.scene.remove(p.group);
+    this.beaconMeshes = [];
+    this.storeBeacons = [];
+    this.quests = [];
+    this.stores = [];
+    this.taxiPassengers = [];
+    this.taxiPassengerLocations = [];
+  }
+
   createQuestBeacons() {
     this.quests.forEach(quest => {
       const beaconGroup = new THREE.Group();
@@ -275,7 +317,8 @@ export class TaiwanSandboxSystem {
   setupTrafficRadioBroadcasts() {
     if (this.sound) {
       this.sound.onTrafficBroadcast = () => {
-        const alerts = RADIO_ALERTS(this.storyPlaces);
+        const done = id => !!this.quests.find(q => q.id === id)?.completed;
+        const alerts = radioAlerts(this.storyPlaces, { raceDone: done('strong_race'), convoyDone: done('crew_convoy') });
         const alert = alerts[Math.floor(Math.random() * alerts.length)];
         this.speakVoice(alert);
       };
@@ -591,6 +634,11 @@ export class TaiwanSandboxSystem {
     return out;
   }
 
+  // A quest that waits for an earlier one (act 2) is not in the world yet.
+  questLocked(quest) {
+    return !!quest.requires && !this.quests.find(q => q.id === quest.requires)?.completed;
+  }
+
   // Start the story's quests over (the pause menu's "restart story").
   resetQuests() {
     for (const q of this.quests) {
@@ -819,6 +867,9 @@ export class TaiwanSandboxSystem {
         pos: loc.pos,
         name: loc.name,
         line: loc.line,
+        mid: loc.mid,
+        win: loc.win,
+        fail: loc.fail,
         active: true
       });
     });
@@ -854,6 +905,13 @@ export class TaiwanSandboxSystem {
     arrowGroup.visible = false;
     this.scene.add(arrowGroup);
     this.navArrow = arrowGroup;
+  }
+
+  // After a fare the hailing spot gets someone new, never the same person twice in a row.
+  nextTaxiPassenger(p) {
+    const others = TAXI_PASSENGERS.filter(t => t.name !== p.name && !this.taxiPassengers.some(o => o !== p && o.name === t.name));
+    const t = pick(others.length ? others : TAXI_PASSENGERS);
+    Object.assign(p, { name: t.name, line: t.line, mid: t.mid, win: t.win, fail: t.fail, active: true });
   }
 
   pickupTaxiPassenger(p) {
@@ -894,27 +952,31 @@ export class TaiwanSandboxSystem {
     if (this.gameMode) this.gameMode.totalEarnings += total;
 
     this.showActionToast(`💰 乘客到達目的地！車資 $${finalMeter} + 小費 $${tip} = 總計 +$${total}！`);
-    this.speakVoice(pick(TAXI_LINES.win));
+    const bye = fare.passenger?.win || pick(TAXI_LINES.win);
+    this.onSubtitle?.(fare.passenger?.name || '乘客', bye, 3.5);
+    this.speakVoice(bye);
 
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
     this.activeTaxiFare = null;
 
     // Respawn passenger after 6s
     setTimeout(() => {
-      if (fare.passenger) fare.passenger.active = true;
+      if (fare.passenger) this.nextTaxiPassenger(fare.passenger);
     }, 6000);
   }
 
   failTaxiFare(fare) {
     this.showActionToast(`⏱️ 載客逾時！乘客生氣下車，僅獲得基本車資 $85！`);
-    this.speakVoice(pick(TAXI_LINES.fail));
+    const bye = fare.passenger?.fail || pick(TAXI_LINES.fail);
+    this.onSubtitle?.(fare.passenger?.name || '乘客', bye, 3.5);
+    this.speakVoice(bye);
     if (this.gameMode) this.gameMode.totalEarnings += 85;
 
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
     this.activeTaxiFare = null;
 
     setTimeout(() => {
-      if (fare.passenger) fare.passenger.active = true;
+      if (fare.passenger) this.nextTaxiPassenger(fare.passenger);
     }, 6000);
   }
 
@@ -1426,11 +1488,12 @@ export class TaiwanSandboxSystem {
         ? this.prologueStage === 'find_ming' && b.quest.id === 'ming_tea'
         : true;
       // A finished quest's pillar goes out; the NPC just chats when you pass.
-      b.group.visible = !b.quest.completed || !!b.quest.repeatable;
+      const locked = this.questLocked(b.quest);
+      b.group.visible = !locked && (!b.quest.completed || !!b.quest.repeatable);
       const wasNear = b.chatNear;
       b.chatNear = dist < 8;
       if (b.chatNear && !wasNear && b.quest.completed && !this.activeQuest) this.afterChat(b.quest);
-      if (b.inRange && !wasInRange && !this.activeQuest && (!b.quest.completed || b.quest.repeatable) && questAllowed) {
+      if (b.inRange && !wasInRange && !locked && !this.activeQuest && (!b.quest.completed || b.quest.repeatable) && questAllowed) {
         if (!this.dom.questModal || this.dom.questModal.classList.contains('hidden')) {
           this.openQuestModal(b.quest);
         }
@@ -1452,6 +1515,10 @@ export class TaiwanSandboxSystem {
         const failed = this.activeQuest;
         this.showActionToast(`⏱️ 任務超時！回去找${failed.npcName}可以再挑戰一次`);
         if (failed.failLine) this.onSubtitle?.(failed.npcName, failed.failLine, 4);
+        // Stuck on it: Ming texts a route tip once the NPC's line has gone.
+        failed.fails = (failed.fails || 0) + 1;
+        const hint = questHint(failed.id, this.storyPlaces, failed.fails);
+        if (hint) setTimeout(() => { if (!this.activeQuest) this.onSubtitle?.('表哥阿明（訊息）', hint, 5); }, 4300);
         this.activeQuest = null;
       }
     }
@@ -1478,6 +1545,12 @@ export class TaiwanSandboxSystem {
     if (this.activeTaxiFare) {
       this.activeTaxiFare.timer -= dt;
       this.activeTaxiFare.meter += dt * 4.2; // ~$4.2/sec meter ticking
+      // Halfway through the ride the passenger says something (once).
+      const fare = this.activeTaxiFare;
+      if (!fare.midSaid && fare.timer < 34 && fare.passenger?.mid) {
+        fare.midSaid = true;
+        this.onSubtitle?.(fare.passenger.name, fare.passenger.mid, 3.5);
+      }
 
       if (this.dom.taxiTimer) {
         this.dom.taxiTimer.textContent = `⏱️ ${Math.max(0, Math.ceil(this.activeTaxiFare.timer))}s`;

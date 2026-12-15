@@ -1,0 +1,140 @@
+import fs from 'node:fs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt
+} from '../src/city/real/RealMapData.js';
+import { realMapChoice } from '../src/city/real/RealMapMode.js';
+import { buildDistrict, clipLine, simplify, simplifyRing, overpassQuery, DISTRICT } from './osm/build_district.mjs';
+
+// The committed district file: the game loads exactly this, with no map service at runtime.
+const data = JSON.parse(fs.readFileSync(new URL('../src/city/real/taipei-east.json', import.meta.url), 'utf8'));
+const map = prepare(data);
+
+test('district file carries the OpenStreetMap credit and stays small', () => {
+  assert.match(data.attribution, /OpenStreetMap contributors/);
+  assert.match(data.licence, /ODbL/);
+  assert.ok(fs.statSync(new URL('../src/city/real/taipei-east.json', import.meta.url)).size < 220 * 1024);
+});
+
+test('the spine road runs along the x axis between the two cross roads', () => {
+  const spine = map.ground.filter(r => r.name === DISTRICT.spine);
+  assert.ok(spine.length >= 4);
+  for (const r of spine) for (const [, z] of r.pts) assert.ok(Math.abs(z) < 20, `spine strays to z=${z}`);
+  const meanX = name => { const p = map.ground.filter(r => r.name === name).flatMap(r => r.pts); return p.reduce((s, q) => s + q[0], 0) / p.length; };
+  assert.ok(meanX(DISTRICT.from) < -350 && meanX(DISTRICT.to) > 350);
+  assert.ok(Math.abs(meanX(DISTRICT.from) + meanX(DISTRICT.to)) < 12, 'origin sits midway between the cross roads');
+});
+
+test('real road names survive into the game data', () => {
+  const names = new Set(map.ground.map(r => r.name));
+  for (const n of ['忠孝東路四段', '敦化南路一段', '光復南路', '仁愛路四段', '延吉街', '市民大道四段']) assert.ok(names.has(n), n);
+  assert.ok(names.size > 100);
+  assert.ok(map.roads.some(r => r.elevated), 'the elevated expressway is kept as scenery');
+});
+
+test('solid boxes cover the building cells exactly, and never a road', () => {
+  const grid = new Grid(map.bounds, 1, map.margin);
+  const roads = rasterRoads(map.ground, grid, 0.4);
+  const ids = rasterPolygons(map.buildings.map(b => b.pts), grid, true);
+  const solid = grid.mask();
+  let cells = 0;
+  for (let i = 0; i < solid.length; i++) if (ids[i] && !roads[i]) { solid[i] = 1; cells++; }
+  const rects = mergeRects(solid, grid);
+  const area = rects.reduce((s, r) => s + (r.maxX - r.minX) * (r.maxZ - r.minZ), 0);
+  assert.equal(area, cells);
+  assert.ok(rects.length < 9000, `${rects.length} boxes`);
+  // Every sampled point on every road is free of the boxes.
+  for (const r of map.ground) for (let s = 0; s <= r.len; s += 5) {
+    const p = pointAt(r, s);
+    assert.equal(grid.at(solid, p.x, p.z), 0, `${r.name} blocked at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
+  }
+});
+
+test('junctions are found where named roads cross', () => {
+  const junctions = findJunctions(map.ground);
+  assert.ok(junctions.length > 150);
+  assert.ok(junctions.some(j => j.names.includes('忠孝東路四段') && j.names.includes('延吉街')));
+});
+
+test('lanes keep to the right of travel', () => {
+  const lanes = drivingLanes(map.ground);
+  assert.ok(lanes.length > 250);
+  const twoWay = lanes.filter(l => !l.road.oneway && l.offset > 0);
+  for (const lane of twoWay.slice(0, 40)) {
+    const mid = lanePoint(lane, lane.road.len / 2);
+    const c = pointAt(lane.road, lane.dir > 0 ? lane.road.len / 2 : lane.road.len / 2);
+    // Right of (dx, dz) is (-dz, dx).
+    const side = (mid.x - c.x) * -mid.dz + (mid.z - c.z) * mid.dx;
+    assert.ok(side > 0.5, `${lane.road.name} lane is on the left`);
+  }
+});
+
+test('drop-off points are spread out, on named roads and inside the map', () => {
+  const start = { x: -211, z: 12 };
+  const spots = pickDestinations(map.ground, 28, { avoid: [start], bounds: map.bounds });
+  assert.equal(spots.length, 28);
+  assert.equal(new Set(spots.map(s => s.name)).size, 28);
+  const index = new RoadIndex(map.ground);
+  for (const s of spots) {
+    assert.ok(s.x > map.bounds.minX && s.x < map.bounds.maxX && s.z > map.bounds.minZ && s.z < map.bounds.maxZ);
+    assert.ok(Math.hypot(s.x - start.x, s.z - start.z) >= 90);
+    const near = index.nearest(s.x, s.z, 20);
+    assert.ok(near && near.dist <= near.road.w / 2, `${s.name} is off the road`);
+  }
+  let closest = Infinity;
+  for (const a of spots) for (const b of spots) if (a !== b) closest = Math.min(closest, Math.hypot(a.x - b.x, a.z - b.z));
+  assert.ok(closest > 60, `two stops only ${closest.toFixed(0)} m apart`);
+});
+
+test('radar segments match the road pieces', () => {
+  const segs = roadSegments(map.ground);
+  assert.equal(segs.length, map.ground.reduce((s, r) => s + r.pts.length - 1, 0));
+  assert.ok(segs.every(s => Number.isFinite(s.x1 + s.z1 + s.x2 + s.z2) && s.width > 3));
+});
+
+test('build script: clipping, simplifying and the Overpass query', () => {
+  const r = { minX: 0, maxX: 10, minZ: 0, maxZ: 10 };
+  const pieces = clipLine([[-5, 5], [5, 5], [15, 5], [15, 8], [5, 8]], r);
+  assert.equal(pieces.length, 2);
+  assert.ok(Math.abs(pieces[0][0][0]) < 0.01 && Math.abs(pieces[0].at(-1)[0] - 10) < 0.01);
+  assert.deepEqual(simplify([[0, 0], [1, 0.01], [2, 0]], 0.1), [[0, 0], [2, 0]]);
+  const square = simplifyRing([[0, 0], [5, 0.01], [10, 0], [10, 10], [0, 10]], 0.2);
+  assert.equal(square.length, 4);
+  const q = overpassQuery(DISTRICT.bbox);
+  assert.match(q, /way\[highway\]/); assert.match(q, /way\[building\]/);
+  assert.ok(!/google/i.test(q));
+});
+
+test('build script turns a tiny extract into roads, buildings and signals', () => {
+  const node = (lat, lon) => ({ lat, lon });
+  const raw = {
+    osm3s: { timestamp_osm_base: '2026-01-02T00:00:00Z' },
+    elements: [
+      { type: 'way', tags: { highway: 'primary', name: 'Main', lanes: '4', oneway: 'yes' }, geometry: [node(25.04, 121.545), node(25.04, 121.555)] },
+      { type: 'way', tags: { highway: 'secondary', name: 'West' }, geometry: [node(25.038, 121.547), node(25.042, 121.547)] },
+      { type: 'way', tags: { highway: 'secondary', name: 'East' }, geometry: [node(25.038, 121.553), node(25.042, 121.553)] },
+      { type: 'way', tags: { highway: 'footway' }, geometry: [node(25.039, 121.548), node(25.039, 121.552)] },
+      { type: 'way', tags: { building: 'yes', 'building:levels': '5' }, geometry: [node(25.0405, 121.5495), node(25.0405, 121.5498), node(25.0408, 121.5498), node(25.0408, 121.5495), node(25.0405, 121.5495)] },
+      { type: 'way', tags: { building: 'retail', location: 'underground' }, geometry: [node(25.0395, 121.5495), node(25.0395, 121.5498), node(25.0398, 121.5498), node(25.0398, 121.5495), node(25.0395, 121.5495)] },
+      { type: 'node', tags: { highway: 'traffic_signals' }, lat: 25.04, lon: 121.547 }
+    ]
+  };
+  const out = buildDistrict(raw, { id: 't', name: 'T', subtitle: '', bbox: [25.038, 121.545, 25.042, 121.555], spine: 'Main', from: 'West', to: 'East', bounds: { minX: -400, maxX: 400, minZ: -250, maxZ: 250 }, margin: 0 });
+  assert.equal(out.roads.length, 3, 'footways are left out');
+  assert.equal(out.buildings.length, 1, 'underground outlines are left out');
+  assert.equal(out.buildings[0].h, 17.1);
+  assert.equal(out.signals.length, 2);
+  assert.equal(out.dataDate, '2026-01-02');
+  const main = out.roads.find(r => r.name === 'Main');
+  assert.ok(Math.abs(main.pts[1]) < 0.2 && Math.abs(main.pts[3]) < 0.2, 'spine lies on the x axis');
+  assert.equal(main.w, 13.6);
+});
+
+test('map choice: only known districts, default is the original city', () => {
+  assert.equal(realMapChoice(''), null);
+  assert.equal(realMapChoice('?map=taipei-east'), 'taipei-east');
+  assert.equal(realMapChoice('?map=nowhere'), null);
+  assert.equal(realMapChoice('?foo=1&map=taipei-east'), 'taipei-east');
+});
