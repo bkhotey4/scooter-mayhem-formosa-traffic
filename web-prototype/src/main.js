@@ -1,4 +1,4 @@
-import { RoutePlanner, RouteGuide, guidanceText, pointAt } from './game/RoutePlanner.js';
+import { RoutePlanner, RouteGuide, guidanceText, pointAt, pathLength } from './game/RoutePlanner.js';
 import { WorldMap } from './game/WorldMap.js';
 // main.js - Central Game Coordinator & Three.js Engine
 import * as THREE from 'three';
@@ -624,6 +624,12 @@ class GameApp {
     ];
   }
 
+  // Shrines the player has already found, for the area map (hidden ones stay hidden).
+  mapShrines() {
+    if (!this.shrineHunt) return null;
+    return { found: this.shrineHunt.foundShrines(), count: this.shrineHunt.count, total: this.shrineHunt.total };
+  }
+
   // Same as picking a region on the start screen: one place that keeps the labels in step.
   chooseCounty(cid) {
     if (!COUNTIES[cid]) return;
@@ -840,6 +846,7 @@ class GameApp {
 
     this.controller = new ScooterController(this.scooter, this.sound);
     this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+    this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     this.scene.add(this.controller.particleGroup);
 
     // 3. Boba Physics System
@@ -1185,7 +1192,14 @@ class GameApp {
     // Moving solids (traffic, pedestrians, the parked ride) for rider and walker.
     this.solids = new SolidBodies({ traffic: this.traffic, outerTraffic: this.outerTraffic, sandbox: this.taiwanSandbox });
     this.taiwanSandbox.solids = this.solids;
-    if (this.cityData.real) this.taiwanSandbox.clearWorldContent();
+    if (this.cityData.real) {
+      // The story moves onto the real streets: same people and lines, real spots and road names.
+      const planner = this.streetPlanner();
+      const routePath = (a, b) => planner.plan(a, b);
+      this.taiwanSandbox.useRealStreets(this.cityData.story, {
+        routePath, routeLength: (a, b) => { const path = routePath(a, b); return path ? pathLength(path) : 0; }
+      });
+    }
     this.tutorial = new TutorialGuide();
     this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
     // Riding into the curbside scooter row knocks it over like dominoes.
@@ -1212,6 +1226,7 @@ class GameApp {
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
     this.story.ringRace = this.ringRace;
+    this.story.noRing = !!this.cityData.real;
     this.gameMode.rivalStage = () => this.story.rivalStage();
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
     // Xiaomei's side story: Ming reacts to the second and third steps.
@@ -1232,8 +1247,8 @@ class GameApp {
 
     // Story lines follow the county picked before the sandbox existed.
     const startPlaces = storyPlaces(this.countySystem?.currentCounty?.id);
-    this.taiwanSandbox.setStoryPlaces(startPlaces);
-    this.story.places = startPlaces;
+    if (!this.cityData.real) this.taiwanSandbox.setStoryPlaces(startPlaces);
+    this.story.places = this.cityData.real ? this.taiwanSandbox.storyPlaces : startPlaces;
   }
 
   setupUIEvents() {
@@ -1437,6 +1452,7 @@ class GameApp {
       this.ui.startModal.classList.add('hidden');
       this.applyShiftRules(this.selectedMode !== 'practice');
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
       this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
       this.running = true;
@@ -1475,6 +1491,7 @@ class GameApp {
         return;
       }
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
       this.boba.reset();
       this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
       this.streetLife.reset();
@@ -1800,6 +1817,7 @@ class GameApp {
     this.sound.updateEngine(0, false);
     if (this.cityData?.bobaShop) {
       this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+      this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     }
     this.showStartStep?.(1);
     this.updateHUD();
@@ -1942,6 +1960,7 @@ class GameApp {
     this.ui.shiftModal?.classList.add('hidden');
     this.applyShiftRules(true);
     this.controller.reset(this.cityData.bobaShop.x, this.cityData.bobaShop.z, this.cityData.startHeading || 0);
+    this.traffic?.greenWave?.(this.cityData.bobaShop.z, Math.cos(this.cityData.startHeading || 0) >= 0 ? 1 : -1);
     this.boba.reset();
     this.gameMode.initMissions(this.cityData.destinations, this.shopStart());
     this.streetLife.reset();
@@ -3286,7 +3305,7 @@ class GameApp {
       // 4.5. Taiwan GTA Sandbox System (On-Foot, Quests, Hijacking, Wanted & Speech)
       this.taiwanSandbox?.update(dt, this.controller.keys, this.cityData.colliders);
       this.tutorial?.update(dt, { sandbox: this.taiwanSandbox, controller: this.controller, gameMode: this.gameMode });
-      if (!this.cityData.real) this.story?.update(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
+      this.story?.update(dt, isOnFoot ? this.taiwanSandbox.footPos : this.controller.position);
       const sb = this.taiwanSandbox;
       const playerPos = sb?.playerMode === 'on_foot' ? sb.footPos : this.controller.position;
       this.city?.dressing?.checkCurbHits(playerPos, this.controller.getForwardVector(), isOnFoot ? 0 : this.controller.getSpeedKmH());

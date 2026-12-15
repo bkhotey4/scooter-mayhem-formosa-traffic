@@ -34,6 +34,8 @@ export class ShrineHunt {
   get total() { return SHRINES.length; }
   get count() { return this.found.size; }
   get complete() { return this.count === this.total; }
+  // Only the shrines already discovered: the map must not give the others away.
+  foundShrines() { return SHRINES.filter(s => this.found.has(s.id)); }
 
   // Returns the shrine just discovered at this position, or null.
   visit(position) {
