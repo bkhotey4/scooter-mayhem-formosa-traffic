@@ -2536,6 +2536,13 @@ class GameApp {
     }
   }
 
+  musicIntensity() {
+    if (this.traffic?.pursuitActive) return 3;
+    const gm = this.gameMode;
+    if (gm?.state !== 'DELIVERING') return 0;
+    return gm.timeRemaining < 15 ? 2 : 1;
+  }
+
   // Street ambience, passing traffic and menu ducking follow the rider every frame;
   // the nearest-vehicle scan only runs every few frames.
   updateAudioListener(dt, active) {
@@ -2552,6 +2559,8 @@ class GameApp {
       pos: onFoot ? this.taiwanSandbox.footPos : this.controller.position,
       heading: onFoot ? this.taiwanSandbox.footHeading : this.controller.heading,
       sirenPos: t?.pursuitActive ? t.pursuitPos : null,
+      musicIntensity: this.musicIntensity(),
+      timeLeft: this.gameMode?.state === 'DELIVERING' ? this.gameMode.timeRemaining : null,
       active,
       speedKmH: active ? (this.controller.getSpeedKmH?.() ?? 0) : 0,
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',

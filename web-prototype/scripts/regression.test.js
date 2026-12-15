@@ -4157,4 +4157,26 @@ test('Audio polish: mixer settings, ambience helpers and sfx repeat guard', asyn
   // Horn helpers are safe before audio starts.
   pos.hornDown();
   pos.hornUp();
+
+  // Adaptive music: mood by weather, intensity clamps, tempo rises with urgency.
+  const { CityPopBGM, moodForWeather, INTENSITY_BPM } = await import('../src/audio/CityPopBGM.js');
+  assert.equal(moodForWeather('MIDNIGHT'), 'night');
+  assert.equal(moodForWeather('TYPHOON'), 'rain');
+  assert.equal(moodForWeather('DUSK'), 'day');
+  const bgm = new CityPopBGM(null, null, null);
+  bgm.setIntensity(9);
+  assert.equal(bgm.intensity, 3);
+  assert.ok(INTENSITY_BPM[3] > INTENSITY_BPM[1] && INTENSITY_BPM[1] > INTENSITY_BPM[0]);
+
+  // Countdown: one tick per whole second inside the last 10 s, nothing while paused.
+  const cd = new SoundManager();
+  const ticks = [];
+  cd.playCountdownTick = (sec) => ticks.push(sec);
+  for (let t = 12; t > 0; t -= 0.25) cd.updateCountdown(t, true);
+  assert.deepEqual(ticks, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  ticks.length = 0;
+  cd.updateCountdown(5, false);
+  cd.updateCountdown(4.5, true); // resuming mid-second stays quiet until the next second
+  cd.updateCountdown(3.9, true);
+  assert.deepEqual(ticks, [4]);
 });

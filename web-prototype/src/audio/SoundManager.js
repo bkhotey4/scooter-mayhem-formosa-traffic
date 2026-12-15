@@ -7,7 +7,7 @@
 //   BGM + radio ───── musicDuck (ducks under voice) ─ musicBus ┘
 import { loadAudioSettings, saveAudioSettings, normalizeAudioSettings, faderToGain } from './AudioSettings.js';
 import { StreetAmbience } from './Ambience.js';
-import { CityPopBGM } from './CityPopBGM.js';
+import { CityPopBGM, moodForWeather } from './CityPopBGM.js';
 
 // Per-vehicle engine character: AM pulse ratio (4-stroke thump = 0.5, 2-stroke = 1),
 // pulse depth, CVT belt whine and how hard the waveshaper drives.
@@ -186,6 +186,7 @@ export class SoundManager {
         console.warn('Ambience unavailable', e);
       }
       this.bgm = new CityPopBGM(ctx, this.musicOut, this.whiteNoiseBuffer());
+      this.bgm.setMood(moodForWeather(this.weatherId));
       if (typeof document !== 'undefined' && document.addEventListener) {
         document.addEventListener('visibilitychange', () => {
           if (!this.ctx) return;
@@ -314,6 +315,7 @@ export class SoundManager {
   setWeather(modeId) {
     this.weatherId = modeId || 'DUSK';
     this.ambience?.setWeather(this.weatherId);
+    this.bgm?.setMood(moodForWeather(this.weatherId));
   }
 
   // ---- Positional one-shots ------------------------------------------
@@ -466,11 +468,48 @@ export class SoundManager {
     this.sirenPan?.pan.setTargetAtTime(p.pan, now, 0.1);
   }
 
+  // Last-10-seconds countdown: a tick each second, a sharper double tick for the final 3.
+  updateCountdown(timeLeft, active) {
+    if (!active || !Number.isFinite(timeLeft) || timeLeft <= 0 || timeLeft > 10) {
+      this.lastCountdown = null;
+      return;
+    }
+    const sec = Math.ceil(timeLeft);
+    if (this.lastCountdown === sec) return;
+    const first = this.lastCountdown === null;
+    this.lastCountdown = sec;
+    if (first && timeLeft < sec - 0.2) return; // don't tick mid-second when resuming
+    this.playCountdownTick(sec);
+  }
+
+  playCountdownTick(sec) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const urgent = sec <= 3;
+    const freqs = urgent ? [1568, 1568] : [1175];
+    freqs.forEach((f, k) => {
+      const t = now + k * 0.09;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = urgent ? 'square' : 'triangle';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(urgent ? 0.07 : 0.08, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      o.connect(g);
+      g.connect(this.sfxBus || this.out);
+      o.start(t);
+      o.stop(t + 0.08);
+    });
+  }
+
   // Called once per frame from the game loop.
   tick(dt, listener = {}) {
     if (!this.initialized || !this.ctx) return;
     if (listener.pos) this.listener = { pos: { x: listener.pos.x, z: listener.pos.z }, heading: listener.heading || 0 };
     if (listener.sirenPos) this.updateSirenPosition(listener.sirenPos);
+    if (Number.isFinite(listener.musicIntensity)) this.bgm?.setIntensity(listener.musicIntensity);
+    this.updateCountdown(listener.timeLeft, listener.active !== false);
     this.setWorldActive(listener.active !== false);
     const now = this.ctx.currentTime;
     if (this.skidGain) {
@@ -1770,45 +1809,63 @@ playCrash() {
     noise.start(now);
   }
 
-  playCelebrationChime() {
+playCelebrationChime() {
     if (!this.initialized || this.muted || !this.ctx) return;
-    const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
-    notes.forEach((freq, idx) => {
-      setTimeout(() => {
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(0.2, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-        osc.connect(gain);
-        gain.connect(this.out);
-        osc.start(now);
-        osc.stop(now + 0.36);
-      }, idx * 100);
-    });
+    const ctx = this.ctx;
+    const out = this.out;
+    const now = ctx.currentTime;
+    // Bright bell arpeggio (scheduled on the audio clock) landing on a held chord.
+    const bell = (f, t, peak, dur) => {
+      [[1, peak], [2.76, peak * 0.3], [5.4, peak * 0.1]].forEach(([ratio, p]) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = f * ratio;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(p, t + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur / (ratio > 1 ? ratio : 1));
+        o.connect(g); g.connect(out);
+        o.start(t); o.stop(t + dur + 0.05);
+      });
+    };
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bell(f, now + i * 0.085, 0.12, 0.5));
+    [523.25, 783.99, 1318.51].forEach(f => bell(f, now + 0.36, 0.07, 1.1));
   }
 
-  playGameOverSound() {
+playGameOverSound() {
     if (!this.initialized || this.muted || !this.ctx) return;
-    const notes = [293.66, 277.18, 261.63, 220.00]; // D4, C#4, C4, A3 (melancholy descending)
-    notes.forEach((freq, idx) => {
-      setTimeout(() => {
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(0.18, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-        osc.connect(gain);
-        gain.connect(this.out);
-        osc.start(now);
-        osc.stop(now + 0.39);
-      }, idx * 140);
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    // "Wah-wah-wah-waaah": muted-brass descending line, the last note sagging.
+    const notes = [[311.13, 0, 0.3], [293.66, 0.33, 0.3], [277.18, 0.66, 0.3], [261.63, 0.99, 0.9]];
+    notes.forEach(([f, d, dur], i) => {
+      const t = now + d;
+      const o = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t);
+      if (i === 3) o.frequency.linearRampToValueAtTime(f * 0.94, t + dur);
+      lp.type = 'lowpass';
+      lp.Q.value = 6;
+      // Plunger mute "wah": filter opens then closes on each note.
+      lp.frequency.setValueAtTime(350, t);
+      lp.frequency.linearRampToValueAtTime(1300, t + 0.08);
+      lp.frequency.linearRampToValueAtTime(500, t + dur);
+      if (i === 3) {
+        const vib = ctx.createOscillator();
+        const vg = ctx.createGain();
+        vib.frequency.value = 6;
+        vg.gain.value = 5;
+        vib.connect(vg); vg.connect(o.frequency);
+        vib.start(t + 0.2); vib.stop(t + dur);
+      }
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.16, t + 0.03);
+      g.gain.setValueAtTime(0.14, t + dur - 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(lp); lp.connect(g); g.connect(this.out);
+      o.start(t); o.stop(t + dur + 0.02);
     });
   }
 

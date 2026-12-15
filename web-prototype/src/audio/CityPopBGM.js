@@ -2,8 +2,19 @@
 // Notes are scheduled ahead on the audio clock, so timing stays tight even when
 // the main thread stutters (setTimeout drift was audible in the old loop).
 
-const BPM = 104;
-const STEP = 60 / BPM / 2; // eighth notes
+// Music reacts to play: 0 = cruising/exploring, 1 = on a delivery,
+// 2 = clock running out, 3 = police pursuit. Mood follows time of day / weather.
+export const INTENSITY_BPM = [98, 104, 114, 124];
+const MOOD = {
+  day: { bpmShift: 0, keysCut: 2400, hat: 1, swing: 0.12 },
+  night: { bpmShift: -8, keysCut: 1500, hat: 0.7, swing: 0.2 },
+  rain: { bpmShift: -4, keysCut: 1200, hat: 0.5, swing: 0.16 }
+};
+export function moodForWeather(modeId) {
+  if (modeId === 'MIDNIGHT') return 'night';
+  if (modeId === 'RAIN_NIGHT' || modeId === 'STORM' || modeId === 'TYPHOON') return 'rain';
+  return 'day';
+}
 const LOOKAHEAD = 0.6; // survives main-thread stalls of a few frames
 const TICK_MS = 60;
 
@@ -22,6 +33,8 @@ const PROGRESSION = [
 ];
 // Syncopated bass pattern over one bar (8 eighths): semitone offset or null.
 const BASS = [0, null, 12, 0, null, 7, 12, 10];
+// Driving octave bass for pursuits.
+const BASS_CHASE = [0, 12, 0, 12, 0, 12, 10, 12];
 // Chord stabs (comping) positions within one bar.
 const STABS = [0, 3, 6];
 // Simple pentatonic hook, plays on the second half of the loop. [eighth index, midi]
@@ -39,6 +52,24 @@ export class CityPopBGM {
     this.timer = null;
     this.step = 0;
     this.nextTime = 0;
+    this.intensity = 1;
+    this.mood = 'day';
+    this.bpm = INTENSITY_BPM[1];
+  }
+
+  setIntensity(level) {
+    this.intensity = Math.max(0, Math.min(3, level | 0));
+  }
+
+  setMood(mood) {
+    this.mood = MOOD[mood] ? mood : 'day';
+  }
+
+  // Seconds per eighth note; tempo glides toward the target so changes don't jolt.
+  stepSeconds() {
+    const target = INTENSITY_BPM[this.intensity] + MOOD[this.mood].bpmShift;
+    this.bpm += (target - this.bpm) * 0.08;
+    return 60 / this.bpm / 2;
   }
 
   start() {
@@ -62,38 +93,51 @@ export class CityPopBGM {
     // If the tab was suspended, don't try to catch up on missed notes.
     if (this.nextTime < ctx.currentTime - 0.3) this.nextTime = ctx.currentTime + 0.05;
     while (this.nextTime < ctx.currentTime + LOOKAHEAD) {
-      this.playStep(this.step, this.nextTime);
-      this.nextTime += STEP;
+      const step = this.stepSeconds();
+      this.playStep(this.step, this.nextTime, step);
+      this.nextTime += step;
       this.step++;
     }
   }
 
-  playStep(step, t) {
+  playStep(step, t, STEP = 60 / this.bpm / 2) {
     const barStep = step % 8;
     const bar = Math.floor(step / 8);
-    const section = PROGRESSION[Math.floor(bar / 2) % PROGRESSION.length];
+    const lvl = this.intensity;
+    const mood = MOOD[this.mood];
+    // Pursuits stay on a tense two-chord vamp (Dm7 / C) instead of the full progression.
+    const section = lvl === 3
+      ? PROGRESSION[(Math.floor(bar / 2) % 2) ? 3 : 2]
+      : PROGRESSION[Math.floor(bar / 2) % PROGRESSION.length];
     const loopBar = bar % 32;
-    const swing = barStep % 2 === 1 ? STEP * 0.12 : 0;
+    const swing = barStep % 2 === 1 ? STEP * (lvl >= 2 ? 0.04 : mood.swing) : 0;
     const tt = t + swing;
 
-    // Drums
-    if (barStep === 0 || barStep === 4) this.kick(t);
-    if (barStep === 2 || barStep === 6) this.snare(t);
-    this.hat(tt, barStep % 2 === 0 ? 0.022 : 0.012);
-    if (barStep === 7 && bar % 4 === 3) this.hat(tt + STEP * 0.5, 0.012);
+    // Drums: cruising drops the snare to a rim-light backbeat on 2 only.
+    if (barStep === 0 || barStep === 4 || (lvl === 3 && barStep % 2 === 0)) this.kick(t);
+    if ((barStep === 2 && lvl > 0) || barStep === 6) this.snare(t, lvl === 0 ? 0.6 : 1);
+    this.hat(tt, (barStep % 2 === 0 ? 0.022 : 0.012) * mood.hat);
+    if (lvl >= 2) this.hat(tt + STEP * 0.5, 0.01 * mood.hat); // sixteenth hats when the clock is short
+    else if (barStep === 7 && bar % 4 === 3) this.hat(tt + STEP * 0.5, 0.012 * mood.hat);
 
     // Bass
-    const b = BASS[barStep];
-    if (b !== null) this.bass(midi(section.root + b), tt, STEP * (barStep === 0 ? 1.6 : 0.85));
+    const b = (lvl === 3 ? BASS_CHASE : BASS)[barStep];
+    if (b !== null) this.bass(midi(section.root + b), tt, STEP * (barStep === 0 && lvl < 3 ? 1.6 : 0.85));
 
-    // Electric-piano stabs
-    if (STABS.includes(barStep)) this.keys(section.chord, tt, barStep === 0 ? 0.55 : 0.28);
+    // Electric-piano stabs (sustained pads while cruising)
+    if (lvl === 0) {
+      if (barStep === 0) this.keys(section.chord, tt, STEP * 7, mood.keysCut);
+    } else if (STABS.includes(barStep)) {
+      this.keys(section.chord, tt, barStep === 0 ? 0.55 : 0.28, mood.keysCut + (lvl >= 2 ? 800 : 0));
+    }
 
-    // Hook on bars 16-31 of the loop, every other pass through.
-    if (loopBar >= 16) {
-      const idx = (loopBar - 16) % 4 * 8 + barStep;
+    // Hook: second half of the loop normally, every bar when time is short; none in pursuits.
+    if (lvl !== 3 && (loopBar >= 16 || lvl === 2)) {
+      const idx = (loopBar % 4) * 8 + barStep;
       for (const [pos, note] of HOOK) if (pos === idx) this.lead(midi(note), tt, STEP * 1.6);
     }
+    // Pursuit: a pulsing high alarm stab on the off-beats.
+    if (lvl === 3 && (barStep === 3 || barStep === 7)) this.lead(midi(section.root + 36), tt, STEP * 0.6);
   }
 
   env(g, t, peak, attack, decay) {
@@ -127,8 +171,8 @@ export class CityPopBGM {
     s.stop(t + decay + 0.05);
   }
 
-  snare(t) {
-    this.noiseHit(t, 'bandpass', 1900, 0.12, 0.16, 0.7);
+  snare(t, amt = 1) {
+    this.noiseHit(t, 'bandpass', 1900, 0.12 * amt, 0.16, 0.7);
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     o.type = 'triangle';
@@ -158,11 +202,11 @@ export class CityPopBGM {
     o.start(t); o.stop(t + dur + 0.05);
   }
 
-  keys(notes, t, dur) {
+  keys(notes, t, dur, cutoff = 2400) {
     const g = this.ctx.createGain();
     const f = this.ctx.createBiquadFilter();
     f.type = 'lowpass';
-    f.frequency.value = 2400;
+    f.frequency.value = cutoff;
     this.env(g, t, 0.05, 0.008, dur);
     g.connect(f); f.connect(this.dest);
     notes.forEach((n, i) => {
