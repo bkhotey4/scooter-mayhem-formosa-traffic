@@ -52,6 +52,7 @@ import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
 import { nearbyVehicles, signalsForRider } from './audio/Ambience.js';
+import { drivenEngineId } from './audio/SoundManager.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
@@ -1050,7 +1051,8 @@ class GameApp {
     this.traffic.onFineEvent = (reason, amount) => {
       if (this.gameMode.state !== 'DELIVERING') return;
       this.gameMode.totalEarnings = Math.max(0, this.gameMode.totalEarnings - amount);
-      this.showFineToast(`${reason} - 扣除小費 $${amount}！`);
+      // A negative amount is a reward (e.g. passing a breath test), not a deduction.
+      this.showFineToast(amount < 0 ? `${reason} +$${-amount}！` : `${reason} - 扣除小費 $${amount}！`);
     };
 
     this.traffic.onScreenFlash = () => {
@@ -2374,7 +2376,7 @@ class GameApp {
     const guidance = this.deliveryGuidance();
     if (guidanceEl.textContent !== guidance) {
       guidanceEl.textContent = guidance;
-      guidanceEl.classList.toggle('guidance-alert', guidance.startsWith('🔴'));
+      guidanceEl.classList.toggle('guidance-alert', /^(🔴|🚸|👮)/u.test(guidance));
     }
     const deliveryProgress = document.getElementById('delivery-progress');
     deliveryProgress.value = this.gameMode.arrivalProgress;
@@ -3118,6 +3120,7 @@ class GameApp {
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
       nearby: this.audioNearby || [],
       hour: this.timeWeather?.hour,
+      engineId: drivenEngineId(this.taiwanSandbox?.drivenVehicleType),
       signals: this.cityData?.signalStops
         ? signalsForRider(this.cityData.signalStops, this.controller.position, this.controller.heading,
           stop => signalPhase(stop, this.city.signalTime))
@@ -3539,6 +3542,9 @@ class GameApp {
     const red = onFoot ? null : this.traffic.redLightAhead(this.controller);
     if (red && (this.controller.getSpeedKmH() > 8 || red.dist > RED_WAIT_RANGE)) return `🔴 前方 ${Math.max(5, Math.round(red.dist / 5) * 5)}m 紅燈 · 停等線前停車`;
     if (red) return `🔴 紅燈 ${red.seconds} 秒 · 停等不扣時間`;
+    const rule = onFoot ? null : this.traffic.ruleAhead(this.controller);
+    if (rule?.kind === 'crosswalk') return '🚸 前方有行人過馬路 · 減速禮讓';
+    if (rule?.kind === 'checkpoint') return '👮 前方臨檢 · 慢到 20 以下通過有獎金';
     return guidanceText({
       distance: Math.hypot(g.currentTarget.pos.x - pos.x, g.currentTarget.pos.z - pos.z),
       radius: g.deliveryRadius,
