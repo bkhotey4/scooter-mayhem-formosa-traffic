@@ -6100,7 +6100,8 @@ test('outer streets get kerbs, pavements and junction paint without touching the
     const insideAvenue = Math.abs(b.x) + b.w / 2 < avenue.width / 2 && b.d > 20;
     assert.ok(!insideAvenue, 'no strips along the main avenue');
   }
-  for (const b of kinds('pavement')) if (b.w > b.d) assert.ok(Math.abs(b.x) + 0.01 >= 32 || b.w / 2 > 32, 'cross-street pavements stay outside the inner alleys');
+  // The inner alleys (x = ±32) run from z = -230 to 230: between them the cross streets belong to CityGenerator.
+  for (const b of kinds('pavement')) if (b.w > b.d && Math.abs(b.z) < 230) assert.ok(Math.abs(b.x) - b.w / 2 >= 32 - 0.01, `cross-street pavement at x=${b.x}, z=${b.z} stays outside the inner alleys`);
 
   // Pavements never lie in a junction mouth.
   const back = ROADS.find(r => r.x1 === -65 && r.x2 === -65);
