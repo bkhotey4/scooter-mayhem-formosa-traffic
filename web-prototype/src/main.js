@@ -2434,7 +2434,7 @@ class GameApp {
     // 4.8 GTA Taipei Quest Beacons (阿明、小美、阿強)
     if (this.taiwanSandbox?.quests) {
       this.taiwanSandbox.quests.forEach(q => {
-        if (q.completed) return;
+        if (q.completed || this.taiwanSandbox.questLocked?.(q)) return;
         const qr = worldToRadar(q.pos.x, q.pos.z);
         const dist = Math.hypot(qr.x - cx, qr.y - cy);
         let rx = qr.x, ry = qr.y;

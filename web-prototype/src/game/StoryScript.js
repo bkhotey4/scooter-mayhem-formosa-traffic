@@ -14,6 +14,11 @@
 //   Ah-Qiang      (6.5, 110)    main road at crossS
 //   tea drop      (0, 130)      main road past crossS
 //   race finish   (0, -212)     the northGate roundabout
+// Act 2 (after the race is won):
+//   A-Guo-shi     (6.2, -100)   across the road from Ming's shop
+//   old master    (-65, 115)    oldStreet at crossS
+//   Xiao-Hei      (50, 5.5)     crossC, east of the main road
+//   temple fair   (-117, -115)  riverside at crossN
 
 export const PROLOGUE = p => ({
   banner: '🛵 表哥的勁戰就在你面前，鑰匙已經插好了！按 [F] 騎上車！',
@@ -59,6 +64,28 @@ export const QUEST_SCRIPT = {
     win: '……好啦，算你厲害。以後在這條街，我們車隊讓你三分。',
     fail: '哈！菜就多練啦！想雪恥隨時回來找我。',
     target: p.roads.northGate
+  }),
+  // Act 2: Ming's mechanic, heard about since Xiaomei's quest, finally asks
+  // for something himself; then Ah-Qiang has to ask the player for help.
+  guoshi_wolf: p => ({
+    npcName: '黑手阿國師',
+    npcTitle: `阿明改裝車行（${p.town}店）首席師傅`,
+    cargo: '老野狼的化油器',
+    dialogue: `「你就是那個跑贏阿強的？手很穩嘛。我在整理一台三十年的老野狼，化油器要給${p.roads.oldStreet}的老師傅調，他快拉鐵門了。70 秒內送到${p.roads.oldStreet}跟${p.roads.crossS}路口，不要摔到，那顆比你還老。」`,
+    voice: '化油器送去給老師傅，不要摔到！',
+    win: '老師傅說調好了，還問你要不要當他徒弟。等野狼發得動，第一個給你試。',
+    fail: '鐵門拉下來了啦。沒關係，回來找我，等他開門再送一次。',
+    target: `${p.roads.oldStreet} / ${p.roads.crossS}路口`
+  }),
+  crew_convoy: p => ({
+    npcName: '阿強車隊・小黑',
+    npcTitle: '搶單車隊外送員',
+    cargo: '廟會的三十個便當',
+    dialogue: `「欸……你是那個贏我們老大的。我剛在${p.roads.crossC}犁田，車發不動，後面這三十個便當是${p.roads.riverside}廟會要的。老大說，如果是你，可以拜託。80 秒內到${p.roads.riverside}跟${p.roads.crossN}路口，拜託了！」`,
+    voice: '便當拜託你了！',
+    win: '老大說他欠你一次。車隊群組已經把你加進去了，不要已讀不回喔。',
+    fail: '便當涼了……廟方說可以再等一下，回來找我重送。',
+    target: `${p.roads.riverside} / ${p.roads.crossN}路口`
   })
 };
 
@@ -98,6 +125,20 @@ export const STORY_CALLS = {
     call: [
       `表弟，${p.town}已經沒人追得上你了。`,
       `${p.region}外環有一圈計時賽，起點在${p.ring}，去把紀錄刷下來，讓全${p.city}都知道你！`
+    ]
+  }),
+  act2_guoshi: p => ({
+    objective: '去車行對面找阿國師',
+    call: [
+      '表弟，你贏了阿強之後，阿國師一直說想見你。',
+      `他在車行對面整理一台老野狼，有東西要你跑一趟${p.roads.oldStreet}。他很少開口拜託人喔。`
+    ]
+  }),
+  act2_convoy: p => ({
+    objective: `去${p.roads.crossC}幫阿強車隊的小黑`,
+    call: [
+      '化油器的事阿國師很滿意，一直誇你。欸等等，有插撥……',
+      { who: `${p.pass}過彎王阿強`, text: `喂，是我。我的人小黑在${p.roads.crossC}摔車，身上有一張大單。……這次算我拜託你。` }
     ]
   }),
   // Ending: the ring lap is done. Ah-Qiang grabs the phone, so a line can
@@ -153,6 +194,16 @@ export const AFTER_CHATTER = {
     '又是你喔～今天也要平安回家喔！',
     '阿國師說你上次送得超快，他現在都指定你～',
     '最近檢舉魔人很多，紅燈記得停一下啦～'
+  ],
+  guoshi_wolf: p => [
+    '野狼還差一條鏈條，快好了。',
+    '車有怪聲就牽過來，不要自己亂拆。',
+    `你那個過彎，有${p.pass}的味道了。`
+  ],
+  crew_convoy: () => [
+    '我的車修好了，下次換我幫你。',
+    '老大最近都在講你，講到我們耳朵長繭。',
+    '群組的貼圖你要回啦！'
   ],
   strong_race: p => [
     '哼，下次我一定贏回來。',
@@ -342,6 +393,18 @@ export const RUN_CHATTER = {
       near: '快到了齁？幫我跟車行的人說聲辛苦了～',
       hurry: '再不到冰塊都要融光了啦～'
     }
+  }),
+  guoshi_wolf: p => ({
+    speaker: '黑手阿國師（電話）',
+    mid: '過彎不要壓太低，化油器會漏油。',
+    near: `看到${p.roads.oldStreet}的招牌了吧？老師傅重聽，叫他要大聲。`,
+    hurry: '快啦快啦，鐵門要拉下來了！'
+  }),
+  crew_convoy: p => ({
+    speaker: `${p.pass}過彎王阿強（電話）`,
+    mid: '便當不要傾斜，滷蛋會滾出來。我是說真的。',
+    near: `${p.roads.riverside}快到了。……謝啦。這句我只說一次。`,
+    hurry: '快沒時間了！你不是贏過我嗎？拿出來啊！'
   }),
   strong_race: p => ({
     mid: `過了${p.roads.crossC}又怎樣，後面還有${p.roads.crossN}！`,
