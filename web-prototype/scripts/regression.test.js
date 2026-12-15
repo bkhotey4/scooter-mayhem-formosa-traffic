@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -7,7 +8,7 @@ import { GameMode, CARGO_TYPES, firstOrderAhead } from '../src/game/GameMode.js'
 import { UpgradeShop } from '../src/game/UpgradeShop.js';
 import { CountySystem } from '../src/game/CountySystem.js';
 import { bodyShell, createDetailedCar } from '../src/models/VehicleModels.js';
-import { dampedSpring, cameraProfile, isTypingTarget } from '../src/game/RideFeedback.js';
+import { dampedSpring, cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from '../src/game/RideFeedback.js';
 import { CHARACTER_OUTFITS, getOutfit } from '../src/game/CharacterOutfits.js';
 
 // These tests simulate physics/state directly, with no browser or audio device.
@@ -4294,4 +4295,113 @@ test('Audio polish: mixer settings, ambience helpers and sfx repeat guard', asyn
   assert.equal(zoneLevel(ZONE_RADIUS + 1), 0);
   assert.equal(zoneLevel(0), 1);
   assert.ok(zoneLevel(10) > zoneLevel(40) && zoneLevel(40) > 0);
+});
+
+test('combo badges never double the 【】 brackets or show +0', () => {
+  assert.equal(comboBadgeText('【粉紅超跑神力加持】媽祖保庇大吉！', 1500, 2.5), '【粉紅超跑神力加持】媽祖保庇大吉！ +1500 ×2.5');
+  assert.equal(comboBadgeText('【粉紅超跑大吉大利】', 5400, 3), '【粉紅超跑大吉大利】 +5400 ×3');
+  assert.equal(comboBadgeText('水溝蓋跑法', 300), '【水溝蓋跑法】 +300');
+  assert.equal(comboBadgeText('📍 第 1 站送達！', 0), '【📍 第 1 站送達！】');
+  assert.ok(MAX_COMBO_BADGES >= 2 && MAX_COMBO_BADGES <= 4);
+});
+
+test('story call lines hold while a menu is open', async () => {
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  let held = true;
+  const story = new StoryDirector({ sandbox: { quests: [], prologueActive: false }, gameMode: { state: 'DELIVERING' }, tutorial: null, sound: null, isHeld: () => held });
+  let done = false;
+  story.wait(200).then(() => { done = true; });
+  await new Promise(r => setTimeout(r, 450));
+  assert.equal(done, false, 'no time passes while held');
+  held = false;
+  await new Promise(r => setTimeout(r, 450));
+  assert.equal(done, true);
+});
+
+test('HUD cargo gauge labels and next-order button exist in the page', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const id of ['cargo-title', 'cargo-stat1-label', 'cargo-stat2-label']) assert.match(html, new RegExp(`id="${id}"`));
+  assert.doesNotMatch(html, /時間加成 \+35秒/, 'button must not promise a time bonus the game does not give');
+});
+
+test('riding tutorial steps have touch wording without keyboard keys', async () => {
+  const { TUTORIAL_STEPS } = await import('../src/game/TutorialGuide.js');
+  for (const id of ['throttle', 'steer', 'brake', 'chain']) {
+    const step = TUTORIAL_STEPS.find(s => s.id === id);
+    assert.ok(step.touch, `${id} has a touch variant`);
+    assert.doesNotMatch(step.touch.text, /\b[WASD]\b|空白鍵|Shift/, `${id} touch text names no keyboard key`);
+  }
+});
+
+test('phone landscape layout and rotate hint are styled', () => {
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /orientation: landscape\) and \(max-height: 500px\)/);
+  assert.match(css, /\.summary-box \{ display: grid; grid-template-columns: 1fr 1fr/);
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="rotate-hint"/);
+  assert.match(html, /id="btn-rotate-dismiss"/);
+});
+
+test('minimal HUD shows money, cargo, shift and ring panels only when they matter', async () => {
+  const { HudFocus, FOCUS_SECONDS } = await import('../src/game/HudFocus.js');
+  const f = new HudFocus();
+  const base = { riding: true, earnings: 500, cargoPct: 100, shiftActive: true, shiftRemaining: 300, shiftGoal: '0/false', ringActive: false, ringDist: 400 };
+  let v = f.update(0.1, base);
+  assert.equal(v.money, false); assert.equal(v.cargo, false); assert.equal(v.ring, false);
+  assert.equal(v.shift, true, 'shift clock shows when the shift starts');
+  assert.equal(v.keyHint, true);
+  for (let i = 0; i < 110; i++) v = f.update(0.1, base);
+  assert.equal(v.shift, false, 'then fades'); assert.equal(v.keyHint, false);
+  v = f.update(0.1, { ...base, earnings: 900 });
+  assert.equal(v.money, true, 'money shows when it changes');
+  v = f.update(0.1, { ...base, earnings: 900, cargoPct: 90 });
+  assert.equal(v.cargo, true, 'cargo shows after damage');
+  for (let i = 0; i < 60; i++) v = f.update(0.1, { ...base, earnings: 900, cargoPct: 90 });
+  assert.equal(v.money, false); assert.equal(v.cargo, false);
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 40 }).cargo, true, 'badly damaged cargo stays up');
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 90, shiftRemaining: 50 }).shift, true, 'last minute of the shift');
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 90, ringDist: 100 }).ring, true, 'near the ring start');
+  assert.equal(f.update(0.1, { ...base, earnings: 900, cargoPct: 90, ringActive: true }).ring, true, 'while racing');
+  assert.ok(FOCUS_SECONDS.money > 0);
+});
+
+test('notice lane shows one centre notice at a time, in order', async () => {
+  const { NoticeLane } = await import('../src/game/HudFocus.js');
+  const pending = [];
+  const lane = new NoticeLane({ schedule: (fn) => pending.push(fn), maxQueue: 2 });
+  const log = [];
+  const mk = (id) => ({ show: () => log.push(`+${id}`), hide: () => log.push(`-${id}`), seconds: 1 });
+  lane.push(mk('a')); lane.push(mk('b')); lane.push(mk('c')); lane.push(mk('d'));
+  assert.deepEqual(log, ['+a'], 'only the first is up');
+  while (pending.length) pending.shift()();
+  assert.deepEqual(log, ['+a', '-a', '+c', '-c', '+d', '-d'], 'never two at once; backlog drops the oldest waiting');
+});
+
+test('tricks add time to an order only up to the cap, and say so', async () => {
+  const { GameMode, COMBO_TIME_BONUS, COMBO_TIME_CAP } = await import('../src/game/GameMode.js');
+  const gm = Object.create(GameMode.prototype);
+  Object.assign(gm, { state: 'DELIVERING', chainCount: 0, chainWindow: 4, bestChain: 0, score: 0, chainBank: 0, timeRemaining: 40, sound: null });
+  gm.resetChain = () => {};
+  gm.orderTimeBonus = 0;
+  const gains = [];
+  gm.onTimeBonus = s => gains.push(s);
+  for (let i = 0; i < 20; i++) gm.addCombo('翹孤輪', 100);
+  assert.equal(gm.timeRemaining, 40 + COMBO_TIME_CAP);
+  assert.equal(gains.reduce((a, b) => a + b, 0), COMBO_TIME_CAP);
+  assert.ok(gains.every(g => g <= COMBO_TIME_BONUS));
+});
+
+test('shift clock spells out the daily challenge goal', async () => {
+  const { challengeLabel } = await import('../src/game/ShiftManager.js');
+  assert.equal(challengeLabel({ desc: '深夜班賺進 $3000', target: 3000, money: true }, 1200, false), '今日挑戰：深夜班賺進 $3000 · $1200 / $3000');
+  assert.equal(challengeLabel({ desc: '只送雞蛋，完成 4 單', target: 4 }, 1, false), '今日挑戰：只送雞蛋，完成 4 單 · 1 / 4');
+  assert.match(challengeLabel({ desc: 'x', target: 1 }, 1, true), /已完成/);
+});
+
+test('pause menu puts resume first and keeps key help folded', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const box = html.slice(html.indexOf('id="pause-modal"'), html.indexOf('Multiplayer Connection Hub'));
+  assert.ok(box.indexOf('btn-resume') < box.indexOf('pause-quick'), 'resume comes before settings');
+  assert.match(box, /<details class="pause-help-details">/);
+  assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
 });

@@ -12,9 +12,16 @@ export const DAILY_CHALLENGES = [
   { id: 'chain_king', title: '炸街狂人', desc: '單次連段達到 8 招', target: 8, progress: s => s.bestChain, reward: 600 },
   { id: 'domino', title: '骨牌大師', desc: '撞倒 20 台違停機車', target: 20, progress: s => s.knocked, reward: 500 },
   { id: 'egg_safe', title: '雞蛋不能破', desc: '只送雞蛋，完成 4 單', cargo: 'eggs', target: 4, progress: s => s.orders, reward: 700 },
-  { id: 'midnight_money', title: '通化深夜', desc: '深夜班賺進 $3000', weather: 'MIDNIGHT', target: 3000, progress: s => s.earnings, reward: 800 },
+  { id: 'midnight_money', title: '通化深夜', desc: '深夜班賺進 $3000', weather: 'MIDNIGHT', target: 3000, money: true, progress: s => s.earnings, reward: 800 },
   { id: 'five_star', title: '五星好評', desc: '拿到 3 次 5 星評價', target: 3, progress: s => s.fiveStars, reward: 700 }
 ];
+
+// Shift-clock text: what to do, then how far along (money goals read as $).
+export function challengeLabel(ch, progress, done) {
+  if (done) return `今日挑戰：${ch.desc} · ✅ 已完成`;
+  const fmt = n => (ch.money ? `$${n}` : String(n));
+  return `今日挑戰：${ch.desc} · ${fmt(progress)} / ${fmt(ch.target)}`;
+}
 
 export function dailyChallengeFor(date = new Date()) {
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);

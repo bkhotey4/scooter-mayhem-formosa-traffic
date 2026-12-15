@@ -102,13 +102,19 @@
   <div id="chain-vignette" class="chain-vignette" data-tier="0"></div>
 
   <!-- HUD Interface -->
+  <div id="rotate-hint" class="rotate-hint" role="dialog" aria-label="建議橫放手機">
+    <div class="rotate-hint-icon">📱↻</div>
+    <div class="rotate-hint-title">把手機橫過來騎</div>
+    <div class="rotate-hint-text">橫向畫面看得到更多路，觸控按鍵也不會擋住儀表。</div>
+    <button id="btn-rotate-dismiss" class="return-menu-button">先用直式玩</button>
+  </div>
   <div id="hud-container">
     <!-- Top Bar: Mission, Timer, Distance -->
     <div class="top-bar">
       <div class="hud-card mission-card">
         <div class="card-label">CURRENT ORDER ｜ 當前外送目標</div>
         <div id="target-name" class="target-name">科技新貴 (開雙黃燈阿法車主)</div>
-        <div class="target-sub">距離: <span id="target-dist" class="highlight-cyan">0m</span> ｜ 導航箭頭指引</div>
+        <div class="target-sub"><span class="target-sub-label">距離: </span><span id="target-dist" class="highlight-cyan">0m</span><span class="target-sub-label"> ｜ 導航箭頭指引</span></div>
         <div id="order-challenge" class="order-challenge"></div>
         <div id="delivery-guidance" class="delivery-guidance"></div>
         <progress id="delivery-progress" aria-label="交貨進度" max="1" value="0" hidden></progress>
@@ -259,7 +265,7 @@
       <div class="hud-card boba-monitor-card">
         <div class="monitor-header">
           <span class="pulse-dot"></span>
-          <span>黑糖珍珠鮮奶 物理監控儀</span>
+          <span id="cargo-title">黑糖珍珠鮮奶 物理監控儀</span>
         </div>
 
         <div class="boba-visual-row">
@@ -270,7 +276,7 @@
             <!-- Liquid Gauge -->
             <div class="stat-group">
               <div class="stat-labels">
-                <span>茶湯殘量</span>
+                <span id="cargo-stat1-label">茶湯殘量</span>
                 <span id="liquid-pct" class="stat-num">100%</span>
               </div>
               <div class="meter-bar-bg">
@@ -281,7 +287,7 @@
             <!-- Seal HP Gauge -->
             <div class="stat-group">
               <div class="stat-labels">
-                <span>封膜耐久度</span>
+                <span id="cargo-stat2-label">封膜耐久度</span>
                 <span id="seal-pct" class="stat-num">100%</span>
               </div>
               <div class="meter-bar-bg">
@@ -381,7 +387,10 @@
         <button class="touch-btn touch-steer touch-steer-left" data-drive-key="a" aria-label="向左壓車轉彎">◀ 左轉</button>
         <button class="touch-btn touch-steer touch-steer-right" data-drive-key="d" aria-label="向右壓車轉彎">右轉 ▶</button>
       </div>
-      <button class="touch-btn touch-reverse" data-drive-key="s" aria-label="減速倒車">🔻 減速 / 倒車</button>
+      <div class="touch-left-sub">
+        <button class="touch-btn touch-reverse" data-drive-key="s" aria-label="減速倒車">🔻 減速 / 倒車</button>
+        <button class="touch-btn touch-interact" data-action="interact" aria-label="上下車與對話">🚶 下車</button>
+      </div>
     </div>
 
     <!-- Right Cluster: Gas, Brake/Drift, Wheelie, Horn, Switch -->
@@ -625,6 +634,7 @@
   <!-- Order Complete Modal Overlay -->
   <div id="summary-modal" class="modal-overlay hidden">
     <div class="modal-box summary-box">
+      <div class="summary-col summary-col-main">
       <div class="modal-title">📦 外送結算單</div>
       <div id="summary-rank" class="rank-stamp">SSS</div>
       <div class="rank-badge-row">
@@ -655,6 +665,8 @@
         </div>
       </div>
 
+      </div>
+      <div class="summary-col summary-col-side">
       <p id="summary-payout" class="payout-breakdown"></p>
       <div class="order-note-archive-box">
         <div class="archive-header">📋 原訂單顧客備註：</div>
@@ -666,8 +678,9 @@
         <div id="summary-comment" class="quote-content">「超讚！封膜完好無缺，黑糖虎紋依舊漂亮，珍珠Q彈！」</div>
       </div>
 
-      <button id="btn-next-order" class="btn-primary-start">📦 接下一單！(時間加成 +35秒)</button>
+      <button id="btn-next-order" class="btn-primary-start">📦 接下一單！<span class="key-hint">Enter</span></button>
       <button id="btn-summary-quit" class="return-menu-button" style="margin-top: 8px;">🏠 結束今日外送，返回主畫面</button>
+      </div>
     </div>
   </div>
 
@@ -782,29 +795,36 @@
 
   <div id="pause-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
     <div class="modal-box pause-box">
-      <div class="retro-badge">TAKE A BREATHER</div>
-      <h2 id="pause-title">騎累了，休息一下。</h2>
-      <p>車輛、倒數與貨物狀態已暫停。</p>
-      <div class="pause-help">W / ↑ 油門　A D / ← → 轉向　Shift / Q 翹孤輪<br>空白鍵煞車　S / ↓ 停穩後倒車　Backspace 回到道路<br>F 上下車　E 對話　H 喇叭　R 電台　C 視角　V 換車</div>
-      <div class="pause-quick" aria-label="快速設定">
-        <button class="pause-quick-btn" data-proxy="btn-shop" data-resume="1">🏪 車行改裝</button>
-        <button class="pause-quick-btn" data-proxy="btn-world-map" data-resume="1">🗺️ 全區地圖</button>
-        <button class="pause-quick-btn" data-proxy="btn-mute"></button>
-        <button class="pause-quick-btn" data-proxy="btn-weather"></button>
-        <button class="pause-quick-btn" data-proxy="btn-handling"></button>
-        <button class="pause-quick-btn" data-proxy="btn-camera"></button>
-        <button class="pause-quick-btn" data-proxy="btn-toggle-touch"></button>
-        <button class="pause-quick-btn" id="btn-hud-mode"></button>
-        <button class="pause-quick-btn" id="btn-postfx" style="grid-column: span 2;"></button>
-        <button class="pause-quick-btn" id="btn-autores" style="grid-column: span 2;"></button>
+      <div class="pause-col pause-col-main">
+        <div class="retro-badge">TAKE A BREATHER</div>
+        <h2 id="pause-title">騎累了，休息一下。</h2>
+        <p>車輛、倒數與貨物狀態已暫停。</p>
+        <button id="btn-resume" class="btn-primary-start">▶️ 繼續騎車 · Esc</button>
+        <button id="btn-pause-mp" class="btn-secondary-multiplayer" style="margin-top: 8px;">🌐 車友連線大廳</button>
+        <button id="btn-return-menu" class="return-menu-button">🏠 返回出發主選單（換車／換地圖）</button>
+        <button id="btn-quit-game" class="return-menu-button btn-quit-danger">🚪 結束遊玩並離開遊戲</button>
+        <small>重新出發會重置當前訂單與美食集章，探索紀念章會保存；收益、改裝與外送員等級都會自動存檔。</small>
       </div>
-      <div class="pause-audio" id="pause-audio" role="group" aria-label="音量設定"></div>
-      <button id="btn-camera-motion" class="return-menu-button" aria-pressed="true">鏡頭：舒適 · 固定視野、不晃動</button>
-      <button id="btn-resume" class="btn-primary-start">▶️ 繼續騎車 · Esc</button>
-      <button id="btn-pause-mp" class="btn-secondary-multiplayer" style="margin-top: 8px;">🌐 車友連線大廳</button>
-      <button id="btn-return-menu" class="return-menu-button">🏠 返回出發主選單（換車／換地圖）</button>
-      <button id="btn-quit-game" class="return-menu-button btn-quit-danger">🚪 結束遊玩並離開遊戲</button>
-      <small>重新出發會重置當前訂單與美食集章，探索紀念章會保存；收益、改裝與外送員等級都會自動存檔。</small>
+      <div class="pause-col pause-col-settings">
+        <div class="pause-quick" aria-label="快速設定">
+          <button class="pause-quick-btn" data-proxy="btn-shop" data-resume="1">🏪 車行改裝</button>
+          <button class="pause-quick-btn" data-proxy="btn-world-map" data-resume="1">🗺️ 全區地圖</button>
+          <button class="pause-quick-btn" data-proxy="btn-mute"></button>
+          <button class="pause-quick-btn" data-proxy="btn-weather"></button>
+          <button class="pause-quick-btn" data-proxy="btn-handling"></button>
+          <button class="pause-quick-btn" data-proxy="btn-camera"></button>
+          <button class="pause-quick-btn" data-proxy="btn-toggle-touch"></button>
+          <button class="pause-quick-btn" id="btn-hud-mode"></button>
+          <button class="pause-quick-btn" id="btn-postfx" style="grid-column: span 2;"></button>
+          <button class="pause-quick-btn" id="btn-autores" style="grid-column: span 2;"></button>
+        </div>
+        <div class="pause-audio" id="pause-audio" role="group" aria-label="音量設定"></div>
+        <button id="btn-camera-motion" class="return-menu-button" aria-pressed="true">鏡頭：舒適 · 固定視野、不晃動</button>
+        <details class="pause-help-details">
+          <summary>⌨️ 鍵盤按鍵說明</summary>
+          <div class="pause-help">W / ↑ 油門　A D / ← → 轉向　Shift / Q 翹孤輪<br>空白鍵煞車　S / ↓ 停穩後倒車　Backspace 回到道路<br>F 上下車　E 對話　H 喇叭　R 電台　C 視角　V 換車</div>
+        </details>
+      </div>
     </div>
   </div>
 

@@ -4063,3 +4063,212 @@ body:not(.hud-minimal) .hud-left-stack { top: 172px; }
   .start-step-btn { padding: 9px 10px; font-size: 13px; }
   .start-three-col .start-col-box { padding: 14px 12px !important; }
 }
+
+/* Menus and result dialogs: tips, subtitles and phone calls wait behind them. */
+body.menu-open .tut-tip,
+body.menu-open .tut-subtitle,
+body.menu-open .story-call { visibility: hidden; }
+
+/* Keyboard shortcut chip on dialog buttons. */
+.key-hint {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 1px 7px;
+  font-size: 0.62em;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  vertical-align: middle;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  opacity: 0.7;
+}
+
+/* Laptop-height screens: the order summary fits without scrolling. */
+@media (max-height: 820px) {
+  .summary-box { padding: 16px 28px; }
+  .summary-box .modal-title { margin-bottom: 4px; }
+  .summary-box .rank-stamp { font-size: 40px; padding: 0 22px; margin-bottom: 6px; }
+  .summary-box .rank-badge-row { margin-bottom: 8px; }
+  .summary-box .summary-details { padding-top: 10px; padding-bottom: 10px; margin-bottom: 8px; }
+  .summary-box .detail-row { margin-bottom: 4px; }
+  .summary-box .payout-breakdown { margin: 0 0 8px; padding: 6px 12px; line-height: 1.5; }
+  .summary-box .order-note-archive-box,
+  .summary-box .customer-quote-box { margin: 0 0 8px; padding-top: 6px; padding-bottom: 6px; }
+  .summary-box .btn-primary-start { padding-top: 10px; padding-bottom: 10px; margin-top: 4px; }
+}
+
+/* ===== Phone landscape (touch, short screens): HUD around the touch pads ===== */
+.summary-col { display: block; }
+.rotate-hint { display: none; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled #hud-container { padding: 6px 8px; }
+  body.touch-enabled .top-bar { gap: 6px; }
+  body.touch-enabled .top-bar .hud-card { padding: 5px 9px; border-radius: 6px; }
+  body.touch-enabled .mission-card { max-width: 40vw; }
+  body.touch-enabled .mission-card .target-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.touch-enabled .mission-card .target-sub,
+  body.touch-enabled .mission-card .order-challenge,
+  body.touch-enabled .mission-card .delivery-guidance { font-size: 10.5px; line-height: 1.35; }
+  body.touch-enabled .timer-card .timer-display { font-size: 24px; line-height: 1.1; }
+  body.touch-enabled .score-card .earnings-val { font-size: 17px; }
+  body.touch-enabled .score-card .score-val { font-size: 10px; }
+  body.touch-enabled .radar-card canvas { width: 62px; height: 62px; }
+
+  /* Shift clock and ring-race line: one small row each, centred under the timer. */
+  body.touch-enabled .shift-clock { top: 50px; font-size: 10.5px; padding: 2px 8px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.touch-enabled #ring-race-hud { top: 72px; bottom: auto; font-size: 10px; padding: 2px 8px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Cargo monitor sits above the steering pads; speedo sits between the pads. */
+  body.touch-enabled .bottom-left { top: auto; bottom: 132px; left: 10px; }
+  body.touch-enabled .boba-monitor-card { transform: scale(0.62); transform-origin: bottom left; }
+  body.touch-enabled .bottom-right { top: auto; bottom: 8px; right: auto; left: 50%; transform: translateX(-50%); width: auto; align-items: center; }
+  body.touch-enabled .speedo-card { padding: 4px 12px; transform: scale(0.72); transform-origin: bottom center; }
+  body.touch-enabled .road-sign-plate,
+  body.touch-enabled .street-card,
+  body.touch-enabled .current-county,
+  body.touch-enabled .minimal-hint { display: none !important; }
+
+  /* Tips and the new-order card stay clear of the pads. */
+  body.touch-enabled .tut-tip { top: auto; bottom: 132px; left: auto; right: 10px; width: min(260px, 36vw); padding: 7px 10px; font-size: 11.5px; }
+  body.touch-enabled .tut-subtitle { bottom: 132px; font-size: 13px; }
+  body.touch-enabled .order-card-popup { top: 6px; left: 8px; width: min(320px, 44vw); transform: scale(0.82); transform-origin: top left; }
+  body.touch-enabled .combo-container { top: 42%; transform: translate(-50%, -50%) scale(0.75); }
+
+  /* Touch pads: a little shorter so more road shows. */
+  body.touch-enabled .touch-controls { bottom: 8px; left: 10px; right: 10px; }
+  body.touch-enabled .touch-steer { height: 50px; }
+  body.touch-enabled .touch-brake, body.touch-enabled .touch-gas { height: 52px; }
+  body.touch-enabled .touch-reverse { height: 34px; }
+  body.touch-enabled .touch-action-mini { height: 34px; }
+
+  /* Order summary: two columns so both buttons fit on screen. */
+  .summary-box { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; max-width: 760px; width: 94vw; padding: 10px 16px; align-items: start; }
+  .summary-box .rank-stamp { font-size: 30px; }
+  .summary-box .detail-row { font-size: 12px; }
+  .summary-box .payout-breakdown, .summary-box .archive-content, .summary-box .quote-content { font-size: 11px; }
+}
+
+/* Phone held upright while riding: suggest landscape, but let them carry on. */
+@media (orientation: portrait) and (max-width: 600px) {
+  body.touch-enabled.in-ride:not(.rotate-dismissed):not(.menu-open) .rotate-hint {
+    display: flex; position: fixed; inset: 0; z-index: 300; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 32px; text-align: center; background: #10262aee; color: #f6e7cb; z-index: 20000;
+  }
+  .rotate-hint-icon { font-size: 54px; animation: rotateHint 1.8s ease-in-out infinite; }
+  .rotate-hint-title { font-size: 22px; font-weight: 900; color: var(--amber, #efc786); }
+  .rotate-hint-text { font-size: 14px; line-height: 1.6; max-width: 280px; }
+  .rotate-hint .return-menu-button { width: auto; padding: 10px 22px; margin-top: 8px; }
+}
+@keyframes rotateHint { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
+
+/* ===== Minimal HUD focus: core four stay, the rest appear when they matter ===== */
+.hud-minimal .score-card,
+.hud-minimal .bottom-left,
+.hud-minimal .shift-clock,
+.hud-minimal #ring-race-hud,
+.hud-minimal .minimal-hint { transition: opacity 0.45s ease, visibility 0.45s; }
+.hud-minimal .score-card:not(.hud-show),
+.hud-minimal .bottom-left:not(.hud-show),
+.hud-minimal .shift-clock:not(.hud-show),
+.hud-minimal #ring-race-hud:not(.hud-show),
+.hud-minimal .minimal-hint:not(.hud-show) { opacity: 0; visibility: hidden; pointer-events: none; }
+.hud-minimal .score-val { display: none; }
+@media (min-width: 721px) {
+  .hud-minimal:has(.shift-clock:not(.hud-show)) #ring-race-hud { top: 84px; }
+  .hud-minimal:has(.shift-clock:not(.hud-show)) :is(.radio-banner, .story-call) { top: 124px; }
+}
+
+/* Order card: destination, then distance and direction on one line. */
+.hud-minimal .mission-card .order-challenge,
+.hud-minimal .mission-card .target-sub-label { display: none; }
+.hud-minimal .mission-card .target-sub,
+.hud-minimal .mission-card .delivery-guidance { display: inline; }
+.hud-minimal .mission-card .target-sub::after { content: ' · '; color: #f6e7cb88; }
+/* Story objective lives inside the order card as its last line. */
+.mission-card .story-objective {
+  position: static; display: block; margin-top: 5px; padding: 3px 0 0 8px;
+  border-left: 3px solid #ff7aa8; border-radius: 0; background: none; font-size: 12.5px; z-index: auto;
+}
+.mission-card .story-objective.hidden { display: none; }
+
+/* Chain meter carries the latest trick instead of extra badges. */
+.chain-info { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled .achievement-toast { transform: scale(0.6); transform-origin: top right; }
+}
+
+/* "+3秒" from a trick: pops beside the timer, then fades. */
+.timer-card { position: relative; }
+.time-bonus-chip {
+  position: absolute; right: -8px; top: 50%; transform: translate(100%, -50%);
+  padding: 2px 7px; border-radius: 4px; background: #1f5f4fdd; color: #b9f6ca;
+  font-size: 13px; font-weight: 800; white-space: nowrap; opacity: 0; pointer-events: none;
+}
+.time-bonus-chip.pop { animation: timeBonusPop 1.3s ease-out forwards; }
+@keyframes timeBonusPop {
+  0% { opacity: 0; transform: translate(100%, -20%); }
+  15% { opacity: 1; transform: translate(100%, -50%); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(100%, -90%); }
+}
+
+/* Left column: the district card flashes above the tip, never on top of it. */
+.hud-minimal .tut-tip { top: 318px; }
+.order-popup-open .street-card { opacity: 0 !important; }
+
+/* ===== Pause menu: resume and exits on the left, settings on the right ===== */
+.pause-col { display: flex; flex-direction: column; min-width: 0; }
+.pause-col-main .btn-primary-start { margin-top: 6px; }
+.pause-help-details { margin-top: 8px; text-align: left; font-size: 12px; color: #cfe3da; }
+.pause-help-details summary { cursor: pointer; padding: 4px 0; color: var(--amber, #efc786); }
+.pause-help-details .pause-help { margin-top: 6px; }
+body.touch-enabled .pause-help-details { display: none; }
+@media (min-width: 700px) {
+  .modal-box.pause-box { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 0 22px; max-width: 900px; width: 94vw; align-items: start; }
+  .pause-col-main { position: sticky; top: 0; }
+}
+@media (max-height: 520px) {
+  .modal-box.pause-box { padding: 10px 16px; }
+  .pause-box .retro-badge, .pause-box .pause-col-main p, .pause-box .pause-col-main small { display: none; }
+  .pause-box h2 { font-size: 18px; margin: 2px 0 6px; }
+  .pause-box .pause-col-main button { padding-top: 8px; padding-bottom: 8px; font-size: 13px; margin-top: 6px; }
+  .pause-box .pause-quick { margin: 0 0 6px; gap: 4px; }
+  .pause-box .pause-quick-btn { padding: 5px 8px; font-size: 11.5px; }
+}
+
+/* ===== Phone landscape: result screens and the map fit without scrolling ===== */
+@media (orientation: landscape) and (max-height: 500px) {
+  .modal-box.shift-box, .modal-box.gameover-box { padding: 10px 18px; max-width: 640px; width: 92vw; }
+  .shift-box .retro-badge { display: none; }
+  .shift-box h2 { font-size: 16px; margin: 0 0 2px; }
+  .shift-box .shift-rank { font-size: 18px; margin: 0 0 6px; }
+  .shift-box .shift-stats { grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 6px; }
+  .shift-box .shift-stats div { padding: 4px 8px; font-size: 11px; }
+  .shift-box .shift-stats b { font-size: 12px; }
+  .shift-box .shift-records, .shift-box .shift-challenge, .shift-box .shift-xp { font-size: 11px; margin: 2px 0; }
+  .gameover-box .gameover-title { font-size: 22px; margin-bottom: 2px; }
+  .gameover-box .gameover-reason { font-size: 12px; margin-bottom: 6px; }
+  .gameover-box .summary-details { padding: 6px 12px; margin-bottom: 6px; }
+  /* The two buttons sit side by side. */
+  .shift-box, .gameover-box { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+  .shift-box > :not(button), .gameover-box > :not(button) { grid-column: 1 / -1; }
+  .shift-box > button, .gameover-box > button { margin-top: 4px !important; padding-top: 9px; padding-bottom: 9px; font-size: 14px; }
+
+  #world-map { padding: 10px 14px; width: 96vw; max-height: 96dvh; }
+  #world-map header h2 { font-size: 17px; margin: 0; }
+  #world-map header p { display: none; }
+  .world-map-body { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 12px; }
+  .world-map-body canvas { max-height: calc(100dvh - 70px); }
+  .world-map-body aside { max-height: calc(100dvh - 70px); overflow-y: auto; font-size: 12px; }
+  .world-map-body aside h3 { font-size: 14px; margin: 0; }
+  #exploration-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; font-size: 11.5px; }
+}
+
+/* Touch: reverse and the context button (下車 / 上車 / 對話) share the lower-left row. */
+.touch-left-sub { display: flex; gap: 8px; }
+.touch-left-sub .touch-reverse { flex: 1.5; width: auto; }
+.touch-interact { flex: 1; height: 44px; font-size: 12px; border-color: rgba(56, 189, 248, 0.6); color: #bae6fd; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled .touch-interact { height: 34px; }
+}
