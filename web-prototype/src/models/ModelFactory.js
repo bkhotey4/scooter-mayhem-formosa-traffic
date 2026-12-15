@@ -11,7 +11,7 @@ import { createBapuTricycleModel, createCardboardTricycleModel, createFaCaiTruck
 import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
 import { createSignalJunction } from './StreetsceneModels.js';
 import { installRides, LAMP_LENS } from './RideModels.js';
-import { createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
+import { createShavedIceStallModel, createBbqCornStallModel, createSugarCaneCartModel, createSausageCartModel, createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
 import { createFlowerPotsModel, createPigeonModel, createStreetHogModel, createTaipowerBoxModel } from './SidewalkModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
@@ -3316,71 +3316,7 @@ export class ModelFactory {
 
   // 38. Retro Taiwanese Shaved Ice Stall (古早味黑糖剉冰老攤車)
   createShavedIceStall() {
-    const group = new THREE.Group();
-    group.name = 'shavedIceStall';
-    group.userData = { type: 'shavedIce', iceServed: false };
-
-    // Wooden Pushcart Base
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.8 });
-    const cart = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.82, 1.1), woodMat);
-    cart.position.set(0, 0.45, 0);
-    group.add(cart);
-
-    // Spoke Wagon Wheels
-    [-0.72, 0.72].forEach(wx => {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.06, 12), this.materials.tireRubber);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(wx, 0.25, 0);
-      group.add(wheel);
-    });
-
-    // Hanging Wooden Sign: "古早味黑糖剉冰"
-    const signTex = this.createTextTexture('黑糖剉冰', '#d50000', '#ffd600', 32, '手工芋圓 仙草');
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.4, 0.04), new THREE.MeshStandardMaterial({ map: signTex }));
-    sign.position.set(0, 1.15, 0.56);
-    group.add(sign);
-
-    // Cast-Iron Hand-Crank Ice Shaver with Handwheel (復古手搖鑄鐵剉冰機)
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x00796b, metalness: 0.85, roughness: 0.25 });
-    const shaverFrame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.52, 0.28), ironMat);
-    shaverFrame.position.set(-0.35, 1.12, 0);
-    group.add(shaverFrame);
-
-    // Side Handwheel (旋轉手輪)
-    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.02, 8, 16), ironMat);
-    wheel.name = 'shavedIceWheel';
-    wheel.rotation.y = Math.PI / 2;
-    wheel.position.set(-0.52, 1.25, 0);
-    group.add(wheel);
-
-    // Clear Cylindrical Ice Block (透明大冰塊)
-    const iceMat = new THREE.MeshStandardMaterial({
-      color: 0xe0f7fa,
-      transparent: true,
-      opacity: 0.6,
-      roughness: 0.1
-    });
-    const iceBlock = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 12), iceMat);
-    iceBlock.position.set(-0.35, 1.05, 0);
-    group.add(iceBlock);
-
-    // Toppings Glass Case (玻璃配料櫃: 紅豆、芋圓、珍珠、仙草)
-    const glassCase = new THREE.Mesh(
-      new THREE.BoxGeometry(0.72, 0.28, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, roughness: 0.1 })
-    );
-    glassCase.position.set(0.35, 1.0, 0);
-    group.add(glassCase);
-
-    const bobaMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.2 });
-    const taroMat = new THREE.MeshStandardMaterial({ color: 0xffb74d, roughness: 0.4 });
-    const bowl1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.08, 10), bobaMat);
-    bowl1.position.set(0.22, 0.96, 0);
-    const bowl2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.08, 10), taroMat);
-    bowl2.position.set(0.46, 0.96, 0);
-    group.add(bowl1, bowl2);
-
-    return group;
+    return createShavedIceStallModel(this);
   }
 
   // 39. Yangmingshan Lengshuikeng Viewing Pavilion & Geothermal Sulfur Steam Vent (陽明山冷水坑雙層木石觀景涼亭與硫磺地熱溫泉水池)
@@ -4560,95 +4496,7 @@ export class ModelFactory {
 
   // 47. Uncle Sausage's Charcoal Grill Cart & Raw Garlic (香腸伯炭烤香腸與生大蒜發財車)
   createSausageCart() {
-    const cart = new THREE.Group();
-    cart.name = 'sausageCart';
-    cart.userData = { type: 'sausageCart' };
-
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.8 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.7, roughness: 0.3 });
-    const sausageMat = new THREE.MeshStandardMaterial({ color: 0xc2185b, roughness: 0.35 });
-    const garlicMat = new THREE.MeshStandardMaterial({ color: 0xfffde7, roughness: 0.5 });
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.4 });
-
-    // 1. Mobile Wooden Cart Body with Dual Bike Wheels (傳統木造手推發財車)
-    const cartBox = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 1.2), redMat);
-    cartBox.position.set(0, 0.75, 0);
-    cart.add(cartBox);
-
-    // Signboard: "香腸伯 黑豬肉炭烤香腸 免費附大蒜 十八仔打香腸"
-    const signTex = this.createTextTexture('香腸伯炭烤香腸', '#d32f2f', '#ffd600', 32, '黑豬肉古早味 免費附大蒜 十八仔打香腸');
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.8, 0.55),
-      new THREE.MeshStandardMaterial({ map: signTex })
-    );
-    sign.position.set(0, 0.75, 0.61);
-    cart.add(sign);
-
-    // Spoked Cart Wheels
-    [-0.95, 0.95].forEach(wx => {
-      const wheel = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.38, 0.38, 0.08, 16),
-        new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.6 })
-      );
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(wx, 0.38, 0);
-      cart.add(wheel);
-    });
-
-    // 2. Stainless Steel Charcoal Grill with Glowing Coals (炭烤爐與紅熱木炭)
-    const grill = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.25, 0.65), steelMat);
-    grill.position.set(-0.35, 1.3, 0);
-    cart.add(grill);
-
-    const coals = new THREE.Mesh(
-      new THREE.BoxGeometry(1.0, 0.05, 0.55),
-      new THREE.MeshStandardMaterial({ color: 0xff3d00, emissive: 0xff1744, emissiveIntensity: 2.0 })
-    );
-    coals.position.set(-0.35, 1.4, 0);
-    cart.add(coals);
-
-    // Sizzling Red Sausages on the Grill (烤網上的黑豬肉香腸)
-    [-0.2, 0, 0.2].forEach((sz, si) => {
-      const sausage = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.38, 8), sausageMat);
-      sausage.rotation.z = Math.PI / 2;
-      sausage.position.set(-0.35, 1.46, sz);
-      cart.add(sausage);
-    });
-
-    // 3. Hanging Strings of Fresh Raw Garlic (整串辛辣生大蒜)
-    const garlicGroup = new THREE.Group();
-    garlicGroup.name = 'rawGarlicBunch';
-    garlicGroup.position.set(0.65, 1.5, 0.35);
-
-    for (let g = 0; g < 6; g++) {
-      const clove = new THREE.Mesh(new THREE.DodecahedronGeometry(0.065, 1), garlicMat);
-      clove.position.set((g % 2 === 0 ? 0.04 : -0.04), -g * 0.09, 0);
-      garlicGroup.add(clove);
-    }
-    cart.add(garlicGroup);
-    cart.userData.garlic = garlicGroup;
-    cart.userData.rawGarlicBunch = garlicGroup;
-
-    // 4. Ceramic Dice Bowl for Si-Ba-La Game (十八仔打香腸公碗)
-    const diceBowl = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.12, 0.12, 14),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 })
-    );
-    diceBowl.name = 'diceBowl';
-    diceBowl.position.set(0.55, 1.25, -0.2);
-    cart.add(diceBowl);
-    cart.userData.diceBowl = diceBowl;
-
-    // 4 Tiny Dice inside
-    [-0.04, 0.04].forEach(dx => {
-      [-0.04, 0.04].forEach(dz => {
-        const die = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), redMat);
-        die.position.set(0.55 + dx, 1.3, -0.2 + dz);
-        cart.add(die);
-      });
-    });
-
-    return cart;
+    return createSausageCartModel(this);
   }
 
   // 48. Traditional Taiwanese Scooter Repair & Emission Test Station (傳統機車行與排氣定檢站)
@@ -4851,149 +4699,12 @@ export class ModelFactory {
 
   // 55. Night Market Stone-Roasted BBQ Corn Stall (夜市石頭碳烤珍珠玉米攤與沙茶醬刷)
   createBbqCornStall() {
-    const stall = new THREE.Group();
-    stall.name = 'bbqCornStall';
-    stall.userData = { type: 'bbqCornStall' };
-
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.75, roughness: 0.25 });
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.4 });
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.6 }); // Golden grilled corn
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.9 }); // Black river pebbles
-    const sauceMat = new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.5 }); // Dark shacha BBQ sauce
-
-    // 1. Mobile Street Pushcart Base
-    const table = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 1.1), redMat);
-    table.position.set(0, 0.45, 0);
-    stall.add(table);
-
-    // Signboard: "夜市石頭碳烤玉米 現烤珍珠玉米 獨門沙茶特調醬汁"
-    const signTex = this.createTextTexture('石頭炭烤玉米', '#ffffff', '#b71c1c', 32, '現烤珍珠玉米 獨門沙茶醬 素食可');
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.9, 0.5),
-      new THREE.MeshStandardMaterial({ map: signTex })
-    );
-    sign.position.set(0, 0.45, 0.56);
-    stall.add(sign);
-
-    // 2. Stone Roaster Pit with Black River Pebbles & Glowing Coals (黑卵石燜烤爐)
-    const roaster = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 0.7), steelMat);
-    roaster.position.set(-0.3, 0.95, 0);
-    stall.add(roaster);
-
-    // River stones layer
-    const pebbles = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 0.08, 0.6),
-      stoneMat
-    );
-    pebbles.position.set(-0.3, 1.05, 0);
-    stall.add(pebbles);
-
-    // Glowing charcoal embers under the stones
-    const coalGlow = new THREE.Mesh(
-      new THREE.BoxGeometry(1.15, 0.04, 0.55),
-      new THREE.MeshStandardMaterial({ color: 0xff3d00, emissive: 0xff1744, emissiveIntensity: 2.2 })
-    );
-    coalGlow.position.set(-0.3, 1.02, 0);
-    stall.add(coalGlow);
-
-    // 3. Rotating Corn Cobs on Stainless Steel Skewers (烤架上滋滋旋轉的珍珠玉米)
-    const cornGroup = new THREE.Group();
-    cornGroup.name = 'cornRotisserie';
-    [-0.2, 0, 0.2].forEach(cz => {
-      const corn = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 10), yellowMat);
-      corn.rotation.z = Math.PI / 2;
-      corn.position.set(-0.3, 1.15, cz);
-      cornGroup.add(corn);
-    });
-    stall.add(cornGroup);
-    stall.userData.cornRotisserie = cornGroup;
-
-    // 4. Shacha BBQ Sauce Pot with Baster Brush (獨門沙茶醬料桶與調味刷)
-    const saucePot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.22, 12), steelMat);
-    saucePot.position.set(0.65, 0.98, 0.15);
-    stall.add(saucePot);
-
-    const sauceFill = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 12), sauceMat);
-    sauceFill.position.set(0.65, 1.07, 0.15);
-    stall.add(sauceFill);
-
-    const brush = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.35, 6), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-    brush.rotation.z = 0.3;
-    brush.position.set(0.68, 1.18, 0.15);
-    brush.name = 'bbqBrush';
-    stall.add(brush);
-    stall.userData.bbqBrush = brush;
-
-    return stall;
+    return createBbqCornStallModel(this);
   }
 
   // 56. Traditional Sugarcane Juice Cart with Dual Gear Press (現榨白玉甘蔗原汁雙鋼輪攤車)
   createSugarCaneCart() {
-    const cart = new THREE.Group();
-    cart.name = 'sugarCaneCart';
-    cart.userData = { type: 'sugarCaneCart' };
-
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, metalness: 0.75, roughness: 0.25 });
-    const caneGreenMat = new THREE.MeshStandardMaterial({ color: 0x558b2f, roughness: 0.5 }); // Fresh sugarcane stalks
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6d4c41, roughness: 0.8 });
-    const awningMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.5 });
-
-    // 1. Mobile Cart Body
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 1.1), woodMat);
-    body.position.set(0, 0.45, 0);
-    cart.add(body);
-
-    // Green Striped Awning Eaves
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.15, 1.2), awningMat);
-    awning.position.set(0, 1.85, 0);
-    cart.add(awning);
-
-    // Awning Support Poles
-    [[-0.85, -0.45], [0.85, -0.45], [-0.85, 0.45], [0.85, 0.45]].forEach(([px, pz]) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 6), steelMat);
-      pole.position.set(px, 1.35, pz);
-      cart.add(pole);
-    });
-
-    // Signboard: "現榨白玉甘蔗汁 天然原汁 生津解渴 純天然不加糖"
-    const signTex = this.createTextTexture('白玉甘蔗原汁', '#ffffff', '#1b5e20', 32, '現點現榨 產地直送 天然甘甜 生津解渴');
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.6, 0.45),
-      new THREE.MeshStandardMaterial({ map: signTex })
-    );
-    sign.position.set(0, 0.5, 0.56);
-    cart.add(sign);
-
-    // 2. Dual Counter-Rotating Heavy Steel Press Gears (雙鋼輪齒輪連動榨汁機)
-    const gearsGroup = new THREE.Group();
-    gearsGroup.name = 'caneGears';
-    gearsGroup.position.set(-0.25, 1.12, 0);
-
-    [-0.12, 0.12].forEach((gx) => {
-      const gear = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.32, 14), steelMat);
-      gear.rotation.x = Math.PI / 2;
-      gear.position.set(gx, 0, 0);
-      gearsGroup.add(gear);
-    });
-    cart.add(gearsGroup);
-    cart.userData.caneGears = gearsGroup;
-
-    // 3. Bundled Stalks of Fresh Sugarcane (整捆現採新鮮白玉甘蔗)
-    const bundleGroup = new THREE.Group();
-    bundleGroup.name = 'caneBundle';
-    bundleGroup.position.set(0.55, 1.2, 0);
-
-    [-0.08, 0, 0.08].forEach(bx => {
-      [-0.08, 0.08].forEach(bz => {
-        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.1, 8), caneGreenMat);
-        stalk.position.set(bx, 0, bz);
-        bundleGroup.add(stalk);
-      });
-    });
-    cart.add(bundleGroup);
-    cart.userData.caneBundle = bundleGroup;
-
-    return cart;
+    return createSugarCaneCartModel(this);
   }
 
   // 57. Tamsui Fisherman's Wharf Lover's Bridge (淡水漁人碼頭情人橋與白色斜張鋼纜)
