@@ -23,13 +23,13 @@ import { StoryDirector } from './game/StoryDirector.js';
 import { ShiftManager, challengeLabel } from './game/ShiftManager.js';
 import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
-import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from './game/RideFeedback.js';
+import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES, failTip } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
 import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
-import { CountyLandmark, LIFT_ZONE } from './models/CountyLandmarks.js';
+import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
 import { ObservationDeck, DECK_FOG_DENSITY, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
@@ -556,7 +556,14 @@ class GameApp {
     });
 
     const hello = this.landmark?.update(dt, pos);
-    if (hello) this.showOuterToast(hello);
+    if (hello) this.showOuterToast(`${hello}。停在藍色圓圈可以上觀景台`);
+    // One-time pointer the first time the rider comes near the station.
+    if (this.station && !this.stationHintShown && Math.hypot(pos.x - STATION.board.x, pos.z - STATION.board.z) < 45) {
+      this.stationHintShown = true;
+      let seen = false;
+      try { seen = localStorage.getItem('formosa.hint.station') === '1'; localStorage.setItem('formosa.hint.station', '1'); } catch (_) {}
+      if (!seen) this.showOuterToast('🚉 火車站：停在黃色圓圈上，可以搭車去別的縣市');
+    }
 
     const speedKmh = onFoot ? 0 : Math.abs(this.controller.getSpeedKmH());
     const prologue = !!this.taiwanSandbox?.prologueActive;
@@ -577,6 +584,16 @@ class GameApp {
         county: this.countySystem?.currentCounty?.id, rain: !!mode?.rain, night: !!mode?.night
       });
     }
+  }
+
+  // Places worth finding, for the world map (not the riding HUD).
+  mapPois() {
+    if (!this.station || !this.landmark) return [];
+    const county = this.countySystem?.currentCounty?.id;
+    return [
+      { x: STATION.x, z: STATION.z, icon: '🚉', label: `${countyPlaces(county).city}車站` },
+      { x: LANDMARK_PLOT.x, z: LANDMARK_PLOT.z, icon: '🏙️', label: `${(COUNTY_TOWERS[county] || COUNTY_TOWERS.TAIPEI).name}觀景台` }
+    ];
   }
 
   // Same as picking a region on the start screen: one place that keeps the labels in step.
@@ -2093,7 +2110,11 @@ class GameApp {
       this.ui.summaryModal.classList.remove('hidden');
     } else if (state === 'GAME_OVER') {
       if (this.ui.goReason) this.ui.goReason.innerText = data?.reason || '外送失敗！';
-      if (this.ui.goScore) this.ui.goScore.innerText = data?.score ?? 0;
+      const failTarget = this.gameMode.currentTarget?.pos;
+      const failPos = this.taiwanSandbox?.playerMode === 'on_foot' ? this.taiwanSandbox.footPos : this.controller.position;
+      const failDist = failTarget ? Math.round(Math.hypot(failTarget.x - failPos.x, failTarget.z - failPos.z)) : 0;
+      document.getElementById('go-distance').innerText = `${failDist} m`;
+      document.getElementById('gameover-tip').innerText = `💡 ${failTip(data?.reason, failDist)}`;
       if (this.ui.goEarnings) this.ui.goEarnings.innerText = `$ ${data?.earnings ?? 0}`;
       this.shift.recordFail();
       this.ui.btnRetry.innerHTML = (this.shift.active ? '📦 接下一單（班表繼續）' : '🔄 重新挑戰！') + '<span class="key-hint">Enter</span>';

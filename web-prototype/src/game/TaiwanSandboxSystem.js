@@ -111,6 +111,7 @@ export class TaiwanSandboxSystem {
         targetPos: new THREE.Vector3(0, 0, -212),
         color: 0x06b6d4,
         symbol: '強',
+        race: { tag: '阿強', tagColor: '#06b6d4' },
         completed: false
       },
       // Act 2: both appear only after the race is won (`requires`).
@@ -139,6 +140,22 @@ export class TaiwanSandboxSystem {
         color: 0x7e57c2,
         symbol: '黑',
         requires: 'guoshi_wolf',
+        completed: false
+      },
+      // Act 3: a second race, southbound, against an out-of-town crew boss.
+      {
+        id: 'leopard_race',
+        avatar: '🐆',
+        pos: new THREE.Vector3(-6.5, 0, -190),
+        rewardText: '現金 $3000 ＋ 外地車隊從此不再踏進來',
+        rewardMoney: 3000,
+        // ~400 m south down the whole main road: a little faster than Ah-Qiang's pace.
+        timeLimit: 60,
+        targetPos: new THREE.Vector3(0, 0, 205),
+        color: 0xfdd835,
+        symbol: '豹',
+        requires: 'crew_convoy',
+        race: { tag: '阿豹', tagColor: '#f9a825' },
         completed: false
       }
     ];
@@ -318,7 +335,7 @@ export class TaiwanSandboxSystem {
     if (this.sound) {
       this.sound.onTrafficBroadcast = () => {
         const done = id => !!this.quests.find(q => q.id === id)?.completed;
-        const alerts = radioAlerts(this.storyPlaces, { raceDone: done('strong_race'), convoyDone: done('crew_convoy') });
+        const alerts = radioAlerts(this.storyPlaces, { raceDone: done('strong_race'), convoyDone: done('crew_convoy'), leopardDone: done('leopard_race') });
         const alert = alerts[Math.floor(Math.random() * alerts.length)];
         this.speakVoice(alert);
       };
@@ -613,7 +630,8 @@ export class TaiwanSandboxSystem {
   // Ah-Qiang on the road during his race: a purple rival scooter that rides
   // the clock (see racePacerPos), so the player can see who is ahead.
   // Everything standing or driving on the main road just ahead of z (north).
-  roadBlockers(z) {
+  // dir is -1 for a rider heading north (-z), +1 heading south.
+  roadBlockers(z, dir = -1) {
     const t = this.traffic;
     if (!t) return [];
     // Every list of things on the road, minus the flat ones he can ride over.
@@ -626,11 +644,13 @@ export class TaiwanSandboxSystem {
       for (const it of list) {
         const pos = it.pos || it.mesh?.position;
         if (!pos || it.mesh?.visible === false) continue;
-        if (Math.abs(pos.x) < 6.3 && z - pos.z > -3 && z - pos.z < 16) out.push({ x: pos.x, z: pos.z });
+        const ahead = (pos.z - z) * dir;
+        if (Math.abs(pos.x) < 6.3 && ahead > -3 && ahead < 16) out.push({ x: pos.x, z: pos.z });
       }
     }
     const me = this.controller?.position;
-    if (me && this.playerMode === 'driving' && z - me.z > -3 && z - me.z < 16) out.push({ x: me.x, z: me.z });
+    const meAhead = me ? (me.z - z) * dir : 0;
+    if (me && this.playerMode === 'driving' && meAhead > -3 && meAhead < 16) out.push({ x: me.x, z: me.z });
     return out;
   }
 
@@ -649,42 +669,45 @@ export class TaiwanSandboxSystem {
   }
 
   updateRacePacer(dt = 0) {
-    const q = this.activeQuest?.id === 'strong_race' ? this.activeQuest : null;
-    if (!q) {
-      if (this.racePacer) this.racePacer.visible = false;
-      return;
-    }
-    if (!this.racePacer) {
-      const m = this.factory?.createRivalDeliveryMonkey?.();
-      if (!m) return;
-      m.name = 'racePacer';
-      m.rotation.y = Math.PI; // the model faces +z; the race runs north (-z)
-      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.factory.createTextTexture('阿強', '#06b6d4', '#ffffff', 44), depthWrite: false }));
+    const q = this.activeQuest?.race ? this.activeQuest : null;
+    for (const [id, mesh] of Object.entries(this.racePacers || {})) if (id !== q?.id) mesh.visible = false;
+    if (!q) return;
+    this.racePacers ??= {};
+    let mesh = this.racePacers[q.id];
+    if (!mesh) {
+      mesh = this.factory?.createRivalDeliveryMonkey?.();
+      if (!mesh) return;
+      mesh.name = 'racePacer';
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.factory.createTextTexture(q.race.tag, q.race.tagColor, '#ffffff', 44), depthWrite: false }));
       tag.scale.set(1.2, 0.6, 1);
       tag.position.y = 2.3;
-      m.add(tag);
-      this.scene.add(m);
-      this.racePacer = m;
+      mesh.add(tag);
+      this.scene.add(mesh);
+      this.racePacers[q.id] = mesh;
     }
+    this.racePacer = mesh;
+    // RacePacer.js thinks northbound (toward -z, keeping to +x). A southbound
+    // race is the same ride mirrored through the origin, so flip in and out.
+    const m = q.targetPos.z < q.pos.z ? 1 : -1;
     // New race: back to his corner.
     if (this.pacerQuestRun !== this.questSaid) {
       this.pacerQuestRun = this.questSaid;
-      this.pacerState = createPacer(q.pos);
+      this.pacerState = createPacer({ x: q.pos.x * m, z: q.pos.z * m });
     }
     const frac = 1 - this.questTimer / (q.timeLimit || 1);
     const clock = racePacerPos(q.pos, q.targetPos, frac);
     const st = stepPacer(this.pacerState, dt, {
-      clockZ: clock.z,
-      finishZ: q.targetPos.z,
+      clockZ: clock.z * m,
+      finishZ: q.targetPos.z * m,
       base: Math.abs(q.targetPos.z - q.pos.z) / (q.timeLimit || 1),
-      blockers: this.roadBlockers(this.pacerState.z),
-      signals: (this.traffic?.trafficSignals || []).map(sig => ({ z: sig.interZ, state: sig.state }))
+      blockers: this.roadBlockers(this.pacerState.z * m, -m).map(b => ({ x: b.x * m, z: b.z * m })),
+      signals: (this.traffic?.trafficSignals || []).map(sig => ({ z: sig.interZ * m, state: sig.state }))
     });
-    // Lean into lane changes a little.
-    const lean = Math.max(-0.3, Math.min(0.3, (st.lane - st.x) * 0.25));
-    this.racePacer.rotation.set(0, Math.PI - lean, lean * 0.6);
-    this.racePacer.position.set(st.x, 0, st.z);
-    this.racePacer.visible = true;
+    // Lean into lane changes a little. The model faces +z.
+    const lean = Math.max(-0.3, Math.min(0.3, (st.lane - st.x) * 0.25)) * m;
+    mesh.rotation.set(0, (m === 1 ? Math.PI : 0) - lean, lean * 0.6);
+    mesh.position.set(st.x * m, 0, st.z * m);
+    mesh.visible = true;
   }
 
   // Mid-run lines (subtitle only): halfway, nearly there, or running late.

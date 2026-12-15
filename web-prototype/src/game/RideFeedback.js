@@ -27,3 +27,18 @@ export function comboBadgeText(title, pts = 0, mult = 1) {
   if (!(pts > 0)) return label;
   return mult > 1 ? `${label} +${pts} ×${mult}` : `${label} +${pts}`;
 }
+
+// One line of advice for the failure dialog, picked from why the order failed
+// and how far the rider still was from the customer.
+export function failTip(reason = '', distance = Infinity) {
+  if (reason.includes('搶先')) return '搶單比的是誰先到：對手靠近時按喇叭可以逼他減速，一單最多三次。';
+  if (reason.includes('時間到') || reason.includes('逾時')) {
+    return distance < 40
+      ? '只差一點！快到光柱時提早煞車，停穩在光柱裡才算交貨。'
+      : '跟著地上箭頭走最近的路；紅燈停等不扣時間，直路可以放心催油門。';
+  }
+  if (reason.includes('雞排')) return '雞排會隨時間變涼：少繞路，別在路上停太久。';
+  if (reason.includes('挫冰')) return '挫冰會融化：走最近的路，過彎別壓太低。';
+  if (reason.includes('灑光') || reason.includes('雞蛋')) return '過彎前先減速，避開減速丘和水溝蓋，貨物就不會晃壞。';
+  return '左下角的貨物狀態變紅時，放慢一點再走。';
+}

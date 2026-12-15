@@ -185,6 +185,23 @@ export class WorldMap {
       ctx.fillText(p.name, x + (p.x < 0 ? -9 : 9), y + 3);
     }
 
+    // Station and county landmark: a labelled badge each.
+    for (const poi of this.app.mapPois?.() || []) {
+      const [x, y] = point(poi.x, poi.z);
+      ctx.fillStyle = '#0d2326';
+      ctx.strokeStyle = '#7fd6e0';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(poi.icon, x, y + 4);
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = '#9fe8f0';
+      ctx.textAlign = 'right';
+      ctx.fillText(poi.label, x - 13, y + 4);
+    }
+
     // 大台北外環挑戰 checkpoints
     const race = this.app.ringRace;
     if (race) {
