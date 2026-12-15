@@ -74,6 +74,17 @@ export const TUTORIAL_STEPS = [
     when: c => c.chainCount >= 1,
     done: c => c.chainCount === 0 && c.tipAge > 3,
     sticky: true
+  },
+  {
+    // Shown once, after a few seconds flat out: the default handling mode holds every
+    // ride below its real top speed, and the switch is tucked away in the pause menu.
+    id: 'fullpower',
+    title: '還能更快',
+    keys: ['Esc'],
+    text: '這是「穩定輔助」的極速。想全開：按 Esc，把「操控：穩定輔助」切成「街機挑戰」。更快，也更容易打滑。',
+    touch: { keys: ['選單'], text: '這是「穩定輔助」的極速。想全開：按「選單」，把「操控：穩定輔助」切成「街機挑戰」。更快，也更容易打滑。' },
+    when: c => c.riding && c.capped >= 8,
+    done: c => !c.comfortMode || c.shownFor > 10
   }
 ];
 
@@ -95,6 +106,7 @@ export class TutorialGuide {
     this.braked = false;
     this.lastPos = null;
     this.peakKmh = 0;
+    this.capped = 0; // seconds spent flat out at the comfort-mode limit
     this.subtitleTimer = 0;
     this.greeted = false;
     this.buildDom();
@@ -180,6 +192,9 @@ export class TutorialGuide {
       this.peakKmh = Math.max(this.peakKmh, kmh);
       if (this.peakKmh > 20 && kmh < 6) this.braked = true;
     }
+    const comfortMode = controller.handlingMode === 'comfort';
+    const comfortTop = controller.comfortTopSpeed?.() ?? Infinity;
+    if (riding && comfortMode && controller.maxSpeed > comfortTop + 1 && controller.speed >= comfortTop - 0.5) this.capped += dt;
 
     const ming = sandbox?.quests?.find(q => q.id === 'ming_tea');
     return {
@@ -194,6 +209,10 @@ export class TutorialGuide {
       delivering: gameMode.state === 'DELIVERING',
       ordersDone: gameMode.streak + (gameMode.state === 'SUMMARY' ? 1 : 0),
       chainCount: gameMode.chainCount,
+      capped: this.capped,
+      // tipAge keeps counting while no tip is up, so a tip that times out needs its own clock
+      shownFor: this.current ? this.tipAge : 0,
+      comfortMode,
       tipAge: this.tipAge
     };
   }
