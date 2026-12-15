@@ -5540,6 +5540,40 @@ test('the lift tiles are off the roads and need a full stop', () => {
   assert.equal(opened, 1);
 });
 
+test('heavy bikes: selectable from level 1, each with its own speed, handling and drink trade-off', async () => {
+  const { Career, unlockLevel } = await import('../src/game/Career.js');
+  const { RIDE_FEEL } = await import('../src/game/UpgradeShop.js');
+  const career = new Career({ getItem: () => null, setItem: () => {} });
+  const starters = ['cygnus', 'haomai', 'many', 'bike_naked', 'bike_sport', 'bike_cruiser'];
+  for (const id of starters) {
+    assert.equal(unlockLevel('vehicle', id), 1, `${id} is a starting ride`);
+    assert.ok(career.isUnlocked('vehicle', id));
+  }
+  for (const id of ['vespa', 'gas_tank', 'breeze50', 'wolf125']) assert.equal(career.isUnlocked('vehicle', id), false, `${id} is still earned`);
+
+  const c = controller(), boba = new BobaPhysics(null);
+  const shop = new UpgradeShop(null, boba, c);
+  career.applyTo(shop);
+  assert.equal(shop.equipped.vehicle, 'cygnus', 'a new save still starts on the scooter');
+  const ride = id => {
+    shop.equipped.vehicle = id;
+    shop.applyUpgrades();
+    return { top: c.maxSpeed, accel: c.acceleration, crash: c.crashResistance, lean: c.maxLean, agility: c.steerAgility, bump: boba.bumpFactor };
+  };
+  const scooter = ride('cygnus'), sport = ride('bike_sport'), naked = ride('bike_naked'), cruiser = ride('bike_cruiser');
+  for (const id of Object.keys(RIDE_FEEL)) assert.ok(shop.items.vehicle.some(v => v.id === id), `${id} is in the shop`);
+  assert.ok(sport.top > naked.top && naked.top > cruiser.top && cruiser.top > scooter.top, 'top speed: sport > naked > cruiser > scooter');
+  assert.ok(sport.accel > naked.accel && naked.accel > cruiser.accel);
+  assert.ok(sport.lean > naked.lean && naked.lean > scooter.lean && scooter.lean > cruiser.lean, 'lean angle by type');
+  // The price of speed: the scooter turns tighter in traffic, and stiff bikes shake the drink more.
+  assert.ok(scooter.agility > naked.agility && naked.agility > sport.agility);
+  assert.ok(sport.bump > naked.bump && naked.bump > scooter.bump && scooter.bump > cruiser.bump);
+  assert.ok(sport.crash > scooter.crash && cruiser.crash < scooter.crash, 'sport falls hardest, cruiser is sturdy');
+  // Going back to a scooter restores the stock feel.
+  const again = ride('cygnus');
+  assert.deepEqual(again, scooter);
+});
+
 test('small talk moves on with the story and customer notes match the food', async () => {
   const { afterChatLines, AFTER_CHATTER, LATER_CHATTER } = await import('../src/game/StoryScript.js');
   const { customerNote, CARGO_NOTES, QUIRKY_CUSTOMER_NOTES, CARGO_TYPES } = await import('../src/game/GameMode.js');
@@ -5562,6 +5596,29 @@ test('small talk moves on with the story and customer notes match the food', asy
   assert.ok(CARGO_NOTES.eggs.includes(customerNote('eggs', () => 0.1)));
   assert.ok(QUIRKY_CUSTOMER_NOTES.includes(customerNote('eggs', () => 0.9)));
   assert.ok(QUIRKY_CUSTOMER_NOTES.includes(customerNote(undefined, () => 0.1)));
+});
+
+test('colour grade follows the sky: warm at golden hour, cool at night, flat in a storm', async () => {
+  const { PostFX } = await import('../src/game/PostFX.js');
+  const { clearPalette, weatherPalette } = await import('../src/game/SkyAtmosphere.js');
+  const gradeFor = sky => {
+    const uniforms = { contrast: { value: 0 }, saturation: { value: 0 }, lift: { value: new THREE.Vector3() }, vignette: { value: 0 } };
+    PostFX.prototype.setGradeFromSky.call({ grade: { uniforms } }, sky);
+    return uniforms;
+  };
+  const noon = gradeFor(clearPalette(12.5));
+  const golden = gradeFor(clearPalette(17.55));
+  const night = gradeFor(clearPalette(23));
+  const storm = gradeFor(weatherPalette('STORM', 14.5));
+  assert.ok(golden.lift.value.x > noon.lift.value.x && golden.lift.value.z < noon.lift.value.z, 'golden hour leans warm');
+  assert.ok(night.lift.value.z > noon.lift.value.z && night.lift.value.x < noon.lift.value.x, 'night leans cool');
+  assert.ok(night.contrast.value > noon.contrast.value, 'night has deeper contrast');
+  assert.ok(storm.saturation.value < noon.saturation.value - 0.1, 'storm is washed out');
+  for (const g of [noon, golden, night, storm]) {
+    assert.ok(g.contrast.value > 0.95 && g.contrast.value < 1.2 && g.saturation.value > 0.85 && g.saturation.value < 1.25, 'grade stays subtle');
+  }
+  // Without a grade pass (post-processing off) the call is a no-op.
+  PostFX.prototype.setGradeFromSky.call({ grade: null }, clearPalette(12));
 });
 
 test('continuity: lines written before acts 2 and 3 agree with them', async () => {
@@ -5730,4 +5787,65 @@ test('the train ride swaps county exactly once, only while the screen is covered
   assert.equal(once.swap, 'YILAN');
   assert.equal(once.done, true);
   assert.equal(rideCaption('台北車站', '花蓮車站'), '台北車站 → 花蓮車站');
+});
+
+test('store clerks: county names, story and weather greetings, thanks and the empty-wallet line', async () => {
+  const { STORE_TALK, storeTalk, storeGreeting } = await import('../src/game/StoryScript.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+  const all = { raceDone: true, convoyDone: true, leopardDone: true, rain: true, night: true };
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(id);
+    const text = JSON.stringify(Object.keys(STORE_TALK).flatMap(s => [storeTalk(s, p), storeTalk(s, p, { shopOpen: true })]));
+    assert.doesNotMatch(text, /西門町|萬華|永和|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+  }
+  const p = storyPlaces('KAOHSIUNG');
+  for (const s of Object.keys(STORE_TALK)) {
+    const t = storeTalk(s, p);
+    assert.ok(t.greetings.length >= 2 && t.thanks.length >= 2 && t.broke && t.clerk, s);
+    for (const line of [...t.thanks, t.broke]) assert.ok(line.length <= 34, line);
+  }
+  // News first about half the time, the newest news wins, else a regular line.
+  const seven = storeTalk('seven_eleven', p);
+  assert.ok(seven.greetings.includes(storeGreeting('seven_eleven', p, all, () => 0.9)));
+  assert.ok([...seven.leopardDone, ...seven.rain].includes(storeGreeting('seven_eleven', p, all, () => 0.1)));
+  assert.ok(seven.greetings.includes(storeGreeting('seven_eleven', p, {}, () => 0.1)), 'no news, no weather: a regular line');
+  assert.ok(seven.shopOpen.includes(storeGreeting('seven_eleven', p, { ...all, shopOpen: true, rain: false, night: false }, () => 0)));
+  assert.equal(storeGreeting('nope', p), null);
+
+  // In the world: the stores carry the county's names, and Xiaomei's stand becomes her shop.
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, { totalEarnings: 0 });
+  sb.showActionToast = () => {}; sb.speakVoice = () => {};
+  sb.setStoryPlaces(p);
+  const stand = sb.stores.find(s => s.id === 'betelnut_stand');
+  assert.equal(sb.stores.find(s => s.id === 'seven_eleven').name, `7-11 ${p.town}門市`);
+  assert.match(stand.name, /檳榔/);
+  const said = [];
+  sb.onSubtitle = (who, text) => said.push([who, text]);
+  sb.buyStoreItem('nitro', 50, 'frozen_water', sb.stores[0]);
+  assert.deepEqual(said.pop(), ['超商店員小安', seven.broke]);
+  sb.gameMode.totalEarnings = 500;
+  sb.buyStoreItem('tip_boost', 30, 'power_bank', sb.stores[0]);
+  assert.equal(said.at(-1)[0], '超商店員小安');
+  assert.ok(seven.thanks.includes(said.at(-1)[1]));
+  const mei = sb.quests.find(q => q.id === 'xiaomei_betelnut');
+  mei.completed = true; mei.rematchRound = 1; mei.arcStep = 3;
+  sb.applyRematch(mei);
+  assert.match(stand.name, /小美的店/);
+  assert.equal(sb.storeFlags().shopOpen, true);
+  sb.resetQuests();
+  assert.match(stand.name, /檳榔/);
+});
+
+// --- Found shrines on the area map ---
+test('the map only learns about shrines the player has already found', async () => {
+  const { ShrineHunt, SHRINES } = await import('../src/game/HiddenShrines.js');
+  const hunt = new ShrineHunt(null);
+  assert.deepEqual(hunt.foundShrines(), []);
+  const first = SHRINES[3];
+  hunt.visit({ x: first.x, z: first.z });
+  assert.deepEqual(hunt.foundShrines().map(s => s.id), [first.id]);
+  const map = fs.readFileSync(new URL('../src/game/WorldMap.js', import.meta.url), 'utf8');
+  assert.ok(map.includes('mapShrines'), 'the map draws found shrines');
+  assert.ok(!map.includes('SHRINES'), 'the map must not read the full shrine list');
 });

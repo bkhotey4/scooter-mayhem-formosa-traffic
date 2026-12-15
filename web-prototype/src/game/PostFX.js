@@ -53,6 +53,7 @@ export class PostFX {
     this.level = level;
     this.composer?.dispose();
     this.composer = null;
+    this.grade = null;
     if (level === 'off') return;
 
     const size = this.renderer.getSize(new THREE.Vector2());
@@ -70,7 +71,8 @@ export class PostFX {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.22, 0.3, 1.25);
     composer.addPass(this.bloom);
     composer.addPass(new OutputPass());
-    composer.addPass(new ShaderPass(GradeShader));
+    this.grade = new ShaderPass(GradeShader);
+    composer.addPass(this.grade);
     this.composer = composer;
   }
 
@@ -81,6 +83,28 @@ export class PostFX {
     // Unlit road paint sits at ~1.1 in linear HDR; emissive neon/lamps are 1.5+.
     this.bloom.threshold = night ? 1.2 : storm ? 1.2 : 1.25;
     this.bloom.radius = night ? 0.45 : 0.3;
+  }
+
+  // Time-of-day grade from the sky palette: warm and rich around sunrise and sunset,
+  // cool with deeper contrast at night, flatter and greyer under rain cloud.
+  // Costs nothing extra: it only moves the uniforms of the existing grade pass.
+  setGradeFromSky(sky) {
+    if (!this.grade || !sky) return;
+    const clamp01 = v => Math.min(1, Math.max(0, v));
+    const overcast = clamp01((sky.coverage - 0.75) / 0.25);
+    const night = clamp01(sky.cityGlow) * (1 - overcast * 0.3);
+    // Strongest with the sun 0-12 degrees up, gone by 30 degrees or once it is well below.
+    const e = sky.sunElevation;
+    const warm = clamp01(sky.glowAmt) * clamp01(1 - Math.abs(e - 5) / 25) * (1 - overcast);
+    const u = this.grade.uniforms;
+    u.contrast.value = 1.06 + 0.07 * night + 0.03 * warm - 0.04 * overcast;
+    u.saturation.value = 1.1 + 0.1 * warm - 0.02 * night - 0.2 * overcast;
+    u.lift.value.set(
+      0.006 + 0.016 * warm - 0.008 * night - 0.004 * overcast,
+      0.004 + 0.003 * warm + 0.001 * night,
+      -0.002 - 0.01 * warm + 0.016 * night + 0.008 * overcast
+    );
+    u.vignette.value = 0.3 + 0.1 * night + 0.06 * overcast;
   }
 
   // Follows the renderer when adaptive resolution changes it (capped like setLevel).
