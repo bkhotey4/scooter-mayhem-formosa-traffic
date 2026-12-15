@@ -1,6 +1,12 @@
 // TrafficSystem.js - Chaotic Taiwanese Traffic Events & AI Spawner
 import * as THREE from 'three';
 
+// Roadside shops on the 12 m back streets (x = ±65) stand against the building line
+// (x = ±75), clear of the carriageway. The rider triggers them from the near lane.
+const SHOP_SETBACK = 8.5;
+export const kerbsideX = x => x + Math.sign(x) * SHOP_SETBACK;
+const passingPoint = cfg => new THREE.Vector3(cfg.x + Math.sign(cfg.x) * 3.2, 0, cfg.z);
+
 export class TrafficSystem {
   constructor(scene, modelFactory, soundManager) {
     this.scene = scene;
@@ -1088,13 +1094,13 @@ export class TrafficSystem {
     ];
     bfConfigs.forEach((cfg, idx) => {
       const shop = this.factory.createBreakfastShop();
-      shop.position.set(cfg.x, 0, cfg.z);
+      shop.position.set(kerbsideX(cfg.x), 0, cfg.z);
       shop.rotation.y = cfg.rotY;
       this.scene.add(shop);
       this.breakfastShops.push({
         id: `breakfast_${idx}`,
         mesh: shop,
-        pos: shop.position,
+        pos: passingPoint(cfg),
         cooldown: 0
       });
     });
@@ -1123,7 +1129,7 @@ export class TrafficSystem {
     ];
     fruitConfigs.forEach((cfg, idx) => {
       const fs = this.factory.createFruitStall();
-      fs.position.set(cfg.x, 0, cfg.z);
+      fs.position.set(kerbsideX(cfg.x), 0, cfg.z);
       fs.rotation.y = cfg.rotY;
       this.scene.add(fs);
       this.fruitStalls.push({
@@ -1142,13 +1148,13 @@ export class TrafficSystem {
     ];
     barberConfigs.forEach((cfg, idx) => {
       const shop = this.factory.createBarberShop();
-      shop.position.set(cfg.x, 0, cfg.z);
+      shop.position.set(kerbsideX(cfg.x), 0, cfg.z);
       shop.rotation.y = cfg.rotY;
       this.scene.add(shop);
       this.barberShops.push({
         id: `barber_${idx}`,
         mesh: shop,
-        pos: shop.position,
+        pos: passingPoint(cfg),
         pole: shop.userData.barberPole,
         cooldown: 0
       });
@@ -1211,13 +1217,13 @@ export class TrafficSystem {
     ];
     herbalConfigs.forEach((cfg, idx) => {
       const shop = this.factory.createHerbalTeaShop();
-      shop.position.set(cfg.x, 0, cfg.z);
+      shop.position.set(kerbsideX(cfg.x), 0, cfg.z);
       shop.rotation.y = cfg.rotY;
       this.scene.add(shop);
       this.herbalTeaShops.push({
         id: `herbal_${idx}`,
         mesh: shop,
-        pos: shop.position,
+        pos: passingPoint(cfg),
         cooldown: 0
       });
     });
@@ -4001,7 +4007,7 @@ export class TrafficSystem {
       if (fs.cooldown > 0) fs.cooldown -= dt;
 
       // Watermelon pyramid offset in world space
-      const bumperLocal = new THREE.Vector3(0.9, 0, 0.5);
+      const bumperLocal = new THREE.Vector3(0.9, 0, 1.6);   // the melon pile at the kerb edge of the stall
       const bumperWorld = bumperLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), fs.rotY).add(fs.pos);
       const bDist = playerPos.distanceTo(bumperWorld);
 
