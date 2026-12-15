@@ -6,6 +6,7 @@
 // generateCity() returns the same shape of data as CityGenerator so the rest
 // of the game (physics, radar, map, deliveries) runs on it unchanged.
 import * as THREE from 'three';
+import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from './RealStory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
@@ -113,6 +114,9 @@ function bake(root) {
   return g;
 }
 
+// Which real roads play the story's roles, per district.
+const STORY_CAST = { 'taipei-east': TAIPEI_EAST_CAST };
+
 const LAMP_X = [-3.4, -3.0, -2.6];
 const LAMP_ON = [new THREE.Color(0xff2a1f), new THREE.Color(0xffc81f), new THREE.Color(0x19e07a)];
 const LAMP_OFF = [new THREE.Color(0x3a0d0a), new THREE.Color(0x3a2e08), new THREE.Color(0x08301c)];
@@ -194,11 +198,20 @@ export class RealDistrictCity {
     const start = this.pickStart();
     const destinations = this.buildDeliveries(start);
     this.keepClear = [start, ...destinations.map(d => d.pos)];
+    // The story's people and places take their spots first, then the street events.
+    this.story = realStoryLayout(this.map.ground, STORY_CAST[this.map.id] || TAIPEI_EAST_CAST, {
+      isRoad: (x, z) => !!grid.at(this.roadMask, x, z),
+      isBuilding: (x, z) => !!grid.at(this.buildingIds, x, z),
+      blocked: (x, z) => this.treeSpots.some(t => Math.abs(t[0] - x) < 3 && Math.abs(t[1] - z) < 3),
+      bounds: this.map.bounds, start, avoid: destinations.map(d => d.pos)
+    });
+    const storyPoints = storySpots(this.story);
+    this.keepClear.push(...storyPoints);
     // Street events get their spots before the parked scooters, which keep clear of them.
     this.streetEvents = placeStreetEvents(this.map.ground, {
       isRoad: (x, z) => !!grid.at(this.roadMask, x, z),
       isBuilding: (x, z) => !!grid.at(this.buildingIds, x, z),
-      avoid: [start, ...destinations.map(d => d.pos), ...this.signalStops],
+      avoid: [start, ...destinations.map(d => d.pos), ...this.signalStops, ...storyPoints],
       blocked: (x, z) => this.treeSpots.some(t => Math.abs(t[0] - x) < 3 && Math.abs(t[1] - z) < 3),
       bounds: this.map.bounds
     });
@@ -216,7 +229,7 @@ export class RealDistrictCity {
       roads: roadSegments(map.ground),
       landmarks,
       mapLabels: landmarks.map(l => ({ text: l.name, x: l.x, z: l.z, color: '#ffe082' })),
-      gutters: [], segments: [], streetEvents: this.streetEvents, hookTurnBoxes: [], roadPatches: [], speedBumps: [],
+      gutters: [], segments: [], streetEvents: this.streetEvents, story: this.story, hookTurnBoxes: [], roadPatches: [], speedBumps: [],
       bobaShop: new THREE.Vector3(start.x, 0, start.z),
       startHeading: start.heading,
       destinations,
