@@ -16,8 +16,10 @@ import { TimeWeatherSystem } from './game/TimeWeatherSystem.js';
 import { ArtDirection } from './game/ArtDirection.js';
 import { NightLights } from './game/NightLights.js';
 import { WetRoad } from './game/WetRoad.js';
-import { placeOuterLamps } from './city/OuterLamps.js';
-import { parkedRows } from './city/OuterParking.js';
+import { placeOuterLamps, outerLampSpots } from './city/OuterLamps.js';
+import { createTree } from './models/StreetsceneModels.js';
+import { createPotRowModel } from './models/SidewalkModels.js';
+import { parkedRows, streetTrees, pavementPots } from './city/OuterParking.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -488,7 +490,6 @@ class GameApp {
     const outerLamps = placeOuterLamps(this.scene, this.factory, occupancy);
     const { roots, buildings, parks } = buildOuterDistricts(this.scene, this.factory, this.cityData.colliders, occupancy);
     roots.push(outerLamps);
-    batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
     this.outerDistrictStats = { buildings, parks: parks.length };
     // Parked scooters along the outer pavements, skipping buildings, stalls and other roadside events.
     // (The full occupancy map is too strict here: overhead wires claim the whole pavement under them.)
@@ -498,6 +499,31 @@ class GameApp {
       if (!Array.isArray(list)) continue;
       for (const it of list) { const p = it?.pos || it?.mesh?.position; if (p?.isVector3) taken.mark(p.x - 3.5, p.x + 3.5, p.z - 3.5, p.z + 3.5); }
     }
+    for (const [x, z] of outerLampSpots()) taken.mark(x - 2.5, x + 2.5, z - 2.5, z + 2.5);
+    // Street trees on the wide outer roads and pot plants along the narrower ones; both join the static batches.
+    const greenery = new THREE.Group();
+    greenery.name = 'outer-greenery';
+    let trees = 0, pots = 0;
+    for (const t of streetTrees(ROADS)) {
+      if (!taken.free(t.x - 0.7, t.x + 0.7, t.z - 0.7, t.z + 0.7)) continue;
+      const tree = createTree({ seed: t.seed, kind: t.seed % 7 === 0 ? 'camphor' : 'banyan', ground: 0.1, detail: 0 });
+      tree.scale.setScalar(0.8 + (t.seed % 100) / 320);
+      tree.position.set(t.x, 0, t.z);
+      greenery.add(tree);
+      taken.mark(t.x - 1.1, t.x + 1.1, t.z - 1.1, t.z + 1.1);
+      trees++;
+    }
+    for (const p of pavementPots(ROADS)) {
+      if (!taken.free(p.x - 0.8, p.x + 0.8, p.z - 0.8, p.z + 0.8)) continue;
+      const cluster = createPotRowModel(++pots * 7 + 3);
+      cluster.position.set(p.x, 0.1, p.z);
+      cluster.rotation.y = p.yaw;
+      greenery.add(cluster);
+    }
+    this.scene.add(greenery);
+    roots.push(greenery);
+    batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
+    Object.assign(this.outerDistrictStats, { streetTrees: trees, potClusters: pots });
     const rows = parkedRows(ROADS).filter(p => taken.free(p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5));
     this.city?.dressing?.addParkedRows?.(rows);
     this.outerDistrictStats.parkedScooters = rows.length;

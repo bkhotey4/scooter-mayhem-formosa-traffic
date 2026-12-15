@@ -202,6 +202,44 @@ function snakePlant(parent, x, y, z, height) {
 // ---------------------------------------------------------------------------
 // Three red plastic pots: bushy pothos, snake plant, flowering bougainvillea.
 // Static: left unbaked so the street batcher folds them into its chunks.
+// A cheap row of 2-4 pot plants for the far pavements (about 200 triangles, no shadows):
+// terracotta and blue-glazed pots, a styrofoam box planter now and then.
+export function createPotRowModel(seed = 1) {
+  const group = new THREE.Group();
+  group.userData = { type: 'potRow' };
+  let a = seed >>> 0;
+  const rnd = () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
+  const pots = [paint(0xb8391e, 0.7), paint(0xa8502c, 0.8), paint(0x2c5f8e, 0.45), paint(0x6d7376, 0.8)];
+  const leaves = [paint(0x2f7d38, 0.8), paint(0x6fae4e, 0.8), paint(0x3f8f52, 0.8), paint(0x1f5f33, 0.8)];
+  const soil = paint(0x3e2a20, 1), foam = paint(0xe9ebe6, 0.9), bloom = paint([0xd93a84, 0xe8c531, 0xe2552d][seed % 3], 0.7);
+  const n = 2 + Math.floor(rnd() * 3);
+  let x = -(n - 1) * 0.26;
+  for (let i = 0; i < n; i++, x += 0.46 + rnd() * 0.14) {
+    const z = (rnd() - 0.5) * 0.2, r = 0.15 + rnd() * 0.09, h = 0.24 + rnd() * 0.16;
+    if (rnd() < 0.2) {
+      box(group, 0.56, 0.3, 0.38, foam, x, 0.15, z);
+      box(group, 0.5, 0.02, 0.32, soil, x, 0.3, z);
+    } else {
+      cyl(group, pots[Math.floor(rnd() * pots.length)], r, r * 0.72, h, x, h / 2, z, 8);
+    }
+    const tall = rnd() < 0.4, top = (tall ? 0.55 : 0.2) + h + rnd() * 0.3;
+    if (tall) rod(group, [x, h, z], [x + 0.02, top, z], 0.018, soil);
+    for (let k = 0; k < 2 + (tall ? 1 : 0); k++) {
+      const s = (tall ? 0.2 : 0.16) + rnd() * 0.1;
+      const clump = part(group, cached('sw-clump0', () => new THREE.IcosahedronGeometry(1, 0)), leaves[Math.floor(rnd() * leaves.length)],
+        x + (rnd() - 0.5) * 0.24, top - k * 0.12 + (tall ? 0 : 0.05), z + (rnd() - 0.5) * 0.24);
+      clump.scale.set(s, s * 0.8, s);
+      clump.rotation.y = rnd() * 3;
+    }
+    if (rnd() < 0.35) for (let k = 0; k < 3; k++) {
+      const dot = part(group, cached('sw-clump0', () => new THREE.IcosahedronGeometry(1, 0)), bloom, x + (rnd() - 0.5) * 0.3, top + 0.08 + rnd() * 0.08, z + (rnd() - 0.5) * 0.3);
+      dot.scale.setScalar(0.05);
+    }
+  }
+  group.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  return group;
+}
+
 export function createFlowerPotsModel() {
   const group = new THREE.Group();
   group.userData = { type: 'flowerPots' };

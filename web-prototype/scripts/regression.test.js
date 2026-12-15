@@ -6562,3 +6562,27 @@ test('outer pavements get rows of parked scooters, off the carriageway', async (
     }
   }
 });
+
+test('outer roads get street trees and pot rows on the pavement, cheaply', async () => {
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const { streetTrees, pavementPots } = await import('../src/city/OuterParking.js');
+  const { createPotRowModel } = await import('../src/models/SidewalkModels.js');
+  const trees = streetTrees(ROADS), pots = pavementPots(ROADS);
+  assert.deepEqual(streetTrees(ROADS), trees);
+  assert.ok(trees.length > 250 && trees.length < 900, `${trees.length} trees`);
+  assert.ok(pots.length > 100 && pots.length < 600, `${pots.length} pot rows`);
+  for (const p of [...trees, ...pots]) {
+    for (const r of ROADS) {
+      const half = r.width / 2 + 0.3;
+      const onRoad = r.x1 === r.x2
+        ? Math.abs(p.x - r.x1) < half && p.z > Math.min(r.z1, r.z2) && p.z < Math.max(r.z1, r.z2)
+        : Math.abs(p.z - r.z1) < half && p.x > Math.min(r.x1, r.x2) && p.x < Math.max(r.x1, r.x2);
+      assert.ok(!onRoad, `planting on the road at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+    }
+  }
+  for (const seed of [3, 10, 17, 24]) {
+    let tris = 0;
+    createPotRowModel(seed).traverse(o => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+    assert.ok(tris > 60 && tris < 450, `pot row ${seed}: ${tris} triangles`);
+  }
+});
