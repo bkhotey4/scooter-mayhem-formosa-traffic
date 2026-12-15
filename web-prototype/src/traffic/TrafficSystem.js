@@ -2441,7 +2441,7 @@ export class TrafficSystem {
         hog.mesh.position.y = 0.1;
         hog.mesh.position.x += (hog.mesh.position.x > playerPos.x ? 0.6 : -0.6);
 
-        this.sound?.playCrash(4);
+        this.sound?.playCrash(0.6);
         this.sound?.speak('路霸退散！');
         this.triggerCombo('掃除違規路霸！', 400);
 

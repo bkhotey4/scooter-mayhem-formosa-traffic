@@ -40,6 +40,11 @@ const SFX_UNTHROTTLED = new Set(['playBrakeSqueal', 'playRadioTuningChirp']);
 const SFX_BURST_WINDOW = 0.25;
 const SFX_BURST_MAX = 14;
 
+// Clamp a crash strength to the range the crash sound is tuned for.
+export function crashImpact(impact) {
+  return Number.isFinite(impact) ? Math.max(0.35, Math.min(1.4, impact)) : 1;
+}
+
 export class SoundManager {
   constructor() {
     this.ctx = null;
@@ -856,37 +861,57 @@ export class SoundManager {
     osc.stop(now + 0.2);
   }
 
-playCrash() {
+  // `impact` is roughly closing speed / 16 m/s: 0.35 is a walking-pace bump, 1 a proper
+  // crash, 1.4 flat out into a wall. Harder hits are louder, deeper, longer and shed more bits.
+  playCrash(impact = 1) {
     if (!this.initialized || this.muted || !this.ctx) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
+    const hit = crashImpact(impact);
+    const level = 0.45 + hit * 0.55;
 
     // 1. Body impact thump.
     const thump = ctx.createOscillator();
     const tg = ctx.createGain();
     thump.type = 'sine';
-    thump.frequency.setValueAtTime(110, now);
-    thump.frequency.exponentialRampToValueAtTime(38, now + 0.18);
-    tg.gain.setValueAtTime(0.55, now);
-    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    thump.frequency.setValueAtTime(130 - hit * 25, now);
+    thump.frequency.exponentialRampToValueAtTime(48 - hit * 10, now + 0.18);
+    tg.gain.setValueAtTime(0.55 * level, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.16 + hit * 0.1);
     thump.connect(tg); tg.connect(this.out);
-    thump.start(now); thump.stop(now + 0.27);
+    thump.start(now); thump.stop(now + 0.3);
 
     // 2. Crunch: low-passed noise sweeping down.
+    const crunch = 0.25 + hit * 0.3;
     const noise = ctx.createBufferSource();
     noise.buffer = this.cachedNoise('crash', ctx.sampleRate * 0.6, (i) => (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.15)));
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(2600, now);
-    filter.frequency.exponentialRampToValueAtTime(140, now + 0.5);
+    filter.frequency.setValueAtTime(1400 + hit * 1300, now);
+    filter.frequency.exponentialRampToValueAtTime(140, now + crunch);
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.42, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
+    gain.gain.setValueAtTime(0.42 * level, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + crunch + 0.05);
     noise.connect(filter); filter.connect(gain); gain.connect(this.out);
     noise.start(now); noise.stop(now + 0.6);
 
-    // 3. Scooter panels and bits clattering on asphalt: inharmonic metal pings.
-    const hits = 4 + Math.floor(Math.random() * 3);
+    // 3. Glass and plastic: only a real crash breaks something.
+    if (hit >= 0.9) {
+      const glass = ctx.createBufferSource();
+      glass.buffer = this.whiteNoiseBuffer();
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 5200;
+      const gg = ctx.createGain();
+      gg.gain.setValueAtTime(0.0001, now + 0.02);
+      gg.gain.linearRampToValueAtTime(0.09 * Math.min(1.3, hit), now + 0.03);
+      gg.gain.exponentialRampToValueAtTime(0.0005, now + 0.3);
+      glass.connect(hp); hp.connect(gg); gg.connect(this.out);
+      glass.start(now + 0.02, Math.random()); glass.stop(now + 0.32);
+    }
+
+    // 4. Scooter panels and bits clattering on asphalt: inharmonic metal pings.
+    const hits = Math.round(1 + hit * 3) + Math.floor(Math.random() * 3);
     for (let k = 0; k < hits; k++) {
       const t = now + 0.06 + k * (0.05 + Math.random() * 0.09);
       const base = 700 + Math.random() * 1600;
@@ -895,7 +920,7 @@ playCrash() {
         const g = ctx.createGain();
         o.type = 'triangle';
         o.frequency.value = base * ratio;
-        g.gain.setValueAtTime((0.07 / (h + 1)) * (1 - k / (hits + 2)), t);
+        g.gain.setValueAtTime((0.07 / (h + 1)) * (1 - k / (hits + 2)) * level, t);
         g.gain.exponentialRampToValueAtTime(0.0005, t + 0.12 + Math.random() * 0.12);
         o.connect(g); g.connect(this.out);
         o.start(t); o.stop(t + 0.26);

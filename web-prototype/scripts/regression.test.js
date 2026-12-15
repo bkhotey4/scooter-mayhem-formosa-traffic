@@ -4405,3 +4405,63 @@ test('pause menu puts resume first and keeps key help folded', () => {
   assert.match(box, /<details class="pause-help-details">/);
   assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
 });
+
+test('Audio pass 6: traffic voices, song form and crash strength', async () => {
+  const { nearbyVehicles, assignVoiceSlots, TRAFFIC_TIMBRE, TRAFFIC_VOICES } = await import('../src/audio/Ambience.js');
+  const { songSection, SONG_BARS, CityPopBGM } = await import('../src/audio/CityPopBGM.js');
+  const { crashImpact } = await import('../src/audio/SoundManager.js');
+
+  // The three closest vehicles are heard, nearest first, each with its own kind.
+  const car = (x, z, extra = {}) => ({ mesh: { position: { x, z }, visible: true }, ...extra });
+  const bus = car(6, 0);
+  const scooter = car(0, 3);
+  const traffic = {
+    tourBuses: [bus],
+    commuterScooters: [scooter, car(0, 15), car(0, 18), car(0, 2, { crashed: true })],
+    weddingCars: [car(-9, 0), car(0, 80), car(NaN, 1)]
+  };
+  const outer = { kinds: [
+    { spec: { radius: 0.6 }, items: [{ lane: { vertical: true, fixed: 1, dir: 1 }, s: 4 }, { lane: null, s: 0 }] },
+    { spec: { radius: 1.2 }, items: [{ lane: { vertical: false, fixed: 60, dir: 1 }, s: 0 }] }
+  ] };
+  const near = nearbyVehicles(traffic, { x: 0, z: 0 }, 0, ['tourBuses', 'commuterScooters', 'weddingCars'], outer);
+  assert.equal(near.length, TRAFFIC_VOICES);
+  assert.deepEqual(near.map(v => v.kind), ['scooter', 'scooter', 'heavy']);
+  assert.equal(near[0].ref, scooter, 'crashed scooter at 2 m is skipped, the one at 3 m is nearest');
+  assert.equal(near[1].ref, outer.kinds[0].items[0], 'outer-district scooters are heard too');
+  assert.ok(near[2].ref === bus && near[2].side < -0.9 && near[2].heavy, 'bus at +X pans left');
+  assert.deepEqual(nearbyVehicles(traffic, { x: 500, z: 500 }, 0, ['tourBuses'], outer), []);
+  for (const v of near) assert.ok(TRAFFIC_TIMBRE[v.kind]);
+  assert.ok(TRAFFIC_TIMBRE.heavy.hz[1] < TRAFFIC_TIMBRE.car.hz[1] && TRAFFIC_TIMBRE.car.hz[1] < TRAFFIC_TIMBRE.scooter.hz[0], 'bigger vehicles sound lower');
+
+  // A vehicle keeps its voice while it stays in range; newcomers take free voices.
+  const a = { ref: 'a' }, b = { ref: 'b' }, c = { ref: 'c' }, d = { ref: 'd' };
+  let slots = assignVoiceSlots([null, null, null], [a, b]);
+  assert.deepEqual(slots, [a, b, null]);
+  slots = assignVoiceSlots(['a', 'b', null], [b, c, a]);
+  assert.deepEqual(slots, [a, b, c], 'reordering by distance does not move voices');
+  slots = assignVoiceSlots(['a', 'b', 'c'], [c, d]);
+  assert.deepEqual(slots, [d, null, c], 'a departed vehicle frees its voice for the next one');
+
+  // Song form: verse, verse + hook, bridge (quiet first half), last verse with the bell.
+  assert.equal(SONG_BARS, 64);
+  assert.deepEqual([0, 16, 32, 48].map(bar => songSection(bar).name), ['A', 'A', 'B', 'A']);
+  assert.equal(songSection(3).hook, false);
+  assert.ok(songSection(20).hook && !songSection(20).bell && songSection(50).bell);
+  assert.ok(songSection(33).breakdown && !songSection(41).breakdown && !songSection(1).breakdown);
+  assert.ok(songSection(7).fill && songSection(47).fill && !songSection(6).fill);
+  assert.equal(songSection(64 + 35).chordIndex, 1, 'the song loops');
+  // Stepping the intensity up queues a cymbal accent, stepping down does not.
+  const bgm = new CityPopBGM(null, null, null);
+  bgm.playing = true;
+  bgm.setIntensity(0);
+  assert.ok(!bgm.accent);
+  bgm.setIntensity(2);
+  assert.equal(bgm.accent, true);
+
+  // Crash strength is clamped to the range the sound is tuned for.
+  assert.equal(crashImpact(0), 0.35);
+  assert.equal(crashImpact(9), 1.4);
+  assert.equal(crashImpact(undefined), 1);
+  assert.equal(crashImpact(0.8), 0.8);
+});
