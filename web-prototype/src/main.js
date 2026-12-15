@@ -1214,6 +1214,8 @@ class GameApp {
     this.story.ringRace = this.ringRace;
     this.gameMode.rivalStage = () => this.story.rivalStage();
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
+    // Xiaomei's side story: Ming reacts to the second and third steps.
+    this.taiwanSandbox.onXiaomeiArc = step => this.story.queueOnce({ 0: 'xiaomei_arc_open', 2: 'xiaomei_arc_2', 3: 'xiaomei_arc_3' }[step]);
     this.refreshQuickStartSub();
     if (this.ringRace) this.ringRace.onCheckpoint = (kind, index, record) => {
       const line = this.story.ringCheer(kind, index, record);
@@ -1819,7 +1821,7 @@ class GameApp {
 
   cycleVehicle() {
     if (!this.shop) return;
-    const vids = ['cygnus', 'haomai', 'vespa', 'many', 'gas_tank', 'breeze50', 'wolf125'].filter(v => this.career.isUnlocked('vehicle', v));
+    const vids = ['cygnus', 'haomai', 'many', 'bike_naked', 'bike_sport', 'bike_cruiser', 'vespa', 'gas_tank', 'breeze50', 'wolf125'].filter(v => this.career.isUnlocked('vehicle', v));
     const currentIdx = vids.indexOf(this.shop.equipped.vehicle);
     const nextVid = vids[(currentIdx + 1) % vids.length];
     this.shop.equipped.vehicle = nextVid;

@@ -85,7 +85,7 @@ export class BobaPhysics {
     const sugar = this.sugarMultiplier || 1;
     this.springK = spring / Math.sqrt(sugar);
     this.damping = damping / Math.sqrt(sugar);
-    this.bumpFactor = bumpFactor;
+    this.bumpFactor = bumpFactor * (this.rideHarshness || 1);
   }
 
   reset(type = null) {
