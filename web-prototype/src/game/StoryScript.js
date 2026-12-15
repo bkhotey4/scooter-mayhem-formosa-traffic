@@ -673,6 +673,94 @@ export function questHint(questId, places, fails, quest = null) {
   return QUEST_HINTS[questId]?.(places) || null;
 }
 
+// The people behind the counters of the walk-in stores. Each has a name for
+// the county, a few greetings, greetings for where the story stands and for
+// the weather, a thank-you after a purchase and a line for an empty wallet.
+// `clerk` is who the subtitle is from.
+export const STORE_TALK = {
+  seven_eleven: p => ({
+    name: `7-11 ${p.town}門市`,
+    clerk: '超商店員小安',
+    greetings: ['「叮咚～歡迎光臨！今天想來點什麼補給？」', '「歡迎光臨～結冰水剛補貨，冰到會黏手喔。」', '「又是你！外送員是我們的 VIP，自己拿不用客氣。」'],
+    raceDone: ['「欸你是不是贏阿強的那個？我大夜班都聽客人在講！」'],
+    convoyDone: ['「阿強車隊的人剛剛來買咖啡，說要請你一杯，我先記帳喔。」'],
+    leopardDone: [`「${p.town}最快的外送員來了！可以合照嗎？店長說要貼在門口。」`],
+    shopOpen: ['「小美的店開幕了你知道嗎？我們店長很緊張，說飲料櫃要重排。」'],
+    rain: ['「外面雨好大，輕便雨衣在門口，騎車小心喔。」'],
+    night: ['「這麼晚還在跑單？辛苦了，關東煮剛換湯。」'],
+    thanks: ['謝謝光臨～路上小心！', '發票要載具嗎？……啊你已經走了。', '集點貼紙幫你留著喔！'],
+    broke: '沒關係啦，多跑兩單再來，我幫你留一瓶。'
+  }),
+  yonghe_breakfast: p => ({
+    name: `${p.town}豆漿大王`,
+    clerk: '豆漿店阿姨',
+    greetings: ['「早喔！今天要吃蛋餅、熱狗還是燒餅油條？」', '「帥哥內用還外帶？大冰奶今天特別濃喔！」', '「又來啦！老樣子齁？阿姨記得你。」'],
+    raceDone: ['「聽說你騎車贏了阿強？阿姨蛋餅多送你一顆蛋！……下次啦。」'],
+    convoyDone: ['「阿強那群囝仔最近變乖了，來吃早餐還會自己收盤子。」'],
+    leopardDone: ['「外地來的那群走了喔？他們上次點二十份還嫌慢，走了好。」'],
+    shopOpen: ['「小美開飲料店了捏！阿姨的大冰奶還是不會輸啦。」'],
+    rain: ['「落雨天騎車卡慢欸！喝杯熱豆漿再走啦。」'],
+    night: ['「阿姨這裡開到天亮，餓了隨時來。」'],
+    thanks: ['慢慢騎喔！', '大冰奶喝了不要騎太遠，阿姨是說真的。', '吃飽才有力氣跑單啦！'],
+    broke: '錢不夠喔？沒要緊，下次再來，阿姨不會跑。'
+  }),
+  betelnut_stand: (p, { shopOpen = false } = {}) => shopOpen ? ({
+    name: `「小美的店」${p.town}本店`,
+    clerk: '手搖店老闆小美',
+    greetings: ['「歡迎光臨小美的店～你來當然是終身半價啦！……系統還沒改好，先照舊喔。」', '「舊攤子的東西我捨不得丟，檳榔跟紅牛照賣～」'],
+    rain: ['「下雨天生意比較淡，剛好陪你聊天～」'],
+    night: ['「晚上霓虹燈亮起來，我的招牌比以前還閃喔～」'],
+    thanks: ['謝謝老主顧～', '騎慢一點喔，老闆娘會擔心～'],
+    broke: '沒關係啦，先欠著，反正你跑不掉～'
+  }) : ({
+    name: `雙子星檳榔${p.town}旗艦攤`,
+    clerk: '檳榔西施小美',
+    greetings: ['「欸～又來捧場啦？今天算你便宜一點～」', '「今天要提神還是要消災？警察在追的話買這包～」'],
+    raceDone: ['「贏了阿強還來跟我買紅牛，你是還想再贏幾次～」'],
+    convoyDone: ['「阿強車隊現在都說你是自己人，檳榔錢他們搶著幫你出耶～」'],
+    rain: ['「雨這麼大還跑單喔？攤子裡躲一下啦～」'],
+    night: ['「晚上霓虹燈一開，整條路我最亮～」'],
+    thanks: ['謝謝捧場～', '騎車不要邊吃喔～'],
+    broke: '錢不夠喔？下次啦，我又不會跑掉～'
+  }),
+  ximen_wardrobe: p => ({
+    name: `${p.town}潮流選物服飾店`,
+    clerk: '服飾店店長阿 Ken',
+    greetings: ['「欸！老闆！我們店新進了今年最頂的街頭行頭與神裝！快來試穿！」', '「外送員也要有型啦，客人看到帥的小費都多給。」'],
+    raceDone: ['「贏阿強那天你穿哪一套？我要進同款，一定賣爆。」'],
+    leopardDone: [`「現在${p.town}的小朋友都在學你穿，你是我們的活招牌。」`],
+    rain: ['「下雨天別穿白的，會透。這是專業建議。」'],
+    night: ['「晚上穿螢光的啦，帥又安全。」'],
+    thanks: ['這套有帥！', '穿出去記得說是我們店的！'],
+    broke: '試穿不用錢啦，放心穿。'
+  }),
+  night_market_games: p => ({
+    name: `${p.roads.market.replace(/大道$/, '')}香腸十八仔＆氣球攤`,
+    clerk: '香腸伯',
+    greetings: ['「來喔來喔！十八啦賭香腸！擲贏香腸伯彩金三倍奉還，還有射氣球神射手挑戰！」', '「少年欸，今天手氣怎樣？骰子幫你擦亮了。」'],
+    raceDone: ['「你賽車贏阿強，骰子不一定贏我喔，來！」'],
+    convoyDone: ['「廟會那天的便當有我一份，謝啦。今天香腸算你便宜……沒有啦，一樣。」'],
+    rain: ['「落雨天沒人客，陪阿伯擲兩把啦。」'],
+    night: ['「夜市就是越晚越熱鬧，來，下好離手！」'],
+    thanks: ['再來啊！', '贏了不要跑，輸了更不要跑！'],
+    broke: '沒錢不要賭啦，阿伯是為你好。'
+  })
+};
+
+// What the store shows when the player walks in: a line for the latest story
+// news or the weather about half the time, otherwise one of the regulars.
+export function storeTalk(storeId, places, flags = {}) {
+  return STORE_TALK[storeId]?.(places, flags) || null;
+}
+export function storeGreeting(storeId, places, { raceDone = false, convoyDone = false, leopardDone = false, shopOpen = false, rain = false, night = false } = {}, rng = Math.random) {
+  const t = storeTalk(storeId, places, { shopOpen });
+  if (!t) return null;
+  const news = (shopOpen && t.shopOpen) || (leopardDone && t.leopardDone) || (convoyDone && t.convoyDone) || (raceDone && t.raceDone) || [];
+  const sky = (rain && t.rain) || (night && t.night) || [];
+  const special = [...news, ...sky];
+  return special.length && rng() < 0.55 ? pick(special, rng) : pick(t.greetings, rng);
+}
+
 // One line for the pause menu: which part of the story this is.
 export const STORY_ACTS = ['第一幕・新來的外送員', '第二幕・車行與車隊', '第三幕・外地車隊', '尾聲・外環挑戰', '主線完成'];
 export function storyAct(chapterId) {
