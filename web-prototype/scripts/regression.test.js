@@ -6604,6 +6604,33 @@ test('outer roads get street trees and pot rows on the pavement, cheaply', async
   }
 });
 
+test('the two kinds of police stop get their own cue, and a first-order rider is only warned', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), null, null);
+  traffic.sobrietyStationPos = new THREE.Vector3(2.5, 0, 30);
+  const c = controller();
+  c.position.set(-1.3, 0, 0);
+  c.heading = 0;
+  c.speed = 8; // 29 km/h: over the breath-test pace, under the checkpoint's
+  assert.equal(traffic.ruleAhead(c)?.kind, 'sobriety');
+  traffic.sobrietyStationPos = null;
+  traffic.policeCheckpoints.push({ pos: new THREE.Vector3(2, 0, 30), checked: false, strobeTimer: 0 });
+  assert.equal(traffic.ruleAhead(c), null, 'a checkpoint only fines above 38 km/h');
+  c.speed = 12;
+  assert.equal(traffic.ruleAhead(c)?.kind, 'checkpoint');
+
+  const fines = [];
+  traffic.onFineEvent = (reason, amount) => fines.push([reason, amount]);
+  const blast = () => { traffic.policeCheckpoints[0].checked = false; c.position.set(-1.3, 0, 30); c.speed = 14; traffic.update(1 / 60, c, 'TAIPEI', []); };
+  traffic.policeLenient = true;
+  blast();
+  assert.equal(fines.at(-1)[1], 0, 'first order: a warning, nothing deducted');
+  assert.match(fines.at(-1)[0], /口頭警告/);
+  traffic.policeLenient = false;
+  blast();
+  assert.deepEqual(fines.at(-1), ['【拒絕臨檢】逃逸拒檢罰單', 500]);
+});
+
 test('the arcade corridor sits on the pavement and is ridden through from there', async () => {
   const { ModelFactory } = await import('../src/models/ModelFactory.js');
   const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');

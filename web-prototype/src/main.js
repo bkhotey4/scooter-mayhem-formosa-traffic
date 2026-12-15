@@ -1215,7 +1215,8 @@ class GameApp {
       if (this.gameMode.state !== 'DELIVERING') return;
       this.gameMode.totalEarnings = Math.max(0, this.gameMode.totalEarnings - amount);
       // A negative amount is a reward (e.g. passing a breath test), not a deduction.
-      this.showFineToast(amount < 0 ? `${reason} +$${-amount}！` : `${reason} - 扣除小費 $${amount}！`);
+      // Zero is a warning with nothing taken.
+      this.showFineToast(amount < 0 ? `${reason} +$${-amount}！` : amount === 0 ? reason : `${reason} - 扣除小費 $${amount}！`);
     };
 
     this.traffic.onScreenFlash = () => {
@@ -3744,7 +3745,8 @@ class GameApp {
     if (red) return `🔴 紅燈 ${red.seconds} 秒 · 停等不扣時間`;
     const rule = onFoot ? null : this.traffic.ruleAhead(this.controller);
     if (rule?.kind === 'crosswalk') return '🚸 前方有行人過馬路 · 減速禮讓';
-    if (rule?.kind === 'checkpoint') return '👮 前方臨檢 · 慢到 20 以下通過有獎金';
+    if (rule?.kind === 'checkpoint') return '👮 前方臨檢 · 減速通過，停車受檢有獎金';
+    if (rule?.kind === 'sobriety') return '👮 前方酒測站 · 慢到 20 以下通過有獎金';
     if (rule?.kind === 'camera') return '📸 前方測速照相 · 限速 60';
     return guidanceText({
       distance: Math.hypot(g.currentTarget.pos.x - pos.x, g.currentTarget.pos.z - pos.z),
