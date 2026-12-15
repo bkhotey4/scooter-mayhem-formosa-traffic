@@ -6334,3 +6334,23 @@ test('betel-nut booths: rebuilt glass booths within budget, animated parts kept,
     assert.ok(Math.abs(x) > 7 && Math.abs(Math.abs(x) - 210) > 7, `glass kiosk at x=${x} is off the carriageway`);
   }
 });
+
+test('a speed camera ahead is announced only to a rider over the limit', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), null, null);
+  traffic.sobrietyStationPos = null;
+  traffic.speedCameras.push({ pos: new THREE.Vector3(6, 0, 70), triggered: false });
+  const c = controller();
+  c.position.set(-1, 0, 0);
+  c.heading = 0;
+  c.speed = 22; // 79 km/h
+  assert.deepEqual(traffic.ruleAhead(c)?.kind, 'camera');
+  c.speed = 16; // 58 km/h: under the limit
+  assert.equal(traffic.ruleAhead(c), null);
+  c.speed = 22;
+  c.isPlateHidden = true; // wheelie hides the plate
+  assert.equal(traffic.ruleAhead(c), null);
+  c.isPlateHidden = false;
+  traffic.speedCameras[0].triggered = true; // already flashed
+  assert.equal(traffic.ruleAhead(c), null);
+});
