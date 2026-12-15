@@ -288,3 +288,56 @@ export function pickDestinations(roads, count = 28, { avoid = [], spacing = 30, 
   }
   return chosen.map((c, i) => ({ x: Math.round(c.x * 10) / 10, z: Math.round(c.z * 10) / 10, name: `${c.road.name} ${CUSTOMERS[i % CUSTOMERS.length]}`, road: c.road.name }));
 }
+
+// ---- Traffic signals -------------------------------------------------------
+// One real intersection is mapped as several signal points (one per approach,
+// more on divided avenues). Stop lines within `radius` of each other share one
+// controller, and each stop joins the phase its direction belongs to: group 0
+// runs along the widest road of the intersection, group 1 across it.
+export const SIGNAL_TIMES = { green: [26, 18], yellow: 3, clear: 1.5 };
+export const SIGNAL_CYCLE = SIGNAL_TIMES.green[0] + SIGNAL_TIMES.green[1] + 2 * (SIGNAL_TIMES.yellow + SIGNAL_TIMES.clear);
+
+export function groupSignals(stops, radius = 30) {
+  // Each stop line points at its intersection, so the point a little ahead of
+  // it lies near the middle; lines whose points fall together belong together.
+  // (Linking neighbours pairwise would chain a whole avenue into one group.)
+  const groups = [];
+  for (const s of stops) {
+    const ax = s.x + s.dx * (6 + s.half * 0.5), az = s.z + s.dz * (6 + s.half * 0.5);
+    let best = null;
+    for (const g of groups) { const d = Math.hypot(g.x - ax, g.z - az); if (d < radius && (!best || d < best.d)) best = { g, d }; }
+    const g = best ? best.g : groups[groups.push({ x: ax, z: az, n: 0, stops: [] }) - 1];
+    g.x = (g.x * g.n + ax) / (g.n + 1); g.z = (g.z * g.n + az) / (g.n + 1); g.n++;
+    g.stops.push(s);
+  }
+  const clusters = [];
+  for (const { x, z, stops: members } of groups) {
+    const main = members.reduce((a, b) => (b.half > a.half ? b : a));
+    const cluster = { x, z, stops: members, offset: Math.floor(hash2(Math.round(x), Math.round(z), 21) * SIGNAL_CYCLE) };
+    for (const s of members) { s.group = Math.abs(s.dx * main.dx + s.dz * main.dz) > 0.7 ? 0 : 1; s.cluster = cluster; }
+    clusters.push(cluster);
+  }
+  return clusters;
+}
+
+// What a stop line shows at `time` seconds: { state, left } with left = seconds until it changes.
+export function signalPhase(stop, time) {
+  const { green, yellow, clear } = SIGNAL_TIMES;
+  let t = (((time + stop.cluster.offset) % SIGNAL_CYCLE) + SIGNAL_CYCLE) % SIGNAL_CYCLE;
+  // Seen from group 1 the cycle simply starts at its own green.
+  const first = green[0] + yellow + clear;
+  if (stop.group === 1) t = (t - first + SIGNAL_CYCLE) % SIGNAL_CYCLE;
+  const mine = green[stop.group];
+  if (t < mine) return { state: 'GREEN', left: mine - t };
+  if (t < mine + yellow) return { state: 'YELLOW', left: mine + yellow - t };
+  return { state: 'RED', left: SIGNAL_CYCLE - t };
+}
+
+// Did a rider moving from (px, pz) to (x, z) cross this stop line in its direction of travel?
+export function crossedStopLine(stop, px, pz, x, z) {
+  const before = (px - stop.x) * stop.dx + (pz - stop.z) * stop.dz;
+  const after = (x - stop.x) * stop.dx + (z - stop.z) * stop.dz;
+  if (!(before < 0 && after >= 0) || after - before > 6) return false;
+  const side = (x - stop.x) * -stop.dz + (z - stop.z) * stop.dx; // + = right of the centre line
+  return side > (stop.oneway ? -stop.half : -0.6) && side < stop.half + 0.5;
+}

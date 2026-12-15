@@ -7,9 +7,9 @@
 
 // His lane, toward the centre line, the kerb, then (last resort) the oncoming side.
 const LANES = [3, 1.1, 4.9, -1.2, -3.2];
-const GIVE_UP_LAG = 30;           // this far behind the clock he squeezes through anything
+const GIVE_UP_LAG = 20;           // this far behind the clock he squeezes through anything
 const LOOK_AHEAD = 14;            // metres he watches for something in the way
-const CLEAR_WIDTH = 1.7;          // closer than this sideways counts as in the way
+const CLEAR_WIDTH = 1.5;          // closer than this sideways counts as in the way
 const STOP_BEFORE = 9;            // the stop line sits this far south of a signal
 const RED_PAUSE = 0.8;            // seconds he stops to look before running a red
 

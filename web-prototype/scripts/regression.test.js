@@ -645,22 +645,27 @@ test('story director rings Ming after the first order and walks the quest chain,
   assert.deepEqual(calls.at(-1), 'act2_convoy');
   gameMode.ordersCompleted = 3; tick();
   assert.equal(calls.length, 5, 'the ring call waits for the crew quest');
+  quests.push({ id: 'leopard_race', completed: false, pos: new THREE.Vector3() });
   quests[4].completed = true; tick();
+  assert.deepEqual(calls.at(-1), 'act3_leopard', 'act 3 follows the crew quest');
+  tick();
+  assert.equal(calls.length, 6, 'the ring call waits for the out-of-town race');
+  quests[5].completed = true; tick();
   assert.deepEqual(calls.at(-1), 'ch5_ring');
   // Ending: one finished ring lap closes the story.
   tick();
-  assert.equal(calls.length, 6, 'the ending waits for a ring lap');
+  assert.equal(calls.length, 7, 'the ending waits for a ring lap');
   story.ringRace = { laps: 1 };
   tick();
   assert.deepEqual(calls.at(-1), 'ch6_legend');
   assert.equal(STORY_CHAPTERS.at(-1).id, 'ch6_legend');
   tick();
-  assert.equal(calls.length, 7, 'nothing rings after the ending');
+  assert.equal(calls.length, 8, 'nothing rings after the ending');
 });
 
 test('a ring lap ridden before the epilogue skips straight to the ending', async () => {
   const { StoryDirector } = await import('../src/game/StoryDirector.js');
-  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race', 'guoshi_wolf', 'crew_convoy'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race', 'guoshi_wolf', 'crew_convoy', 'leopard_race'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
   const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 4 };
   const said = [];
   const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: { say: (who, text) => said.push([who, text]) }, sound: null });
@@ -673,7 +678,7 @@ test('a ring lap ridden before the epilogue skips straight to the ending', async
   gameMode.ordersCompleted = 5; story.callCooldown = 0;
   story.update(0.1, new THREE.Vector3());
   await new Promise(r => setTimeout(r, 0));
-  assert.equal(story.chapterIdx, 8, 'act 2 and the ring call are skipped, the ending rings');
+  assert.equal(story.chapterIdx, 9, 'acts 2 and 3 and the ring call are skipped, the ending rings');
   assert.equal(gameMode.totalEarnings, 3000);
   assert.ok(said.some(([who]) => who.includes('阿強')), 'Ah-Qiang takes the phone in the ending');
 });
@@ -5213,6 +5218,40 @@ test('chatter pool follows county, rain and night, and every line fits the subti
   for (const line of all) assert.ok(line.length <= 26, line);
 });
 
+test('rides are baked bodies: every selectable ride builds lazily into a few meshes and moves the rider to its seat', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { RIDE_IDS, isHeavyBike } = await import('../src/models/RideModels.js');
+  const factory = new ModelFactory();
+  const scooter = factory.createPlayerScooter({ lights: false });
+  const rider = scooter.getObjectByName('rider');
+  for (const id of ['bike_sport', 'bike_naked', 'bike_cruiser']) {
+    assert.ok(RIDE_IDS.includes(id), `${id} is a ride`);
+    assert.ok(isHeavyBike(id), `${id} counts as a heavy bike`);
+  }
+  assert.equal(scooter.getObjectByName('vehicleKit_bike_sport').children.length, 0, 'bodies that are not shown are not built');
+  for (const id of RIDE_IDS) {
+    scooter.userData.setVehicle(id);
+    const shown = RIDE_IDS.filter(other => scooter.getObjectByName(`vehicleKit_${other}`).visible);
+    assert.deepEqual(shown, [id], `only ${id} is shown`);
+    let meshes = 0, tris = 0;
+    scooter.getObjectByName(`vehicleKit_${id}`).traverse(o => {
+      if (!o.isMesh) return;
+      meshes++;
+      tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+    });
+    assert.ok(meshes > 0 && meshes <= 14, `${id} body is at most 14 draw calls (${meshes})`);
+    assert.ok(tris < 9000, `${id} body stays under 9,000 triangles (${tris})`);
+    assert.equal(scooter.userData.vehicleId, id);
+    assert.equal(rider.position.y, scooter.userData.rideLayout.pose.hip[0], `${id} seats the rider at its own seat height`);
+    assert.ok(scooter.getObjectByName('frontWheel').children.length > 0, `${id} has a front wheel`);
+  }
+  scooter.userData.setVehicle('bike_sport');
+  const sportLean = rider.getObjectByName('riderUpper').rotation.x;
+  assert.ok(rider.getObjectByName('riderHead').rotation.x < 0, 'a tucked rider lifts the head to look ahead');
+  scooter.userData.setVehicle('bike_cruiser');
+  assert.ok(rider.getObjectByName('riderUpper').rotation.x < sportLean, 'a cruiser sits upright compared with a sport bike');
+});
+
 test('red lights: warning ahead, side street not judged, standing riders are not knocked over', async () => {
   const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
   const traffic = new TrafficSystem(new THREE.Scene(), null, null);
@@ -5401,6 +5440,44 @@ test('pause menu story line, story achievements and Ming\'s tip after two failed
   const earned2 = []; again.onMilestone = id => earned2.push(id);
   again.update(0.1, new THREE.Vector3());
   assert.deepEqual(earned2, []);
+});
+
+test('act 3: the southbound race mirrors the pacer and has its call, lines and tip in every county', async () => {
+  const { QUEST_SCRIPT, STORY_CALLS, RUN_CHATTER, QUEST_HINTS, racePacerPos, storyAct, STORY_ACTS, radioAlerts, RADIO_ALERTS } = await import('../src/game/StoryScript.js');
+  const { createPacer, stepPacer } = await import('../src/game/RacePacer.js');
+  const { STORY_CHAPTERS } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const ids = STORY_CHAPTERS.map(c => c.id);
+  assert.ok(ids.indexOf('act2_convoy') < ids.indexOf('act3_leopard') && ids.indexOf('act3_leopard') < ids.indexOf('ch5_ring'));
+  assert.equal(STORY_ACTS[storyAct('act3_leopard')], '第三幕・外地車隊');
+  assert.equal(storyAct('end'), STORY_ACTS.length - 1);
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = storyPlaces(id);
+    const call = STORY_CALLS.act3_leopard(p);
+    assert.match(call.caller, /阿強/, 'the banner names Ah-Qiang');
+    assert.equal(radioAlerts(p, { leopardDone: true }).length, RADIO_ALERTS(p).length + 2);
+    if (id === 'TAIPEI') continue;
+    const text = JSON.stringify([QUEST_SCRIPT.leopard_race(p), call, RUN_CHATTER.leopard_race(p), QUEST_HINTS.leopard_race(p), radioAlerts(p, { leopardDone: true })]);
+    assert.doesNotMatch(text, /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+  }
+
+  // Southbound: he keeps to the -x side and the clock runs toward +z.
+  const start = { x: -6.5, z: -196 }, target = { x: 0, z: 205 };
+  assert.deepEqual(racePacerPos(start, target, 1), { x: -3, z: 205 });
+  assert.deepEqual(racePacerPos({ x: 6.5, z: 110 }, { x: 0, z: -212 }, 1), { x: 3, z: -212 }, 'northbound unchanged');
+  // The sandbox feeds RacePacer mirrored coordinates; ride the whole race that way.
+  const limit = 60, base = (target.z - start.z) / limit, m = -1;
+  const p = createPacer({ x: start.x * m, z: start.z * m });
+  const parked = [{ x: -3, z: 40 }].map(b => ({ x: b.x * m, z: b.z * m }));
+  let minGap = Infinity;
+  for (let t = 0; t < limit; t += 1 / 60) {
+    const clock = racePacerPos(start, target, t / limit);
+    stepPacer(p, 1 / 60, { clockZ: clock.z * m, finishZ: target.z * m, base, blockers: parked, signals: [{ z: 115 * m, state: 'RED' }] });
+    if (Math.abs(p.z * m - 40) < 2.2) minGap = Math.min(minGap, Math.abs(p.x * m + 3));
+  }
+  assert.ok(Math.abs(p.z * m - target.z) < 2, `arrives with the clock (${p.z * m})`);
+  assert.ok(p.x * m < 0, 'on the southbound side');
+  assert.ok(minGap > 1.5, 'around the parked car');
 });
 
 // --- Landmark viewing deck ---

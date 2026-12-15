@@ -14,6 +14,7 @@ import { CountySystem, COUNTIES } from './game/CountySystem.js';
 import { AchievementManager } from './game/AchievementManager.js';
 import { TimeWeatherSystem } from './game/TimeWeatherSystem.js';
 import { ArtDirection } from './game/ArtDirection.js';
+import { NightLights } from './game/NightLights.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -39,6 +40,9 @@ import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './gam
 import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
+import { signalPhase, crossedStopLine } from './city/real/RealMapData.js';
+
+const RED_LIGHT_FINE = 600;
 import { RIVAL_SPEAKER } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
@@ -506,6 +510,28 @@ class GameApp {
     this.refreshPauseQuickButtons?.();
   }
 
+  // Real-street signals: advance the lights and catch the rider running a red.
+  // The first one each shift is a warning, so a newcomer learns before paying.
+  updateRealSignals(dt) {
+    this.city.updateSignals(dt);
+    const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+    const p = this.controller.position, last = this.signalLastPos;
+    this.signalLastPos = { x: p.x, z: p.z };
+    this.redLightCooldown = Math.max(0, (this.redLightCooldown || 0) - dt);
+    if (onFoot || !last || this.redLightCooldown > 0 || this.gameMode.state !== 'DELIVERING' || Math.abs(this.controller.getSpeedKmH()) < 8) return;
+    for (const stop of this.cityData.signalStops) {
+      if (Math.abs(stop.x - p.x) + Math.abs(stop.z - p.z) > 40) continue;
+      // A light that only just turned red is let off.
+      if (stop.state !== 'RED' || signalPhase(stop, this.city.signalTime - 1.2).state !== 'RED') continue;
+      if (!crossedStopLine(stop, last.x, last.z, p.x, p.z)) continue;
+      this.redLightCooldown = 6;
+      this.redLightsRun = (this.redLightsRun || 0) + 1;
+      if (this.redLightsRun === 1) this.showOuterToast(`🚦 闖紅燈！這次先警告，下次罰 $${RED_LIGHT_FINE}`);
+      else this.traffic.onFineEvent?.('【科技執法：闖紅燈】', RED_LIGHT_FINE);
+      break;
+    }
+  }
+
   // Hidden shrines and police dispatcher lines: both only speak up when something happens.
   updateShrinesAndRadio(dt) {
     const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
@@ -514,7 +540,8 @@ class GameApp {
     if (shrine) {
       this.shrines.markFound(shrine.id);
       this.gameMode.totalEarnings += SHRINE_TIP + (this.shrineHunt.complete ? SHRINE_FULL_BONUS : 0);
-      this.sound?.playAppNotification?.();
+      (this.sound?.playShrineFound || this.sound?.playAppNotification)?.call(this.sound);
+      this.audioZonesSet = false; // the found shrine stops calling
       this.showOuterToast(shrineToast(this.shrineHunt));
     }
     const t = this.traffic;
@@ -659,6 +686,7 @@ class GameApp {
 
   openStationDialog() {
     if (!this.stationModal || this.stationOpen || !this.running || this.paused) return;
+    this.sound?.playStationChime?.();
     const here = this.countySystem?.currentCounty?.id;
     this.stationModal.querySelectorAll('.station-dest').forEach(b => {
       const current = b.dataset.county === here;
@@ -758,7 +786,8 @@ class GameApp {
     this.outerTraffic = real
       ? new RealTraffic(this.scene, this.factory, {
           lanes: this.cityData.lanes, roads: this.city.map.ground, start: this.cityData.bobaShop,
-          isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z)
+          isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z),
+          signalStops: this.cityData.signalStops
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
@@ -1093,7 +1122,7 @@ class GameApp {
       };
     }
     this.hudFocus = new HudFocus();
-    this.policeRadio = new PoliceRadio({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
+    this.policeRadio = new PoliceRadio({ say: (who, text, sec) => { this.sound?.playRadioSquelch?.(); return this.tutorial?.say(who, text, sec); } });
     this.streetChatter = new StreetChatter({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
     this.buildStationDialog();
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
@@ -1822,6 +1851,8 @@ class GameApp {
 
   // Where every shift begins: at the tea shop, facing +Z up the main avenue.
   shopStart() {
+    this.redLightsRun = 0; // a new shift starts with one red-light warning again
+    this.signalLastPos = null;
     return { x: this.cityData.bobaShop.x, z: this.cityData.bobaShop.z, heading: this.cityData.startHeading || 0 };
   }
 
@@ -2973,7 +3004,12 @@ class GameApp {
   updateAudioListener(dt, active) {
     if (!this.sound?.initialized) return;
     if (!this.audioZonesSet && this.cityData?.landmarks) {
-      this.sound.setZones(this.cityData.landmarks);
+      this.sound.setZones(this.cityData.landmarks, [
+        { id: 'station', x: STATION.x, z: STATION.z, kind: 'station', radius: 60 },
+        // Unfound shrines can be heard from a few metres away: a hint for the hunt.
+        ...SHRINES.filter(s => this.shrineHunt && !this.shrineHunt.found.has(s.id))
+          .map(s => ({ id: s.id, x: s.x, z: s.z, kind: 'shrine', radius: 26 }))
+      ]);
       this.audioZonesSet = true;
     }
     this.audioScanFrame = ((this.audioScanFrame || 0) + 1) % 4;
@@ -3035,9 +3071,14 @@ class GameApp {
     if (this.running && document.body.classList.contains('touch-enabled')) this.updateTouchInteract();
     this.artDirection.update(dt, this.controller.position);
     this.timeWeather?.updateSky(dt, this.camera, this.artDirection);
+    if (this.timeWeather && this.scooter) {
+      this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads);
+      this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running);
+    }
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
     if (active) this.updateShrinesAndRadio(dt);
+    if (active && this.cityData.real) this.updateRealSignals(dt);
     this.worldMap.update(active);
     // Keep the high-resolution shadow area around the player, not the whole map.
     // The light sits on the sun (or moon) side so shadows agree with the sky.

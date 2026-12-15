@@ -85,3 +85,36 @@ test('Audio pass 9: ambience follows the hour of day', async () => {
   }
   assert.deepEqual(at(25), at(1), 'hours wrap');
 });
+
+test('Audio pass 10: station and shrine zones, loudest zone wins', async () => {
+  const { buildZones, loudestZone, zoneLevel, ZONE_RADIUS } = await import('../src/audio/Ambience.js');
+  const { SoundManager } = await import('../src/audio/SoundManager.js');
+  const zones = buildZones(
+    [{ id: 'market', x: 0, z: 0 }, { id: 'unknown', x: 5, z: 5 }],
+    [{ id: 'station', x: 151, z: -85, kind: 'station', radius: 60 }, { id: 's01', x: 30, z: 0, kind: 'shrine', radius: 26 },
+      { id: 'bad', x: NaN, z: 0, kind: 'shrine' }, { id: 'odd', x: 1, z: 1, kind: 'volcano' }]
+  );
+  assert.deepEqual(zones.map(z => z.kind), ['market', 'station', 'shrine']);
+  assert.equal(zones[0].radius, undefined);
+  assert.equal(zones[2].radius, 26);
+  assert.deepEqual(buildZones([{ id: 'market', x: 1, z: 2 }]).length, 1, 'extra zones are optional');
+
+  // Right beside the shrine you hear the shrine, even though the market centre is in range too.
+  assert.equal(loudestZone(zones, { x: 28, z: 0 }).zone.id, 's01');
+  assert.equal(loudestZone(zones, { x: 5, z: 0 }).zone.id, 'market');
+  assert.equal(loudestZone(zones, { x: 150, z: -80 }).zone.kind, 'station');
+  assert.equal(loudestZone(zones, { x: 400, z: 400 }), null);
+  assert.equal(loudestZone(zones, null), null);
+  // A shrine is only audible close by: nothing at 30 m, clear at 5 m.
+  assert.equal(zoneLevel(30, 26), 0);
+  assert.ok(zoneLevel(5, 26) > 0.8);
+  assert.ok(ZONE_RADIUS > 26);
+
+  const sound = new SoundManager();
+  for (const m of ['playRadioSquelch', 'playShrineFound', 'playStationChime']) {
+    assert.equal(typeof sound[m], 'function');
+    sound[m](); // safe before audio starts
+  }
+  sound.setZones([{ id: 'market', x: 0, z: 0 }], [{ id: 'station', x: 9, z: 9, kind: 'station' }]);
+  assert.equal(sound.pendingZones.length, 2);
+});

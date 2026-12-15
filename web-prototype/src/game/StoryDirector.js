@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, STORY_ACTS } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, STORY_ACTS, storyAct } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -13,9 +13,11 @@ export const STORY_CHAPTERS = [
   // only appear once the race is won (quest.requires in TaiwanSandboxSystem).
   { id: 'act2_guoshi', trigger: c => c.ordersSinceFinale >= 1, questId: 'guoshi_wolf' },
   { id: 'act2_convoy', trigger: c => c.questDone('guoshi_wolf'), questId: 'crew_convoy' },
+  // Act 3: an out-of-town crew boss; Ah-Qiang himself makes the call.
+  { id: 'act3_leopard', trigger: c => c.questDone('crew_convoy'), questId: 'leopard_race' },
   // Epilogue: after a couple more orders as the town's champion, Ming points
   // at the outer ring time trial so the story hands over to the open world.
-  { id: 'ch5_ring', trigger: c => c.questDone('crew_convoy') && c.ordersSinceFinale >= 2, skip: c => c.ringLaps >= 1, goal: { x: 0, z: -540, radius: 40 } },
+  { id: 'ch5_ring', trigger: c => c.questDone('leopard_race') && c.ordersSinceFinale >= 2, skip: c => c.ringLaps >= 1, goal: { x: 0, z: -540, radius: 40 } },
   // Ending: a finished ring lap (whenever it was ridden) closes the story.
   { id: 'ch6_legend', trigger: c => c.ringLaps >= 1 && c.ordersSinceFinale >= 1, reward: 2000 }
 ];
@@ -155,6 +157,9 @@ export class StoryDirector {
   // Ring, then play the lines as subtitles; the objective appears when the call ends.
   async startCall(chapter) {
     this.calling = true;
+    // Usually Ming; a chapter can name another caller for the banner.
+    const who = this.dom?.call.querySelector('b');
+    if (who) who.textContent = this.script(chapter).caller || '表哥阿明';
     this.dom?.call.classList.remove('hidden');
     this.sound?.playAppNotification?.();
     await this.wait(1200);
@@ -276,12 +281,11 @@ export class StoryDirector {
   // Pause menu line: the act, and what to do next (or that Ming will call).
   progressLine() {
     const id = this.chapter?.id || 'end';
-    const act = id === 'end' ? 3 : id.startsWith('act2') ? 1 : id === 'ch5_ring' || id === 'ch6_legend' ? 2 : 0;
     // The chapter that last rang decides the act while its objective is open.
     const open = this.activeObjective;
-    const openAct = !open ? act : open.id.startsWith('act2') ? 1 : open.id === 'ch5_ring' ? 2 : 0;
+    const act = storyAct(open ? open.id : id);
     const todo = open ? this.script(open).objective : id === 'end' ? '可以找阿強再戰、幫小美跑腿' : id === 'ch6_legend' ? '跑完一圈外環挑戰' : '再送幾單，等表哥來電';
-    return `📖 ${STORY_ACTS[open ? openAct : act]}：${todo}`;
+    return `📖 ${STORY_ACTS[act]}：${todo}`;
   }
 
   // Story beats that earn an achievement, reported once when they happen

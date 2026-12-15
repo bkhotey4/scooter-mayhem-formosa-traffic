@@ -79,6 +79,9 @@ const SFX_MIN_GAP = {
   default: 0.06,
   playSuspensionThud: 0.12,
   playCrash: 0.25,
+  playRadioSquelch: 1.5,
+  playShrineFound: 1,
+  playStationChime: 2,
   playCrossingChirp: 0.3,
   playTrafficHorn: 0.5,
   playCrashThud: 0.2,
@@ -396,8 +399,9 @@ export class SoundManager {
   }
 
   // Landmarks ({id, x, z}) that get their own place ambience.
-  setZones(landmarks) {
-    this.pendingZones = buildZones(landmarks);
+  // `extra` adds places that are not landmarks: [{ id, x, z, kind, radius }].
+  setZones(landmarks, extra = []) {
+    this.pendingZones = buildZones(landmarks, extra);
     this.zoneAmbience?.setZones(this.pendingZones);
   }
 
@@ -2297,6 +2301,82 @@ playGameOverSound() {
   }
 
   // Food delivery app chime (叮咚！有新訂單！)
+  // Police radio keying up: a click, a burst of static, a click. Dry, like a handset speaker.
+  playRadioSquelch() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const dest = this.sfxBus || this.out;
+    const n = ctx.createBufferSource();
+    n.buffer = this.whiteNoiseBuffer();
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 2100;
+    band.Q.value = 1.1;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.06, now + 0.01);
+    g.gain.setValueAtTime(0.06, now + 0.16);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.24);
+    n.connect(band); band.connect(g); g.connect(dest);
+    n.start(now, Math.random()); n.stop(now + 0.26);
+    [0, 0.2].forEach((at, k) => {
+      const o = ctx.createOscillator();
+      const og = ctx.createGain();
+      o.type = 'square';
+      o.frequency.value = k ? 950 : 1250;
+      og.gain.setValueAtTime(0.05, now + at);
+      og.gain.exponentialRampToValueAtTime(0.0005, now + at + 0.035);
+      o.connect(og); og.connect(dest);
+      o.start(now + at); o.stop(now + at + 0.04);
+    });
+  }
+
+  // Finding a hidden Earth God shrine: a brass bell, then coins dropping in the offering box.
+  playShrineFound() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const ping = (f, t, peak, dur, type = 'sine') => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type;
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+      o.connect(g); g.connect(this.out);
+      o.start(t); o.stop(t + dur + 0.02);
+    };
+    [[1, 0.16, 2.2], [2.71, 0.07, 1.4], [5.2, 0.03, 0.8]].forEach(([r, p, d]) => ping(1175 * r, now, p, d));
+    [0.5, 0.62, 0.71].forEach((at, k) => {
+      const f = 3300 + k * 450 + Math.random() * 200;
+      ping(f, now + at, 0.06, 0.09, 'triangle');
+      ping(f * 1.52, now + at, 0.03, 0.06, 'triangle');
+    });
+  }
+
+  // Station concourse chime when the ticket board opens.
+  playStationChime() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => {
+      const t = now + k * 0.17;
+      [1, 2].forEach(h => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = f * h;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(h === 1 ? 0.11 : 0.03, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0004, t + 0.9);
+        o.connect(g); g.connect(this.out);
+        o.start(t); o.stop(t + 0.95);
+      });
+    });
+  }
+
   playAppNotification() {
     if (!this.initialized || this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
