@@ -2930,6 +2930,7 @@ class GameApp {
       speedKmH: active ? (this.controller.getSpeedKmH?.() ?? 0) : 0,
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
       nearby: this.audioNearby || [],
+      hour: this.timeWeather?.hour,
       signals: t?.trafficSignals?.map(sig => ({
         x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
       }))

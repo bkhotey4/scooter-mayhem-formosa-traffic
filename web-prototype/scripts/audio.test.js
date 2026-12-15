@@ -53,3 +53,35 @@ test('Audio pass 8: engine profiles, gearbox pitch and heavy bikes', async () =>
   assert.equal(engineState(sport, sport.gears[1] - 2, false, false, false, 3).gear, 3);
   assert.equal(engineState(sport, sport.gears[1] - 8, false, false, false, 3).gear, 2);
 });
+
+test('Audio pass 9: ambience follows the hour of day', async () => {
+  const { dayAmbience } = await import('../src/audio/Ambience.js');
+  assert.equal(dayAmbience(undefined), null, 'no clock, no change');
+  const at = h => dayAmbience(h);
+  // Dawn chorus, thin daytime birds, an evening roost, nothing at night.
+  assert.ok(at(6.5).birds > 0.9);
+  assert.ok(at(12).birds > 0.1 && at(12).birds < 0.3);
+  assert.ok(at(17.6).birds > at(12).birds && at(17.6).birds < at(6.5).birds);
+  assert.equal(at(22).birds, 0);
+  assert.equal(at(3).birds, 0);
+  // Cicadas only in the heat of the day.
+  assert.equal(at(7).cicadas, 0);
+  assert.equal(at(13).cicadas, 1);
+  assert.equal(at(18).cicadas, 0);
+  // Night insects from dusk to just before dawn.
+  assert.equal(at(13).insects, 0);
+  assert.equal(at(23).insects, 1);
+  assert.equal(at(2).insects, 1);
+  assert.equal(at(6).insects, 0);
+  // The city is busy by day and quietest in the small hours, with no jumps across midnight.
+  assert.equal(at(12).city, 1);
+  assert.ok(at(3).city < 0.6);
+  for (let h = 0; h < 24; h += 0.1) {
+    const a = at(h), b = at((h + 0.1) % 24);
+    for (const key of ['birds', 'cicadas', 'insects', 'city']) {
+      assert.ok(a[key] >= 0 && a[key] <= 1, `${key} in range at ${h.toFixed(1)}`);
+      assert.ok(Math.abs(a[key] - b[key]) < 0.2, `${key} changes smoothly around ${h.toFixed(1)}`);
+    }
+  }
+  assert.deepEqual(at(25), at(1), 'hours wrap');
+});
