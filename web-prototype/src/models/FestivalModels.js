@@ -11,7 +11,7 @@ const SKIN = 0xe2b594, GOLD = () => paint(0xe2b53a, 0.3, 0.7);
 
 // A standing person facing +Z. `hands` are the two hand positions in the
 // figure's own frame; `face` paints the head (generals wear face paint).
-function performer(parent, { x = 0, z = 0, ry = 0, top, pants, hands = [[-0.26, 0.95, 0.05], [0.26, 0.95, 0.05]], stance = 0.11, face = SKIN, hair = true, sash }) {
+export function performer(parent, { x = 0, z = 0, ry = 0, top, pants, hands = [[-0.26, 0.95, 0.05], [0.26, 0.95, 0.05]], stance = 0.11, face = SKIN, hair = true, sash }) {
   const p = new THREE.Group();
   p.position.set(x, 0, z);
   p.rotation.y = ry;
@@ -59,6 +59,35 @@ function general(parent, x, robe, face, hands) {
 }
 
 // 官將首: three generals on a red mat, banners behind, the plaque in front.
+// People standing about on a pavement: 1 to 3 plain-clothed figures chatting, waiting or on the
+// phone. Static and shadowless so the whole group merges into the street batches.
+const SHIRTS = [0xf2efe6, 0x2f4f7a, 0xc0392b, 0x3f7d5a, 0xe2a33b, 0x7d6aa8, 0x4a4f55, 0xd98aa5, 0x8fb6d6];
+const TROUSERS = [0x2b2f36, 0x3b4a63, 0x6b6257, 0x1f2428, 0x7a8791];
+export function createBystandersModel(seed = 1) {
+  const g = new THREE.Group();
+  g.userData = { type: 'bystanders' };
+  let a = (seed * 2654435761) >>> 0;
+  const rnd = () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
+  const pick = list => list[Math.floor(rnd() * list.length)];
+  const n = 1 + Math.floor(rnd() * rnd() * 3.2);
+  for (let i = 0; i < n; i++) {
+    // Alone: face the road (+z). In a group: stand in a loose ring facing each other.
+    const ang = n === 1 ? 0 : i * Math.PI * 2 / n + rnd() * 0.5, r = n === 1 ? 0 : 0.42 + rnd() * 0.12;
+    const x = Math.sin(ang) * r, z = Math.cos(ang) * r;
+    const pose = rnd();
+    const hands = pose < 0.35 ? [[-0.25, 0.93, 0.04], [0.14, 1.32, 0.2]]            // looking at a phone
+      : pose < 0.55 ? [[-0.12, 1.12, 0.17], [0.12, 1.1, 0.19]]                      // arms folded
+      : pose < 0.7 ? [[-0.25, 0.93, 0.04], [0.3, 1.02, 0.16]]                       // carrying a bag
+      : [[-0.25, 0.93, 0.04], [0.25, 0.93, 0.04]];
+    const p = performer(g, { x, z, ry: n === 1 ? (rnd() - 0.5) * 0.9 : Math.atan2(-x, -z) + (rnd() - 0.5) * 0.4, top: pick(SHIRTS), pants: pick(TROUSERS), hands });
+    if (pose < 0.35) box(p, 0.07, 0.13, 0.012, dark(), 0.14, 1.36, 0.23);
+    else if (pose >= 0.55 && pose < 0.7) box(p, 0.3, 0.26, 0.1, paint(pick([0xf4f1e8, 0xe46a5e, 0x5fa3c7]), 0.7), 0.31, 0.84, 0.16);
+    p.scale.setScalar(0.94 + rnd() * 0.1);
+  }
+  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  return g;
+}
+
 export function createGuanJiangShouModel(factory) {
   const g = new THREE.Group(), gold = GOLD();
   box(g, 5.8, 0.02, 3.0, paint(0x9c1c1c, 0.9), 0, 0.01, 0);

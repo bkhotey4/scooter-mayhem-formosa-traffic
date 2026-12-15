@@ -1922,7 +1922,7 @@ test('Phase 10: Bespoke 3D district landmark architectures and cultural playabil
 
   // 6.4. Songshan Ciyou Temple Mazu Blessing & Crash Shield
   comboLog = [];
-  c.position.set(210, 0, 123.5);
+  c.position.set(214, 0, 96.5);
   traffic.update(1 / 60, c, 'TAIPEI', []);
   assert.ok(comboLog.some(t => t.includes('松山慈祐宮媽祖庇佑')), 'approaching incense cauldron grants Mazu blessing');
   assert.equal(c.hasMazuShield, true, 'player receives Mazu sacred protection shield');
@@ -7091,6 +7091,83 @@ test('the rival courier is timed over the street route, not the straight line', 
   const detour = rivalEta(141, 479); // the leg that doubles back round a block
   assert.ok(detour > 45 && 479 / detour < 16, `rival needs ${detour.toFixed(0)} s there: beatable at the scooter's top speed`);
   assert.ok(rivalEta(500, 500) < rivalEta(500), 'and gets no head start on a dead-straight leg');
+});
+
+test('outer buildings have windows on their side and back walls without changing the block layout', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { Occupancy, buildOuterDistricts } = await import('../src/city/OuterDistricts.js');
+  const build = () => {
+    const scene = new THREE.Scene(), colliders = [];
+    const out = buildOuterDistricts(scene, new ModelFactory(), colliders, new Occupancy());
+    return { scene, colliders, out };
+  };
+  const a = build(), b = build();
+  assert.equal(a.out.buildings, b.out.buildings, 'same city every time');
+  assert.deepEqual(a.colliders.slice(0, 40), b.colliders.slice(0, 40));
+  // Panes that face sideways or backwards: thin in x (side walls) or sitting behind the building's middle.
+  let sidePanes = 0, lit = 0;
+  a.scene.traverse(o => {
+    if (!o.isMesh || !o.geometry.parameters) return;
+    const { width, height, depth } = o.geometry.parameters;
+    if (width > 0.1 || !(height > 1) || !(depth > 0.5)) return;
+    sidePanes++;
+    if (o.material.emissive && o.material.emissive.getHex() !== 0) lit++;
+  });
+  assert.ok(sidePanes > 800, `${sidePanes} side panes`);
+  assert.ok(lit > sidePanes * 0.15 && lit < sidePanes * 0.7, `${lit} of ${sidePanes} lit`);
+});
+
+test('outer pavements have small groups of bystanders that stay off the road', async () => {
+  const { pavementPeople } = await import('../src/city/OuterParking.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const { createBystandersModel } = await import('../src/models/FestivalModels.js');
+  const spots = pavementPeople(ROADS);
+  assert.ok(spots.length > 150, `only ${spots.length} spots`);
+  assert.deepEqual(pavementPeople(ROADS), spots, 'placement must be repeatable');
+  for (const p of spots) {
+    for (const r of ROADS) {
+      const half = r.width / 2 + 0.6;
+      const onRoad = r.x1 === r.x2
+        ? Math.abs(p.x - r.x1) < half && p.z > Math.min(r.z1, r.z2) && p.z < Math.max(r.z1, r.z2)
+        : Math.abs(p.z - r.z1) < half && p.x > Math.min(r.x1, r.x2) && p.x < Math.max(r.x1, r.x2);
+      assert.ok(!onRoad, `bystanders at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} stand on a road`);
+    }
+  }
+  let tris = 0, meshes = 0;
+  const group = createBystandersModel(7);
+  group.traverse(o => {
+    if (!o.isMesh) return;
+    meshes++;
+    assert.equal(o.castShadow, false);
+    tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+  });
+  assert.ok(meshes > 0 && tris < 2500, `a group costs ${tris} triangles`);
+});
+
+test('the Ciyou temple stands in its corner lot and leaves the x=210 / z=115 junction open', async () => {
+  const { expandWorld, CIYOU_TEMPLE, LANDMARKS } = await import('../src/city/ExplorationWorld.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const THREE = await import('three');
+  const scene = new THREE.Scene(), colliders = [];
+  expandWorld(scene, new ModelFactory(), colliders);
+  const temple = scene.getObjectByName('ciyouTemplePalace');
+  assert.deepEqual([temple.position.x, temple.position.z], [CIYOU_TEMPLE.x, CIYOU_TEMPLE.z]);
+  // Road x=210 is 14 m wide and z=115 is 12 m wide, each with a 2.6 m pavement: no wall may reach them.
+  for (const c of colliders.filter(c => c.type === 'wall')) {
+    const onNorthSouth = c.maxX > 203 && c.minX < 217 && c.maxZ > 60 && c.minZ < 170;
+    const onEastWest = c.maxZ > 109 && c.minZ < 121 && c.maxX > 170 && c.minX < 250;
+    assert.ok(!onNorthSouth && !onEastWest, `wall ${c.minX},${c.minZ} stands on the road by the temple`);
+  }
+  const spot = LANDMARKS.find(l => l.id === 'ciyou');
+  assert.deepEqual([spot.x, spot.z], [210, 115], 'the landmark point itself has not moved');
+  // The cauldron sits in front of the hall, between the gate on the pavement and the steps.
+  scene.updateMatrixWorld(true);
+  const cauldron = temple.getObjectByName('celestialIncenseCauldron').getWorldPosition(new THREE.Vector3());
+  const gate = temple.getObjectByName('raohePailou').getWorldPosition(new THREE.Vector3());
+  assert.ok(Math.abs(cauldron.x - 221) < 0.01 && Math.abs(cauldron.z - 96.5) < 0.01, `cauldron at ${cauldron.x}, ${cauldron.z}`);
+  assert.ok(gate.x > 217.5 && gate.x < 219.6, `gate at x ${gate.x} should stand on the east pavement`);
+  assert.ok(Math.hypot(CIYOU_TEMPLE.blessX - cauldron.x, CIYOU_TEMPLE.blessZ - cauldron.z) < 9, 'blessing spot is beside the cauldron');
+  assert.ok(CIYOU_TEMPLE.blessX > 203 && CIYOU_TEMPLE.blessX < 217, 'blessing spot is on the carriageway');
 });
 
 test('landscape phones get a compact tutorial tip card', () => {

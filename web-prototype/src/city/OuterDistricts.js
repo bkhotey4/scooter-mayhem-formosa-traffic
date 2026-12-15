@@ -131,6 +131,15 @@ class Kit {
 // Front (+z local) faces the road. Origin at the centre of the footprint, on the ground.
 // A terraced walk-up: tiled walls, an arcade behind two columns, a signboard over
 // it, a window grid with sills and rain canopies, and the rooftop add-on and tank.
+// Extra window dressing draws from its own generator, so adding it never shifts the
+// random sequence that lays out the blocks, parks and building heights.
+let dressSeed = 0;
+function dressRand() {
+  let a = (++dressSeed * 0x9e3779b1) >>> 0;
+  return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
+}
+export function resetOuterDressing() { dressSeed = 0; }
+
 function shophouse(kit, rand, w, d, floors) {
   const g = new THREE.Group();
   const h = 4 + floors * 3.2;
@@ -165,6 +174,21 @@ function shophouse(kit, rand, w, d, floors) {
     }
     quiet(box(g, 0.07, 3.2, 0.07, kit.pipe, w / 2 - 0.12, y - 0.2, front + 0.05));  // downpipe
   }
+  // Side and back walls: a few small windows a floor, some lit, so row ends and back lanes are not blank.
+  const dr = dressRand();
+  for (let f = 0; f < floors; f++) {
+    const y = 5.7 + f * 3.2;
+    for (const side of [-1, 1]) {
+      for (const z of [-d * 0.25, d * 0.2]) {
+        if (dr() < 0.35) continue;
+        box(g, 0.08, 1.2, 1.1, dr() < 0.3 ? kit.warm : kit.darkGlass, side * (w / 2 + 0.03), y, z);
+      }
+    }
+    for (let c = 0; c < cols; c++) {
+      if (dr() < 0.3) continue;
+      box(g, pitch * 0.4, 1.2, 0.08, dr() < 0.3 ? kit.warm : kit.darkGlass, -w / 2 + pitch * (c + 0.5), y, -d / 2 - 0.03);
+    }
+  }
   const top = rand();
   if (top < 0.6) box(g, w - 1.2, 2.8, d - 2, kit.roofs[Math.floor(rand() * kit.roofs.length)], 0, h + 1.4, -0.5); // 頂樓加蓋
   else box(g, w, 0.9, 0.2, wall.map ? kit.cream : wall, 0, h + 0.45, front - 0.1);                             // parapet
@@ -192,6 +216,15 @@ function tower(kit, rand, w, d) {
     box(g, w - 1.3, 0.35, d - 1.3, kit.cream, 0, y, 0);          // floor slab bands
     if (rand() < 0.5) box(g, (w - 2) * (0.3 + rand() * 0.6), 1.4, 0.06, lit, (rand() - 0.5) * 2, y + 1.6, (d - 1.5) / 2 + 0.03);
   }
+  // Offices working late on the other three faces too, in shorter runs of the same light.
+  const dr = dressRand(), fw = w - 1.5, fd = d - 1.5;
+  for (let y = 8; y < h - 1; y += 4) {
+    if (dr() < 0.45) box(g, (fw - 1) * (0.2 + dr() * 0.5), 1.4, 0.06, lit, (dr() - 0.5) * fw * 0.3, y + 1.6, -fd / 2 - 0.03);
+    for (const side of [-1, 1]) {
+      if (dr() < 0.45) box(g, 0.06, 1.4, (fd - 1) * (0.2 + dr() * 0.5), lit, side * (fw / 2 + 0.03), y + 1.6, (dr() - 0.5) * fd * 0.3);
+    }
+    if (dr() < 0.3) box(g, (fw - 1) * 0.22, 1.4, 0.06, lit, (dr() < 0.5 ? -1 : 1) * fw * 0.3, y + 1.6, fd / 2 + 0.035);
+  }
   box(g, w - 3, 2.4, d - 3, kit.cream, 0, h + 1.2, 0);           // roof crown
   if (rand() < 0.5) rod(g, [0, h + 2.4, 0], [0, h + 8, 0], 0.12, kit.cream);
   if (rand() < 0.6) {
@@ -202,6 +235,7 @@ function tower(kit, rand, w, d) {
 }
 
 export function buildOuterDistricts(scene, factory, colliders, occupancy) {
+  resetOuterDressing();
   const kit = new Kit(factory);
   const roots = [];
   let buildings = 0;

@@ -19,7 +19,8 @@ import { WetRoad } from './game/WetRoad.js';
 import { placeOuterLamps, outerLampSpots } from './city/OuterLamps.js';
 import { createTree } from './models/StreetsceneModels.js';
 import { createPotRowModel } from './models/SidewalkModels.js';
-import { parkedRows, streetTrees, pavementPots } from './city/OuterParking.js';
+import { parkedRows, streetTrees, pavementPots, pavementPeople } from './city/OuterParking.js';
+import { createBystandersModel } from './models/FestivalModels.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -55,7 +56,7 @@ import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 const RED_LIGHT_FINE = 600;
 import { RIVAL_SPEAKER, shiftRemark, startBlurb } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
-import { relabelLandmarkSigns, ROADS } from './city/ExplorationWorld.js';
+import { relabelLandmarkSigns, ROADS, CIYOU_TEMPLE } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
@@ -504,6 +505,7 @@ class GameApp {
       }
     }
     for (const [x, z] of outerLampSpots()) taken.mark(x - 2.5, x + 2.5, z - 2.5, z + 2.5);
+    taken.mark(...CIYOU_TEMPLE.forecourt); // nothing grows under the temple gate
     // Street trees on the wide outer roads and pot plants along the narrower ones; both join the static batches.
     const greenery = new THREE.Group();
     greenery.name = 'outer-greenery';
@@ -524,10 +526,20 @@ class GameApp {
       cluster.rotation.y = p.yaw;
       greenery.add(cluster);
     }
+    let people = 0;
+    for (const p of pavementPeople(ROADS)) {
+      if (!taken.free(p.x - 0.8, p.x + 0.8, p.z - 0.8, p.z + 0.8)) continue;
+      const group = createBystandersModel(p.seed);
+      group.position.set(p.x, 0.06, p.z);
+      group.rotation.y = p.yaw;
+      greenery.add(group);
+      taken.mark(p.x - 0.9, p.x + 0.9, p.z - 0.9, p.z + 0.9);
+      people++;
+    }
     this.scene.add(greenery);
     roots.push(greenery);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
-    Object.assign(this.outerDistrictStats, { streetTrees: trees, potClusters: pots });
+    Object.assign(this.outerDistrictStats, { streetTrees: trees, potClusters: pots, bystanderGroups: people });
     const rows = parkedRows(ROADS).filter(p => taken.free(p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5));
     this.city?.dressing?.addParkedRows?.(rows);
     this.outerDistrictStats.parkedScooters = rows.length;
@@ -3220,7 +3232,7 @@ class GameApp {
       { x: 6.5, z: -420, color: '#4dd0e1', sym: '泉' },  // Yangmingshan Hot Spring
       { x: 58.5, z: 348.5, color: '#00e676', sym: '電' }, // 101 Battery Swap
       { x: -216.5, z: -5.5, color: '#ffb74d', sym: '跳' },// Wharf Jump Ramp
-      { x: 210, z: 123.5, color: '#ffd54f', sym: '廟' }   // Ciyou Temple Blessing
+      { x: 213, z: 96.5, color: '#ffd54f', sym: '廟' }   // Ciyou Temple Blessing
     ];
     districtHotspots.forEach(hp => {
       const hr = worldToRadar(hp.x, hp.z);
