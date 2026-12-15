@@ -799,14 +799,18 @@ export class CityGenerator {
       { x: -210.0, z: 0, name: '大稻埕碼頭 貨櫃市集韓式炸雞酒吧' },
       { x: -125.0, z: -345, name: '陽明山麓半山腰 景觀溫泉土雞城' },
       { x: 65.0, z: 345, name: '信義都會商圈 101精品旗艦店貴婦' },
-      { x: 210.0, z: 115, name: '松山慈祐宮 香客服務處陳主事' },
-      { x: 0.0, z: -420, name: '陽明山冷水坑 觀景台熱血登山客' },
+      // In front of the temple gate: the temple's own wall (z 108.5 to 121.5) covers its landmark point.
+      { x: 210.0, z: 104, name: '松山慈祐宮 香客服務處陳主事' },
+      // South of the viewing platform: its base (8.6 m square) covers the landmark point.
+      { x: 0.0, z: -411, name: '陽明山冷水坑 觀景台熱血登山客' },
       { x: -65.0, z: 420, name: '世貿展覽大廳 科技展專業Showgirl' },
       // Phase 23 Mega Greater Taipei & Outer River Districts (大台北全域擴張 8 大新外送點)
       { x: -180.0, z: -540, name: '淡水漁人碼頭 情人橋街頭情侶' },
       { x: 80.0, z: -480, name: '士林夜市 豪大大雞排排隊學生' },
       { x: -310.0, z: -120, name: '重新橋跳蚤市場 古玩尋寶老伯' },
-      { x: -310.0, z: 200, name: '二重疏洪道公園 直排輪滑板教練' },
+      // 14 m north of the park's landmark point: the levee wall there covers the point itself,
+      // and the rainbow-ramp bonus launches any rider within 8 m of it.
+      { x: -310.0, z: 186, name: '二重疏洪道公園 直排輪滑板教練' },
       { x: -120.0, z: 540, name: '木柵貓空 邀月茶坊品茶泡茶師' },
       { x: 120.0, z: 540, name: '台北動物園 穿山甲館熱血保育員' },
       { x: 310.0, z: 60, name: '台北流行音樂中心 彩排獨立樂團主唱' },

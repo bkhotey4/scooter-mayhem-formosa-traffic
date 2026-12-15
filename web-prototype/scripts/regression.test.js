@@ -6839,6 +6839,29 @@ test('the Maokong tea house stands beside its road, with the landmark point and 
   assert.ok(traffic.maokongTeaHouses[0].cooldown > 0, 'riding through the landmark point still gets the tea bonus');
 });
 
+test('every delivery drop can be reached: none is sealed inside a building or wall', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { CityGenerator } = await import('../src/city/CityGenerator.js');
+  const generator = new CityGenerator(new THREE.Scene(), new ModelFactory());
+  const city = generator.generateCity();
+  const solid = city.colliders.filter(c => c.type === 'wall' || c.type === 'building');
+  const HANDOFF = 3.5, RIDER = 0.6;
+  for (const d of city.destinations) {
+    const p = d.pos || d;
+    // Some spot within hand-off range must be clear of every solid, with room for the scooter.
+    let reachable = false;
+    for (let a = 0; a < 16 && !reachable; a++) {
+      for (const r of [0, 1.5, 2.8]) {
+        const x = p.x + Math.cos(a * Math.PI / 8) * r, z = p.z + Math.sin(a * Math.PI / 8) * r;
+        if (!solid.some(c => x > c.minX - RIDER && x < c.maxX + RIDER && z > c.minZ - RIDER && z < c.maxZ + RIDER)) { reachable = true; break; }
+      }
+    }
+    assert.ok(reachable, `${d.name} at (${p.x}, ${p.z}) has no clear spot within ${HANDOFF} m`);
+  }
+  const park = city.destinations.find(d => d.name.includes('疏洪道'));
+  assert.ok(Math.hypot((park.pos || park).x + 310, (park.pos || park).z - 200) > 8 + HANDOFF, 'floodway drop is outside the ramp launch zone');
+});
+
 test('landscape phones keep the story subtitle left of the tutorial tip card', () => {
   const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
   const rule = css.match(/body\.touch-enabled:has\(\.tut-tip:not\(\.hidden\)\) \.tut-subtitle \{([^}]*)\}/);
