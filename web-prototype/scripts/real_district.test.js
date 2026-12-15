@@ -5,7 +5,7 @@ import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
   drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
   groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES,
-  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS
+  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
@@ -390,7 +390,10 @@ test('story: the racer keeps to the right of the street route and finishes on ti
 
 test('movers: every moving actor gets a spawn record at the start', () => {
   const segs = movingActorSegments({ x: 12, z: -7 });
-  assert.equal(segs.length, Object.values(MOVING_ACTORS).reduce((a, b) => a + b, 0));
+  // One record each, except the commuter pack, which is a single record with a head count.
+  assert.equal(segs.length, Object.values(MOVING_ACTORS).reduce((a, b) => a + b, 0) - MOVING_ACTORS.commuter + 1);
+  assert.equal(segs.filter(s => s.commuters).length, 1);
+  assert.equal(segs.find(s => s.commuters).commuters, MOVING_ACTORS.commuter);
   assert.equal(segs.filter(s => s.hasGrandma).length, MOVING_ACTORS.grandma);
   assert.ok(segs.filter(s => s.hasGarbageTruck).every(s => s.garbageX === 12 && s.garbageZ === -7));
   assert.equal(new Set(segs).size, segs.length, 'records are separate objects');
@@ -430,4 +433,20 @@ test('street events: plates, firecrackers and the parade are turned to their str
   }
   const parade = eventSegment({ type: 'templeParade', x: 3, z: 4, rot: 0.4, variant: 0 });
   assert.ok(parade.hasTempleParade && parade.templeX === 3 && parade.templeZ === 4 && parade.templeSway < 2, 'sways within its lane');
+});
+
+test('hook turn boxes: past the stop line, on the kerb side, only on wide streets', () => {
+  const road = { kind: 'secondary', w: 12 };
+  // Approach heading +z along x = 0: right of travel is -x.
+  const stop = { x: 0, z: 0, dx: 0, dz: 1, half: 6, road };
+  const [box] = hookTurnBoxSpots([stop], { isRoad: () => true });
+  assert.ok(box.z > 5 && box.z < 8, 'ahead of the stop line and its crossing');
+  assert.ok(Math.abs(box.x + 4.2) < 0.01, 'by the right-hand kerb');
+  assert.ok(Math.abs(box.heading) < 1e-9, 'the rider leaves the way this approach travels');
+  assert.equal(hookTurnBoxSpots([{ ...stop, half: 3 }], { isRoad: () => true }).length, 0, 'narrow street: no box');
+  assert.equal(hookTurnBoxSpots([{ ...stop, road: { kind: 'service', w: 12 } }], { isRoad: () => true }).length, 0, 'service road: no box');
+  assert.equal(hookTurnBoxSpots([stop], { isRoad: (x, z) => z < 6 }).length, 0, 'box would leave the carriageway: none');
+  assert.equal(hookTurnBoxSpots([{ ...stop, road: { ...road, name: '仁愛敦南圓環' } }], { isRoad: () => true }).length, 0, 'roundabout: no box');
+  assert.equal(hookTurnBoxSpots([stop], { isRoad: () => true, bounds: { minX: -50, maxX: 50, minZ: -50, maxZ: 10 } }).length, 0, 'in the map margin: no box');
+  assert.equal(hookTurnBoxSpots([stop, { ...stop, x: 1 }], { isRoad: () => true }).length, 1, 'no two boxes on top of each other');
 });

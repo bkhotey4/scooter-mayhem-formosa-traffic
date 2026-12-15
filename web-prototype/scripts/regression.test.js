@@ -5960,6 +5960,36 @@ test('the map only learns about shrines the player has already found', async () 
   assert.ok(!map.includes('SHRINES'), 'the map must not read the full shrine list');
 });
 
+test('routes keep to the right-hand half of a two-way street', () => {
+  const planner = new RoutePlanner({
+    bounds: { minX: -20, maxX: 20, minZ: -100, maxZ: 100 },
+    roads: [{ x1: 0, z1: -100, x2: 0, z2: 100, width: 12 }]
+  });
+  const mid = path => path.slice(1, -1).map(p => p.x);
+  // heading +z the rider's right is -x; heading -z it is +x
+  const south = planner.plan({ x: 1, z: -80 }, { x: 1, z: 80 });
+  assert.ok(mid(south).length && mid(south).every(x => x < 0), `southbound on the -x half: ${mid(south)}`);
+  const north = planner.plan({ x: -1, z: 80 }, { x: -1, z: -80 });
+  assert.ok(mid(north).length && mid(north).every(x => x > 0), `northbound on the +x half: ${mid(north)}`);
+});
+
+test('a vehicle driving into the rider eases them off its bumper instead of carrying them', async () => {
+  const { SolidBodies } = await import('../src/physics/SolidBodies.js');
+  const solids = new SolidBodies({});
+  const truck = { x: 2.2, z: 0, hx: 1.2, hz: 3, rot: Math.PI, kind: 'vehicle' };
+  const pos = { x: 1.2, z: -3.3 }; // on the nose of a truck heading -z
+  let frames = 0;
+  for (; frames < 120; frames++) {
+    truck.z -= 0.18; // 10.8 m/s at 60 fps
+    solids.boxes = [truck];
+    solids.circles = [];
+    if (!solids.resolve(pos, 0.5)) break;
+  }
+  assert.ok(frames < 40, `free within ${frames} frames`);
+  assert.ok(pos.x < 0.6, 'slid off towards the side it was already on');
+  assert.ok(pos.z > -12, `carried only a few metres: ${pos.z}`);
+});
+
 test('direction words and clocks in the script follow the map the story is on', async () => {
   const { QUEST_SCRIPT, LEOPARD_REMATCH, REMATCH, XIAOMEI_ARC, questHint, REAL_HINTS, compassWord, way, secs } = await import('../src/game/StoryScript.js');
   const { storyPlaces } = await import('../src/game/CountyPlaces.js');
@@ -6059,6 +6089,32 @@ test('the shop interior is two vertex-coloured meshes parked under the map', asy
   assert.ok(tris < 16000, `interior is ${tris} triangles`);
   assert.ok(body.boundingBox.max.x <= SHOP_ROOM.halfX + 0.3 && body.boundingBox.min.x >= -SHOP_ROOM.halfX - 0.3);
   assert.ok(SHOP_ORIGIN.y < -100, 'far below the streets so the city never shows through');
+});
+
+test('outer lamps: kerb-side spots on the outer roads, clear of junctions and the lit centre', async () => {
+  const { outerLampSpots } = await import('../src/city/OuterLamps.js');
+  const { BLOCK_XS, BLOCK_ZS } = await import('../src/city/OuterDistricts.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const spots = outerLampSpots();
+  assert.ok(spots.length > 250 && spots.length < 700, `sensible lamp count (${spots.length})`);
+  assert.ok(spots.some(s => s[3] === 'x') && spots.some(s => s[3] === 'z'), 'both road directions');
+  for (const [x, z, side, axis] of spots) {
+    if (axis === 'z') {
+      assert.ok(BLOCK_ZS.every(c => Math.abs(z - c) >= 15), 'not in a junction');
+      const road = ROADS.find(r => r.x1 === r.x2 && Math.abs(x - r.x1) < r.width / 2 + 2);
+      assert.ok(road, 'beside a north-south road');
+      assert.ok(Math.abs(x - road.x1) > road.width / 2, 'off the carriageway');
+      assert.equal(Math.sign(x - road.x1), side);
+      if (road.x1 === 0) assert.ok(Math.abs(z) >= 400, 'main avenue centre already has lamps');
+      else assert.ok(Math.abs(road.x1) >= 125, 'only outer avenues');
+    } else {
+      assert.ok(BLOCK_XS.every(c => Math.abs(x - c) >= 15), 'not in a junction');
+      const road = ROADS.find(r => r.z1 === r.z2 && Math.abs(z - r.z1) < r.width / 2 + 2 && x > Math.min(r.x1, r.x2) && x < Math.max(r.x1, r.x2));
+      assert.ok(road, 'beside an east-west road');
+      assert.ok(Math.abs(z - road.z1) > road.width / 2, 'off the carriageway');
+      assert.equal(Math.sign(z - road.z1), side);
+    }
+  }
 });
 
 test('claw arcade and pinball stall: rebuilt, within budget, neon and named parts kept', async () => {

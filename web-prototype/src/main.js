@@ -16,6 +16,7 @@ import { TimeWeatherSystem } from './game/TimeWeatherSystem.js';
 import { ArtDirection } from './game/ArtDirection.js';
 import { NightLights } from './game/NightLights.js';
 import { WetRoad } from './game/WetRoad.js';
+import { placeOuterLamps } from './city/OuterLamps.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -483,7 +484,9 @@ class GameApp {
     }
     const plot = stationPlot();
     occupancy.mark(plot.minX, plot.maxX, plot.minZ, plot.maxZ);
+    const outerLamps = placeOuterLamps(this.scene, this.factory, occupancy);
     const { roots, buildings, parks } = buildOuterDistricts(this.scene, this.factory, this.cityData.colliders, occupancy);
+    roots.push(outerLamps);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
     this.outerDistrictStats = { buildings, parks: parks.length };
     this.cityData.parks = parks;
@@ -977,8 +980,8 @@ class GameApp {
           lanes: this.cityData.lanes, roads: this.city.map.ground, start: this.cityData.bobaShop,
           isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z),
           signalStops: this.cityData.signalStops,
-          obstacles: this.cityData.streetEvents.filter(e => (e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)) || e.type === 'templeParade')
-            .map(e => ({ x: e.x, z: e.z, r: e.type === 'templeParade' ? 2.6 : 1.1 }))
+          obstacles: this.cityData.streetEvents.filter(e => (e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)) || e.type === 'templeParade' || e.type === 'checkpoint')
+            .map(e => ({ x: e.x, z: e.z, r: e.type === 'templeParade' ? 2.6 : e.type === 'checkpoint' ? 1.4 : 1.1 }))
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     if (real) this.outerTraffic.guests = this.traffic.putOnRails(this.outerTraffic.lanes, advanceRail);

@@ -10,7 +10,7 @@ import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from './RealStory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents } from './RealMapData.js';
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
 import { createTree } from '../../models/StreetsceneModels.js';
@@ -229,7 +229,7 @@ export class RealDistrictCity {
       roads: roadSegments(map.ground),
       landmarks,
       mapLabels: landmarks.map(l => ({ text: l.name, x: l.x, z: l.z, color: '#ffe082' })),
-      gutters: [], segments: [], streetEvents: this.streetEvents, story: this.story, hookTurnBoxes: [], roadPatches: [], speedBumps: [],
+      gutters: [], segments: [], streetEvents: this.streetEvents, story: this.story, hookTurnBoxes: this.hookTurnBoxes || [], roadPatches: [], speedBumps: [],
       bobaShop: new THREE.Vector3(start.x, 0, start.z),
       startHeading: start.heading,
       destinations,
@@ -383,6 +383,7 @@ export class RealDistrictCity {
     this.signalStops = this.signalPosts.map(p => p.stop);
     this.signalClusters = groupSignals(this.signalStops);
     this.updateSignals(0);
+    this.buildHookTurnBoxes();
   }
 
   buildElevated() {
@@ -561,6 +562,24 @@ export class RealDistrictCity {
       for (let k = 0; k < 3; k++) lamps.setColorAt(i * 3 + k, k === lit ? LAMP_ON[k] : LAMP_OFF[k]);
     });
     if (changed) lamps.instanceColor.needsUpdate = true;
+  }
+
+  // 待轉區: painted in front of the signalled approaches of the wide streets.
+  // TrafficSystem rewards stopping in (or sliding into) one; the records are
+  // the same shape as the original city's.
+  buildHookTurnBoxes() {
+    const spots = hookTurnBoxSpots(this.signalStops, { isRoad: (x, z) => !!this.grid.at(this.roadMask, x, z), bounds: this.map.bounds });
+    this.hookTurnBoxes = spots.map((b, i) => ({ ...b, id: `real_box_${i}`, completed: false }));
+    if (!spots.length) return;
+    const model = this.factory.createScooterWaitingBox();
+    const face = model.children.find(c => c.isMesh);
+    const o = new THREE.Object3D();
+    const inst = new THREE.InstancedMesh(face.geometry, face.material, spots.length);
+    face.material.polygonOffset = true; face.material.polygonOffsetFactor = -4; face.material.polygonOffsetUnits = -4; face.material.depthWrite = false;
+    // The pictogram's top is the model's -z: turn that to the way the rider leaves.
+    spots.forEach((b, i) => { o.position.set(b.x, 0.05, b.z); o.rotation.y = b.heading + Math.PI; o.updateMatrix(); inst.setMatrixAt(i, o.matrix); });
+    inst.frustumCulled = false;
+    this.add(inst, 'realHookTurnBoxes');
   }
 
   buildStreetFurniture() {
