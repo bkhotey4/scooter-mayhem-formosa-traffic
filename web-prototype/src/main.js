@@ -27,7 +27,7 @@ import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
 import { StreetChatter } from './game/StreetChatter.js';
-import { STATION, StationGate, buildStation, stationCollider, stationPlot } from './game/TrainStation.js';
+import { STATION, StationGate, buildStation, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark } from './models/CountyLandmarks.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
@@ -454,7 +454,7 @@ class GameApp {
     this.landmark.setCounty(this.countySystem?.currentCounty?.id || 'TAIPEI');
     this.station = buildStation(this.scene, this.factory, countyPlaces(this.countySystem?.currentCounty?.id).city);
     this.stationGate = new StationGate();
-    for (const c of [this.landmark.collider, stationCollider()]) {
+    for (const c of [this.landmark.collider, stationCollider(), yardCollider()]) {
       this.cityData.colliders.push(c);
       occupancy.mark(c.minX - 3, c.maxX + 3, c.minZ - 3, c.maxZ + 3);
     }
