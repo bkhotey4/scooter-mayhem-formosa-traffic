@@ -1492,14 +1492,17 @@ export class TrafficSystem {
     let zooMesh = this.scene.getObjectByName('taipeiZooPlaza');
     if (!zooMesh && this.factory.createTaipeiZooPlaza) {
       zooMesh = this.factory.createTaipeiZooPlaza();
-      zooMesh.position.set(120, 0, 540);
+      zooMesh.position.set(120, 0, 553.5);
+      zooMesh.rotation.y = Math.PI;
       this.scene.add(zooMesh);
     }
     if (zooMesh) {
       this.zooPlazas.push({
         id: 'zoo_0',
         mesh: zooMesh,
-        pos: zooMesh.position,
+        // The bonus is still earned on the road at the landmark point; the plaza stands beside it.
+        pos: new THREE.Vector3(120, 0, 540),
+        clearHalf: [0, 0],
         bear: zooMesh.userData?.formosanBear,
         train: zooMesh.userData?.zooTrain,
         cooldown: 0
