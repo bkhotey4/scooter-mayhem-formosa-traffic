@@ -75,7 +75,8 @@ export class ShiftManager {
   }
 
   get challengeProgress() {
-    return Math.min(this.challenge.target, this.challenge.progress(this.stats));
+    // A fine early in the shift can push earnings below the starting wallet; never show a negative.
+    return Math.max(0, Math.min(this.challenge.target, this.challenge.progress(this.stats)));
   }
 
   // Returns the reward if this call completed today's challenge, else 0.

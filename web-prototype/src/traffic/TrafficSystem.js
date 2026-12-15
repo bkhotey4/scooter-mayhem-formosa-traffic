@@ -1667,6 +1667,8 @@ export class TrafficSystem {
   update(dt, playerController, countyId = null, hookTurnBoxes = []) {
     const playerPos = playerController.position;
     const playerSpeed = playerController.getSpeedKmH();
+    this.player = playerController;
+    this.tryStartPursuit();
 
     // 1. Update Alphard hazard doors & collision
     this.alphards.forEach(car => {
@@ -2383,8 +2385,7 @@ export class TrafficSystem {
           this.sobrietyStationChecked = true;
           this.sound?.speak?.('嗶嗶！停車受檢！竟然強行衝卡！');
           this.triggerCombo('【強行衝破酒測臨檢站】！', 900);
-          this.wantedHeat = Math.min(3, this.wantedHeat + 2);
-          if (this.onWantedChange) this.onWantedChange(this.wantedHeat);
+          this.addWantedHeat(2);
         }
       } else if (distToSobriety > 35) {
         this.sobrietyStationChecked = false;
@@ -3168,8 +3169,11 @@ export class TrafficSystem {
 
       const dist = p.pos.distanceTo(playerPos);
 
-      // Hit pedestrian collision
-      if (dist < 1.15) {
+      // Hit pedestrian collision. One hit is one crash and one fine: this used to
+      // fire every frame while touching, stacking fines and emptying the cargo.
+      if (p.hitCooldown > 0) p.hitCooldown -= dt;
+      if (dist < 1.15 && !(p.hitCooldown > 0) && !playerController.isCrashed) {
+        p.hitCooldown = 4;
         playerController.triggerCrash(10);
         this.sound?.playCrash();
         this.sound?.speak('哎唷喂呀！撞到路人了！');
@@ -3228,8 +3232,14 @@ export class TrafficSystem {
       this.pursuitCruiser.position.copy(this.pursuitPos);
       this.pursuitCruiser.rotation.y = dirZ > 0 ? 0 : Math.PI;
 
-      // Interception / Ramming
-      if (dist < 2.5) {
+      // Pulled over as told: a small ticket instead of being rammed.
+      if (dist < 7 && Math.abs(playerSpeed) < 5 && !playerController.isCrashed) {
+        this.sound?.speak('有配合受檢，這次開單三百，下次小心騎！');
+        if (this.onFineEvent) this.onFineEvent('【配合攔檢】靠邊停車受檢', 300);
+        this.wantedHeat = 0;
+        this.stopPursuit();
+      } else if (dist < 2.5) {
+        // Interception / Ramming
         playerController.triggerCrash(15);
         this.sound?.speak('下車受檢！拒檢現行犯逮捕！');
         if (this.onFineEvent) {
@@ -4494,26 +4504,42 @@ export class TrafficSystem {
   }
 
   addWantedHeat(amount) {
-    this.wantedHeat = Math.min(3, this.wantedHeat + amount);
+    // `policeLenient` (a rider's very first delivery): the police take note but do not chase.
+    this.wantedHeat = Math.min(this.policeLenient ? 1 : 3, this.wantedHeat + amount);
     this.wantedDecayTimer = 0;
     if (this.onWantedChange) this.onWantedChange(this.wantedHeat);
-    if (this.wantedHeat >= 2 && !this.pursuitActive && this.pursuitCruiser) {
-      this.startPursuit();
-    }
+    this.tryStartPursuit();
+  }
+
+  // The cruiser only patrols the main avenue. Starting a chase anywhere else used
+  // to count as "escaped" a few seconds later, so it waits until the rider is there.
+  tryStartPursuit() {
+    if (this.wantedHeat < 2 || this.pursuitActive || !this.pursuitCruiser || this.policeLenient) return;
+    const p = this.player;
+    if (p && Math.abs(p.position.x) > 5.8) return;
+    this.startPursuit();
   }
 
   startPursuit() {
     this.pursuitActive = true;
     if (this.pursuitCruiser) {
       this.pursuitCruiser.visible = true;
-      // Position behind player
-      this.pursuitPos.set(0, 0, -170);
+      // Pull out 32 m behind the rider (it used to appear at a fixed spot up north,
+      // usually far enough away to be "lost" at once).
+      const p = this.player;
+      if (p) {
+        const behind = Math.cos(p.heading) >= 0 ? -1 : 1;
+        this.pursuitPos.set(THREE.MathUtils.clamp(p.position.x, -5.5, 5.5), 0, p.position.z + behind * 32);
+      } else {
+        this.pursuitPos.set(0, 0, -170);
+      }
       this.pursuitCruiser.position.copy(this.pursuitPos);
     }
     this.pursuitSpeed = 16;
     this.pursuitLoseSightTimer = 0;
     this.sound?.playPoliceSiren();
     this.sound?.speak('警告！前方機車立即靠邊停車受檢！');
+    if (this.onWantedChange) this.onWantedChange(this.wantedHeat);
   }
 
   stopPursuit() {
