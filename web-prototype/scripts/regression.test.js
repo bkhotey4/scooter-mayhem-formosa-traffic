@@ -6060,3 +6060,26 @@ test('the shop interior is two vertex-coloured meshes parked under the map', asy
   assert.ok(body.boundingBox.max.x <= SHOP_ROOM.halfX + 0.3 && body.boundingBox.min.x >= -SHOP_ROOM.halfX - 0.3);
   assert.ok(SHOP_ORIGIN.y < -100, 'far below the streets so the city never shows through');
 });
+
+test('claw arcade and pinball stall: rebuilt, within budget, neon and named parts kept', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const count = root => {
+    let meshes = 0, tris = 0, glowing = 0;
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      meshes++;
+      tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+      if (o.material.emissiveIntensity > 1 && o.material.emissive.getHex()) glowing++;
+    });
+    return { meshes, tris, glowing };
+  };
+  const arcade = factory.createClawMachineArcade(), a = count(arcade);
+  assert.ok(a.meshes <= 20 && a.tris < 12000, `arcade budget (${a.meshes} meshes, ${a.tris} tris)`);
+  assert.ok(a.glowing >= 2, 'neon tubes keep a glowing material after baking');
+  assert.equal(arcade.userData.machines.length, 5);
+  assert.ok(new THREE.Box3().setFromObject(arcade).getSize(new THREE.Vector3()).x > 8, 'a double-width unit');
+  const stall = factory.createPinballStall(), s = count(stall);
+  assert.ok(s.meshes <= 8 && s.tris < 5000, `pinball budget (${s.meshes} meshes, ${s.tris} tris)`);
+  assert.ok(stall.getObjectByName('pinballLightBar').material.emissiveIntensity > 1);
+});
