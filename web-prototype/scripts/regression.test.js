@@ -5402,3 +5402,50 @@ test('pause menu story line, story achievements and Ming\'s tip after two failed
   again.update(0.1, new THREE.Vector3());
   assert.deepEqual(earned2, []);
 });
+
+// --- Landmark viewing deck ---
+import { ObservationDeck, DECK_RISE_SECONDS, deckHeight, deckCaption } from '../src/game/ObservationDeck.js';
+import { LIFT_ZONE } from '../src/models/CountyLandmarks.js';
+import { DwellGate } from '../src/game/DwellGate.js';
+
+test('the lift rises to each county deck, then looks out over the city and turns', () => {
+  for (const id of Object.keys(ALL_COUNTIES)) {
+    const g = towerGeometries(id);
+    g.body.computeBoundingBox();
+    assert.ok(deckHeight(id) > 40 && deckHeight(id) < g.body.boundingBox.max.y, `${id} deck must be on the tower`);
+    assert.match(deckCaption(id), new RegExp(COUNTY_TOWERS[id].name));
+  }
+  const deck = new ObservationDeck();
+  deck.start('KEELUNG');
+  const start = deck.pose();
+  assert.ok(start.position[1] < 6, 'starts at street level');
+  assert.ok(start.position[0] < LANDMARK_PLOT.x, 'starts on the road side');
+  for (let t = 0; t < DECK_RISE_SECONDS + 1; t += 0.1) deck.update(0.1);
+  const up = deck.pose();
+  assert.ok(Math.abs(up.position[1] - (deckHeight('KEELUNG') + 3)) < 0.01);
+  assert.ok(up.target[1] < up.position[1], 'looks down at the city');
+  const away = Math.hypot(up.target[0] - LANDMARK_PLOT.x, up.target[2] - LANDMARK_PLOT.z);
+  assert.ok(away > Math.hypot(up.position[0] - LANDMARK_PLOT.x, up.position[2] - LANDMARK_PLOT.z), 'looks outward, not at the tower');
+  const before = deck.turn;
+  deck.update(1, 1);
+  assert.ok(deck.turn > before + 0.9, 'steering looks around faster');
+  deck.stop();
+  assert.equal(deck.active, false);
+});
+
+test('the lift tiles are off the roads and need a full stop', () => {
+  for (const r of ROADS) {
+    const half = r.width / 2 + LIFT_ZONE.r;
+    const hit = r.x1 === r.x2
+      ? Math.abs(LIFT_ZONE.x - r.x1) < half && LIFT_ZONE.z >= r.z1 && LIFT_ZONE.z <= r.z2
+      : Math.abs(LIFT_ZONE.z - r.z1) < half && LIFT_ZONE.x >= r.x1 && LIFT_ZONE.x <= r.x2;
+    assert.ok(!hit);
+  }
+  assert.ok(LIFT_ZONE.x + LIFT_ZONE.r < LANDMARK_PLOT.x - LANDMARK_PLOT.half, 'tiles are outside the tower collider');
+  const gate = new DwellGate(LIFT_ZONE);
+  let opened = 0;
+  for (let i = 0; i < 30; i++) if (gate.update(0.1, LIFT_ZONE, 20)) opened++;
+  assert.equal(opened, 0);
+  for (let i = 0; i < 30; i++) if (gate.update(0.1, LIFT_ZONE, 0)) opened++;
+  assert.equal(opened, 1);
+});
