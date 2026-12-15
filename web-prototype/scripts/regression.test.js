@@ -6038,6 +6038,11 @@ test('direction words and clocks in the script follow the map the story is on', 
   assert.ok(Math.hypot(sb.parkedScooterPos.x - 40, sb.parkedScooterPos.z - 10) < 0.01);
   assert.ok(sb.footPos.z <= 10 && Math.hypot(sb.footPos.x - 40, sb.footPos.z - 10) < 3.5, 'beside the scooter, not in the wall');
   sb.initPrologue();
+  const said = []; sb.showActionToast = t => said.push(t);
+  sb.dom.prologueBanner = { classList: { hidden: false, add() { this.hidden = true; }, remove() { this.hidden = false; } } };
+  sb.initPrologue();
+  assert.equal(sb.dom.prologueBanner.classList.hidden, true, 'no banner repeating the tip card at the opening');
+  assert.deepEqual(said, [], 'no centre toast repeating it either');
   assert.ok(Math.hypot(sb.footPos.x + 1.5, sb.footPos.z + 140) < 0.01, 'the avenue opening is a step behind the scooter');
   const swing = Math.abs(Math.atan2(Math.sin(sb.footHeading - 0), Math.cos(sb.footHeading - 0)));
   assert.ok(swing < 0.75, `boarding turns the camera ${swing.toFixed(2)} rad, not a half circle`);
@@ -6868,4 +6873,12 @@ test('landscape phones keep the story subtitle left of the tutorial tip card', (
   assert.ok(rule, 'subtitle is repositioned while a tip card shows');
   assert.match(rule[1], /left: calc\(\(100vw - min\(260px, 36vw\) - 20px\) \/ 2\)/);
   assert.match(rule[1], /max-width: calc\(100vw - min\(260px, 36vw\) - 44px\)/);
+});
+
+test('the tutorial tip card fades in in place instead of borrowing the centred radio pop-in', () => {
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  const tip = css.match(/\n\.tut-tip \{([^}]*)\}/)[1];
+  assert.match(tip, /animation: tutTipIn/);
+  const frames = css.match(/@keyframes tutTipIn \{(.*)\}\n/)[1];
+  assert.doesNotMatch(frames, /-50%/, 'no sideways jump');
 });

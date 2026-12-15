@@ -867,7 +867,7 @@ export class TaiwanSandboxSystem {
     this.controller.reset(scooterPos.x, scooterPos.z, h);
 
     // Put player on foot on the sidewalk next to the scooter
-    this.dismountToOnFoot();
+    this.dismountToOnFoot(true);
     this.parkedScooterPos = scooterPos.clone();
     if (this.controller.mesh) {
       this.controller.mesh.position.copy(this.parkedScooterPos);
@@ -889,14 +889,11 @@ export class TaiwanSandboxSystem {
     // Ming left the key in the ignition and some pocket money.
     if (this.gameMode) this.gameMode.totalEarnings = (this.gameMode.totalEarnings || 0) + 500;
 
-    if (this.dom.prologueBanner) {
-      this.dom.prologueBanner.classList.remove('hidden');
-      if (this.dom.prologueDesc) {
-        this.dom.prologueDesc.textContent = forTouch(this.prologueText.banner);
-      }
-    }
+    // One voice at a time: Ming's call, the tutorial tip and the [F] prompt already say
+    // "get on". The banner and the centre toast repeated it twice more, so they stay off
+    // (the banner still serves the key-fetching stage).
+    this.dom.prologueBanner?.classList.add('hidden');
 
-    this.showActionToast(this.prologueText.toast);
     this.onSubtitle?.('表哥阿明（電話）', this.prologueText.phone, 4.5);
     this.speakVoice(this.prologueText.phoneVoice);
   }
@@ -1248,7 +1245,8 @@ export class TaiwanSandboxSystem {
     }
   }
 
-  dismountToOnFoot() {
+  // `quiet` skips the "you got off" toast and door sound (the shift opening starts on foot).
+  dismountToOnFoot(quiet = false) {
     this.playerMode = 'on_foot';
     this.footPos.copy(this.controller.position);
     this.footPos.x -= 1.2; // Step off to left
@@ -1273,6 +1271,7 @@ export class TaiwanSandboxSystem {
     if (this.dom.btnHijack) this.dom.btnHijack.textContent = '🛵 上車 (F)';
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.add('hidden');
     this.controller.maxSpeed = this.controller.baseMaxSpeed ?? 20; // the equipped ride's own top speed
+    if (quiet) return;
     this.showActionToast('🚶 已下車！使用 W/A/S/D 步行，Shift 跑步，靠近車輛按 [F] 上車！');
     this.sound?.playDoorOpen?.();
   }
