@@ -4715,24 +4715,28 @@ export class TrafficSystem {
   }
 
   // A checkpoint or crossing pedestrian the rider is about to reach too fast:
-  // { kind: 'checkpoint' | 'crosswalk', dist } or null. Only reports while the
+  // { kind: 'checkpoint' | 'crosswalk' | 'camera', dist } or null. Only reports while the
   // rider's speed would actually earn the fine, so the cue appears when it matters.
   ruleAhead(player, range = 45) {
     const kmh = player.getSpeedKmH();
     const fx = Math.sin(player.heading);
     const fz = Math.cos(player.heading);
-    const ahead = (pos, maxSide) => {
+    const ahead = (pos, maxSide, reach = range) => {
       const dx = pos.x - player.position.x;
       const dz = pos.z - player.position.z;
       const along = dx * fx + dz * fz;
       const side = Math.abs(dx * fz - dz * fx);
-      return along > 2 && along < range && side < maxSide ? along : null;
+      return along > 2 && along < reach && side < maxSide ? along : null;
     };
     let best = null;
     const offer = (kind, dist) => { if (dist !== null && (!best || dist < best.dist)) best = { kind, dist }; };
     if (kmh > 22) {
       for (const cp of this.policeCheckpoints) if (!cp.checked) offer('checkpoint', ahead(cp.pos, 8));
       if (this.sobrietyStationPos && !this.sobrietyStationChecked) offer('checkpoint', ahead(this.sobrietyStationPos, 8));
+    }
+    // Speed cameras fine above 60 km/h; at that pace the warning needs more road.
+    if (kmh > 60 && !player.isPlateHidden) {
+      for (const cam of this.speedCameras) if (!cam.triggered) offer('camera', ahead(cam.pos, 12, 80));
     }
     if (kmh > 18) {
       for (const p of this.pedestrians) if (Math.abs(p.pos.x) < 5.4) offer('crosswalk', ahead(p.pos, 4) !== null && ahead(p.pos, 4) < 28 ? ahead(p.pos, 4) : null);

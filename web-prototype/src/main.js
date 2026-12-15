@@ -2524,7 +2524,7 @@ class GameApp {
     const guidance = this.deliveryGuidance();
     if (guidanceEl.textContent !== guidance) {
       guidanceEl.textContent = guidance;
-      guidanceEl.classList.toggle('guidance-alert', /^(🔴|🚸|👮)/u.test(guidance));
+      guidanceEl.classList.toggle('guidance-alert', /^(🔴|🚸|👮|📸)/u.test(guidance));
     }
     const deliveryProgress = document.getElementById('delivery-progress');
     deliveryProgress.value = this.gameMode.arrivalProgress;
@@ -3702,6 +3702,7 @@ class GameApp {
     const rule = onFoot ? null : this.traffic.ruleAhead(this.controller);
     if (rule?.kind === 'crosswalk') return '🚸 前方有行人過馬路 · 減速禮讓';
     if (rule?.kind === 'checkpoint') return '👮 前方臨檢 · 慢到 20 以下通過有獎金';
+    if (rule?.kind === 'camera') return '📸 前方測速照相 · 限速 60';
     return guidanceText({
       distance: Math.hypot(g.currentTarget.pos.x - pos.x, g.currentTarget.pos.z - pos.z),
       radius: g.deliveryRadius,
