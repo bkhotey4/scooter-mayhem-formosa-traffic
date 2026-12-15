@@ -185,6 +185,22 @@ export class WorldMap {
       ctx.fillText(p.name, x + (p.x < 0 ? -9 : 9), y + 3);
     }
 
+    // Shrines already found: small red marks and a tally, never the undiscovered ones.
+    const shrines = this.app.mapShrines?.();
+    if (shrines) {
+      for (const s of shrines.found) {
+        const [x, y] = point(s.x, s.z);
+        ctx.fillStyle = '#e2574c';
+        ctx.strokeStyle = '#ffd9a8';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffd9a8';
+      ctx.fillText(`🙏 土地公廟 ${shrines.count} / ${shrines.total}`, 20, 46);
+    }
+
     // Station and county landmark: a labelled badge each.
     for (const poi of this.app.mapPois?.() || []) {
       const [x, y] = point(poi.x, poi.z);

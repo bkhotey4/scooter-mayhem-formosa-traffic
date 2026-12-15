@@ -6,8 +6,9 @@
 
 import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
-import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, storeTalk, storeGreeting, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
+import { pacerOnRoute } from './RoutePlanner.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
 import { pushOutOfStatic } from '../physics/SolidBodies.js';
@@ -161,7 +162,13 @@ export class TaiwanSandboxSystem {
     ];
 
     // What each quest starts as, before rematches change its clock and reward.
-    for (const q of this.quests) q.base = { rewardText: q.rewardText, rewardMoney: q.rewardMoney, timeLimit: q.timeLimit };
+    for (const q of this.quests) q.base = { rewardText: q.rewardText, rewardMoney: q.rewardMoney, timeLimit: q.timeLimit, targetPos: q.targetPos };
+    // Where Xiaomei's own story sends the player (XIAOMEI_ARC's `to`).
+    this.arcSpots = {
+      market: new THREE.Vector3(118, 0, 0),
+      finance: new THREE.Vector3(65, 0, -108),
+      oldStreet: new THREE.Vector3(-65, 0, -108)
+    };
     this.setStoryPlaces(storyPlaces('TAIPEI'));
 
     this.activeQuest = null;
@@ -244,8 +251,53 @@ export class TaiwanSandboxSystem {
     this.setupTrafficRadioBroadcasts();
   }
 
-  // Real-street districts do not have the quest givers, walk-in shops and taxi
-  // fares yet: their spots belong to the original avenue.
+  // Move the story onto a real-street district: quest givers, their
+  // destinations, the shops and the taxi fares go to the spots in `layout`
+  // (city/real/RealStory.js). `routeLength(a, b)` is the distance by street,
+  // used to keep every clock as generous per metre as on the original avenue;
+  // `routePath(a, b)` gives the racer his street route.
+  useRealStreets(layout, { routeLength = null, routePath = null } = {}) {
+    this.realStory = layout;
+    this.realRoutePath = routePath;
+    const move = (group, p) => group?.position.set(p.x, group.position.y, p.z);
+    this.quests = this.quests.filter(q => {
+      const spot = layout.quests[q.id], beacon = this.beaconMeshes.find(b => b.quest === q);
+      if (!spot) { if (beacon) this.scene.remove(beacon.group); return false; }
+      const before = q.pos.distanceTo(q.targetPos);
+      q.pos.set(spot.pos.x, 0, spot.pos.z);
+      q.targetPos.set(spot.target.x, 0, spot.target.z);
+      q.realTargetName = spot.targetName || null;
+      const now = routeLength?.(spot.pos, spot.target) || q.pos.distanceTo(q.targetPos) * 1.3;
+      // Streets with turns and signals ride slower than the open avenue.
+      q.timeScale = Math.max(1, (now / Math.max(1, before)) * 1.2);
+      q.base.timeLimit = q.timeLimit = Math.round(q.base.timeLimit * q.timeScale);
+      move(beacon?.group, spot.pos);
+      return true;
+    });
+    this.beaconMeshes = this.beaconMeshes.filter(b => this.quests.includes(b.quest));
+    for (const [key, p] of Object.entries(layout.arc || {})) if (p) this.arcSpots?.[key]?.set(p.x, 0, p.z);
+    this.stores = this.stores.filter((store, i) => {
+      const spot = layout.shops[i], beacon = this.storeBeacons.find(b => b.store === store);
+      if (!spot) { if (beacon) this.scene.remove(beacon.group); return false; }
+      store.pos.set(spot.x, 0, spot.z);
+      store.name = store.name.replace('萬華', layout.places.town).replace('西門町', layout.places.town);
+      move(beacon?.group, spot);
+      return true;
+    });
+    this.storeBeacons = this.storeBeacons.filter(b => this.stores.includes(b.store));
+    this.taxiPassengers = this.taxiPassengers.filter((p, i) => {
+      const spot = layout.taxi.pickups[i];
+      if (!spot) { this.scene.remove(p.group); return false; }
+      this.taxiPassengerLocations[i].pos.set(spot.x, 0, spot.z);
+      move(p.group, spot);
+      return true;
+    });
+    this.taxiPassengerLocations.length = this.taxiPassengers.length;
+    this.taxiDestinations = layout.taxi.destinations.map(d => ({ pos: new THREE.Vector3(d.x, 0, d.z), name: d.name }));
+    this.setStoryPlaces({ ...this.storyPlaces, ...layout.places, roads: { ...this.storyPlaces.roads, ...layout.places.roads } });
+  }
+
+  // Remove the quest givers, walk-in shops and taxi fares from the world.
   clearWorldContent() {
     for (const b of this.beaconMeshes || []) this.scene.remove(b.group);
     for (const b of this.storeBeacons || []) this.scene.remove(b.group);
@@ -420,6 +472,8 @@ export class TaiwanSandboxSystem {
       }
     ];
 
+    this.nameStores();
+    this.storeBeacons = [];
     this.storeBeacons = [];
     this.stores.forEach(store => {
       const group = new THREE.Group();
@@ -460,8 +514,10 @@ export class TaiwanSandboxSystem {
     if (!this.dom.storeModal) return;
     this.currentStore = store;
     if (this.dom.storeAvatar) this.dom.storeAvatar.textContent = store.avatar;
+    // Who is behind the counter and what they say follows the county, the story and the sky.
+    this.nameStores();
     if (this.dom.storeName) this.dom.storeName.textContent = store.name;
-    if (this.dom.storeGreeting) this.dom.storeGreeting.textContent = store.greeting;
+    if (this.dom.storeGreeting) this.dom.storeGreeting.textContent = storeGreeting(store.id, this.storyPlaces, this.storeFlags()) || store.greeting;
     if (this.dom.storeCashVal && this.gameMode) {
       this.dom.storeCashVal.textContent = `$${this.gameMode.totalEarnings || 0}`;
     }
@@ -501,6 +557,17 @@ export class TaiwanSandboxSystem {
     this.speakVoice(`${store.name}，歡迎光臨！`);
   }
 
+  // Where the story and the weather stand, for the store clerks' lines.
+  storeFlags() {
+    const done = id => !!this.quests.find(q => q.id === id)?.completed;
+    const mode = this.weatherMode?.();
+    return {
+      raceDone: done('strong_race'), convoyDone: done('crew_convoy'), leopardDone: done('leopard_race'),
+      shopOpen: (this.quests.find(q => q.id === 'xiaomei_betelnut')?.arcStep || 0) >= XIAOMEI_ARC_STEPS,
+      rain: !!mode?.rain, night: !!mode?.night
+    };
+  }
+
   closeStoreModal() {
     this.currentStore = null;
     this.dom.storeModal?.classList.add('hidden');
@@ -510,6 +577,8 @@ export class TaiwanSandboxSystem {
     const cash = this.gameMode?.totalEarnings || 0;
     if (cash < price) {
       this.showActionToast(`⚠️ 現金不足！需要 $${price}，目前只有 $${cash}！多跑幾張外送賺錢吧！`);
+      const short = store && storeTalk(store.id, this.storyPlaces, this.storeFlags());
+      if (short) this.onSubtitle?.(short.clerk, short.broke, 3.5);
       return;
     }
 
@@ -595,6 +664,9 @@ export class TaiwanSandboxSystem {
       this.speakVoice('貨物幫你整理到跟剛出爐一樣完美啦！');
     }
 
+    // The clerk sees the player off (subtitle only; the mini-games speak for themselves).
+    const talk = store && storeTalk(store.id, this.storyPlaces, this.storeFlags());
+    if (talk && type !== 'sibala_game' && type !== 'balloon_game') this.onSubtitle?.(talk.clerk, pick(talk.thanks), 3);
     this.closeStoreModal();
   }
 
@@ -610,8 +682,18 @@ export class TaiwanSandboxSystem {
     for (const q of this.quests) {
       const t = QUEST_SCRIPT[q.id]?.(places);
       if (!t) continue;
-      Object.assign(q, { npcName: t.npcName, npcTitle: t.npcTitle, dialogue: t.dialogue, cargo: t.cargo, voice: t.voice, winLine: t.win, failLine: t.fail, targetName: t.target });
+      Object.assign(q, { npcName: t.npcName, npcTitle: t.npcTitle, dialogue: t.dialogue, cargo: t.cargo, voice: t.voice, winLine: t.win, failLine: t.fail, targetName: q.realTargetName || t.target });
       if (q.rematchRound) this.applyRematch(q);
+    }
+    this.nameStores();
+  }
+
+  // Store names follow the county (and Xiaomei's stand becomes her shop).
+  nameStores() {
+    if (!this.quests) return;
+    for (const st of this.stores || []) {
+      const talk = storeTalk(st.id, this.storyPlaces, this.storeFlags());
+      if (talk) st.name = talk.name;
     }
   }
 
@@ -619,12 +701,24 @@ export class TaiwanSandboxSystem {
   // Xiaomei keeps sending small runs to Ming's shop the same way.
   applyRematch(quest) {
     if (quest.id === 'xiaomei_betelnut') {
-      const r = XIAOMEI_RUN(this.storyPlaces, quest.rematchRound);
-      Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: r.timeLimit, cargo: r.cargo, targetName: r.target, rewardMoney: XIAOMEI_RUN_REWARD, repeatable: true });
+      // Her own story comes first once the street race is won; the small
+      // runs to Ming's shop carry on before, between saves and after it.
+      const step = quest.arcStep || 0;
+      const raceWon = !!this.quests.find(q => q.id === 'strong_race')?.completed;
+      const arc = raceWon && step < XIAOMEI_ARC_STEPS ? XIAOMEI_ARC(this.storyPlaces, step) : null;
+      const shopOpen = step >= XIAOMEI_ARC_STEPS;
+      const r = arc || XIAOMEI_RUN(this.storyPlaces, quest.rematchRound, shopOpen);
+      Object.assign(quest, xiaomeiIdentity(this.storyPlaces, shopOpen), {
+        dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: Math.round(r.timeLimit * (quest.timeScale || 1)), cargo: r.cargo, targetName: r.target,
+        rewardMoney: arc ? arc.rewardMoney : XIAOMEI_RUN_REWARD,
+        targetPos: arc ? this.arcSpots[arc.to] : quest.base.targetPos,
+        arcRun: !!arc, repeatable: true
+      });
+      this.nameStores();
       return;
     }
     const r = REMATCH(this.storyPlaces, quest.rematchRound);
-    Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: r.timeLimit, rewardMoney: REMATCH_REWARD, repeatable: true });
+    Object.assign(quest, { dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: Math.round(r.timeLimit * (quest.timeScale || 1)), rewardMoney: REMATCH_REWARD, repeatable: true });
   }
 
   // Ah-Qiang on the road during his race: a purple rival scooter that rides
@@ -662,7 +756,7 @@ export class TaiwanSandboxSystem {
   // Start the story's quests over (the pause menu's "restart story").
   resetQuests() {
     for (const q of this.quests) {
-      Object.assign(q, q.base, { completed: false, rematchRound: 0, repeatable: false, chatIdx: undefined });
+      Object.assign(q, q.base, { completed: false, rematchRound: 0, arcStep: 0, arcRun: false, repeatable: false, chatIdx: undefined });
     }
     this.activeQuest = null;
     this.setStoryPlaces(this.storyPlaces);
@@ -686,6 +780,18 @@ export class TaiwanSandboxSystem {
       this.racePacers[q.id] = mesh;
     }
     this.racePacer = mesh;
+    if (this.realRoutePath) {
+      // Real streets: he rides the street route on the same clock, keeping right.
+      if (this.pacerQuestRun !== this.questSaid || !this.pacerPath) {
+        this.pacerQuestRun = this.questSaid;
+        this.pacerPath = this.realRoutePath(q.pos, q.targetPos) || [q.pos, q.targetPos];
+      }
+      const p = pacerOnRoute(this.pacerPath, 1 - this.questTimer / (q.timeLimit || 1));
+      mesh.rotation.set(0, p.angle, 0);
+      mesh.position.set(p.x, 0, p.z);
+      mesh.visible = true;
+      return;
+    }
     // RacePacer.js thinks northbound (toward -z, keeping to +x). A southbound
     // race is the same ride mirrored through the origin, so flip in and out.
     const m = q.targetPos.z < q.pos.z ? 1 : -1;
@@ -725,7 +831,7 @@ export class TaiwanSandboxSystem {
   // One line of small talk per pass, cycling so it doesn't repeat right away.
   afterChat(quest) {
     const done = id => !!this.quests.find(q => q.id === id)?.completed;
-    const lines = afterChatLines(quest.id, this.storyPlaces, { raceDone: done('strong_race'), convoyDone: done('crew_convoy'), leopardDone: done('leopard_race') });
+    const lines = afterChatLines(quest.id, this.storyPlaces, { raceDone: done('strong_race'), convoyDone: done('crew_convoy'), leopardDone: done('leopard_race'), shopOpen: (this.quests.find(q => q.id === 'xiaomei_betelnut')?.arcStep || 0) >= XIAOMEI_ARC_STEPS });
     if (!lines.length) return;
     // News came in since the last pass: start again from the newest line.
     if (quest.chatCount !== lines.length) { quest.chatCount = lines.length; quest.chatIdx = -1; }
@@ -734,6 +840,7 @@ export class TaiwanSandboxSystem {
   }
 
   nameTaxiDestinations() {
+    if (this.realStory) return; // real districts name their own destinations
     const names = TAXI_DESTINATIONS(this.storyPlaces);
     this.taxiDestinations?.forEach((d, i) => { d.name = names[i]; });
   }
@@ -1543,7 +1650,7 @@ export class TaiwanSandboxSystem {
         if (failed.failLine) this.onSubtitle?.(failed.npcName, failed.failLine, 4);
         // Stuck on it: Ming texts a route tip once the NPC's line has gone.
         failed.fails = (failed.fails || 0) + 1;
-        const hint = questHint(failed.id, this.storyPlaces, failed.fails);
+        const hint = questHint(failed.id, this.storyPlaces, failed.fails, failed);
         if (hint) setTimeout(() => { if (!this.activeQuest) this.onSubtitle?.('表哥阿明（訊息）', hint, 5); }, 4300);
         this.activeQuest = null;
       }
@@ -1644,9 +1751,20 @@ export class TaiwanSandboxSystem {
     this.speakVoice('讚啦！任務完成了！');
     quest.completed = true;
     this.activeQuest = null;
-    if (quest.id === 'strong_race' || quest.id === 'xiaomei_betelnut') {
+    if (quest.id === 'xiaomei_betelnut' && quest.arcRun) {
+      // A step of her own story, not one of the small runs.
+      quest.arcStep = (quest.arcStep || 0) + 1;
+      this.onXiaomeiArc?.(quest.arcStep);
+      this.applyRematch(quest);
+    } else if (quest.id === 'strong_race' || quest.id === 'xiaomei_betelnut') {
       quest.rematchRound = (quest.rematchRound || 0) + 1;
       this.applyRematch(quest);
+    }
+    // Winning the street race is what opens Xiaomei's story at her stand.
+    const mei = this.quests.find(q => q.id === 'xiaomei_betelnut');
+    if (quest.id === 'strong_race' && mei?.rematchRound && !mei.arcRun && !(mei.arcStep > 0)) {
+      this.applyRematch(mei);
+      this.onXiaomeiArc?.(0);
     }
   }
 

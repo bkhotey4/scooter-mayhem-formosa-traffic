@@ -4,8 +4,8 @@ const SAVE_KEY = 'formosa.career';
 
 export const LEVELS = [
   { level: 1, xp: 0, title: '菜鳥外送猴', unlocks: [] },
-  { level: 2, xp: 300, title: '巷弄新手', unlocks: [['vehicle', 'haomai'], ['outfit', 'hypebeast']] },
-  { level: 3, xp: 900, title: '鑽縫小將', unlocks: [['vehicle', 'many'], ['outfit', 'taiwan_uncle']] },
+  { level: 2, xp: 300, title: '巷弄新手', unlocks: [['outfit', 'hypebeast']] },
+  { level: 3, xp: 900, title: '鑽縫小將', unlocks: [['outfit', 'taiwan_uncle']] },
   { level: 4, xp: 1800, title: '西門快遞員', unlocks: [['outfit', 'tech_engineer']] },
   { level: 5, xp: 3000, title: '外送平台紅人', unlocks: [['vehicle', 'vespa']] },
   { level: 6, xp: 4500, title: '北宜過彎王', unlocks: [['outfit', 'temple_rider']] },
@@ -24,7 +24,12 @@ export const XP = {
 };
 
 // Starting gear everyone owns; everything else in these categories is level-gated.
-const STARTER = { vehicle: 'cygnus', outfit: 'courier' };
+// The first entry of each list is what a new save rides and wears. The line-up is
+// wide on purpose: three scooters and three heavy bikes to choose from on day one.
+const STARTER = {
+  vehicle: ['cygnus', 'haomai', 'many', 'bike_naked', 'bike_sport', 'bike_cruiser'],
+  outfit: ['courier']
+};
 const GATED = ['vehicle', 'outfit'];
 
 export function levelFor(xp) {
@@ -34,7 +39,7 @@ export function levelFor(xp) {
 }
 
 export function unlockLevel(category, id) {
-  if (STARTER[category] === id) return 1;
+  if (STARTER[category]?.includes(id)) return 1;
   const l = LEVELS.find(lv => lv.unlocks.some(([c, i]) => c === category && i === id));
   return l ? l.level : null; // null = not level-gated
 }
@@ -94,7 +99,7 @@ export class Career {
       const want = eq[cat];
       const item = want && shop.items[cat]?.find(i => i.id === want);
       if (item?.owned) shop.equipped[cat] = want;
-      else if (GATED.includes(cat) && !this.isUnlocked(cat, shop.equipped[cat])) shop.equipped[cat] = STARTER[cat];
+      else if (GATED.includes(cat) && !this.isUnlocked(cat, shop.equipped[cat])) shop.equipped[cat] = STARTER[cat][0];
     }
   }
 
