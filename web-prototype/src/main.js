@@ -51,6 +51,7 @@ import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
 import { OuterTraffic } from './traffic/OuterTraffic.js';
 import { SolidBodies, VEHICLE_LISTS } from './physics/SolidBodies.js';
 import { nearbyVehicles, signalsForRider } from './audio/Ambience.js';
+import { drivenEngineId } from './audio/SoundManager.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
 
@@ -3079,6 +3080,7 @@ class GameApp {
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
       nearby: this.audioNearby || [],
       hour: this.timeWeather?.hour,
+      engineId: drivenEngineId(this.taiwanSandbox?.drivenVehicleType),
       signals: this.cityData?.signalStops
         ? signalsForRider(this.cityData.signalStops, this.controller.position, this.controller.heading,
           stop => signalPhase(stop, this.city.signalTime))
