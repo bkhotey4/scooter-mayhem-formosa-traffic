@@ -1452,14 +1452,17 @@ export class TrafficSystem {
     let sanchongMesh = this.scene.getObjectByName('sanchongFloodwayBridgeMarket');
     if (!sanchongMesh && this.factory.createSanchongFloodwayBridgeMarket) {
       sanchongMesh = this.factory.createSanchongFloodwayBridgeMarket();
-      sanchongMesh.position.set(-310, 0, -120);
+      sanchongMesh.position.set(-324, 0, -120);
+      sanchongMesh.rotation.y = Math.PI / 2;
       this.scene.add(sanchongMesh);
     }
     if (sanchongMesh) {
       this.sanchongMarkets.push({
         id: 'sanchong_0',
         mesh: sanchongMesh,
-        pos: sanchongMesh.position,
+        // The bonus is still earned on the road at the landmark point; the market stands beside it.
+        pos: new THREE.Vector3(-310, 0, -120),
+        clearHalf: [0, 0],
         bike: sanchongMesh.userData?.vintageBike,
         cooldown: 0
       });
