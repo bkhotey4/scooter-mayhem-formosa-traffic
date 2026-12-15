@@ -5563,3 +5563,16 @@ test('small talk moves on with the story and customer notes match the food', asy
   assert.ok(QUIRKY_CUSTOMER_NOTES.includes(customerNote('eggs', () => 0.9)));
   assert.ok(QUIRKY_CUSTOMER_NOTES.includes(customerNote(undefined, () => 0.1)));
 });
+
+test('continuity: lines written before acts 2 and 3 agree with them', async () => {
+  const { STORY_CALLS, reactionFor, RIVAL_LINES, MING_REACTIONS } = await import('../src/game/StoryScript.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const p = storyPlaces('TAICHUNG');
+  const ending = JSON.stringify(STORY_CALLS.ch6_legend(p));
+  assert.doesNotMatch(ending, /下次跑外環，我們車隊跟你一起跑/, 'the crew already cheered on this lap');
+  assert.match(JSON.stringify(STORY_CALLS.ch5_ring(p)), /阿豹/);
+  assert.equal(reactionFor('fail', { reason: RIVAL_LINES.lost, allied: true }), 'rival_lost_allied');
+  assert.equal(reactionFor('fail', { reason: RIVAL_LINES.lost }), 'rival_lost');
+  assert.equal(reactionFor('fail', { reason: 'x', allied: true }), 'cargo_fail');
+  assert.ok(MING_REACTIONS(p).rival_lost_allied);
+});
