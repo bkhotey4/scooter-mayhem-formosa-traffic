@@ -28,9 +28,10 @@ import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
 import { StreetChatter } from './game/StreetChatter.js';
-import { STATION, StationGate, buildStation, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
+import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
+import { TrainRide, rideCaption } from './game/TrainRide.js';
 import { ObservationDeck, DECK_FOG_DENSITY, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
@@ -611,7 +612,7 @@ class GameApp {
 
   // Landmark lift: the ride freezes and the camera goes up to the viewing deck.
   openDeck() {
-    if (this.deck.active || !this.running || this.paused || this.stationOpen) return;
+    if (this.deck.active || !this.running || this.paused || this.stationOpen || this.trainRide?.active) return;
     this.deck.start(this.countySystem?.currentCounty?.id);
     this.controller.keys = {};
     this.controller.speed = 0;
@@ -682,10 +683,20 @@ class GameApp {
     });
     document.body.append(modal);
     this.stationModal = modal;
+
+    this.trainRide = new TrainRide();
+    const ride = document.createElement('div');
+    ride.id = 'train-ride';
+    ride.className = 'hidden';
+    ride.setAttribute('role', 'status');
+    ride.innerHTML = `<div class="train-ride-window"><div class="train-ride-hills"></div><div class="train-ride-poles"></div></div>
+      <div class="train-ride-route"></div><div class="train-ride-next"></div>`;
+    document.body.append(ride);
+    this.trainRideEl = ride;
   }
 
   openStationDialog() {
-    if (!this.stationModal || this.stationOpen || !this.running || this.paused) return;
+    if (!this.stationModal || this.stationOpen || this.trainRide?.active || !this.running || this.paused) return;
     this.sound?.playStationChime?.();
     const here = this.countySystem?.currentCounty?.id;
     this.stationModal.querySelectorAll('.station-dest').forEach(b => {
@@ -710,9 +721,32 @@ class GameApp {
 
   rideTrainTo(cid) {
     if (!COUNTIES[cid] || cid === this.countySystem?.currentCounty?.id) return;
-    this.triggerScreenFlash();
-    this.chooseCounty(cid);
-    this.showOuterToast(`🚉 抵達${countyPlaces(cid).city}車站 · 歡迎來到${COUNTIES[cid].name}`);
+    const from = this.countySystem?.currentCounty?.id;
+    if (!this.trainRide.start(cid)) return;
+    this.controller.keys = {};
+    this.controller.speed = 0;
+    this.sound?.updateEngine(0, false);
+    this.sound?.playStationChime?.();
+    const el = this.trainRideEl;
+    el.querySelector('.train-ride-route').textContent = rideCaption(stationName(countyPlaces(from).city), stationName(countyPlaces(cid).city));
+    el.querySelector('.train-ride-next').textContent = `下一站　${COUNTIES[cid].name}`;
+    el.style.opacity = '0';
+    el.classList.remove('hidden');
+  }
+
+  // Runs every frame, also while the game itself is held still by the ride.
+  updateTrainRide(dt) {
+    const ride = this.trainRide;
+    if (!ride?.active || this.paused) return;
+    const { swap, done } = ride.update(dt);
+    if (swap) this.chooseCounty(swap);
+    this.trainRideEl.style.opacity = String(ride.cover);
+    if (done) {
+      this.trainRideEl.classList.add('hidden');
+      this.controller.keys = {};
+      const cid = ride.to;
+      this.showOuterToast(`🚉 抵達${countyPlaces(cid).city}車站 · 歡迎來到${COUNTIES[cid].name}`);
+    }
   }
 
   // Where the player is, for the pause menu: region, district, road and a one-line intro.
@@ -3059,7 +3093,7 @@ class GameApp {
       dt *= 0.35;
     }
     this.lastFrameTime = now;
-    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.deck?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.trainRide?.active && !this.deck?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
     this.updateAudioListener(dt, active);
     // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
     const menuUp = this.running && !active;
@@ -3233,6 +3267,7 @@ class GameApp {
     }
 
     this.updateDeckView(dt);
+    this.updateTrainRide(dt);
     // Pick up objects spawned after load (remote riders, events) every ~2 s.
     if (this.culler) {
       this.cullerCollectTimer = (this.cullerCollectTimer || 0) - dt;

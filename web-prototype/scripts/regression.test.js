@@ -5539,3 +5539,35 @@ test('the lift tiles are off the roads and need a full stop', () => {
   for (let i = 0; i < 30; i++) if (gate.update(0.1, LIFT_ZONE, 0)) opened++;
   assert.equal(opened, 1);
 });
+
+// --- Train ride between counties ---
+test('the train ride swaps county exactly once, only while the screen is covered', async () => {
+  const { TrainRide, TRAIN_RIDE, TRAIN_RIDE_SECONDS, rideCaption } = await import('../src/game/TrainRide.js');
+  const ride = new TrainRide();
+  assert.equal(ride.update(1).done, false, 'an idle ride does nothing');
+  assert.equal(ride.start('HUALIEN'), true);
+  assert.equal(ride.start('TAINAN'), false, 'a second ticket cannot interrupt the ride');
+  const swaps = [];
+  let frames = 0;
+  let finished = false;
+  while (!finished && frames < 400) {
+    const { swap, done } = ride.update(1 / 30);
+    if (swap) { swaps.push(swap); assert.equal(ride.cover, 1, 'the county changes behind a closed curtain'); }
+    assert.ok(ride.cover >= 0 && ride.cover <= 1);
+    finished = done;
+    frames++;
+  }
+  assert.deepEqual(swaps, ['HUALIEN']);
+  assert.ok(finished && !ride.active && ride.cover === 0);
+  assert.ok(Math.abs(frames / 30 - TRAIN_RIDE_SECONDS) < 0.1);
+  assert.ok(TRAIN_RIDE_SECONDS <= 3.5, 'the ride must stay short');
+  assert.ok(TRAIN_RIDE.travel > 1.5);
+
+  // One huge frame (a background tab) still swaps and ends cleanly.
+  const slow = new TrainRide();
+  slow.start('YILAN');
+  const once = slow.update(30);
+  assert.equal(once.swap, 'YILAN');
+  assert.equal(once.done, true);
+  assert.equal(rideCaption('台北車站', '花蓮車站'), '台北車站 → 花蓮車站');
+});
