@@ -201,6 +201,12 @@ export class TrafficSystem {
       if (!lane) return;
       e.rail = { lane, s: lane.len * (0.15 + ((i * 37 + k * 11) % 70) / 100), side, minWidth, speed: 0, length: 2 };
       rails.push(e.rail);
+      // Stand on the lane straight away: they are spawned in a pile at the start,
+      // and the start screen draws the street before the first update.
+      const pos = e.pos || e.mesh.position;
+      const heading = this.rideAlong(e, pos, 0);
+      e.mesh.position.copy(pos);
+      e.mesh.rotation.y = heading;
     }));
     return rails;
   }
@@ -1109,8 +1115,9 @@ export class TrafficSystem {
     });
 
     // 43. Retro Night Market Pinball Machine Stall (夜市打彈珠遊戲攤)
+    // At the east edge of the 8 m alley (x = 32), facing it, clear of the lane.
     const pbConfigs = [
-      { x: 32, z: 80, rotY: 0 }
+      { x: 36.6, z: 80, rotY: -Math.PI / 2 }
     ];
     pbConfigs.forEach((cfg, idx) => {
       const pb = this.factory.createPinballStall();
@@ -1615,13 +1622,14 @@ export class TrafficSystem {
     // 70. 24-Hour Neon Claw Machine Arcade (24H 無人夾娃娃機旗艦店)
     if (this.factory.createClawMachineArcade) {
       const arcade = this.factory.createClawMachineArcade();
-      arcade.position.set(75, 0, -140);
-      arcade.rotation.y = Math.PI;
+      // On the east side of the x = 65 street, facing the road like its neighbours.
+      arcade.position.set(kerbsideX(65), 0, -140);
+      arcade.rotation.y = -Math.PI / 2;
       this.scene.add(arcade);
       this.clawArcades.push({
         id: 'claw_0',
         mesh: arcade,
-        pos: arcade.position,
+        pos: passingPoint({ x: 65, z: -140 }),
         machines: arcade.userData?.machines || [],
         cooldown: 0
       });

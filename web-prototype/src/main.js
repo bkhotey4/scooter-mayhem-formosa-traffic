@@ -705,6 +705,7 @@ class GameApp {
     this.shopRoom.visible = true;
     this.controller.keys = {};
     this.sound?.playConvenienceDoorbell?.();
+    this.sound?.startShopRoom?.();
     const rider = this.taiwanSandbox?.footRider;
     this.shopRiderWasVisible = rider?.visible;
     if (rider) rider.visible = false;
@@ -735,6 +736,7 @@ class GameApp {
     if (rider && this.shopRiderWasVisible !== undefined) rider.visible = this.shopRiderWasVisible;
     this.controller.keys = {};
     document.body.classList.remove('indoor-view');
+    this.sound?.stopShopRoom?.();
     this.sound?.playConvenienceDoorbell?.();
     this.cameraHeading = this.controller.heading;
     this.updateCamera(1);
