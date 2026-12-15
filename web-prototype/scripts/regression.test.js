@@ -5598,6 +5598,29 @@ test('small talk moves on with the story and customer notes match the food', asy
   assert.ok(QUIRKY_CUSTOMER_NOTES.includes(customerNote(undefined, () => 0.1)));
 });
 
+test('colour grade follows the sky: warm at golden hour, cool at night, flat in a storm', async () => {
+  const { PostFX } = await import('../src/game/PostFX.js');
+  const { clearPalette, weatherPalette } = await import('../src/game/SkyAtmosphere.js');
+  const gradeFor = sky => {
+    const uniforms = { contrast: { value: 0 }, saturation: { value: 0 }, lift: { value: new THREE.Vector3() }, vignette: { value: 0 } };
+    PostFX.prototype.setGradeFromSky.call({ grade: { uniforms } }, sky);
+    return uniforms;
+  };
+  const noon = gradeFor(clearPalette(12.5));
+  const golden = gradeFor(clearPalette(17.55));
+  const night = gradeFor(clearPalette(23));
+  const storm = gradeFor(weatherPalette('STORM', 14.5));
+  assert.ok(golden.lift.value.x > noon.lift.value.x && golden.lift.value.z < noon.lift.value.z, 'golden hour leans warm');
+  assert.ok(night.lift.value.z > noon.lift.value.z && night.lift.value.x < noon.lift.value.x, 'night leans cool');
+  assert.ok(night.contrast.value > noon.contrast.value, 'night has deeper contrast');
+  assert.ok(storm.saturation.value < noon.saturation.value - 0.1, 'storm is washed out');
+  for (const g of [noon, golden, night, storm]) {
+    assert.ok(g.contrast.value > 0.95 && g.contrast.value < 1.2 && g.saturation.value > 0.85 && g.saturation.value < 1.25, 'grade stays subtle');
+  }
+  // Without a grade pass (post-processing off) the call is a no-op.
+  PostFX.prototype.setGradeFromSky.call({ grade: null }, clearPalette(12));
+});
+
 test('continuity: lines written before acts 2 and 3 agree with them', async () => {
   const { STORY_CALLS, reactionFor, RIVAL_LINES, MING_REACTIONS } = await import('../src/game/StoryScript.js');
   const { storyPlaces } = await import('../src/game/CountyPlaces.js');
@@ -5764,6 +5787,54 @@ test('the train ride swaps county exactly once, only while the screen is covered
   assert.equal(once.swap, 'YILAN');
   assert.equal(once.done, true);
   assert.equal(rideCaption('台北車站', '花蓮車站'), '台北車站 → 花蓮車站');
+});
+
+test('store clerks: county names, story and weather greetings, thanks and the empty-wallet line', async () => {
+  const { STORE_TALK, storeTalk, storeGreeting } = await import('../src/game/StoryScript.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+  const all = { raceDone: true, convoyDone: true, leopardDone: true, rain: true, night: true };
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(id);
+    const text = JSON.stringify(Object.keys(STORE_TALK).flatMap(s => [storeTalk(s, p), storeTalk(s, p, { shopOpen: true })]));
+    assert.doesNotMatch(text, /西門町|萬華|永和|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+  }
+  const p = storyPlaces('KAOHSIUNG');
+  for (const s of Object.keys(STORE_TALK)) {
+    const t = storeTalk(s, p);
+    assert.ok(t.greetings.length >= 2 && t.thanks.length >= 2 && t.broke && t.clerk, s);
+    for (const line of [...t.thanks, t.broke]) assert.ok(line.length <= 34, line);
+  }
+  // News first about half the time, the newest news wins, else a regular line.
+  const seven = storeTalk('seven_eleven', p);
+  assert.ok(seven.greetings.includes(storeGreeting('seven_eleven', p, all, () => 0.9)));
+  assert.ok([...seven.leopardDone, ...seven.rain].includes(storeGreeting('seven_eleven', p, all, () => 0.1)));
+  assert.ok(seven.greetings.includes(storeGreeting('seven_eleven', p, {}, () => 0.1)), 'no news, no weather: a regular line');
+  assert.ok(seven.shopOpen.includes(storeGreeting('seven_eleven', p, { ...all, shopOpen: true, rain: false, night: false }, () => 0)));
+  assert.equal(storeGreeting('nope', p), null);
+
+  // In the world: the stores carry the county's names, and Xiaomei's stand becomes her shop.
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, { totalEarnings: 0 });
+  sb.showActionToast = () => {}; sb.speakVoice = () => {};
+  sb.setStoryPlaces(p);
+  const stand = sb.stores.find(s => s.id === 'betelnut_stand');
+  assert.equal(sb.stores.find(s => s.id === 'seven_eleven').name, `7-11 ${p.town}門市`);
+  assert.match(stand.name, /檳榔/);
+  const said = [];
+  sb.onSubtitle = (who, text) => said.push([who, text]);
+  sb.buyStoreItem('nitro', 50, 'frozen_water', sb.stores[0]);
+  assert.deepEqual(said.pop(), ['超商店員小安', seven.broke]);
+  sb.gameMode.totalEarnings = 500;
+  sb.buyStoreItem('tip_boost', 30, 'power_bank', sb.stores[0]);
+  assert.equal(said.at(-1)[0], '超商店員小安');
+  assert.ok(seven.thanks.includes(said.at(-1)[1]));
+  const mei = sb.quests.find(q => q.id === 'xiaomei_betelnut');
+  mei.completed = true; mei.rematchRound = 1; mei.arcStep = 3;
+  sb.applyRematch(mei);
+  assert.match(stand.name, /小美的店/);
+  assert.equal(sb.storeFlags().shopOpen, true);
+  sb.resetQuests();
+  assert.match(stand.name, /檳榔/);
 });
 
 // --- Found shrines on the area map ---

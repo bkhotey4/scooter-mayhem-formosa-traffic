@@ -15,6 +15,7 @@ import { AchievementManager } from './game/AchievementManager.js';
 import { TimeWeatherSystem } from './game/TimeWeatherSystem.js';
 import { ArtDirection } from './game/ArtDirection.js';
 import { NightLights } from './game/NightLights.js';
+import { WetRoad } from './game/WetRoad.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -1227,6 +1228,7 @@ class GameApp {
       if (line) this.tutorial?.say(line.who, line.text, 3.5);
     };
     this.story.weather = () => this.timeWeather?.currentMode;
+    this.taiwanSandbox.weatherMode = () => this.timeWeather?.currentMode;
 
     // Apply initial equipped visual upgrades & character outfit styling
     if (this.shop) {
@@ -3166,6 +3168,11 @@ class GameApp {
     if (this.running && document.body.classList.contains('touch-enabled')) this.updateTouchInteract();
     this.artDirection.update(dt, this.controller.position);
     this.timeWeather?.updateSky(dt, this.camera, this.artDirection);
+    if (this.timeWeather) this.postFx?.setGradeFromSky(this.timeWeather.sky);
+    if (this.timeWeather) {
+      this.wetRoad ||= new WetRoad(this.scene);
+      this.wetRoad.update(dt, !!this.timeWeather.currentMode?.rain);
+    }
     if (this.timeWeather && this.scooter) {
       this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads);
       this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running, this.traffic);
