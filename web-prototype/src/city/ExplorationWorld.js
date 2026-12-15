@@ -319,7 +319,9 @@ export function expandWorld(scene, factory, colliders) {
     landmarkSigns.set(p.id, { material: label.material, name: p.name });
     const reverseLabel = label.clone(); reverseLabel.position.z = -0.081; reverseLabel.rotation.y = Math.PI; marker.add(reverseLabel);
     marker.position.set(p.x, 0, p.z); scene.add(marker);
-    colliders.push({ minX: p.x - 0.3, maxX: p.x + 0.3, minZ: p.z - 0.3, maxZ: p.z + 0.3, type: 'box' });
+    // No collider: these thin posts stand on the stamp point itself, often the middle of a road
+    // (65,230 is on the centre line of an avenue the delivery route follows). A solid post there
+    // stopped riders dead; you collect the stamp by riding past, so it must be ridable.
   }
 
   // North & South Boundary Walls (expanded to 740m width at Z = ±598)
