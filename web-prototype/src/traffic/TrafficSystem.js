@@ -143,8 +143,9 @@ export class TrafficSystem {
   // Real-street districts (city/real/RealDistrict.js) have none of the hand-placed
   // events of the original avenue: nothing is spawned, and the checks tied to
   // its fixed junctions and stations are switched off.
-  useRealStreets() {
+  useRealStreets({ offCarriageway = null } = {}) {
     this.realStreets = true;
+    this.offCarriageway = offCarriageway;
     this.intersectionCheckers = [];
     this.airPitstopPos = null;
     this.sobrietyStationPos = null;
@@ -163,6 +164,27 @@ export class TrafficSystem {
 
   // Populate street with parked cars & dynamic hazards
   spawnTrafficGrid(streetSegments = []) {
+    this.spawnSegmentEvents(streetSegments);
+    this.spawnAvenueEvents();
+  }
+
+  // Street events for a real-street district: the same per-segment spawning,
+  // one event per record, then turned to `face` where the record gives it
+  // (the old city only ever faced things east or west).
+  spawnRealEvents(segments = []) {
+    const lists = Object.values(this).filter(Array.isArray);
+    for (const seg of segments) {
+      const before = lists.map(l => l.length);
+      this.spawnSegmentEvents([seg]);
+      if (seg.face === undefined) continue;
+      lists.forEach((l, i) => {
+        for (let k = before[i]; k < l.length; k++) if (l[k]?.mesh?.isObject3D) l[k].mesh.rotation.y = seg.face;
+      });
+    }
+  }
+
+  // The events described by street-segment records (positions come from the records).
+  spawnSegmentEvents(streetSegments = []) {
     streetSegments.forEach(seg => {
       // 1. Double-Parked Alphard / Van with dynamic opening doors
       if (seg.hasAlphard) {
@@ -658,7 +680,10 @@ export class TrafficSystem {
         });
       }
     });
+  }
 
+  // Events hand-placed on the original city's avenue.
+  spawnAvenueEvents() {
     // 18. Commuter Scooter Swarm (台北橋機車瀑布通勤大潮)
     for (let c = 0; c < 5; c++) {
       const commuter = this.factory.createPlayerScooter({ lights: false });
@@ -1962,7 +1987,7 @@ export class TrafficSystem {
       const dist = s.pos.distanceTo(playerPos);
       if (dist < 12) {
         // Snitch takes photo if player is riding on sidewalk!
-        const isOnSidewalk = Math.abs(playerPos.x) > 6.8;
+        const isOnSidewalk = this.offCarriageway ? this.offCarriageway(playerPos.x, playerPos.z) : Math.abs(playerPos.x) > 6.8;
         if (isOnSidewalk && !s.triggered && playerSpeed > 10) {
           s.triggered = true;
           if (s.flashBulb) {
@@ -3119,7 +3144,7 @@ export class TrafficSystem {
               this.sound?.speak('哇哈哈！照不到大牌啦！');
             } else {
               if (this.onScreenFlash) this.onScreenFlash();
-              if (this.onFineEvent) this.onFineEvent('【科技執法：未依兩段式左轉】 - 扣除小費 $300！', 300);
+              if (this.onFineEvent) this.onFineEvent('【科技執法：未依兩段式左轉】', 300);
               this.addWantedHeat(1);
               this.sound?.playCrash();
               this.sound?.speak('逼逼！未兩段式左轉！開單！');
@@ -4554,6 +4579,32 @@ export class TrafficSystem {
       if (sig.state !== 'RED' || sig.timer <= 5) continue;
       const ahead = (sig.interZ - player.position.z) * Math.sign(fwd) - 5.5;
       if (ahead > 0 && ahead < range && (!best || ahead < best.dist)) best = { dist: ahead, seconds: Math.ceil(sig.timer) };
+    }
+    return best;
+  }
+
+  // A checkpoint or crossing pedestrian the rider is about to reach too fast:
+  // { kind: 'checkpoint' | 'crosswalk', dist } or null. Only reports while the
+  // rider's speed would actually earn the fine, so the cue appears when it matters.
+  ruleAhead(player, range = 45) {
+    const kmh = player.getSpeedKmH();
+    const fx = Math.sin(player.heading);
+    const fz = Math.cos(player.heading);
+    const ahead = (pos, maxSide) => {
+      const dx = pos.x - player.position.x;
+      const dz = pos.z - player.position.z;
+      const along = dx * fx + dz * fz;
+      const side = Math.abs(dx * fz - dz * fx);
+      return along > 2 && along < range && side < maxSide ? along : null;
+    };
+    let best = null;
+    const offer = (kind, dist) => { if (dist !== null && (!best || dist < best.dist)) best = { kind, dist }; };
+    if (kmh > 22) {
+      for (const cp of this.policeCheckpoints) if (!cp.checked) offer('checkpoint', ahead(cp.pos, 8));
+      if (this.sobrietyStationPos && !this.sobrietyStationChecked) offer('checkpoint', ahead(this.sobrietyStationPos, 8));
+    }
+    if (kmh > 18) {
+      for (const p of this.pedestrians) if (Math.abs(p.pos.x) < 5.4) offer('crosswalk', ahead(p.pos, 4) !== null && ahead(p.pos, 4) < 28 ? ahead(p.pos, 4) : null);
     }
     return best;
   }

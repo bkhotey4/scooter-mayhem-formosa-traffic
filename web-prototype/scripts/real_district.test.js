@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
   drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
-  groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES
+  groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES,
+  placeStreetEvents, eventSegment, STREET_EVENTS
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
+import { laneBlocks } from '../src/traffic/RealTraffic.js';
 import { buildDistrict, clipLine, simplify, simplifyRing, overpassQuery, DISTRICT } from './osm/build_district.mjs';
 
 // The committed district file: the game loads exactly this, with no map service at runtime.
@@ -251,4 +253,64 @@ test('police: riding against a one-way street is noticed only at speed and on th
   assert.equal(ridingWrongWay({ ...east, oneway: false }, facing(-1, 0), 30), false, 'two-way street');
   assert.equal(ridingWrongWay({ ...east, dist: 9 }, facing(-1, 0), 30), false, 'on the pavement beside it');
   assert.equal(ridingWrongWay(null, 0, 30), false);
+});
+
+// ---- street events on real roads ----------------------------------------------
+
+function districtMasks() {
+  const grid = new Grid(map.bounds, 1, map.margin);
+  const roads = rasterRoads(map.ground, grid, 0.4);
+  const ids = rasterPolygons(map.buildings.map(b => b.pts), grid, true);
+  return { isRoad: (x, z) => !!grid.at(roads, x, z), isBuilding: (x, z) => !!grid.at(ids, x, z) };
+}
+
+test('street events: every kind is placed, spaced out, and where it belongs', () => {
+  const { isRoad, isBuilding } = districtMasks();
+  const avoid = [{ x: -211, z: 12 }];
+  const events = placeStreetEvents(map.ground, { isRoad, isBuilding, avoid, bounds: map.bounds });
+  assert.deepEqual(events, placeStreetEvents(map.ground, { isRoad, isBuilding, avoid, bounds: map.bounds }), 'same layout every time');
+  for (const spec of STREET_EVENTS) {
+    const mine = events.filter(e => e.type === spec.type);
+    assert.ok(mine.length >= Math.ceil(spec.count / 2), `${spec.type}: only ${mine.length} of ${spec.count}`);
+    for (const e of mine) {
+      assert.equal(isBuilding(e.x, e.z), false, `${spec.type} inside a building`);
+      assert.equal(isRoad(e.x, e.z), spec.where !== 'pavement', `${spec.type} at ${e.x},${e.z} is on the wrong side of the kerb`);
+      assert.ok(Math.hypot(e.x - avoid[0].x, e.z - avoid[0].z) >= 12, 'clear of the start');
+      assert.ok(eventSegment(e), `${spec.type} has a segment record`);
+    }
+  }
+  for (const a of events) for (const b of events) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 18);
+  assert.ok(events.length > 90 && events.length < 140, `${events.length} events`);
+});
+
+test('street events: parked vehicles face with the traffic on their side of the road', () => {
+  const { isRoad, isBuilding } = districtMasks();
+  const index = new RoadIndex(map.ground);
+  const events = placeStreetEvents(map.ground, { isRoad, isBuilding, bounds: map.bounds });
+  let checked = 0;
+  for (const e of events.filter(v => ['alphard', 'taxi', 'truck'].includes(v.type))) {
+    const near = index.nearest(e.x, e.z, 20);
+    // Beside a junction the closest centre line can be the other street's: skip those.
+    if (Math.abs(near.dist - (near.road.w / 2 - 1.4)) > 0.3) continue;
+    checked++;
+    const fx = Math.sin(e.rot), fz = Math.cos(e.rot);
+    // near.side > 0 means right of the road's own direction: traffic there runs with it.
+    const along = (near.dx * fx + near.dz * fz) * (near.road.oneway ? 1 : Math.sign(near.side));
+    assert.ok(along > 0.9, `${e.type} at ${e.x},${e.z} faces against the traffic`);
+    assert.ok(e.solid.hx >= 0.9 && e.solid.hz >= 0.9);
+  }
+  assert.ok(checked >= 12, `only ${checked} checked`);
+});
+
+test('street events: traffic pulls out round a double-parked van and not for one across the road', () => {
+  const road = prepare({ ...data, roads: [{ name: 'T', kind: 'secondary', w: 11, pts: [0, 0, 200, 0] }], buildings: [] }).ground[0];
+  const [fwd, back] = drivingLanes([road]);
+  // Right of travel heading +x is +z. A van against the right-hand kerb at x = 80.
+  const van = { x: 80, z: 4, r: 1.1 };
+  const blocks = laneBlocks(fwd, [van]);
+  assert.equal(blocks.length, 1);
+  assert.ok(Math.abs(blocks[0].s - 80) < 0.1);
+  assert.ok(Math.abs(blocks[0].edge - (4 - 1.1 - 0.5)) < 0.01);
+  assert.equal(laneBlocks(back, [van]).length, 0, 'the oncoming lane ignores it');
+  assert.equal(laneBlocks(fwd, [{ x: 80, z: 30, r: 1.1 }]).length, 0, 'nothing for an obstacle off the road');
 });

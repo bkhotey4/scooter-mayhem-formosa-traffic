@@ -217,3 +217,46 @@ test('Audio pass 13: the soundtrack alternates between two tunes', async () => {
   }
   assert.ok(played.bass > 1000 && played.keys > 500 && played.lead > 200);
 });
+
+test('Audio pass 14: engine off on foot, start and stop sounds, car engines when driving one', async () => {
+  const { SoundManager, rideTransition, drivenEngineId, engineProfile, engineState, ENGINE_PROFILES } = await import('../src/audio/SoundManager.js');
+  assert.equal(rideTransition(undefined, true), null, 'no sound on the first frame');
+  assert.equal(rideTransition(true, false), 'mount');
+  assert.equal(rideTransition(false, true), 'dismount');
+  assert.equal(rideTransition(false, false), null);
+  assert.equal(drivenEngineId('scooter'), null);
+  assert.equal(drivenEngineId(undefined), null);
+  assert.equal(engineProfile(drivenEngineId('taxi')), ENGINE_PROFILES.car);
+  assert.equal(engineProfile(drivenEngineId('van')), ENGINE_PROFILES.car);
+  assert.equal(engineProfile(drivenEngineId('truck')), ENGINE_PROFILES.truck);
+  assert.ok(engineState(ENGINE_PROFILES.truck, 0).freq < engineState(ENGINE_PROFILES.car, 0).freq);
+  assert.ok(ENGINE_PROFILES.car.depth < ENGINE_PROFILES.cygnus.depth, 'a car engine is smoother than a single');
+
+  const calls = [];
+  const s = new SoundManager();
+  s.ctx = { currentTime: 5 };
+  s.playMount = id => calls.push(['mount', id]);
+  s.playDismount = id => calls.push(['dismount', id]);
+  s.lastVehicleType = 'wolf125';
+  s.updateRideState(true, null);            // game starts on foot (prologue): silent, engine off
+  assert.equal(s.engineOff, true);
+  s.updateRideState(false, null);           // get on the scooter
+  assert.equal(s.engineOff, false);
+  assert.ok(s.engineStartAt > 5, 'idle waits for the starter');
+  s.updateRideState(false, null);
+  s.updateRideState(true, null);            // get off
+  s.updateRideState(false, 'car_taxi');     // take a taxi
+  assert.equal(s.engineOverride, 'car_taxi');
+  s.updateRideState(true, 'car_taxi', false); // paused: state tracked, no sound
+  assert.deepEqual(calls, [['mount', 'wolf125'], ['dismount', 'wolf125'], ['mount', 'car_taxi']]);
+
+  // With the engine off updateEngine silences the engine instead of idling.
+  const set = [];
+  const param = name => ({ setTargetAtTime: v => set.push([name, v]) });
+  const e = new SoundManager();
+  e.initialized = true; e.muted = false; e.ctx = { currentTime: 1 };
+  e.engineGain = { gain: param('engine') }; e.noiseGain = { gain: param('noise') }; e.whineGain = { gain: param('whine') };
+  e.engineOff = true;
+  e.updateEngine(0, false, false, false, 'cygnus');
+  assert.deepEqual(set, [['engine', 0], ['noise', 0], ['whine', 0]]);
+});

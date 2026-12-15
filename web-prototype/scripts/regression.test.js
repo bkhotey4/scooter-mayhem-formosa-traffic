@@ -5577,6 +5577,33 @@ test('continuity: lines written before acts 2 and 3 agree with them', async () =
   assert.ok(MING_REACTIONS(p).rival_lost_allied);
 });
 
+test('checkpoint and crosswalk cues appear only when the rider is about to be fined', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), null, null);
+  traffic.sobrietyStationPos = null;
+  traffic.policeCheckpoints.push({ pos: new THREE.Vector3(2, 0, 30), checked: false });
+  const c = controller();
+  c.position.set(0, 0, 0);
+  c.heading = 0;
+  c.speed = 12; // 43 km/h
+  assert.deepEqual(traffic.ruleAhead(c)?.kind, 'checkpoint');
+  c.speed = 5; // 18 km/h: slow enough to pass
+  assert.equal(traffic.ruleAhead(c), null);
+  c.speed = 12;
+  c.heading = Math.PI; // riding away
+  assert.equal(traffic.ruleAhead(c), null);
+  c.heading = 0;
+  traffic.policeCheckpoints[0].checked = true;
+  assert.equal(traffic.ruleAhead(c), null, 'already dealt with');
+
+  traffic.pedestrians.push({ pos: new THREE.Vector3(1, 0, 15), mesh: new THREE.Group() });
+  assert.equal(traffic.ruleAhead(c)?.kind, 'crosswalk');
+  traffic.pedestrians[0].pos.x = 7; // back on the pavement
+  assert.equal(traffic.ruleAhead(c), null);
+  traffic.pedestrians[0].pos.set(1, 0, 40); // too far to matter yet
+  assert.equal(traffic.ruleAhead(c), null);
+});
+
 test('Ming remarks on the shift report and the start button says where the story stands', async () => {
   const { shiftRemark, SHIFT_REMARKS, startBlurb } = await import('../src/game/StoryScript.js');
   const base = { orders: 4, knocked: 0, fails: 0, avgStars: 3, earnings: 1000, bestChain: 2 };
@@ -5671,4 +5698,36 @@ test("Xiaomei's own story: three runs open after the race, then she owns a drink
   assert.equal(mei2.arcStep, 0);
   assert.equal(mei2.npcName, '檳榔西施小美');
   assert.equal(mei2.targetPos.z, -110);
+});
+
+// --- Train ride between counties ---
+test('the train ride swaps county exactly once, only while the screen is covered', async () => {
+  const { TrainRide, TRAIN_RIDE, TRAIN_RIDE_SECONDS, rideCaption } = await import('../src/game/TrainRide.js');
+  const ride = new TrainRide();
+  assert.equal(ride.update(1).done, false, 'an idle ride does nothing');
+  assert.equal(ride.start('HUALIEN'), true);
+  assert.equal(ride.start('TAINAN'), false, 'a second ticket cannot interrupt the ride');
+  const swaps = [];
+  let frames = 0;
+  let finished = false;
+  while (!finished && frames < 400) {
+    const { swap, done } = ride.update(1 / 30);
+    if (swap) { swaps.push(swap); assert.equal(ride.cover, 1, 'the county changes behind a closed curtain'); }
+    assert.ok(ride.cover >= 0 && ride.cover <= 1);
+    finished = done;
+    frames++;
+  }
+  assert.deepEqual(swaps, ['HUALIEN']);
+  assert.ok(finished && !ride.active && ride.cover === 0);
+  assert.ok(Math.abs(frames / 30 - TRAIN_RIDE_SECONDS) < 0.1);
+  assert.ok(TRAIN_RIDE_SECONDS <= 3.5, 'the ride must stay short');
+  assert.ok(TRAIN_RIDE.travel > 1.5);
+
+  // One huge frame (a background tab) still swaps and ends cleanly.
+  const slow = new TrainRide();
+  slow.start('YILAN');
+  const once = slow.update(30);
+  assert.equal(once.swap, 'YILAN');
+  assert.equal(once.done, true);
+  assert.equal(rideCaption('台北車站', '花蓮車站'), '台北車站 → 花蓮車站');
 });
