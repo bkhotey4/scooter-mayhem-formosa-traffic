@@ -2690,12 +2690,13 @@ class GameApp {
     if (this.running) this.updateHudFocus(dt, active);
     if (this.running && document.body.classList.contains('touch-enabled')) this.updateTouchInteract();
     this.artDirection.update(dt, this.controller.position);
+    this.timeWeather?.updateSky(dt, this.camera, this.artDirection);
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
     this.worldMap.update(active);
     // Keep the high-resolution shadow area around the player, not the whole map.
-    this.dirLight.position.set(this.controller.position.x + 25, 45, this.controller.position.z - 22);
-    this.dirLight.target.position.copy(this.controller.position);
+    // The light sits on the sun (or moon) side so shadows agree with the sky.
+    this.timeWeather?.placeLight(this.controller.position);
 
     if (active) {
       const isOnFoot = this.taiwanSandbox?.playerMode === 'on_foot';

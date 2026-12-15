@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { SkyDome } from './SkyAtmosphere.js';
 
 export class ArtDirection {
   constructor(scene, renderer) {
@@ -14,15 +15,9 @@ export class ArtDirection {
     generator.dispose();
     this.fill = new THREE.HemisphereLight(0xc1d7e3, 0x776047, 1.7);
     scene.add(this.fill);
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(240, 32, 16), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false,
-      uniforms: { top: { value: new THREE.Color(0x527d94) }, bottom: { value: new THREE.Color(0xe7b88c) } },
-      vertexShader: 'varying vec3 direction; void main(){direction=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 direction; void main(){float h=clamp(normalize(direction).y*1.8,0.0,1.0); gl_FragColor=vec4(mix(bottom,top,smoothstep(0.0,1.0,h)),1.0); #include <tonemapping_fragment>\n #include <colorspace_fragment>\n}'
-    }));
-    // Shader directives must start on their own line.
-    this.sky.material.fragmentShader = this.sky.material.fragmentShader.replace('; #include', ';\n#include');
-    this.sky.frustumCulled = false;
+    // Procedural dome: gradient, sun, moon, stars and clouds in one draw call.
+    this.skyDome = new SkyDome();
+    this.sky = this.skyDome.mesh;
     scene.add(this.sky);
     const rainCount = 900;
     this.rainPositions = new Float32Array(rainCount * 6);
@@ -47,10 +42,6 @@ export class ArtDirection {
   }
   setMode(mode, factory) {
     const night = !!mode.night, wet = !!mode.rain;
-    this.fill.intensity = night ? (wet ? 0.55 : 0.65) : wet ? 1 : 1.7;
-    this.scene.environmentIntensity = night ? 0.3 : 0.55;
-    this.sky.material.uniforms.top.value.setHex(night ? (wet ? 0x0b1422 : 0x101e36) : wet ? 0x304853 : 0x527d94);
-    this.sky.material.uniforms.bottom.value.setHex(night ? (wet ? 0x2c3a4d : 0x455168) : wet ? 0x72868a : 0xe7b88c);
     this.rain.visible = wet;
     this.rain.material.opacity = night ? 0.6 : 0.45;
     // Wet asphalt: lower roughness gives headlight/lamp sheen. Much below ~0.4 the
@@ -67,8 +58,16 @@ export class ArtDirection {
       factory.materials[key].emissiveIntensity = mode.neonMultiplier;
     });
   }
+  // Called every frame with the blended sky palette from TimeWeatherSystem.
+  applySky(palette, flash = 0) {
+    this.skyDome.apply(palette, flash);
+    this.fill.color.copy(palette.fillSky);
+    this.fill.groundColor.copy(palette.fillGround);
+    this.fill.intensity = palette.fillInt;
+    this.scene.environmentIntensity = palette.env;
+  }
   update(dt, position) {
-    this.sky.position.copy(position);
+    this.skyDome.update(dt, position);
     if (!this.rain.visible) return;
     this.rain.position.set(position.x, 0, position.z);
     for (let j = 0; j < this.rainPositions.length; j += 6) {

@@ -4405,3 +4405,66 @@ test('pause menu puts resume first and keeps key help folded', () => {
   assert.match(box, /<details class="pause-help-details">/);
   assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
 });
+
+test('day clock: clear modes follow the time of day, rainy modes hold it, and the sky palette drives light and fog', async () => {
+  const THREE = await import('three');
+  const { TimeWeatherSystem, TIME_MODES, clearModeForHour, clockRate, SECONDS_PER_GAME_HOUR } = await import('../src/game/TimeWeatherSystem.js');
+  const { clearPalette, weatherPalette, horizonColor, sunElevationAt } = await import('../src/game/SkyAtmosphere.js');
+
+  assert.ok(sunElevationAt(12) > 60, 'noon sun is high');
+  assert.ok(sunElevationAt(0) < -30, 'midnight sun is far below the horizon');
+  assert.ok(Math.abs(sunElevationAt(5.7)) < 3 && Math.abs(sunElevationAt(18.3)) < 3, 'sunrise ~05:40 and sunset ~18:20');
+  assert.deepStrictEqual([5.5, 12, 17, 23, 2].map(clearModeForHour), ['DAWN', 'DAY', 'DUSK', 'MIDNIGHT', 'MIDNIGHT']);
+
+  const noon = clearPalette(12), night = clearPalette(0), sunset = clearPalette(18.2);
+  assert.ok(noon.sunInt > 3 && night.sunInt < 0.6, 'sunlight is strong at noon and weak at night');
+  assert.ok(night.stars > 0.9 && noon.stars === 0, 'stars only at night');
+  assert.ok(night.moonDir.y > 0.3 && night.lightDir.y >= 0.52, 'the moon is up at night and lights the street from above');
+  assert.ok(night.fogDensity <= 0.012 && noon.fogDensity >= 0.006, 'fog stays inside the range the distance culler was tuned for');
+  // Fog takes the horizon colour of the direction looked at: warmer towards the setting sun.
+  const toward = horizonColor(sunset, sunset.sunDir.x, sunset.sunDir.z);
+  const away = horizonColor(sunset, -sunset.sunDir.x, -sunset.sunDir.z);
+  assert.ok(toward.r - toward.b > away.r - away.b + 0.1, 'sunset haze is warm towards the sun');
+  assert.ok(Math.abs(away.r - sunset.horizon.r) < 1e-6, 'haze away from the sun is the plain horizon colour');
+  const typhoon = weatherPalette('TYPHOON', 21);
+  assert.strictEqual(typhoon.fogDensity, TIME_MODES.TYPHOON.fogDensity, 'typhoon keeps its thick fog');
+  assert.ok(typhoon.coverage === 1 && typhoon.sunDisc === 0 && typhoon.stars === 0, 'typhoon sky is fully overcast');
+
+  const scene = { background: new THREE.Color(), fog: new THREE.FogExp2(0, 0.01) };
+  const sun = new THREE.DirectionalLight(), amb = new THREE.AmbientLight();
+  const heard = [], modes = [];
+  const tws = new TimeWeatherSystem(scene, sun, amb, { setWeather: id => heard.push(id) });
+  tws.onModeChange = m => modes.push(m.id);
+  tws.setMode('DUSK');
+  assert.strictEqual(tws.hour, TIME_MODES.DUSK.hour);
+  // Ride until after sunset: the mode becomes night on its own.
+  for (let i = 0; i < 4000 && tws.currentMode.id === 'DUSK'; i++) tws.update(1);
+  assert.strictEqual(tws.currentMode.id, 'MIDNIGHT', 'dusk runs into night');
+  assert.ok(tws.currentMode.night && modes.at(-1) === 'MIDNIGHT');
+  tws.updateSky(0.016, null, null);
+  assert.ok(sun.intensity < 0.6 && scene.fog.density > 0.009, 'night light and fog are applied');
+  const hourBefore = tws.hour;
+  tws.setMode('MIDNIGHT');
+  assert.strictEqual(tws.hour, hourBefore, 're-applying the current mode keeps the clock');
+  assert.ok(clockRate(17) < 1 && clockRate(1) > 1, 'golden hour is stretched, small hours are hurried');
+  assert.ok(SECONDS_PER_GAME_HOUR >= 60);
+
+  tws.setMode('STORM');
+  const stormHour = tws.hour;
+  tws.update(30);
+  assert.strictEqual(tws.hour, stormHour, 'rainy modes hold their hour');
+  // A mode change cross-fades instead of snapping.
+  tws.setMode('DAY');
+  tws.updateSky(0.5, null, null);
+  assert.ok(sun.intensity > 0.3 && sun.intensity < 3, `light is mid cross-fade shortly after a change (${sun.intensity})`);
+  tws.settle();
+  assert.ok(sun.intensity > 3, 'settle() finishes the cross-fade');
+  assert.ok(heard.includes('DUSK') && !heard.includes('DAY'), 'new clear modes reuse the existing ambience set');
+  tws.setMode('TYPHOON');
+  tws.settle();
+  tws.triggerLightning();
+  assert.strictEqual(sun.intensity, 4.5, 'lightning still surges the light');
+  tws.flashDuration = 0.01;
+  tws.update(0.1);
+  assert.ok(sun.intensity < 0.3, 'storm light returns after the flash');
+});
