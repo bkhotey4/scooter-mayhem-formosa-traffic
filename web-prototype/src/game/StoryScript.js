@@ -326,11 +326,13 @@ export const AFTER_CHATTER = {
 export const LATER_CHATTER = {
   ming_tea: p => ({
     raceDone: ['贏了阿強之後，車行的生意好到阿國師在抱怨。', '隔壁攤都在問你是不是我親表弟。當然是啊！'],
+    shopOpen: ['小美的冬瓜檸檬你喝了沒？我一天三杯，阿國師說我會糖尿病。'],
     convoyDone: ['你去幫阿強車隊送便當？不錯嘛，做人留一線。', '小黑昨天牽車來修，還帶飲料來，說是謝你的。'],
     leopardDone: [`阿豹那天走的時候臉超臭，整個${p.town}都在笑。`, '現在連阿強都來車行泡茶了，你說誇不誇張。']
   }),
   xiaomei_betelnut: p => ({
     raceDone: ['聽說你贏了阿強？他昨天來買檳榔都不講話耶～', '現在客人都問我認不認識那個很快的外送員～'],
+    shopOpen: ['今天賣了八十杯！我以前一天檳榔都沒賣這麼多～', '阿強車隊現在都來我這買飲料，還會排隊耶～', '你的終身半價我有記在牆上喔，不要客氣～'],
     convoyDone: ['阿強車隊的人最近變好客氣，還會說謝謝，好不習慣～', '廟會那天的便當是你送的喔？難怪沒有遲到～'],
     leopardDone: [`外地那群走了以後，${p.roads.crossC}安靜多了，謝謝你喔～`, '阿強說要請你吃飯，叫我一起去，你說我要不要去～']
   }),
@@ -348,10 +350,11 @@ export const LATER_CHATTER = {
 };
 
 // The lines an NPC cycles through when passed, for where the story stands.
-export function afterChatLines(questId, places, { raceDone = false, convoyDone = false, leopardDone = false } = {}) {
+export function afterChatLines(questId, places, { raceDone = false, convoyDone = false, leopardDone = false, shopOpen = false } = {}) {
   const base = AFTER_CHATTER[questId]?.(places) || [];
   const later = LATER_CHATTER[questId]?.(places) || {};
   return [
+    ...(shopOpen ? later.shopOpen || [] : []),
     ...(leopardDone ? later.leopardDone || [] : []),
     ...(convoyDone ? later.convoyDone || [] : []),
     ...(raceDone ? later.raceDone || [] : []),
@@ -414,6 +417,10 @@ export const MING_REACTIONS = p => ({
   cargo_fail: '貨壞了沒差啦，表哥以前也摔過，再接一單！',
   orders_10: `十單了！今天油錢穩了，收工來${p.town}車行吃宵夜。`,
   orders_25: `二十五單？！${p.town}的阿伯阿姨都認得你的車了。`,
+  // Xiaomei's side story: Ming is the last to know.
+  xiaomei_arc_open: { who: '小美（LINE）', text: '聽說你贏了阿強～有空來攤子找我一下，有件事想拜託你。先不要跟阿明說喔。' },
+  xiaomei_arc_2: '欸表弟，小美最近神神秘秘的，還跑去看店面？你是不是知道什麼。……算了，你不講我也不問。',
+  xiaomei_arc_3: `小美開店了都沒跟我講！開幕花籃我已經叫了。你幫她保密到現在，很夠意思。以後車行的飲料都叫她的。`,
   // First time the weather turns during a session.
   rain: '下雨了！雨衣在車廂裡。煞車提早按，斑馬線跟水溝蓋不要壓。',
   typhoon: `颱風天還在跑？！注意招牌跟路樹，真的不行就回${p.town}車行躲一下。`,
@@ -492,15 +499,22 @@ export const REMATCH = (p, round) => {
 
 // Xiaomei's stand keeps sending small runs to Ming's shop after her quest.
 export const XIAOMEI_RUN_REWARD = 500;
-export const XIAOMEI_RUN = (p, round) => {
-  const runs = [
+export const XIAOMEI_RUN = (p, round, shopOpen = false) => {
+  // Once her shop is open the runs are her own drinks.
+  const runs = shopOpen ? [
+    { who: '阿國師', what: '兩杯冬瓜檸檬去冰', why: '他說喝了這個扳手都變輕' },
+    { who: '表哥阿明', what: '一杯招牌冬瓜檸檬', why: '他說要掛在車行牆上當招牌，先讓他喝一杯' },
+    { who: '車行學徒小胖', what: '三杯全糖冬瓜檸檬', why: '他現在是我的頭號常客' }
+  ] : [
     { who: '阿國師', what: '兩瓶結冰保力達', why: '他說今天要修到半夜' },
     { who: '表哥阿明', what: '一袋鹹酥雞', why: '他忙到忘記吃晚餐' },
     { who: '車行學徒小胖', what: '三杯全糖綠茶', why: '他第一天上班，請他喝的' }
   ];
   const r = runs[(round - 1) % runs.length];
   return {
-    dialogue: `「又要麻煩你了～幫我把${r.what}送去阿明車行給${r.who}，${r.why}。60 秒內到喔，小費照算～」`,
+    dialogue: shopOpen
+      ? `「「小美的店」外送～幫我把${r.what}送去阿明車行給${r.who}，${r.why}。60 秒內到喔，老闆娘親自拜託～」`
+      : `「又要麻煩你了～幫我把${r.what}送去阿明車行給${r.who}，${r.why}。60 秒內到喔，小費照算～」`,
     voice: `${r.what}送去給${r.who}喔～`,
     win: `${r.who}說謝謝～你真的很可靠耶！`,
     fail: '沒關係啦，飲料我再重裝一份，等等再來～',
@@ -510,6 +524,55 @@ export const XIAOMEI_RUN = (p, round) => {
     timeLimit: 60
   };
 };
+
+// Xiaomei's own story, told through her stand once the street race is won:
+// she wants out of the betel nut booth and into a drink shop of her own.
+// Three runs, each to a different corner of town (`to` is a spot key that
+// TaiwanSandboxSystem maps to a position). After the last one she owns the shop.
+export const XIAOMEI_ARC_STEPS = 3;
+export const XIAOMEI_ARC = (p, step) => [
+  {
+    to: 'market',
+    cargo: '六杯冬瓜檸檬試喝',
+    dialogue: `「跟你講一個秘密，不要跟阿明說喔。我不想站一輩子檳榔攤，我自己調了一款冬瓜檸檬，想開手搖店。幫我把這六杯試喝送去${p.roads.market}，給賣雞排的阿姨喝喝看，她嘴巴最刁。75 秒內到，冰塊融了就不準了～」`,
+    voice: '試喝幫我送去給雞排阿姨，不要跟阿明說喔～',
+    win: '阿姨說可以賣！還說要放在她攤子上寄賣～我、我真的可以耶！',
+    fail: '冰塊都融了，味道會跑掉啦。回來找我，我重搖六杯～',
+    target: `${p.roads.market} / ${p.roads.crossC}路口・雞排攤`,
+    rewardText: '現金 $1200 ＋ 小美的秘密',
+    rewardMoney: 1200,
+    timeLimit: 75
+  },
+  {
+    to: 'finance',
+    cargo: '存了三年的押金信封',
+    dialogue: `「${p.roads.finance}有一間小店面在招租！可是房東說今天連鎖店的人也要來看。這是我存了三年的押金，65 秒內幫我送到${p.roads.finance}跟${p.roads.crossN}路口交給房東，拜託拜託，我顧攤走不開～」`,
+    voice: '押金幫我送給房東，拜託了～',
+    win: '房東收了！他說連鎖店的人晚你兩分鐘到。店面是我的了～',
+    fail: '房東說他再等我一下下……回來找我，再衝一次好不好～',
+    target: `${p.roads.finance} / ${p.roads.crossN}路口・招租店面`,
+    rewardText: '現金 $1500 ＋ 店面鑰匙有你一份功勞',
+    rewardMoney: 1500,
+    timeLimit: 65
+  },
+  {
+    to: 'oldStreet',
+    cargo: '「小美的店」開幕第一單三十杯',
+    dialogue: `「今天開幕！第一張單就是三十杯，${p.roads.oldStreet}的老師傅訂的，他說要請整條街喝。70 秒內送到${p.roads.oldStreet}跟${p.roads.crossN}路口，這是「小美的店」的第一單，一定要你送～」`,
+    voice: '開幕第一單，一定要你送～',
+    win: '第一單五星！老師傅說整條街都要再訂。謝謝你，沒有你我還站在路邊～',
+    fail: '老師傅說他不急，慢慢來。回來找我，我重搖一批～',
+    target: `${p.roads.oldStreet} / ${p.roads.crossN}路口・老師傅`,
+    rewardText: '現金 $2000 ＋ 「小美的店」終身半價',
+    rewardMoney: 2000,
+    timeLimit: 70
+  }
+][step] || null;
+
+// Who Xiaomei is on her dialog and subtitles, before and after her shop opens.
+export const xiaomeiIdentity = (p, shopOpen) => shopOpen
+  ? { npcName: '手搖店老闆小美', npcTitle: `${p.town}「小美的店」` }
+  : { npcName: '檳榔西施小美', npcTitle: `${p.town}雙子星檳榔攤` };
 
 // Ming's riding tip for each county, said once the first time you ride there.
 export const COUNTY_TIPS = {
@@ -534,7 +597,7 @@ export const RUN_CHATTER = {
     hurry: '剩沒幾秒了！油門催下去啦表弟！'
   }),
   xiaomei_betelnut: () => ({
-    speaker: '檳榔西施小美（LINE）',
+    speaker: '小美（LINE）',
     mid: '騎到哪了～阿國師一直在問他的檳榔。',
     near: '前面就是阿明車行了，招牌很大不會錯過～',
     hurry: '快一點啦～阿國師餓到在啃扳手了！',
@@ -542,7 +605,12 @@ export const RUN_CHATTER = {
       mid: '袋子不要晃太大力喔～',
       near: '快到了齁？幫我跟車行的人說聲辛苦了～',
       hurry: '再不到冰塊都要融光了啦～'
-    }
+    },
+    arc: [
+      { mid: '杯子要放平喔，那是我試了四十幾次才調出來的～', near: '看到雞排攤了嗎？阿姨很兇，但人很好～', hurry: '冰塊要融了啦～融了阿姨會說太淡！' },
+      { mid: '信封有收好齁？那是我三年的檳榔錢耶～', near: '房東穿夾腳拖、拿一大串鑰匙的那個就是～', hurry: '快啦快啦，連鎖店的人已經在路上了！' },
+      { mid: '三十杯很重齁？過彎慢一點，灑了我會哭～', near: '老師傅重聽，到了要喊大聲一點～', hurry: '開幕第一單不能遲到啦～' }
+    ]
   }),
   guoshi_wolf: p => ({
     speaker: '黑手阿國師（電話）',
@@ -586,7 +654,7 @@ export function runChatterStage(progress, secsLeft, said) {
 export function runChatterLine(quest, places, stage) {
   const c = RUN_CHATTER[quest.id]?.(places);
   if (!c) return null;
-  const set = quest.rematchRound && c.again ? c.again : c;
+  const set = quest.arcRun && c.arc?.[quest.arcStep || 0] ? c.arc[quest.arcStep || 0] : quest.rematchRound && c.again ? c.again : c;
   return set[stage] ? { speaker: c.speaker || quest.npcName, text: set[stage] } : null;
 }
 
@@ -600,8 +668,8 @@ export const QUEST_HINTS = {
   leopard_race: p => `往南那段${p.roads.crossC}路口車最多，提早切到沒車的車道；氮氣留給過${p.roads.crossS}的最後一段。`,
   crew_convoy: p => `從${p.roads.crossC}往西直走到底，到${p.roads.riverside}再右轉往北，那條路最寬。`
 };
-export function questHint(questId, places, fails) {
-  if (fails < 2 || fails % 2) return null;
+export function questHint(questId, places, fails, quest = null) {
+  if (fails < 2 || fails % 2 || quest?.arcRun) return null;
   return QUEST_HINTS[questId]?.(places) || null;
 }
 
