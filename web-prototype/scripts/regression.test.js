@@ -5617,3 +5617,41 @@ test('Ming remarks on the shift report and the start button says where the story
   assert.match(startBlurb({}), /直接上車接單/);
   assert.doesNotMatch(startBlurb({ firstTime: true }), /台北/);
 });
+
+test('a shift opens on a green wave down the avenue instead of a long red', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = Object.create(TrafficSystem.prototype);
+  traffic.trafficSignals = [-115, 0, 115].map(interZ => ({ interZ, state: 'RED', timer: 35 }));
+  traffic.greenWave(-138, 1);
+  const step = (sig, t) => {
+    // same cycle as update(): GREEN 22 -> YELLOW 3.5 -> RED 35
+    let { state, timer } = sig;
+    while (t >= timer) {
+      t -= timer;
+      [state, timer] = state === 'RED' ? ['GREEN', 22] : state === 'GREEN' ? ['YELLOW', 3.5] : ['RED', 35];
+    }
+    return state;
+  };
+  for (const speed of [7, 9, 11]) {
+    for (const sig of traffic.trafficSignals) {
+      assert.equal(step(sig, (sig.interZ + 138) / speed), 'GREEN', `green at z=${sig.interZ} for ${speed} m/s`);
+    }
+  }
+  assert.equal(traffic.trafficSignals[0].state, 'GREEN');
+  assert.ok(traffic.trafficSignals[0].timer > 15);
+  // a pedestrian caught mid-crossing at a light that is now green steps back to the kerb
+  const ped = { crossZ: -121, pos: { x: 1.5 }, dir: 1 };
+  const redPed = { crossZ: 6, pos: { x: 1.5 }, dir: 1 };
+  traffic.pedestrians = [ped, redPed];
+  traffic.greenWave(-138, 1);
+  assert.equal(ped.waiting, true);
+  assert.equal(ped.pos.x, 6.1);
+  assert.equal(ped.dir, -1);
+  assert.equal(traffic.trafficSignals[1].state, 'RED');
+  assert.equal(redPed.waiting, undefined);
+  // signals behind the rider are left alone
+  const behind = { interZ: -200, state: 'RED', timer: 35 };
+  traffic.trafficSignals = [behind];
+  traffic.greenWave(-138, 1);
+  assert.deepEqual([behind.state, behind.timer], ['RED', 35]);
+});
