@@ -363,6 +363,9 @@ export class TrafficSystem {
           mesh: parade,
           pos: new THREE.Vector3(seg.templeX, 0, seg.templeZ),
           baseX: seg.templeX,
+          baseZ: seg.templeZ,
+          face: seg.face || 0, // heading of its street (0 = the old avenue, along z)
+          sway: seg.templeSway ?? 3.5,
           swayTimer: 0,
           sedanLeds: parade.getObjectByName('sedanLeds')
         });
@@ -2070,8 +2073,10 @@ export class TrafficSystem {
     this.templeParades.forEach(p => {
       p.swayTimer += dt;
       // Palanquin sways back and forth across road
-      p.mesh.position.x = p.baseX + Math.sin(p.swayTimer * 1.5) * 3.5;
-      p.mesh.rotation.y = Math.sin(p.swayTimer * 2.0) * 0.25;
+      const swing = Math.sin(p.swayTimer * 1.5) * p.sway;
+      p.mesh.position.x = p.baseX + Math.cos(p.face) * swing;
+      p.mesh.position.z = p.baseZ - Math.sin(p.face) * swing;
+      p.mesh.rotation.y = p.face + Math.sin(p.swayTimer * 2.0) * 0.25;
 
       const dist = p.mesh.position.distanceTo(playerPos);
       if (dist < 18 && Math.random() < 0.02) {
@@ -2268,8 +2273,10 @@ export class TrafficSystem {
       sp.strobes.forEach(s => { s.visible = isStrobeOn; });
 
       // Check if scooter is currently over the plate
-      const onX = Math.abs(playerPos.x - sp.pos.x) < (sp.width / 2);
-      const onZ = Math.abs(playerPos.z - sp.pos.z) < (sp.length / 2);
+      // In the plate's own frame, so a plate turned to a real street still works.
+      const plateTurn = sp.mesh.rotation.y, plateDx = playerPos.x - sp.pos.x, plateDz = playerPos.z - sp.pos.z;
+      const onX = Math.abs(plateDx * Math.cos(plateTurn) - plateDz * Math.sin(plateTurn)) < (sp.width / 2);
+      const onZ = Math.abs(plateDx * Math.sin(plateTurn) + plateDz * Math.cos(plateTurn)) < (sp.length / 2);
 
       if (onX && onZ) {
         if (!sp.onPlate) {
