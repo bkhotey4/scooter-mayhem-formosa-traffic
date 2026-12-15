@@ -7010,3 +7010,37 @@ test('the order clock follows the street distance, and timed food spoils at a ma
   assert.equal(gm.timeRemaining, 65);
   assert.equal(boba.decayScale, 1, 'short orders spoil at the normal rate');
 });
+
+test('a rider can stop right at every delivery drop: clear ground within 1.5 m of it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { CityGenerator } = await import('../src/city/CityGenerator.js');
+  const city = new CityGenerator(new THREE.Scene(), new ModelFactory()).generateCity();
+  const solid = city.colliders.filter(c => c.type === 'wall' || c.type === 'building');
+  const RIDER = 0.8;
+  const tight = [];
+  for (const d of city.destinations) {
+    const p = d.pos || d;
+    let ok = false;
+    for (let a = 0; a < 16 && !ok; a++) {
+      for (const r of [0, 1.5]) {
+        const x = p.x + Math.cos(a * Math.PI / 8) * r, z = p.z + Math.sin(a * Math.PI / 8) * r;
+        if (!solid.some(c => x > c.minX - RIDER && x < c.maxX + RIDER && z > c.minZ - RIDER && z < c.maxZ + RIDER)) { ok = true; break; }
+      }
+    }
+    if (!ok) tight.push(`${d.name} (${p.x}, ${p.z})`);
+  }
+  // The wharf-market drop used to sit inside a container wall: reachable only by grazing its corner.
+  assert.deepEqual(tight, []);
+});
+
+test('fried chicken on a long order does not go soggy (and fail the order) before its clock runs out', async () => {
+  const { BobaPhysics } = await import('../src/cargo/BobaPhysics.js');
+  const { ORDER_TYPES, orderClock } = await import('../src/game/OrderTypes.js');
+  const clock = orderClock(ORDER_TYPES.normal, 880);
+  const boba = new BobaPhysics();
+  boba.setCargoType('fried_chicken');
+  boba.decayScale = 65 / clock;
+  // The whole clock plus 20 s of red lights (the clock stops there, the chicken does not).
+  for (let t = 0; t < clock + 20; t += 0.1) boba.updateFriedChicken(0.1, 11, 0);
+  assert.ok(boba.crispiness > 10 && boba.chickenTemp > 30, `crisp ${boba.crispiness.toFixed(0)}, ${boba.chickenTemp.toFixed(0)} C: still deliverable`);
+});

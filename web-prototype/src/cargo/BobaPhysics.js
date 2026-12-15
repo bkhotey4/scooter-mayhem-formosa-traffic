@@ -411,7 +411,7 @@ export class BobaPhysics {
 
     // Crispiness degrades as temperature falls below 70°C (steam softens crust)
     if (this.chickenTemp < 70) {
-      this.crispiness = Math.max(10, this.crispiness - dt * 2.2);
+      this.crispiness = Math.max(10, this.crispiness - dt * 2.2 * (this.decayScale ?? 1));
     }
   }
 
