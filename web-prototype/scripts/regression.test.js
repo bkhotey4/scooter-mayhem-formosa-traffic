@@ -6714,3 +6714,28 @@ test('the music centre stands beside its road, with the landmark point and bonus
   traffic.update(0.05, rider);
   assert.ok(traffic.musicCenters[0].cooldown > 0, 'riding through the landmark point still starts the rock festival');
 });
+
+test('the software park towers stand beside their road, with the landmark point and bonus still on it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS, LANDMARKS, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const scene = new THREE.Scene(), factory = new ModelFactory(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const road = ROADS.find(r => r.x1 === 310 && r.x2 === 310), edge = 310 + road.width / 2;
+  const point = LANDMARKS.find(l => l.id === 'nangang');
+  assert.deepEqual([point.x, point.z], [310, -200]);
+  const blocking = colliders.filter(c => c.maxX - c.minX > 2 && c.maxX > 310 - road.width / 2 && c.minX < edge && c.maxZ > -215 && c.minZ < -185);
+  assert.deepEqual(blocking, [], 'no building on the carriageway at the landmark');
+  const park = scene.getObjectByName('nangangSoftwarePark');
+  const box = new THREE.Box3().setFromObject(park);
+  assert.ok(box.min.x > edge + 2.6, 'towers and forecourt are behind the pavement');
+  const towers = colliders.filter(c => c.type === 'wall' && c.minX >= 320 && c.maxX <= 333 && c.minZ > -207 && c.maxZ < -193);
+  assert.equal(towers.length, 2);
+  for (const c of towers) assert.ok(c.minX >= box.min.x - 0.5 && c.maxX <= box.max.x + 0.5 && c.minZ >= box.min.z - 0.5 && c.maxZ <= box.max.z + 0.5, 'tower collider sits inside the model');
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.equal(traffic.softwareParks[0].mesh, park);
+  const rider = { position: new THREE.Vector3(306.5, 0, -200), getSpeedKmH: () => 40, isCrashed: false, keys: {}, engineTemp: 1, triggerNitro() {}, triggerCrash() {} };
+  traffic.update(0.05, rider);
+  assert.ok(traffic.softwareParks[0].cooldown > 0, 'riding through the landmark point still triggers the tech bonus');
+});

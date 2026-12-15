@@ -290,11 +290,14 @@ export function expandWorld(scene, factory, colliders) {
 
   if (factory.createNangangSoftwarePark) {
     const nangangModel = factory.createNangangSoftwarePark();
-    nangangModel.position.set(310, 0, -200);
+    // East of the x=310 road, front towards it. The landmark point stays on the road at
+    // (310, -200); the twin towers used to stand in its lanes with a 3 m gap between them.
+    nangangModel.position.set(326.5, 0, -200);
+    nangangModel.rotation.y = -Math.PI / 2;
     scene.add(nangangModel);
     // High-tech twin glass towers colliders
-    colliders.push({ minX: 303.5, maxX: 308.5, minZ: -205.5, maxZ: -194.5, type: 'wall' });
-    colliders.push({ minX: 311.5, maxX: 316.5, minZ: -205.5, maxZ: -194.5, type: 'wall' });
+    colliders.push({ minX: 321.0, maxX: 332.0, minZ: -206.5, maxZ: -201.5, type: 'wall' });
+    colliders.push({ minX: 321.0, maxX: 332.0, minZ: -198.5, maxZ: -193.5, type: 'wall' });
   }
 
   // 12 Exploration Landmark Pillars
