@@ -59,8 +59,9 @@ function makeNoiseBuffer(ctx, seconds, color) {
 }
 
 export class StreetAmbience {
-  constructor(ctx, destination) {
+  constructor(ctx, destination, reverbSend = null) {
     this.ctx = ctx;
+    this.reverbSend = reverbSend;
     this.out = ctx.createGain();
     this.out.gain.value = 1;
     this.out.connect(destination);
@@ -95,6 +96,8 @@ export class StreetAmbience {
     this.stormLfo.start(now);
     // Wind rush while riding.
     this.rideWind = this.loop('white', [{ type: 'bandpass', freq: 900, q: 0.5 }], 0.0);
+    // Tyres hissing through standing water on wet roads.
+    this.tyreSpray = this.loop('white', [{ type: 'highpass', freq: 2200 }, { type: 'lowpass', freq: 9000 }], 0.0);
 
     // Night insects: a high tone chopped by a fast pulse.
     this.insectOsc = ctx.createOscillator();
@@ -188,11 +191,14 @@ export class StreetAmbience {
     this.rideWind.gain.gain.setTargetAtTime(windGain, now, 0.12);
     this.rideWind.filters[0].frequency.setTargetAtTime(600 + speedN * 900, now, 0.2);
 
+    const wet = Math.min(1, w.rain * 1.4);
+    this.tyreSpray.gain.gain.setTargetAtTime(0.07 * wet * Math.min(1, speedN * 1.6), now, 0.1);
+
     this.updatePassBy(dt, listener.nearest, now);
 
     // Occasional distant events.
     this.eventTimer -= dt;
-    if (this.eventTimer <= 0) {
+    if (this.eventTimer <= 0 && listener.active !== false) {
       this.eventTimer = (3 + Math.random() * 7) / Math.max(0.25, w.events);
       this.distantEvent();
     }
@@ -229,6 +235,13 @@ export class StreetAmbience {
     lp.frequency.value = 1500 + Math.random() * 900;
     g.connect(lp);
     if (pan) { lp.connect(pan); pan.connect(this.out); } else lp.connect(this.out);
+    // Far-away sounds are mostly reflections: send them heavily to the street reverb.
+    if (this.reverbSend) {
+      const send = ctx.createGain();
+      send.gain.value = 1.6;
+      lp.connect(send);
+      send.connect(this.reverbSend);
+    }
 
     const roll = Math.random();
     if (roll < 0.4) {

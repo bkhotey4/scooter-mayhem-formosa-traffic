@@ -115,7 +115,7 @@ export class SoundManager {
   }
 
   get out() {
-    return this.sfxBus || this.masterOut || (this.ctx ? this.ctx.destination : null);
+    return this.sfxIn || this.sfxBus || this.masterOut || (this.ctx ? this.ctx.destination : null);
   }
 
   get musicOut() {
@@ -156,7 +156,21 @@ export class SoundManager {
       this.musicBus = ctx.createGain();
       this.musicBus.connect(this.masterOut);
       this.musicDuck = ctx.createGain();
-      this.musicDuck.connect(this.musicBus);
+      // Menus and pause muffle the soundtrack, as if heard from inside a shop.
+      this.musicMuffle = ctx.createBiquadFilter();
+      this.musicMuffle.type = 'lowpass';
+      this.musicMuffle.frequency.value = 18000;
+      this.musicDuck.connect(this.musicMuffle);
+      this.musicMuffle.connect(this.musicBus);
+      this.buildReverb();
+      // One-shots go through sfxIn so they also feed the street reverb; the engine does not.
+      this.sfxIn = ctx.createGain();
+      this.sfxIn.connect(this.sfxBus);
+      this.sfxIn.connect(this.reverbSend);
+      const musicVerb = ctx.createGain();
+      musicVerb.gain.value = 0.25;
+      this.musicBus.connect(musicVerb);
+      musicVerb.connect(this.reverbSend);
 
       if (ctx.createMediaStreamDestination) {
         this.streamDest = ctx.createMediaStreamDestination();
@@ -165,7 +179,7 @@ export class SoundManager {
       this.applyVolumes(true);
       this.initEngineAudio();
       try {
-        this.ambience = new StreetAmbience(ctx, this.worldBus);
+        this.ambience = new StreetAmbience(ctx, this.worldBus, this.reverbSend);
         this.ambience.setWeather(this.weatherId);
       } catch (e) {
         console.warn('Ambience unavailable', e);
@@ -192,6 +206,71 @@ export class SoundManager {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this._whiteNoise = buf;
     return buf;
+  }
+
+  // Noise bursts used to be generated sample-by-sample on every trigger. They are now
+  // built once (a few random variants per sound, so repeats don't sound identical).
+  cachedNoise(key, size, fill) {
+    if (!this.noiseCache) this.noiseCache = new Map();
+    let variants = this.noiseCache.get(key);
+    if (!variants) {
+      variants = [];
+      this.noiseCache.set(key, variants);
+    }
+    if (variants.length < 3) {
+      const len = Math.max(1, Math.floor(size));
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = fill(i, len);
+      variants.push(buf);
+      return buf;
+    }
+    return variants[Math.floor(Math.random() * variants.length)];
+  }
+
+  // Calls step(time) for each beat, scheduled ahead on the audio clock.
+  radioScheduler(stepSec, step) {
+    let next = this.ctx.currentTime + 0.05;
+    const tick = () => {
+      if (!this.ctx) return;
+      if (next < this.ctx.currentTime - 0.3) next = this.ctx.currentTime + 0.05;
+      while (next < this.ctx.currentTime + 0.6) {
+        step(next);
+        next += stepSec;
+      }
+    };
+    tick();
+    return setInterval(tick, 60);
+  }
+
+  // Short procedural "street" impulse response: a few early reflections off
+  // shop fronts, then a quick diffuse tail.
+  buildReverb() {
+    const ctx = this.ctx;
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * 1.4);
+    const ir = ctx.createBuffer(2, len, sr);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t / 1.4, 2.2) * Math.exp(-t * 3.2) * 0.6;
+      }
+      [0.011, 0.023, 0.037, 0.052, 0.071].forEach((t, k) => {
+        const i = Math.floor((t + c * 0.0035 + Math.random() * 0.002) * sr);
+        if (i < len) d[i] += (k % 2 ? -1 : 1) * (0.55 - k * 0.08);
+      });
+    }
+    const conv = ctx.createConvolver();
+    conv.buffer = ir;
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 4200;
+    this.reverbSend = ctx.createGain();
+    this.reverbSend.gain.value = 0.16;
+    this.reverbSend.connect(tone);
+    tone.connect(conv);
+    conv.connect(this.masterOut);
   }
 
   // ---- Volume settings -------------------------------------------------
@@ -226,7 +305,9 @@ export class SoundManager {
     if (this.worldActive === !!active) return;
     this.worldActive = !!active;
     if (!this.ctx || !this.worldBus) return;
-    this.worldBus.gain.setTargetAtTime(this.worldActive ? 1 : 0, this.ctx.currentTime, this.worldActive ? 0.12 : 0.06);
+    const now = this.ctx.currentTime;
+    this.worldBus.gain.setTargetAtTime(this.worldActive ? 1 : 0, now, this.worldActive ? 0.12 : 0.06);
+    this.musicMuffle?.frequency.setTargetAtTime(this.worldActive ? 18000 : 900, now, 0.15);
   }
 
   setWeather(modeId) {
@@ -441,6 +522,34 @@ export class SoundManager {
     if (this.engineNoiseFilter) {
       this.engineNoiseFilter.frequency.setTargetAtTime(600 + normSpeed * 1400, now, 0.08);
     }
+
+    // Letting off the throttle at speed: a few soft exhaust burbles on overrun.
+    if (this.prevThrottle && !throttle && speedKmH > 28 && now - (this.lastBurble || -9) > 1.2) {
+      this.lastBurble = now;
+      this.playOverrunBurble(profile);
+    }
+    this.prevThrottle = !!throttle;
+  }
+
+  playOverrunBurble(profile = ENGINE_PROFILES.default) {
+    if (!this.ctx || !this.worldBus) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const pops = 3 + Math.floor(Math.random() * 3);
+    const buf = this.cachedNoise('burble', ctx.sampleRate * 0.05, (i, n) => (Math.random() * 2 - 1) * Math.exp(-i / (n * 0.18)));
+    let t = now + 0.08;
+    for (let k = 0; k < pops; k++) {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 500 + Math.random() * 500;
+      const g = ctx.createGain();
+      g.gain.value = (0.16 + Math.random() * 0.1) * (profile.depth + 0.4) * (1 - k / (pops + 1));
+      src.connect(lp); lp.connect(g); g.connect(this.worldBus);
+      src.start(t);
+      t += 0.06 + Math.random() * 0.11;
+    }
   }
 
   playFerryHorn() {
@@ -543,37 +652,51 @@ export class SoundManager {
     osc.stop(now + 0.2);
   }
 
-  playCrash() {
-    if (!this.initialized || this.muted) return;
-    const now = this.ctx.currentTime;
+playCrash() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
 
-    // Metal crunch + explosion
-    const bufferSize = this.ctx.sampleRate * 0.6;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.15));
-    }
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
+    // 1. Body impact thump.
+    const thump = ctx.createOscillator();
+    const tg = ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(110, now);
+    thump.frequency.exponentialRampToValueAtTime(38, now + 0.18);
+    tg.gain.setValueAtTime(0.55, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    thump.connect(tg); tg.connect(this.out);
+    thump.start(now); thump.stop(now + 0.27);
 
-    const filter = this.ctx.createBiquadFilter();
+    // 2. Crunch: low-passed noise sweeping down.
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.cachedNoise('crash', ctx.sampleRate * 0.6, (i) => (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.15)));
+    const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1200, now);
-    filter.frequency.exponentialRampToValueAtTime(80, now + 0.5);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.6, now);
+    filter.frequency.setValueAtTime(2600, now);
+    filter.frequency.exponentialRampToValueAtTime(140, now + 0.5);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.42, now);
     gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
+    noise.connect(filter); filter.connect(gain); gain.connect(this.out);
+    noise.start(now); noise.stop(now + 0.6);
 
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.out);
-    noise.start(now);
-    noise.stop(now + 0.6);
-
-    // Also play funny groan or metal bounce
-    this.playTone(85, 0.3, 'square', 0.2);
+    // 3. Scooter panels and bits clattering on asphalt: inharmonic metal pings.
+    const hits = 4 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < hits; k++) {
+      const t = now + 0.06 + k * (0.05 + Math.random() * 0.09);
+      const base = 700 + Math.random() * 1600;
+      [1, 2.32, 3.91].forEach((ratio, h) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'triangle';
+        o.frequency.value = base * ratio;
+        g.gain.setValueAtTime((0.07 / (h + 1)) * (1 - k / (hits + 2)), t);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + 0.12 + Math.random() * 0.12);
+        o.connect(g); g.connect(this.out);
+        o.start(t); o.stop(t + 0.26);
+      });
+    }
   }
 
   playBobaSpill() {
@@ -670,12 +793,7 @@ export class SoundManager {
   playWaterSplash() {
     if (!this.initialized || this.muted) return;
     const now = this.ctx.currentTime;
-    const bufferSize = Math.floor(this.ctx.sampleRate * 0.35);
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.08));
-    }
+    const buffer = this.cachedNoise('n2', Math.floor(this.ctx.sampleRate * 0.35), (i, bufferSize) => (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.08)));
     const noise = this.ctx.createBufferSource();
     noise.buffer = buffer;
 
@@ -1458,10 +1576,7 @@ export class SoundManager {
   playGasHiss() {
     if (!this.initialized || this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const bufferSize = this.ctx.sampleRate * 0.45;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.8;
+    const buffer = this.cachedNoise('n3', this.ctx.sampleRate * 0.45, (i, bufferSize) => (Math.random() * 2 - 1) * 0.8);
 
     const noise = this.ctx.createBufferSource();
     noise.buffer = buffer;
@@ -1483,10 +1598,7 @@ export class SoundManager {
   playSizzle() {
     if (!this.initialized || this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const bufferSize = this.ctx.sampleRate * 0.3;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.5;
+    const buffer = this.cachedNoise('n4', this.ctx.sampleRate * 0.3, (i, bufferSize) => (Math.random() * 2 - 1) * 0.5);
 
     const noise = this.ctx.createBufferSource();
     noise.buffer = buffer;
@@ -1716,12 +1828,7 @@ export class SoundManager {
       osc.stop(now + delay + 0.1);
 
       // Crackle noise burst
-      const bufferSize = Math.floor(this.ctx.sampleRate * 0.06);
-      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let j = 0; j < bufferSize; j++) {
-        data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (this.ctx.sampleRate * 0.015));
-      }
+      const buffer = this.cachedNoise('n5', Math.floor(this.ctx.sampleRate * 0.06), (j, bufferSize) => (Math.random() * 2 - 1) * Math.exp(-j / (this.ctx.sampleRate * 0.015)));
       const noise = this.ctx.createBufferSource();
       noise.buffer = buffer;
       const nFilter = this.ctx.createBiquadFilter();
@@ -1962,12 +2069,7 @@ export class SoundManager {
   playAirHose() {
     if (!this.initialized || this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const bufferSize = Math.floor(this.ctx.sampleRate * 0.45);
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.22));
-    }
+    const buffer = this.cachedNoise('n6', Math.floor(this.ctx.sampleRate * 0.45), (i, bufferSize) => (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.22)));
     const noise = this.ctx.createBufferSource();
     noise.buffer = buffer;
     const filter = this.ctx.createBiquadFilter();
@@ -2061,12 +2163,7 @@ export class SoundManager {
 
   startPoliceTrafficRadio() {
     // 1. Radio Carrier Static Hiss
-    const bufferSize = Math.floor(this.ctx.sampleRate * 2.0);
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.4;
-    }
+    const buffer = this.cachedNoise('n7', Math.floor(this.ctx.sampleRate * 2.0), (i, bufferSize) => (Math.random() * 2 - 1) * 0.4);
     this.radioNoiseNode = this.ctx.createBufferSource();
     this.radioNoiseNode.buffer = buffer;
     this.radioNoiseNode.loop = true;
@@ -2113,9 +2210,8 @@ export class SoundManager {
     const bassNotes = [58.27, 58.27, 69.30, 77.78, 58.27, 58.27, 87.31, 77.78]; // Bb0, Bb0, Db1, Eb1...
     let step = 0;
 
-    const playTechnoStep = () => {
+    const playTechnoStep = (now) => {
       if (!this.ctx || this.currentRadioStationIndex !== 2) return;
-      const now = this.ctx.currentTime;
 
       // Punchy Bass Kick on steps 0, 2, 4, 6
       if (step % 2 === 0) {
@@ -2169,8 +2265,7 @@ export class SoundManager {
       step++;
     };
 
-    playTechnoStep();
-    this.radioTimer = setInterval(playTechnoStep, 234);
+    this.radioTimer = this.radioScheduler(0.234, playTechnoStep);
   }
 
   startLofiRadio() {
@@ -2183,9 +2278,8 @@ export class SoundManager {
     ];
     let chordIdx = 0;
 
-    const playLofiChord = () => {
+    const playLofiChord = (now) => {
       if (!this.ctx || this.currentRadioStationIndex !== 3) return;
-      const now = this.ctx.currentTime;
       const notes = chords[chordIdx % chords.length];
 
       notes.forEach((freq, i) => {
@@ -2225,8 +2319,7 @@ export class SoundManager {
       chordIdx++;
     };
 
-    playLofiChord();
-    this.radioTimer = setInterval(playLofiChord, 1460); // 4 beats per chord
+    this.radioTimer = this.radioScheduler(1.46, playLofiChord); // 4 beats per chord
   }
 
   // 35. Taiwanese Convenience Store Doorbell Chime (7-11 / 全家 叮咚～歡迎光臨)
@@ -2323,36 +2416,50 @@ export class SoundManager {
   }
 
   // 38. High-Speed Lane-Splitting Near-Miss Doppler Whoosh (高速鑽車縫風壓呼嘯音)
-  playNearMissWhoosh() {
+playNearMissWhoosh() {
     if (!this.initialized || this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-
-    const bufferSize = Math.floor(this.ctx.sampleRate * 0.28);
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      const env = Math.sin((i / bufferSize) * Math.PI);
-      data[i] = (Math.random() * 2 - 1) * env;
-    }
-
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
-
-    const filter = this.ctx.createBiquadFilter();
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const dur = 0.42;
+    // Air-pressure whoosh with a Doppler sweep and a quick pan across the rider.
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.whiteNoiseBuffer();
+    const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.Q.setValueAtTime(2.5, now);
-    filter.frequency.setValueAtTime(1100, now);
-    filter.frequency.exponentialRampToValueAtTime(260, now + 0.26);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.28, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.27);
-
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.out);
-    noise.start(now);
-    noise.stop(now + 0.28);
+    filter.Q.setValueAtTime(1.6, now);
+    filter.frequency.setValueAtTime(700, now);
+    filter.frequency.exponentialRampToValueAtTime(1900, now + dur * 0.45);
+    filter.frequency.exponentialRampToValueAtTime(380, now + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.32, now + dur * 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(filter); filter.connect(gain);
+    // Passing car engine tone, pitch drops as it goes by.
+    const o = ctx.createOscillator();
+    const og = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(150, now);
+    o.frequency.exponentialRampToValueAtTime(105, now + dur);
+    const olp = ctx.createBiquadFilter();
+    olp.type = 'lowpass';
+    olp.frequency.value = 600;
+    og.gain.setValueAtTime(0.0001, now);
+    og.gain.exponentialRampToValueAtTime(0.08, now + dur * 0.45);
+    og.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    o.connect(olp); olp.connect(og);
+    let dest = this.out;
+    if (ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner();
+      const side = Math.random() < 0.5 ? -1 : 1;
+      pan.pan.setValueAtTime(side * 0.2, now);
+      pan.pan.linearRampToValueAtTime(side * 0.85, now + dur);
+      pan.connect(this.out);
+      dest = pan;
+    }
+    gain.connect(dest); og.connect(dest);
+    noise.start(now, Math.random()); noise.stop(now + dur + 0.02);
+    o.start(now); o.stop(now + dur + 0.02);
   }
 
   // 39. Power-Slide Apex Exit Mini-Turbo Boost (壓車甩尾出彎彈射渦輪音)
@@ -2378,22 +2485,34 @@ export class SoundManager {
   }
 
   // 40. Glancing Wall / Vehicle Scrape Sparks (側面擦撞金屬火花刮擦音)
-  playWallScrape() {
+playWallScrape() {
     if (!this.initialized || this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const dur = 0.22 + Math.random() * 0.08;
+    // Grinding: band-passed noise with a jittery metallic resonance.
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.whiteNoiseBuffer();
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(3200, now);
+    band.frequency.linearRampToValueAtTime(1800, now + dur);
+    band.Q.value = 2.5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.2, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(band); band.connect(g); g.connect(this.out);
+    noise.start(now, Math.random()); noise.stop(now + dur + 0.02);
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(1450, now);
-    osc.frequency.exponentialRampToValueAtTime(620, now + 0.14);
-
-    gain.gain.setValueAtTime(0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-
-    osc.connect(gain);
-    gain.connect(this.out);
-    osc.start(now);
-    osc.stop(now + 0.16);
+    for (let t = 0.03; t < dur; t += 0.03) osc.frequency.setValueAtTime(900 + Math.random() * 900, now + t);
+    og.gain.setValueAtTime(0.05, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(og); og.connect(this.out);
+    osc.start(now); osc.stop(now + dur + 0.02);
   }
 
   // 41. On-Foot Jump Hop (徒步跳躍音效)
@@ -3066,10 +3185,7 @@ export class SoundManager {
     // Tumbling Gravel & Sand Aggregate Noise Burst
     if (this.ctx.createBuffer && this.ctx.createBufferSource) {
       try {
-        const bufLen = Math.floor(this.ctx.sampleRate * 0.45);
-        const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
-        const ch = buf.getChannelData(0);
-        for (let i = 0; i < bufLen; i++) ch[i] = (Math.random() * 2 - 1) * 0.25;
+        const buf = this.cachedNoise('n8', Math.floor(this.ctx.sampleRate * 0.45), (i, bufLen) => (Math.random() * 2 - 1) * 0.25);
 
         const noise = this.ctx.createBufferSource();
         noise.buffer = buf;
@@ -3099,10 +3215,7 @@ export class SoundManager {
     // 1. Hot Brass Griddle Sizzle (3200 Hz Bandpass Noise)
     if (this.ctx.createBuffer && this.ctx.createBufferSource) {
       try {
-        const bufLen = Math.floor(this.ctx.sampleRate * 0.28);
-        const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
-        const ch = buf.getChannelData(0);
-        for (let i = 0; i < bufLen; i++) ch[i] = (Math.random() * 2 - 1) * 0.22;
+        const buf = this.cachedNoise('n9', Math.floor(this.ctx.sampleRate * 0.28), (i, bufLen) => (Math.random() * 2 - 1) * 0.22);
 
         const noise = this.ctx.createBufferSource();
         noise.buffer = buf;

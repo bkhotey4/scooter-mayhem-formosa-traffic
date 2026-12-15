@@ -4137,4 +4137,11 @@ test('Audio polish: mixer settings, ambience helpers and sfx repeat guard', asyn
   fresh.playDogBark();
   proto.playDogBark = original;
   assert.equal(calls, 2, 'second bark within 0.6 s is dropped, later bark plays');
+
+  // Noise bursts are cached: at most 3 variants per sound, then reused.
+  let made = 0;
+  const cacheSound = new SoundManager();
+  cacheSound.ctx = { sampleRate: 100, createBuffer: (c, n) => { made++; const d = new Float32Array(n); return { getChannelData: () => d }; } };
+  for (let k = 0; k < 10; k++) cacheSound.cachedNoise('x', 10, () => 0.5);
+  assert.equal(made, 3, 'only three noise variants are generated');
 });
