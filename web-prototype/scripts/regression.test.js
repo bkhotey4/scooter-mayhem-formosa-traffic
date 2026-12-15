@@ -6303,3 +6303,23 @@ test('ring toss pitch and raincoat vendor: rebuilt within budget, off the carria
   assert.ok(Math.abs(xs[0] - 65) > 4.4 && Math.abs(xs[0] - 65) < 6, 'first pitch at the kerb of the back street');
   assert.ok(Math.abs(xs[1] - 210) > 5.4 && Math.abs(xs[1] - 210) < 7, 'second pitch at the kerb of the outer road');
 });
+
+test('a speed camera ahead is announced only to a rider over the limit', async () => {
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), null, null);
+  traffic.sobrietyStationPos = null;
+  traffic.speedCameras.push({ pos: new THREE.Vector3(6, 0, 70), triggered: false });
+  const c = controller();
+  c.position.set(-1, 0, 0);
+  c.heading = 0;
+  c.speed = 22; // 79 km/h
+  assert.deepEqual(traffic.ruleAhead(c)?.kind, 'camera');
+  c.speed = 16; // 58 km/h: under the limit
+  assert.equal(traffic.ruleAhead(c), null);
+  c.speed = 22;
+  c.isPlateHidden = true; // wheelie hides the plate
+  assert.equal(traffic.ruleAhead(c), null);
+  c.isPlateHidden = false;
+  traffic.speedCameras[0].triggered = true; // already flashed
+  assert.equal(traffic.ruleAhead(c), null);
+});
