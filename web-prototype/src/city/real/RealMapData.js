@@ -367,7 +367,11 @@ export const STREET_EVENTS = [
   { type: 'streetHog', count: 10, where: 'kerb', inset: 0.9, kinds: ['residential', 'service', 'living_street'] },
   { type: 'acDrip', count: 10, where: 'kerb', inset: 0.9, kinds: ['residential', 'service', 'living_street', 'tertiary'] },
   { type: 'pothole', count: 10, where: 'lane', kinds: ['secondary', 'tertiary', 'residential'] },
-  { type: 'manhole', count: 12, where: 'lane', kinds: ['primary', 'secondary', 'tertiary', 'residential'] }
+  { type: 'manhole', count: 12, where: 'lane', kinds: ['primary', 'secondary', 'tertiary', 'residential'] },
+  // Things lying on or standing in the carriageway, turned to the street they are on.
+  { type: 'steelPlate', count: 5, where: 'kerb', inset: 2.7, kinds: ['secondary', 'tertiary'], minWidth: 9 },
+  { type: 'firecrackers', count: 2, where: 'centre', kinds: ['tertiary', 'residential'], minWidth: 6 },
+  { type: 'templeParade', count: 1, where: 'kerb', inset: 2.6, kinds: ['secondary', 'tertiary'], minWidth: 10 }
 ];
 
 // options: isRoad(x, z), isBuilding(x, z), blocked(x, z), avoid [{x, z}] (start, drop-offs, stop lines),
@@ -395,7 +399,7 @@ export function placeStreetEvents(roads, { isRoad, isBuilding, avoid = [], block
       const p = pointAt(road, s), half = road.w / 2;
       // Right of travel is (-dz, dx); side -1 is the opposite direction's right.
       const rx = -p.dz * side, rz = p.dx * side;
-      const off = spec.where === 'kerb' ? half - spec.inset : spec.where === 'pavement' ? half + spec.out : (order * 2 - 1) * Math.max(0, half - 1.2) * side;
+      const off = spec.where === 'kerb' ? half - spec.inset : spec.where === 'pavement' ? half + spec.out : spec.where === 'centre' ? 0 : (order * 2 - 1) * Math.max(0, half - 1.2) * side;
       const x = p.x + rx * off, z = p.z + rz * off;
       if (!inside(x, z) || !free(x, z, spacing) || blocked?.(x, z)) continue; // blocked: trees and other street furniture
       if (spec.where === 'pavement') {
@@ -404,7 +408,7 @@ export function placeStreetEvents(roads, { isRoad, isBuilding, avoid = [], block
       } else if (!isRoad(x, z) || isBuilding(x, z)) continue;
       const travel = Math.atan2(p.dx * side, p.dz * side);
       const rot = spec.where === 'pavement' && !['speedCamera', 'transformer'].includes(spec.type) ? Math.atan2(-rx, -rz) : travel;
-      const e = { type: spec.type, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, rot, variant: made };
+      const e = { type: spec.type, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, rot, variant: made, roadWidth: road.w };
       if (spec.solid) {
         // Axis-aligned box round the turned footprint (half width, half length).
         const [hw, hl] = spec.solid, c = Math.abs(Math.cos(rot)), sn = Math.abs(Math.sin(rot));
@@ -440,6 +444,10 @@ export function eventSegment(e) {
     case 'acDrip': return { hasAcDrip: true, acX: x, acZ: z };
     case 'pothole': return { hasPothole: true, potholeX: x, potholeZ: z };
     case 'manhole': return { hasManhole: true, manholeX: x, manholeZ: z, manholeType: ['taipower', 'water', 'sewer'][v % 3] };
+    case 'steelPlate': return { hasSteelPlate: true, plateX: x, plateZ: z, face: rot };
+    case 'firecrackers': return { hasFirecrackers: true, firecrackerX: x, firecrackerZ: z, face: rot };
+    // The palanquin takes the kerb lane and sways a little; traffic eases round it.
+    case 'templeParade': return { hasTempleParade: true, templeX: x, templeZ: z, face: rot, templeSway: 1.3 };
     default: return null;
   }
 }

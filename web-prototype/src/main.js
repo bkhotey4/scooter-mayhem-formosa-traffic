@@ -879,7 +879,8 @@ class GameApp {
           lanes: this.cityData.lanes, roads: this.city.map.ground, start: this.cityData.bobaShop,
           isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z),
           signalStops: this.cityData.signalStops,
-          obstacles: this.cityData.streetEvents.filter(e => e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)).map(e => ({ x: e.x, z: e.z, r: 1.1 }))
+          obstacles: this.cityData.streetEvents.filter(e => (e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)) || e.type === 'templeParade')
+            .map(e => ({ x: e.x, z: e.z, r: e.type === 'templeParade' ? 2.6 : 1.1 }))
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     if (real) this.outerTraffic.guests = this.traffic.putOnRails(this.outerTraffic.lanes, advanceRail);

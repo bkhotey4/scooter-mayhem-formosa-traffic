@@ -421,3 +421,13 @@ test('movers: a rail follows the real lanes round corners and stays on the carri
     assert.ok(jumps <= 40, `${kind}: ${jumps} jumps`);
   }
 });
+
+test('street events: plates, firecrackers and the parade are turned to their street', () => {
+  for (const type of ['steelPlate', 'firecrackers', 'templeParade']) {
+    assert.ok(STREET_EVENTS.some(s => s.type === type), type + ' is placed on real streets');
+    const seg = eventSegment({ type, x: 3, z: 4, rot: 1.2, variant: 0, roadWidth: 11 });
+    assert.equal(seg.face, 1.2, type + ' faces along its street');
+  }
+  const parade = eventSegment({ type: 'templeParade', x: 3, z: 4, rot: 0.4, variant: 0 });
+  assert.ok(parade.hasTempleParade && parade.templeX === 3 && parade.templeZ === 4 && parade.templeSway < 2, 'sways within its lane');
+});
