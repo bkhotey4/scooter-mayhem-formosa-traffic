@@ -3245,6 +3245,7 @@ export class TrafficSystem {
         if (this.onFineEvent) {
           this.onFineEvent('【拒檢衝撞警察局巡邏車】', 1500);
         }
+        this.pursuitOutcome = 'caught';
         this.wantedHeat = 0;
         this.stopPursuit();
       }
@@ -3257,6 +3258,7 @@ export class TrafficSystem {
         if (this.pursuitLoseSightTimer > 4.5) {
           this.triggerCombo('【神級甩尾擺脫警方圍捕！】條子吃灰！', 1500);
           this.sound?.speak('甩掉條子了！技術真好！');
+          this.pursuitOutcome = 'escaped';
           this.wantedHeat = 0;
           this.stopPursuit();
         }
@@ -4522,6 +4524,7 @@ export class TrafficSystem {
 
   startPursuit() {
     this.pursuitActive = true;
+    this.pursuitOutcome = null; // 'caught' | 'escaped' once it ends (read by PoliceRadio)
     if (this.pursuitCruiser) {
       this.pursuitCruiser.visible = true;
       // Pull out 32 m behind the rider (it used to appear at a fixed spot up north,

@@ -25,10 +25,15 @@ import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game
 import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
+import { PoliceRadio } from './game/PoliceRadio.js';
+import { StreetChatter } from './game/StreetChatter.js';
+import { STATION, StationGate, buildStation, stationCollider, stationPlot } from './game/TrainStation.js';
+import { CountyLandmark } from './models/CountyLandmarks.js';
+import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS } from './city/OuterDistricts.js';
-import { applyCountyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
+import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
 import { RIVAL_SPEAKER } from './game/StoryScript.js';
 import { relabelLandmarkSigns } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
@@ -364,7 +369,9 @@ class GameApp {
     this.scene.fog = new THREE.FogExp2(0x0f1420, 0.008);
 
     // 2. Camera
-    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 500);
+    // Far enough to see the county landmark's lights from the other end of the map;
+    // everything else is culled by fog distance (DistanceCuller), so this costs nothing.
+    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1400);
 
     // 3. Renderer
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -441,6 +448,18 @@ class GameApp {
     const occupancy = new Occupancy();
     occupancy.markScene(this.scene, new Set([this.scooter, this.controller.particleGroup, this.boba.particleGroup]));
     reserveGameplaySpots(occupancy, this.cityData);
+    for (const s of SHRINES) occupancy.mark(s.x - 2, s.x + 2, s.z - 2, s.z + 2);
+    // County landmark tower and train station: solid, and their plots stay clear.
+    this.landmark = new CountyLandmark(this.scene);
+    this.landmark.setCounty(this.countySystem?.currentCounty?.id || 'TAIPEI');
+    this.station = buildStation(this.scene, this.factory, countyPlaces(this.countySystem?.currentCounty?.id).city);
+    this.stationGate = new StationGate();
+    for (const c of [this.landmark.collider, stationCollider()]) {
+      this.cityData.colliders.push(c);
+      occupancy.mark(c.minX - 3, c.maxX + 3, c.minZ - 3, c.maxZ + 3);
+    }
+    const plot = stationPlot();
+    occupancy.mark(plot.minX, plot.maxX, plot.minZ, plot.maxZ);
     const { roots, buildings, parks } = buildOuterDistricts(this.scene, this.factory, this.cityData.colliders, occupancy);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
     this.outerDistrictStats = { buildings, parks: parks.length };
@@ -473,6 +492,146 @@ class GameApp {
     this.postFx?.setPixelRatio(ratio);
     this.postFx?.setSize(window.innerWidth, window.innerHeight);
     this.refreshPauseQuickButtons?.();
+  }
+
+  // Hidden shrines and police dispatcher lines: both only speak up when something happens.
+  updateShrinesAndRadio(dt) {
+    const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+    const pos = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
+    const shrine = this.shrineHunt?.visit(pos);
+    if (shrine) {
+      this.shrines.markFound(shrine.id);
+      this.gameMode.totalEarnings += SHRINE_TIP + (this.shrineHunt.complete ? SHRINE_FULL_BONUS : 0);
+      this.sound?.playAppNotification?.();
+      this.showOuterToast(shrineToast(this.shrineHunt));
+    }
+    const t = this.traffic;
+    this.policeRadio?.update(dt, {
+      active: !!t?.pursuitActive,
+      losing: (t?.pursuitLoseSightTimer || 0) > 1.5,
+      outcome: t?.pursuitOutcome,
+      road: this.getCurrentRoadName(pos.x, pos.z).name,
+      x: pos.x, z: pos.z,
+      muted: !!this.story?.calling
+    });
+
+    const hello = this.landmark?.update(dt, pos);
+    if (hello) this.showOuterToast(hello);
+
+    const speedKmh = onFoot ? 0 : Math.abs(this.controller.getSpeedKmH());
+    const prologue = !!this.taiwanSandbox?.prologueActive;
+    if (!prologue && this.stationGate?.update(dt, pos, speedKmh)) this.openStationDialog();
+
+    if (speedKmh <= this.streetChatter.maxSpeedKmh) {
+      const people = (t?.pedestrians || []).map(p => p.pos);
+      const ot = this.outerTraffic;
+      for (const w of ot?.walkers || []) { const [x, z] = ot.walkerPoint(w.loop, w.t); people.push({ x, z }); }
+      const mode = this.timeWeather?.currentMode;
+      this.streetChatter.update(dt, {
+        pos, speedKmh, people,
+        busy: prologue || !!this.story?.calling || !!t?.pursuitActive || (this.tutorial?.subtitleTimer || 0) > 0,
+        county: this.countySystem?.currentCounty?.id, rain: !!mode?.rain, night: !!mode?.night
+      });
+    }
+  }
+
+  // Same as picking a region on the start screen: one place that keeps the labels in step.
+  chooseCounty(cid) {
+    if (!COUNTIES[cid]) return;
+    this.ui.countyPills?.querySelectorAll('.county-btn').forEach(b => {
+      const selected = b.getAttribute('data-county') === cid;
+      b.classList.toggle('active', selected);
+      b.setAttribute('aria-pressed', String(selected));
+    });
+    this.countySystem.setCounty(cid);
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    set('selected-map-label', `已選：${COUNTIES[cid].name}`);
+    set('current-county', `📍 ${COUNTIES[cid].name}`);
+  }
+
+  // Ticket board of the train station: pick a county and arrive there.
+  buildStationDialog() {
+    if (typeof document === 'undefined' || !document.body?.append || document.getElementById('station-modal')) return;
+    const modal = document.createElement('div');
+    modal.id = 'station-modal';
+    modal.className = 'modal-overlay hidden';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'station-title');
+    modal.innerHTML = `<div class="modal-box station-box">
+      <div class="retro-badge">TICKETS</div>
+      <h2 id="station-title">🚉 要搭去哪裡？</h2>
+      <p>機車跟你一起上車。訂單、收入和集章都會保留。</p>
+      <div class="station-grid"></div>
+      <button class="return-menu-button" data-close="1">先不搭 · Esc</button>
+    </div>`;
+    const grid = modal.querySelector('.station-grid');
+    for (const c of Object.values(COUNTIES)) {
+      const b = document.createElement('button');
+      b.className = 'pause-quick-btn station-dest';
+      b.dataset.county = c.id;
+      b.textContent = c.name;
+      grid.append(b);
+    }
+    modal.addEventListener('click', (e) => {
+      const btn = e.target?.closest?.('button');
+      if (!btn) return;
+      if (btn.dataset.county) this.rideTrainTo(btn.dataset.county);
+      this.closeStationDialog();
+    });
+    document.body.append(modal);
+    this.stationModal = modal;
+  }
+
+  openStationDialog() {
+    if (!this.stationModal || this.stationOpen || !this.running || this.paused) return;
+    const here = this.countySystem?.currentCounty?.id;
+    this.stationModal.querySelectorAll('.station-dest').forEach(b => {
+      const current = b.dataset.county === here;
+      b.disabled = current;
+      b.textContent = current ? `${COUNTIES[b.dataset.county].name}（目前所在）` : COUNTIES[b.dataset.county].name;
+    });
+    this.stationOpen = true;
+    this.controller.keys = {};
+    this.controller.speed = 0;
+    this.sound?.updateEngine(0, false);
+    this.stationModal.classList.remove('hidden');
+    this.stationModal.querySelector('.station-dest:not(:disabled)')?.focus();
+  }
+
+  closeStationDialog() {
+    if (!this.stationOpen) return;
+    this.stationOpen = false;
+    this.controller.keys = {};
+    this.stationModal?.classList.add('hidden');
+  }
+
+  rideTrainTo(cid) {
+    if (!COUNTIES[cid] || cid === this.countySystem?.currentCounty?.id) return;
+    this.triggerScreenFlash();
+    this.chooseCounty(cid);
+    this.showOuterToast(`🚉 抵達${countyPlaces(cid).city}車站 · 歡迎來到${COUNTIES[cid].name}`);
+  }
+
+  // Where the player is, for the pause menu: region, district, road and a one-line intro.
+  pausePlaceInfo() {
+    const pos = this.taiwanSandbox?.playerMode === 'on_foot' ? this.taiwanSandbox.footPos : this.controller.position;
+    const county = this.countySystem?.currentCounty;
+    const district = this.streetLife?.currentDistrict;
+    const road = this.getCurrentRoadName(pos.x, pos.z).name;
+    return {
+      title: [countyPlaces(county?.id).region, district?.name].filter(Boolean).join(' · '),
+      intro: [district?.sub, road && `目前在${road}`].filter(Boolean).join('　'),
+      shrines: this.shrineHunt ? `🙏 隱藏土地公廟 ${this.shrineHunt.count} / ${this.shrineHunt.total}` : ''
+    };
+  }
+
+  refreshPausePlace() {
+    const info = this.pausePlaceInfo();
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    set('pause-place-title', `📍 ${info.title}`);
+    set('pause-place-intro', info.intro);
+    set('pause-place-shrines', info.shrines);
   }
 
   // Same toast the landmark stamps use.
@@ -508,6 +667,8 @@ class GameApp {
     this.traffic.spawnTrafficGrid(this.cityData.segments);
     this.flattenTrafficModels();
     this.buildOuterDistricts();
+    this.shrineHunt = new ShrineHunt(globalThis.localStorage);
+    this.shrines = buildShrines(this.scene, this.shrineHunt);
     this.trimTinyShadowCasters();
     this.outerTraffic = new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
@@ -838,6 +999,9 @@ class GameApp {
       };
     }
     this.hudFocus = new HudFocus();
+    this.policeRadio = new PoliceRadio({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
+    this.streetChatter = new StreetChatter({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
+    this.buildStationDialog();
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
@@ -1190,6 +1354,10 @@ class GameApp {
         if (e.key === 'Escape') { e.preventDefault(); this.worldMap.close(); }
         return;
       }
+      if (this.stationOpen) {
+        if (e.key === 'Escape') { e.preventDefault(); this.closeStationDialog(); }
+        return;
+      }
       if (e.key === 'Escape') {
         if (this.ui.modalExit && !this.ui.modalExit.classList.contains('hidden')) {
           e.preventDefault();
@@ -1237,7 +1405,10 @@ class GameApp {
       }
       if (e.key.toLowerCase() === 'e') {
         e.preventDefault();
-        this.taiwanSandbox?.handleInteractKey();
+        const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+        const here = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
+        if (this.running && !this.taiwanSandbox?.prologueActive && this.stationGate?.inZone(here)) this.openStationDialog();
+        else this.taiwanSandbox?.handleInteractKey();
       }
     });
 
@@ -1285,15 +1456,7 @@ class GameApp {
     countyBtns?.forEach(btn => {
       btn.addEventListener('click', () => {
         if (this.ui.startModal.classList.contains('hidden')) return;
-        const cid = btn.getAttribute('data-county');
-        countyBtns.forEach(b => {
-          const selected = b === btn;
-          b.classList.toggle('active', selected);
-          b.setAttribute('aria-pressed', String(selected));
-        });
-        this.countySystem.setCounty(cid);
-        document.getElementById('selected-map-label').textContent = `已選：${COUNTIES[cid].name}`;
-        document.getElementById('current-county').textContent = `📍 ${COUNTIES[cid].name}`;
+        this.chooseCounty(btn.getAttribute('data-county'));
       });
     });
   }
@@ -1364,6 +1527,7 @@ class GameApp {
     if (paused) {
       this.sound.updateEngine(0, false);
       this.refreshPauseQuickButtons();
+      this.refreshPausePlace();
     }
   }
 
@@ -1848,6 +2012,8 @@ class GameApp {
     if (this.districtDiscovery) this.districtDiscovery.region = places.region;
     if (this.streetLife) this.streetLife.currentDistrict = null;
     if (this.factory) relabelLandmarkSigns(this.factory, this.cityData.landmarks);
+    this.landmark?.setCounty(county.id);
+    this.station?.setCity(places.city);
     const story = storyPlaces(county.id);
     this.taiwanSandbox?.setStoryPlaces(story);
     if (this.story) this.story.places = story;
@@ -2737,7 +2903,7 @@ class GameApp {
       dt *= 0.35;
     }
     this.lastFrameTime = now;
-    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
     this.updateAudioListener(dt, active);
     // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
     const menuUp = this.running && !active;
@@ -2755,6 +2921,7 @@ class GameApp {
     this.timeWeather?.updateSky(dt, this.camera, this.artDirection);
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
+    if (active) this.updateShrinesAndRadio(dt);
     this.worldMap.update(active);
     // Keep the high-resolution shadow area around the player, not the whole map.
     // The light sits on the sun (or moon) side so shadows agree with the sky.
