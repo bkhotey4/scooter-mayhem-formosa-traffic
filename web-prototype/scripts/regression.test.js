@@ -4192,3 +4192,11 @@ test('shift clock spells out the daily challenge goal', async () => {
   assert.equal(challengeLabel({ desc: '只送雞蛋，完成 4 單', target: 4 }, 1, false), '今日挑戰：只送雞蛋，完成 4 單 · 1 / 4');
   assert.match(challengeLabel({ desc: 'x', target: 1 }, 1, true), /已完成/);
 });
+
+test('pause menu puts resume first and keeps key help folded', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const box = html.slice(html.indexOf('id="pause-modal"'), html.indexOf('Multiplayer Connection Hub'));
+  assert.ok(box.indexOf('btn-resume') < box.indexOf('pause-quick'), 'resume comes before settings');
+  assert.match(box, /<details class="pause-help-details">/);
+  assert.match(box, /id="pause-audio"/, 'room for the volume sliders');
+});
