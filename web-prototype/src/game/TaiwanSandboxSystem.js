@@ -112,6 +112,34 @@ export class TaiwanSandboxSystem {
         color: 0x06b6d4,
         symbol: '強',
         completed: false
+      },
+      // Act 2: both appear only after the race is won (`requires`).
+      {
+        id: 'guoshi_wolf',
+        avatar: '🔧',
+        pos: new THREE.Vector3(6.2, 0, -100),
+        rewardText: '現金 $1800 ＋ 阿國師的一句稱讚',
+        rewardMoney: 1800,
+        timeLimit: 70,
+        targetPos: new THREE.Vector3(-65, 0, 115),
+        color: 0xff7043,
+        symbol: '國',
+        requires: 'strong_race',
+        completed: false
+      },
+      {
+        id: 'crew_convoy',
+        avatar: '🍱',
+        pos: new THREE.Vector3(50, 0, 5.5),
+        rewardText: '現金 $2200 ＋ 阿強車隊群組邀請',
+        rewardMoney: 2200,
+        timeLimit: 80,
+        // Just short of the junction's landmark sign post.
+        targetPos: new THREE.Vector3(-117, 0, -115),
+        color: 0x7e57c2,
+        symbol: '黑',
+        requires: 'guoshi_wolf',
+        completed: false
       }
     ];
 
@@ -603,6 +631,11 @@ export class TaiwanSandboxSystem {
     const me = this.controller?.position;
     if (me && this.playerMode === 'driving' && z - me.z > -3 && z - me.z < 16) out.push({ x: me.x, z: me.z });
     return out;
+  }
+
+  // A quest that waits for an earlier one (act 2) is not in the world yet.
+  questLocked(quest) {
+    return !!quest.requires && !this.quests.find(q => q.id === quest.requires)?.completed;
   }
 
   // Start the story's quests over (the pause menu's "restart story").
@@ -1440,11 +1473,12 @@ export class TaiwanSandboxSystem {
         ? this.prologueStage === 'find_ming' && b.quest.id === 'ming_tea'
         : true;
       // A finished quest's pillar goes out; the NPC just chats when you pass.
-      b.group.visible = !b.quest.completed || !!b.quest.repeatable;
+      const locked = this.questLocked(b.quest);
+      b.group.visible = !locked && (!b.quest.completed || !!b.quest.repeatable);
       const wasNear = b.chatNear;
       b.chatNear = dist < 8;
       if (b.chatNear && !wasNear && b.quest.completed && !this.activeQuest) this.afterChat(b.quest);
-      if (b.inRange && !wasInRange && !this.activeQuest && (!b.quest.completed || b.quest.repeatable) && questAllowed) {
+      if (b.inRange && !wasInRange && !locked && !this.activeQuest && (!b.quest.completed || b.quest.repeatable) && questAllowed) {
         if (!this.dom.questModal || this.dom.questModal.classList.contains('hidden')) {
           this.openQuestModal(b.quest);
         }

@@ -1442,6 +1442,10 @@ body {
 .pause-box { max-width: 480px; }
 .pause-box h2 { color: #f6e7cb; margin: 10px 0; }
 .pause-box p, .pause-box small { font-size: 12px; color: #bacfc5; }
+.pause-place { display: grid; gap: 2px; margin: 8px 0 4px; padding: 8px 10px; border-left: 3px solid #e8b04a; background: rgba(255, 255, 255, 0.06); border-radius: 6px; text-align: left; }
+.pause-place strong { font-size: 15px; color: #f6e7cb; }
+.pause-place span { font-size: 12px; color: #bacfc5; }
+.pause-place span:empty { display: none; }
 .pause-help { padding: 18px; margin: 20px 0; background: #0b222a66; border-radius: 8px; line-height: 2; font-size: 13px; color: #e0e9e1; }
 .return-menu-button { background: none; border: 1px solid #e8dfc038; padding: 11px; color: #dfd8c2; border-radius: 6px; margin: 8px 0; width: 100%; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; transition: all 0.15s ease; }
 .return-menu-button:hover { background: rgba(255, 255, 255, 0.08); border-color: #efc786; color: #ffffff; }
@@ -2206,7 +2210,8 @@ body.touch-enabled .touch-controls,
   .pulse-dot, .nitro-badge { animation: none; }
 }
 
-/* =========================================================
+/* ==================================================}
+
    MULTIPLAYER CONNECTION HUB (Option A: WebRTC & Option B: WebSocket)
    ========================================================= */
 .btn-secondary-multiplayer {
@@ -2661,7 +2666,8 @@ body.touch-enabled .touch-controls,
 
 @media(max-width:640px) { #btn-world-map { top:205px; right:80px; padding:6px; font-size:10px; } }
 
-/* ==========================================================================
+/* ===================================================================}
+
    Exit / Quit Modal Styles
    ========================================================================== */
 #exit-modal {
@@ -2763,7 +2769,8 @@ body.touch-enabled .touch-controls,
   line-height: 1.4;
 }
 
-/* ==========================================================================
+/* ===================================================================}
+
    GTA Taipei Sandbox Styles (Wanted Stars, Hijack Prompt, Quest Modal, Speech)
    ========================================================================== */
 
@@ -2942,7 +2949,8 @@ body.touch-enabled .touch-controls,
   gap: 10px;
 }
 
-/* ========================================================
+/* =================================================}
+
    GTA TAIPEI: RADIO BANNER & CRAZY TAXI METER HUD
    ======================================================== */
 .radio-banner {
@@ -3095,7 +3103,8 @@ body.touch-enabled .touch-controls,
   box-shadow: 0 0 12px rgba(168, 85, 247, 0.5);
 }
 
-/* ========================================================
+/* =================================================}
+
    GTA TAIPEI: PROLOGUE ON-FOOT BANNER & WALK-IN STORE MODAL
    ======================================================== */
 .prologue-banner {
@@ -3240,7 +3249,8 @@ body.touch-enabled .touch-controls,
   color: #cbd5e1;
 }
 
-/* ==========================================================================
+/* ===================================================================}
+
    LOADING SCREEN (違停大作戰・罰單 logo over in-game night-market render)
    ========================================================================== */
 .game-loader {
@@ -4234,6 +4244,9 @@ body.touch-enabled .pause-help-details { display: none; }
   .modal-box.pause-box { padding: 10px 16px; }
   .pause-box .retro-badge, .pause-box .pause-col-main p, .pause-box .pause-col-main small { display: none; }
   .pause-box h2 { font-size: 18px; margin: 2px 0 6px; }
+  .pause-place { margin: 2px 0; padding: 4px 8px; }
+  .pause-place strong { font-size: 13px; }
+  .pause-place #pause-place-intro { display: none; }
   .pause-box .pause-col-main button { padding-top: 8px; padding-bottom: 8px; font-size: 13px; margin-top: 6px; }
   .pause-box .pause-quick { margin: 0 0 6px; gap: 4px; }
   .pause-box .pause-quick-btn { padding: 5px 8px; font-size: 11.5px; }
@@ -4291,6 +4304,20 @@ body.touch-enabled .pause-help-details { display: none; }
 .real-map-card small, .real-map-credit { color: #b0bec5; font-size: 11px; }
 .real-map-card a, .real-map-credit a { color: #b0bec5; }
 .real-map-credit { margin: 10px 0 0; text-align: center; }
+
+/* Train station ticket board */
+.station-box { max-width: 520px; }
+.station-box p { font-size: 12px; color: #bacfc5; }
+.station-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.station-dest { padding: 12px 8px; font-size: 15px; }
+.station-dest:disabled { opacity: 0.45; cursor: default; }
+@media (max-height: 520px) {
+  .station-box { padding: 10px 16px; max-width: 640px; }
+  .station-box .retro-badge, .station-box p { display: none; }
+  .station-box h2 { font-size: 18px; margin: 2px 0 6px; }
+  .station-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+  .station-dest { padding: 8px 4px; font-size: 13px; }
+}
 
 /* Round 5: the wanted badge and achievement toast sat on top of the radar. */
 .wanted-badge { top: 172px; padding: 6px 14px; }

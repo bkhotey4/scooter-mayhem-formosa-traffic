@@ -633,24 +633,34 @@ test('story director rings Ming after the first order and walks the quest chain,
   quests[2].completed = true;
   tick();
   assert.deepEqual(calls, ['ch1_tea', 'ch3_race', 'ch4_finale']);
+  tick();
+  assert.equal(calls.length, 3, 'act 2 waits for one more order after the finale');
+  // Act 2: the mechanic's errand, then Ah-Qiang's crew.
+  quests.push({ id: 'guoshi_wolf', completed: false, pos: new THREE.Vector3() }, { id: 'crew_convoy', completed: false, pos: new THREE.Vector3() });
   gameMode.ordersCompleted = 2; tick();
-  assert.equal(calls.length, 3, 'epilogue waits for a couple more orders after the finale');
+  assert.deepEqual(calls.at(-1), 'act2_guoshi');
+  tick();
+  assert.equal(calls.length, 4, 'Ah-Qiang only calls once the mechanic is helped');
+  quests[3].completed = true; tick();
+  assert.deepEqual(calls.at(-1), 'act2_convoy');
   gameMode.ordersCompleted = 3; tick();
+  assert.equal(calls.length, 5, 'the ring call waits for the crew quest');
+  quests[4].completed = true; tick();
   assert.deepEqual(calls.at(-1), 'ch5_ring');
   // Ending: one finished ring lap closes the story.
   tick();
-  assert.equal(calls.length, 4, 'the ending waits for a ring lap');
+  assert.equal(calls.length, 6, 'the ending waits for a ring lap');
   story.ringRace = { laps: 1 };
   tick();
   assert.deepEqual(calls.at(-1), 'ch6_legend');
   assert.equal(STORY_CHAPTERS.at(-1).id, 'ch6_legend');
   tick();
-  assert.equal(calls.length, 5, 'nothing rings after the ending');
+  assert.equal(calls.length, 7, 'nothing rings after the ending');
 });
 
 test('a ring lap ridden before the epilogue skips straight to the ending', async () => {
   const { StoryDirector } = await import('../src/game/StoryDirector.js');
-  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race', 'guoshi_wolf', 'crew_convoy'].map(id => ({ id, completed: true, pos: new THREE.Vector3() }));
   const gameMode = { state: 'DELIVERING', totalEarnings: 0, ordersCompleted: 4 };
   const said = [];
   const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode, tutorial: { say: (who, text) => said.push([who, text]) }, sound: null });
@@ -663,7 +673,7 @@ test('a ring lap ridden before the epilogue skips straight to the ending', async
   gameMode.ordersCompleted = 5; story.callCooldown = 0;
   story.update(0.1, new THREE.Vector3());
   await new Promise(r => setTimeout(r, 0));
-  assert.equal(story.chapterIdx, 6, 'the ring call is skipped, the ending rings');
+  assert.equal(story.chapterIdx, 8, 'act 2 and the ring call are skipped, the ending rings');
   assert.equal(gameMode.totalEarnings, 3000);
   assert.ok(said.some(([who]) => who.includes('阿強')), 'Ah-Qiang takes the phone in the ending');
 });
@@ -4950,6 +4960,31 @@ test('street trees stay one light mesh each and junction faces follow the avenue
   assert.deepEqual([junctionPhases('YELLOW', 3).cross, junctionPhases('YELLOW', 3).pedZ], ['RED', null]);
 });
 
+test('act 2 quests stay out of the world until the race is won, in every county\'s names', async () => {
+  const { QUEST_SCRIPT, STORY_CALLS, RUN_CHATTER, AFTER_CHATTER, runChatterLine } = await import('../src/game/StoryScript.js');
+  const { STORY_CHAPTERS, StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  for (const id of ['guoshi_wolf', 'crew_convoy']) {
+    assert.ok(QUEST_SCRIPT[id] && RUN_CHATTER[id] && AFTER_CHATTER[id], `${id} has briefing, run and after lines`);
+    assert.ok(STORY_CHAPTERS.some(c => c.questId === id), `${id} has a call`);
+  }
+  for (const county of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(county);
+    const text = JSON.stringify([QUEST_SCRIPT.guoshi_wolf(p), QUEST_SCRIPT.crew_convoy(p), STORY_CALLS.act2_guoshi(p), STORY_CALLS.act2_convoy(p), RUN_CHATTER.guoshi_wolf(p), RUN_CHATTER.crew_convoy(p)]);
+    assert.doesNotMatch(text, /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, county);
+  }
+  assert.match(runChatterLine({ id: 'crew_convoy' }, storyPlaces('HUALIEN'), 'near').speaker, /阿強/);
+
+  // A save from before act 2 (index only) that had finished the story lands on act 2.
+  const data = new Map([['formosa.story.v1', JSON.stringify({ chapter: 6, quests: { ming_tea: 0, xiaomei_betelnut: 0, strong_race: 1 }, sinceFinale: 5, said: [], tipped: [] })]]);
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  const quests = ['ming_tea', 'xiaomei_betelnut', 'strong_race', 'guoshi_wolf', 'crew_convoy'].map(id => ({ id, completed: false, pos: new THREE.Vector3() }));
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode: { state: 'DELIVERING', ordersCompleted: 0 }, tutorial: null, sound: null, storage });
+  assert.equal(STORY_CHAPTERS[story.chapterIdx].id, 'act2_guoshi');
+  story.chapterIdx = 5; story.save();
+  assert.equal(JSON.parse(data.get('formosa.story.v1')).next, 'act2_convoy', 'saved by chapter id from now on');
+});
+
 test('day clock: clear modes follow the time of day, rainy modes hold it, and the sky palette drives light and fog', async () => {
   const THREE = await import('three');
   const { TimeWeatherSystem, TIME_MODES, clearModeForHour, clockRate, SECONDS_PER_GAME_HOUR } = await import('../src/game/TimeWeatherSystem.js');
@@ -5012,4 +5047,243 @@ test('day clock: clear modes follow the time of day, rainy modes hold it, and th
   tws.flashDuration = 0.01;
   tws.update(0.1);
   assert.ok(sun.intensity < 0.3, 'storm light returns after the flash');
+});
+
+// --- Police radio, hidden shrines (ideas borrowed in spirit from open-world city games) ---
+import { PoliceRadio, RADIO_SPEAKER, headingWord } from '../src/game/PoliceRadio.js';
+import { SHRINES, ShrineHunt, shrineToast, SHRINE_FULL_BONUS } from '../src/game/HiddenShrines.js';
+import { ROADS, LANDMARKS as SHRINE_TEST_LANDMARKS } from '../src/city/ExplorationWorld.js';
+
+test('police radio speaks once at the start, paces its reports and names the outcome', () => {
+  const said = [];
+  const radio = new PoliceRadio({ say: (who, text) => said.push([who, text]), rand: () => 0 });
+  const step = (state, seconds) => { for (let t = 0; t < seconds; t += 0.1) radio.update(0.1, state); };
+  step({ active: false, road: '忠孝大道', x: 0, z: 0 }, 2);
+  assert.equal(said.length, 0, 'silent when nobody is chasing');
+  step({ active: true, road: '忠孝大道', x: 0, z: 0 }, 1);
+  assert.equal(said.length, 1);
+  assert.equal(said[0][0], RADIO_SPEAKER);
+  assert.match(said[0][1], /忠孝大道/);
+  step({ active: true, road: '忠孝大道', x: 0, z: 0 }, 4);
+  assert.equal(said.length, 1, 'no second line within the minimum gap');
+  step({ active: true, road: '南京西路', x: 60, z: 0 }, 6);
+  assert.equal(said.length, 2);
+  assert.match(said[1][1], /南京西路.*東/);
+  step({ active: true, losing: true, road: '南京西路', x: 60, z: 0 }, 20);
+  assert.equal(said.length, 3, 'losing sight is announced only once per episode');
+  step({ active: false, outcome: 'escaped', road: '南京西路', x: 60, z: 0 }, 1);
+  assert.equal(said.length, 4);
+  assert.match(said[3][1], /脫逃/);
+});
+
+test('police radio stays quiet while a phone call owns the subtitles', () => {
+  const said = [];
+  const radio = new PoliceRadio({ say: (...a) => said.push(a) });
+  for (let i = 0; i < 300; i++) radio.update(0.1, { active: i < 250, muted: true, outcome: 'caught', road: 'A', x: i, z: 0 });
+  assert.equal(said.length, 0);
+});
+
+test('compass words follow the map: north is -Z, east is +X', () => {
+  assert.equal(headingWord(0, -5), '北');
+  assert.equal(headingWord(0, 5), '南');
+  assert.equal(headingWord(5, 1), '東');
+  assert.equal(headingWord(-5, 1), '西');
+});
+
+test('hidden shrines sit on sidewalks, apart from each other and from landmarks', () => {
+  assert.equal(new Set(SHRINES.map(s => s.id)).size, SHRINES.length);
+  for (const s of SHRINES) {
+    assert.equal(Math.hypot(s.dx, s.dz), 1);
+    const onRoad = ROADS.some(r => {
+      const half = r.width / 2;
+      return r.x1 === r.x2
+        ? Math.abs(s.x - r.x1) < half && s.z >= r.z1 && s.z <= r.z2
+        : Math.abs(s.z - r.z1) < half && s.x >= r.x1 && s.x <= r.x2;
+    });
+    assert.ok(!onRoad, `${s.id} must not stand in a traffic lane`);
+    // The road it faces is within sidewalk distance.
+    const near = d => d > 0 && d <= 11;
+    const facesRoad = ROADS.some(r => r.x1 === r.x2
+      ? s.dz === 0 && near((r.x1 - s.x) * s.dx) && s.z >= r.z1 && s.z <= r.z2
+      : s.dx === 0 && near((r.z1 - s.z) * s.dz) && s.x >= r.x1 && s.x <= r.x2);
+    assert.ok(facesRoad, `${s.id} must face a road across the sidewalk`);
+    for (const l of SHRINE_TEST_LANDMARKS) assert.ok(Math.hypot(l.x - s.x, l.z - s.z) > 20, `${s.id} too close to ${l.id}`);
+    for (const o of SHRINES) if (o !== s) assert.ok(Math.hypot(o.x - s.x, o.z - s.z) > 60);
+  }
+});
+
+test('a shrine is found once, saved, and the last one announces the bonus', () => {
+  const store = new Map();
+  const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const hunt = new ShrineHunt(storage);
+  const first = SHRINES[0];
+  assert.equal(hunt.visit({ x: first.x + 50, z: first.z }), null);
+  assert.equal(hunt.visit({ x: first.x + 1, z: first.z })?.id, first.id);
+  assert.equal(hunt.visit({ x: first.x + 1, z: first.z }), null, 'no reward the second time');
+  assert.match(shrineToast(hunt), new RegExp(`1 / ${SHRINES.length}`));
+  const again = new ShrineHunt(storage);
+  assert.equal(again.count, 1, 'progress survives a reload');
+  for (const s of SHRINES) again.visit(s);
+  assert.ok(again.complete);
+  assert.match(shrineToast(again), new RegExp(String(SHRINE_FULL_BONUS)));
+});
+
+// --- County landmark, train station, street chatter ---
+import { COUNTY_TOWERS, LANDMARK_PLOT, towerGeometries } from '../src/models/CountyLandmarks.js';
+import { STATION, StationGate, stationCollider, stationPlot, yardCollider, stationGeometries } from '../src/game/TrainStation.js';
+import { StreetChatter, CHATTER, chatterPool } from '../src/game/StreetChatter.js';
+import { COUNTIES as ALL_COUNTIES } from '../src/game/CountySystem.js';
+
+test('every county has its own tall landmark that fits the plot and stays cheap', () => {
+  const heights = [];
+  for (const id of Object.keys(ALL_COUNTIES)) {
+    assert.ok(COUNTY_TOWERS[id], `${id} needs a tower name`);
+    const g = towerGeometries(id);
+    assert.equal(g.id, id);
+    g.body.computeBoundingBox();
+    const b = g.body.boundingBox;
+    assert.ok(b.max.y > 90, `${id} must be tall enough to see from afar (${b.max.y})`);
+    assert.ok(b.min.y > -0.01);
+    // The solid base stays inside the collider; upper parts may overhang.
+    let tris = g.body.attributes.position.count / 3 + g.glow.attributes.position.count / 3;
+    if (g.spin) tris += g.spin.body.attributes.position.count / 3 + g.spin.glow.attributes.position.count / 3;
+    assert.ok(tris < 16000, `${id} tower uses ${tris} triangles`);
+    assert.ok(tris > 1500, `${id} tower needs real detail, not plain boxes (${tris})`);
+    assert.ok(g.glow.attributes.position.count > 0, `${id} needs lights`);
+    heights.push(Math.round(b.max.y));
+  }
+  assert.ok(new Set(heights).size >= 6, 'silhouettes should differ in height');
+  for (const r of ROADS) {
+    const half = r.width / 2 + LANDMARK_PLOT.half;
+    const hit = r.x1 === r.x2
+      ? Math.abs(LANDMARK_PLOT.x - r.x1) < half && LANDMARK_PLOT.z >= r.z1 && LANDMARK_PLOT.z <= r.z2
+      : Math.abs(LANDMARK_PLOT.z - r.z1) < half && LANDMARK_PLOT.x >= r.x1 && LANDMARK_PLOT.x <= r.x2;
+    assert.ok(!hit, 'landmark plot must not touch a road');
+  }
+});
+
+test('the station opens its ticket board once per visit, only when stopped on the tiles', () => {
+  const gate = new StationGate();
+  const on = { x: STATION.board.x, z: STATION.board.z }, off = { x: STATION.board.x - 20, z: STATION.board.z };
+  let opened = 0;
+  const step = (pos, kmh, seconds) => { for (let t = 0; t < seconds; t += 0.1) if (gate.update(0.1, pos, kmh)) opened++; };
+  step(on, 30, 3);
+  assert.equal(opened, 0, 'riding across must not open it');
+  step(on, 0, 3);
+  assert.equal(opened, 1);
+  step(on, 0, 5);
+  assert.equal(opened, 1, 'stays shut until the rider leaves the tiles');
+  step(off, 0, 1); step(on, 0, 2);
+  assert.equal(opened, 2);
+  // Boarding tiles are outside the building and off the carriageway.
+  const c = stationCollider(), p = stationPlot();
+  assert.ok(STATION.board.x + STATION.board.r <= c.minX);
+  assert.ok(p.minX > 125 + 6, 'forecourt must not reach into the road at x=125');
+  for (const s of SHRINES) assert.ok(!(s.x > p.minX && s.x < p.maxX && s.z > p.minZ && s.z < p.maxZ));
+});
+
+test('street chatter needs a slow rider next to someone, and then keeps quiet for a while', () => {
+  const said = [];
+  const chat = new StreetChatter({ say: (who, text) => said.push(text), rand: () => 0.5 });
+  const base = { pos: { x: 0, z: 0 }, people: [{ x: 2, z: 1 }], speedKmh: 5, county: 'TAINAN' };
+  const step = (state, seconds) => { for (let t = 0; t < seconds; t += 0.5) chat.update(0.5, state); };
+  step(base, 5);
+  assert.equal(said.length, 0, 'quiet at the very start of a ride');
+  step({ ...base, speedKmh: 40 }, 20);
+  assert.equal(said.length, 0, 'not while riding past at speed');
+  step({ ...base, busy: true }, 10);
+  assert.equal(said.length, 0, 'not while another subtitle or a call is up');
+  step({ ...base, people: [{ x: 30, z: 0 }] }, 10);
+  assert.equal(said.length, 0, 'not when nobody is near');
+  step(base, 10);
+  assert.equal(said.length, 1);
+  step(base, 70);
+  assert.equal(said.length, 3, 'one line per cooldown');
+  assert.equal(new Set(said).size, 3, 'no immediate repeats');
+});
+
+test('chatter pool follows county, rain and night, and every line fits the subtitle bar', () => {
+  assert.ok(chatterPool({ county: 'KEELUNG' }).includes(CHATTER.county.KEELUNG[0]));
+  assert.ok(!chatterPool({ county: 'KEELUNG' }).includes(CHATTER.rain[0]));
+  assert.ok(chatterPool({ rain: true, night: true }).includes(CHATTER.night[0]));
+  for (const id of Object.keys(ALL_COUNTIES)) assert.ok(CHATTER.county[id]?.length >= 2, `${id} needs local lines`);
+  const all = [...CHATTER.any, ...CHATTER.rain, ...CHATTER.night, ...Object.values(CHATTER.county).flat()];
+  assert.equal(new Set(all).size, all.length);
+  for (const line of all) assert.ok(line.length <= 26, line);
+});
+
+test('Ah-Qiang\'s crew changes its tone on rival orders and cheers on the ring once they are friends', async () => {
+  const { rivalStage, RIVAL_TALK, ringCheer, reactionFor } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  assert.equal(rivalStage({}), 'rival');
+  assert.equal(rivalStage({ raceDone: true }), 'beaten');
+  assert.equal(rivalStage({ raceDone: true, convoyDone: true }), 'allied');
+  const all = Object.values(RIVAL_TALK).flatMap(t => [...t.early, ...t.late]);
+  assert.equal(new Set(all).size, all.length, 'no line is shared between stages');
+  assert.equal(reactionFor('order', { orderType: 'rival', raceDone: true, allied: true }), 'rival_win_allied');
+
+  const p = storyPlaces('YILAN');
+  assert.match(ringCheer(p, 'start').who, /阿強/);
+  assert.notEqual(ringCheer(p, 'finish', 6, true).text, ringCheer(p, 'finish', 6, false).text);
+  assert.equal(new Set([1, 2, 3, 4, 5].map(i => ringCheer(p, 'checkpoint', i).text)).size, 5);
+
+  const quests = ['strong_race', 'crew_convoy'].map(id => ({ id, completed: false, pos: new THREE.Vector3() }));
+  const story = new StoryDirector({ sandbox: { quests, prologueActive: false }, gameMode: { state: 'DELIVERING', ordersCompleted: 0 }, tutorial: null, sound: null });
+  assert.equal(story.ringCheer('checkpoint', 1), null, 'no cheering before the crew quest');
+  assert.equal(story.rivalStage(), 'rival');
+  quests.forEach(q => { q.completed = true; });
+  assert.equal(story.rivalStage(), 'allied');
+  assert.equal(story.ringCheer('checkpoint', 1).who, '阿強車隊');
+
+  const { RingRace } = await import('../src/game/OuterChallenges.js').catch(() => ({}));
+  if (RingRace && typeof document !== 'undefined') {
+    const seen = [];
+    const race = new RingRace(new THREE.Scene(), null);
+    race.onCheckpoint = (kind, i) => seen.push(`${kind}${i}`);
+    for (let i = 0; i < 7; i++) race.reach();
+    assert.deepEqual(seen, ['start0', 'checkpoint1', 'checkpoint2', 'checkpoint3', 'checkpoint4', 'checkpoint5', 'finish6']);
+  }
+});
+
+test('courier titles, time modes and food spots take the picked county\'s names', async () => {
+  const { countyFlavor, applyCountyFlavor } = await import('../src/game/CountyFlavor.js');
+  const { COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const { LEVELS } = await import('../src/game/Career.js');
+  const { TIME_MODES } = await import('../src/game/TimeWeatherSystem.js');
+  const { DAILY_CHALLENGES } = await import('../src/game/ShiftManager.js');
+  const { CARGO_TYPES } = await import('../src/game/GameMode.js');
+  const taipei = countyFlavor('TAIPEI');
+  assert.equal(taipei.titles[4], '西門快遞員');
+  assert.equal(taipei.modes.DUSK, '淡水河黃昏', 'no more Taichung name for Taipei\'s dusk');
+  assert.equal(taipei.cargo.beef_noodles, '永康街紅燒牛肉麵');
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const text = JSON.stringify(countyFlavor(id));
+    assert.doesNotMatch(text, /西門町|台北|通化|永康街|士林|undefined/, id);
+  }
+  assert.equal(new Set(COUNTY_PLACE_IDS.map(id => countyFlavor(id).cargo.fried_chicken)).size, COUNTY_PLACE_IDS.length);
+
+  applyCountyFlavor('KAOHSIUNG');
+  assert.equal(LEVELS.find(l => l.level === 8).title, '高雄傳說外送員');
+  assert.equal(TIME_MODES.DUSK.name, '🌅 愛河黃昏');
+  assert.equal(DAILY_CHALLENGES.find(c => c.id === 'midnight_money').title, '六合夜市深夜');
+  assert.equal(CARGO_TYPES.find(c => c.id === 'fried_chicken').name, '瑞豐夜市大雞排+甜不辣');
+  assert.equal(CARGO_TYPES.find(c => c.id === 'eggs').name, '特選紅殼土雞蛋一箱', 'other cargo keeps its name');
+  applyCountyFlavor('TAIPEI');
+  assert.equal(LEVELS.find(l => l.level === 4).title, '西門快遞員');
+  assert.equal(TIME_MODES.RAIN_NIGHT.name, '🌧️ 西門雨夜');
+});
+
+test('the station yard (platform, track, train) stays on its block and within budget', () => {
+  const y = yardCollider(), c = stationCollider(), p = stationPlot();
+  assert.ok(y.minX >= c.maxX, 'yard sits behind the hall');
+  assert.ok(p.maxX < 210 - 14 / 2, 'plot must stop before the road at x=210');
+  assert.ok(p.minZ > -115 + 6 && p.maxZ < 0 - 8, 'plot must stay between the cross streets');
+  const g = stationGeometries();
+  g.body.computeBoundingBox();
+  const b = g.body.boundingBox;
+  assert.ok(STATION.x + b.max.x <= p.maxX && STATION.x + b.min.x >= p.minX - 0.5);
+  assert.ok(STATION.z + b.max.z <= p.maxZ && STATION.z + b.min.z >= p.minZ);
+  const tris = (g.body.attributes.position.count + g.glow.attributes.position.count) / 3;
+  assert.ok(tris > 3000 && tris < 14000, `station uses ${tris} triangles`);
 });
