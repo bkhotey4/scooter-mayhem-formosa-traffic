@@ -7177,3 +7177,28 @@ test('landscape phones get a compact tutorial tip card', () => {
   assert.match(body[1], /font-size: 12px/);
   assert.ok(css.indexOf(body[0]) > css.indexOf('\n.tut-tip-body { font-size: 14px'), 'and it comes after the desktop rule it overrides');
 });
+
+test('ring cheers fit the lap: the last-stop line is heard on a four-checkpoint lap too', async () => {
+  const { ringCheer, RING_CHEERS, STORY_CALLS } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const p = storyPlaces('TAIPEI'), lines = RING_CHEERS(p).checkpoints;
+  const lap = n => Array.from({ length: n }, (_, i) => ringCheer(p, 'checkpoint', i + 1, false, n).text);
+  assert.deepEqual(lap(5), lines, 'the outer ring is as it was');
+  assert.deepEqual([1, 2, 3, 4, 5].map(i => ringCheer(p, 'checkpoint', i).text), lines, 'no count given: the five in order');
+  const four = lap(4);
+  assert.equal(four[0], lines[0]);
+  assert.equal(four[1], lines[2], 'halfway is said at the second of four');
+  assert.equal(four[3], lines[4]);
+  assert.equal(new Set(four).size, 4);
+  assert.equal(lap(2)[1], lines[4]);
+  assert.equal(new Set(lap(7)).size, 5);
+  assert.equal(lap(7)[6], lines[4]);
+
+  const sandbox = { quests: [{ id: 'crew_convoy', completed: true }] };
+  const story = new StoryDirector({ sandbox, gameMode: { ordersCompleted: 0, state: 'IDLE' }, storage: null });
+  story.ringRace = { checkpoints: new Array(6), laps: 0 };
+  assert.equal(story.ringCheer('checkpoint', 4).text, lines[4]);
+  const real = { ...p, real: true, district: '台北東區', ring: '忠孝東路四段' };
+  assert.match(STORY_CALLS.ch5_ring(real).call[1], /台北東區有一圈計時賽.*起點在忠孝東路四段/);
+});

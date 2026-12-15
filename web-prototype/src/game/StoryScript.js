@@ -232,11 +232,21 @@ export const RING_CHEERS = p => ({
   record: { who: `${p.pass}過彎王阿強`, text: '……比我的紀錄還快。好啦，今天宵夜我請全隊。' },
   finish: { who: `${p.pass}過彎王阿強`, text: '跑完了喔？不錯啦。下次我跟你並排跑。' }
 });
-export function ringCheer(p, kind, index = 0, record = false) {
+export function ringCheer(p, kind, index = 0, record = false, total = 0) {
   const c = RING_CHEERS(p);
   if (kind === 'start') return c.start;
   if (kind === 'finish') return record ? c.record : c.finish;
-  const text = c.checkpoints[(index - 1) % c.checkpoints.length];
+  // Laps differ in length (five checkpoints on the outer ring, four on a real
+  // district): the first, halfway and last lines keep their places and the
+  // others fill in between, so "last stop" is always the last stop.
+  const [first, fillA, half, fillB, last] = c.checkpoints;
+  const n = Math.max(1, total || c.checkpoints.length), mid = Math.ceil(n / 2);
+  const fill = [fillA, fillB];
+  let text;
+  if (index >= n && n > 1) text = last;
+  else if (index <= 1) text = first;
+  else if (index === mid) text = half;
+  else text = fill[(index - 2 - (index > mid ? 1 : 0)) % fill.length];
   return text ? { who: c.crew, text } : null;
 }
 
