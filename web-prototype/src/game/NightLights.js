@@ -1,12 +1,22 @@
 // NightLights.js - cheap after-dark street lighting: pools of light under the avenue's
 // street lamps, a halo at each lamp head, and the rider's headlight beam on the road.
-// Everything is an additive decal or sprite (three draw calls in total), not a real
+// Everything is an additive decal or billboard (four draw calls in total), not a real
 // light, so no material pays a per-pixel cost for it.
 import * as THREE from 'three';
 
-const LAMP_COLOUR = new THREE.Color(0xffe4b8).multiplyScalar(1.25); // warm-white LED street lighting, above 1 so it reads on dark tarmac
+const LAMP_COLOUR = new THREE.Color(0xffe4b8).multiplyScalar(1.05); // warm-white LED street lighting, above 1 so it reads on dark tarmac
 const POOL_RADIUS = 11;
 const POOL_HEIGHT = 0.27;     // just above the pavement top, so one layer covers road and kerb
+
+const BEAM_HEIGHT = 0.14;       // above junction plates and road paint, below the kerb top
+const MAX_TRAFFIC_BEAMS = 24;
+const TRAFFIC_BEAM_RANGE = 75;
+// Traffic lists that carry headlights: [list name, beam width scale, metres from origin to the nose].
+const BEAM_LISTS = [
+  ['commuterScooters', 0.7, 0.4], ['grandmas', 0.6, 0.4], ['postalScooters', 0.7, 0.4], ['tricycles', 0.8, 0.6], ['bapuTricycles', 0.8, 0.6],
+  ['pinkSupercars', 1.2, 1.8], ['weddingCars', 1.2, 1.8], ['towTrucks', 1.3, 2.4], ['garbageTrucks', 1.3, 2.6], ['tourBuses', 1.4, 4.5], ['cementMixers', 1.3, 3]
+];
+const _pos = new THREE.Vector3(), _scale = new THREE.Vector3(), _quat = new THREE.Quaternion(), _mat = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
 
 function canvasTexture(size, draw) {
   const canvas = document.createElement('canvas');
@@ -97,14 +107,21 @@ export class NightLights {
     this.beam.frustumCulled = false;
     this.beam.renderOrder = 2;
 
-    this.group.add(this.pools, this.halos, this.beam);
+    // Beams for nearby traffic share the rider's beam shape; one instanced draw call.
+    this.trafficBeams = new THREE.InstancedMesh(beam, glowMaterial(beamTexture(), { color: 0xfff6e0 }), MAX_TRAFFIC_BEAMS);
+    this.trafficBeams.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.trafficBeams.count = 0;
+    this.trafficBeams.frustumCulled = false;
+    this.trafficBeams.renderOrder = 2;
+
+    this.group.add(this.pools, this.halos, this.beam, this.trafficBeams);
     this.group.visible = false;
     scene.add(this.group);
   }
 
   // `night` is the sky palette's cityGlow: 0 by day, 1 after dark, a little in a storm.
   // `rider` is the scooter controller (position + heading); the beam only shows while riding.
-  update(night, rider, riding = true) {
+  update(night, rider, riding = true, traffic = null) {
     const on = THREE.MathUtils.clamp(night, 0, 1);
     this.group.visible = on > 0.02;
     if (this.level !== on) {
@@ -112,15 +129,42 @@ export class NightLights {
       this.pools.material.opacity = on;
       this.halos.material.opacity = on;
       this.beam.material.opacity = Math.min(1, on * 1.5);
+      this.trafficBeams.material.opacity = 0.7 * Math.min(1, on * 1.5);
       // Lit windows and lamp lenses: faint by day, bright at night.
       const warm = this.factory?.materials?.windowWarm;
       if (warm) warm.emissiveIntensity = 0.3 + 0.9 * on;
     }
     if (!this.group.visible) return;
+    this.placeTrafficBeams(traffic, rider);
     this.beam.visible = !!(riding && rider);
     if (this.beam.visible) {
-      this.beam.position.set(rider.position.x, 0.06, rider.position.z);
+      this.beam.position.set(rider.position.x, BEAM_HEIGHT, rider.position.z);
       this.beam.rotation.y = rider.heading || 0;
+    }
+  }
+
+  // Lay a beam in front of each moving vehicle near the rider (nearest first, capped).
+  placeTrafficBeams(traffic, rider) {
+    let n = 0;
+    if (traffic && rider) {
+      const px = rider.position.x, pz = rider.position.z;
+      for (const [name, width, nose] of BEAM_LISTS) {
+        for (const v of traffic[name] || []) {
+          const mesh = v.mesh;
+          if (n >= MAX_TRAFFIC_BEAMS || !mesh || !mesh.visible || v.knockedOver || v.crashed) continue;
+          const dx = mesh.position.x - px, dz = mesh.position.z - pz;
+          if (dx * dx + dz * dz > TRAFFIC_BEAM_RANGE * TRAFFIC_BEAM_RANGE) continue;
+          const yaw = mesh.rotation.y;
+          _pos.set(mesh.position.x + Math.sin(yaw) * nose, BEAM_HEIGHT + 0.01, mesh.position.z + Math.cos(yaw) * nose);
+          _quat.setFromAxisAngle(_up, yaw);
+          _scale.set(width, 1, 0.8);
+          this.trafficBeams.setMatrixAt(n++, _mat.compose(_pos, _quat, _scale));
+        }
+      }
+    }
+    if (n || this.trafficBeams.count) {
+      this.trafficBeams.count = n;
+      this.trafficBeams.instanceMatrix.needsUpdate = true;
     }
   }
 }
