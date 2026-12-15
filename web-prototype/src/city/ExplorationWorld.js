@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { box, paint, sign, createTree, createFoodStall } from '../models/StreetArt.js';
+import { box, paint, sign, createFoodStall } from '../models/StreetArt.js';
+import { createTree } from '../models/StreetsceneModels.js';
 
 export const WORLD_BOUNDS = { minX: -360, maxX: 360, minZ: -600, maxZ: 600 };
 export const ROADS = [
@@ -138,7 +139,7 @@ export function expandWorld(scene, factory, colliders) {
   // Trees and lights along riverside avenue
   for (let z = -390; z <= 390; z += 28) {
     if ([-420, -345, -230, -115, 0, 115, 230, 345, 420].some(c => Math.abs(c - z) < 14)) continue;
-    const tree = createTree(); tree.position.set(-220, 0, z); scene.add(tree);
+    const tree = createTree({ kind: 'palm', ground: 0, seed: z + 500 }); tree.position.set(-220, 0, z); scene.add(tree);
     colliders.push({ minX: -220.7, maxX: -219.3, minZ: z - 0.7, maxZ: z + 0.7, type: 'box' });
   }
 
@@ -160,7 +161,7 @@ export function expandWorld(scene, factory, colliders) {
   for (const z of [-430, 430]) {
     box(scene, 420, 0.12, 9, paint(0x98aa79), 0, 0, z);
     for (const x of [-160, -110, -60, -10, 40, 90, 140]) {
-      const tree = createTree(); tree.position.set(x, 0, z); scene.add(tree);
+      const tree = createTree({ pit: false, seed: x + z + 900 }); tree.position.set(x, 0.1, z); scene.add(tree);
       box(scene, 2.4, 0.16, 0.7, paint(0x86644c), x + 4, 0.6, z);
       box(scene, 2.4, 0.6, 0.12, paint(0x86644c), x + 4, 0.95, z + 0.3);
       colliders.push({ minX: x - 0.7, maxX: x + 0.7, minZ: z - 0.7, maxZ: z + 0.7, type: 'box' });

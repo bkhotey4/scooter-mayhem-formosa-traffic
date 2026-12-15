@@ -4188,16 +4188,21 @@ test('shophouse windows fill every floor and use no wireframe stand-ins', () => 
   tall.traverse(o => { if (o.isMesh) assert.ok(!o.material.wireframe); });
 });
 
-test('blade sign slots stay clear of window cages and balconies', () => {
-  for (const width of [12, 14, 15, 20]) {
-    const cols = width >= 14 ? 3 : 2, colW = width / cols, ww = Math.min(2.5, colW - 1.1);
-    const half = (ww + 0.8) / 2; // balcony, the widest window feature
-    for (const slot of bladeSignSlots(width)) {
-      for (let c = 0; c < cols; c++) {
-        const x = -width / 2 + colW * (c + 0.5);
-        assert.ok(Math.abs(slot - x) > half + 0.11, `width ${width}: slot ${slot} hits window ${x}`);
+test('blade sign slots stay clear of window cages and balconies', async () => {
+  const { lotUnits, windowColumns } = await import('../src/models/BuildingModels.js');
+  for (const width of [12, 14, 15, 17, 18, 20, 22]) {
+    const slots = bladeSignSlots(width);
+    assert.ok(slots.length >= 1, `width ${width} has somewhere to hang a sign`);
+    for (const unit of lotUnits(width)) {
+      const cols = windowColumns(unit.width), colW = unit.width / cols, ww = Math.min(2.5, colW - 1.1);
+      const half = (ww + 0.8) / 2; // balcony, the widest window feature
+      for (const slot of slots) {
+        for (let c = 0; c < cols; c++) {
+          const x = unit.x - unit.width / 2 + colW * (c + 0.5);
+          assert.ok(Math.abs(slot - x) > half + 0.11, `width ${width}: slot ${slot} hits window ${x}`);
+        }
+        assert.ok(Math.abs(slot) < width / 2 - 0.2, 'on the façade');
       }
-      assert.ok(Math.abs(slot) < width / 2 - 0.2, 'on the façade');
     }
   }
 });
@@ -4600,4 +4605,52 @@ test('street encounters score points but only tricks build the chain and buy tim
   game.addCombo('神之翹孤輪極限壓尾！', 600);
   assert.equal(game.chainCount, 2, 'an encounter in between neither adds to nor breaks the chain');
   assert.ok(game.timeRemaining > time);
+});
+
+test('moving props merge look-alike paints into one vertex-coloured mesh', async () => {
+  const THREE = await import('three');
+  const { flattenRigid } = await import('../src/models/Flatten.js');
+  const { vertexLook } = await import('../src/city/StreetLife.js');
+  const shared = new THREE.MeshStandardMaterial({ color: 0x111111 });
+  const root = new THREE.Group();
+  const add = (material, x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material); m.position.x = x; root.add(m); return m; };
+  add(new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.3 }), 0);
+  add(new THREE.MeshStandardMaterial({ color: 0x00ff00, roughness: 0.8, emissive: 0x222222 }), 2);
+  add(shared, 4);
+  add(new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }), 6);
+  const lamp = add(new THREE.MeshStandardMaterial({ color: 0x0000ff }), 8);
+  lamp.name = 'blinker';
+  flattenRigid(root, [], { look: vertexLook([shared]) });
+  const meshes = root.children.filter(o => o.isMesh);
+  assert.equal(meshes.length, 4, 'two paints merged; runtime-shared, transparent and named parts stay apart');
+  const baked = meshes.find(o => o.material.vertexColors);
+  assert.ok(baked.geometry.attributes.color && baked.geometry.attributes.surfaceRM, 'colour and finish are baked per vertex');
+  assert.ok(meshes.some(o => o.material === shared) && meshes.includes(lamp));
+});
+
+test('parked scooters: detailed model stays light and distant rows use the block model', async () => {
+  const { scooterGeometry, scooterFarGeometry } = await import('../src/city/CityDressing.js');
+  const tris = g => g.attributes.position.count / 3;
+  assert.ok(tris(scooterGeometry()) <= 420, `detailed parked scooter is ${tris(scooterGeometry())} triangles`);
+  assert.ok(tris(scooterFarGeometry()) <= 150, 'far model is the cheap one');
+});
+
+test('street trees stay one light mesh each and junction faces follow the avenue phase', async () => {
+  const { createTree, junctionPhases } = await import('../src/models/StreetsceneModels.js');
+  for (const kind of ['banyan', 'camphor', 'palm']) {
+    const tree = createTree({ kind, seed: 3 });
+    const meshes = [];
+    tree.traverse(o => { if (o.isMesh) meshes.push(o); });
+    assert.equal(meshes.length, 1, `${kind} is a single mesh`);
+    const tris = meshes[0].geometry.attributes.position.count / 3;
+    assert.ok(tris > 150 && tris < 1300, `${kind} triangle budget (${tris})`);
+  }
+  // Avenue red: the cross street runs, then clears on yellow; walkers cross the avenue.
+  assert.deepEqual(junctionPhases('RED', 20), { main: 'RED', mainCount: 20, cross: 'GREEN', crossCount: 16, pedX: 16, pedZ: null });
+  assert.equal(junctionPhases('RED', 2).cross, 'YELLOW');
+  assert.equal(junctionPhases('RED', 2).pedX, null);
+  // Avenue green or yellow: the cross street and the walkers over the avenue hold.
+  const green = junctionPhases('GREEN', 10);
+  assert.deepEqual([green.cross, green.pedX, green.pedZ], ['RED', null, 10]);
+  assert.deepEqual([junctionPhases('YELLOW', 3).cross, junctionPhases('YELLOW', 3).pedZ], ['RED', null]);
 });
