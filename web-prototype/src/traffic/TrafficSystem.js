@@ -1075,7 +1075,8 @@ export class TrafficSystem {
 
     // 40. Taiwan CPC Gas Station (台灣中油火炬直營加油站)
     const gasConfigs = [
-      { x: 65, z: -160, rotY: Math.PI }
+      // A forecourt beside the x=125 road, long side along it (the canopy used to span the x=65 back street).
+      { x: 138.8, z: -160, rotY: Math.PI / 2 }
     ];
     gasConfigs.forEach((cfg, idx) => {
       const station = this.factory.createGasStation();
@@ -1086,6 +1087,7 @@ export class TrafficSystem {
         id: `cpc_${idx}`,
         mesh: station,
         pos: station.position,
+        clearHalf: [6, 7.5],
         cooldown: 0
       });
     });
@@ -1189,7 +1191,8 @@ export class TrafficSystem {
 
     // 46. Street Corner Earth God Shrine (街角福德正神土地公廟與金爐)
     const shrineConfigs = [
-      { x: 210, z: -180, rotY: 0 }
+      // On the east pavement of the x=210 road, facing it (it used to stand on the centre line).
+      { x: 218.8, z: -180, rotY: -Math.PI / 2 }
     ];
     shrineConfigs.forEach((cfg, idx) => {
       const shrine = this.factory.createEarthGodShrine();
@@ -1224,7 +1227,8 @@ export class TrafficSystem {
 
     // 48. Traditional Taiwanese Scooter Repair & Emission Test Station (傳統機車行與排氣定檢站)
     const repairConfigs = [
-      { x: -160, z: -110, rotY: Math.PI / 2 }
+      // Behind the north pavement of the z=-115 street, facing it; the rider triggers it from the near lane.
+      { x: -160, z: -123.5, rotY: 0, pass: -118.2 }
     ];
     repairConfigs.forEach((cfg, idx) => {
       const shop = this.factory.createScooterRepairShop();
@@ -1234,14 +1238,15 @@ export class TrafficSystem {
       this.scooterRepairShops.push({
         id: `repair_${idx}`,
         mesh: shop,
-        pos: shop.position,
+        pos: new THREE.Vector3(cfg.x, 0, cfg.pass),
         cooldown: 0
       });
     });
 
     // 49. Traditional Herbal Tea & Grass Jelly Shop (萬華青草巷百年老字號草藥茶鋪)
     const herbalConfigs = [
-      { x: 65, z: 230, rotY: -Math.PI / 2 }
+      // South of the ring-road junction (z=230 put it in the middle of that junction).
+      { x: 65, z: 262, rotY: -Math.PI / 2 }
     ];
     herbalConfigs.forEach((cfg, idx) => {
       const shop = this.factory.createHerbalTeaShop();
@@ -1429,14 +1434,17 @@ export class TrafficSystem {
     let maokongMesh = this.scene.getObjectByName('maokongGondolaTeaHouse');
     if (!maokongMesh && this.factory.createMaokongGondolaTeaHouse) {
       maokongMesh = this.factory.createMaokongGondolaTeaHouse();
-      maokongMesh.position.set(-120, 0, 540);
+      maokongMesh.position.set(-120, 0, 556);
+      maokongMesh.rotation.y = Math.PI;
       this.scene.add(maokongMesh);
     }
     if (maokongMesh) {
       this.maokongTeaHouses.push({
         id: 'maokong_0',
         mesh: maokongMesh,
-        pos: maokongMesh.position,
+        // The bonus is still earned on the road at the landmark point; the tea house stands beside it.
+        pos: new THREE.Vector3(-120, 0, 540),
+        clearHalf: [0, 0],
         cabin1: maokongMesh.userData?.cabin1,
         cabin2: maokongMesh.userData?.cabin2,
         cooldown: 0
@@ -1447,14 +1455,17 @@ export class TrafficSystem {
     let sanchongMesh = this.scene.getObjectByName('sanchongFloodwayBridgeMarket');
     if (!sanchongMesh && this.factory.createSanchongFloodwayBridgeMarket) {
       sanchongMesh = this.factory.createSanchongFloodwayBridgeMarket();
-      sanchongMesh.position.set(-310, 0, -120);
+      sanchongMesh.position.set(-324, 0, -120);
+      sanchongMesh.rotation.y = Math.PI / 2;
       this.scene.add(sanchongMesh);
     }
     if (sanchongMesh) {
       this.sanchongMarkets.push({
         id: 'sanchong_0',
         mesh: sanchongMesh,
-        pos: sanchongMesh.position,
+        // The bonus is still earned on the road at the landmark point; the market stands beside it.
+        pos: new THREE.Vector3(-310, 0, -120),
+        clearHalf: [0, 0],
         bike: sanchongMesh.userData?.vintageBike,
         cooldown: 0
       });
@@ -1464,14 +1475,17 @@ export class TrafficSystem {
     let tmcMesh = this.scene.getObjectByName('taipeiMusicCenter');
     if (!tmcMesh && this.factory.createTaipeiMusicCenter) {
       tmcMesh = this.factory.createTaipeiMusicCenter();
-      tmcMesh.position.set(310, 0, 60);
+      tmcMesh.position.set(336, 0, 60);
+      tmcMesh.rotation.y = -Math.PI / 2;
       this.scene.add(tmcMesh);
     }
     if (tmcMesh) {
       this.musicCenters.push({
         id: 'tmc_0',
         mesh: tmcMesh,
-        pos: tmcMesh.position,
+        // The bonus is still earned on the road at the landmark point; the hall stands beside it.
+        pos: new THREE.Vector3(310, 0, 60),
+        clearHalf: [0, 0],
         bars: tmcMesh.userData?.equalizerBars,
         cooldown: 0
       });
@@ -1481,14 +1495,17 @@ export class TrafficSystem {
     let zooMesh = this.scene.getObjectByName('taipeiZooPlaza');
     if (!zooMesh && this.factory.createTaipeiZooPlaza) {
       zooMesh = this.factory.createTaipeiZooPlaza();
-      zooMesh.position.set(120, 0, 540);
+      zooMesh.position.set(120, 0, 553.5);
+      zooMesh.rotation.y = Math.PI;
       this.scene.add(zooMesh);
     }
     if (zooMesh) {
       this.zooPlazas.push({
         id: 'zoo_0',
         mesh: zooMesh,
-        pos: zooMesh.position,
+        // The bonus is still earned on the road at the landmark point; the plaza stands beside it.
+        pos: new THREE.Vector3(120, 0, 540),
+        clearHalf: [0, 0],
         bear: zooMesh.userData?.formosanBear,
         train: zooMesh.userData?.zooTrain,
         cooldown: 0
@@ -1518,14 +1535,17 @@ export class TrafficSystem {
     let nangangMesh = this.scene.getObjectByName('nangangSoftwarePark');
     if (!nangangMesh && this.factory.createNangangSoftwarePark) {
       nangangMesh = this.factory.createNangangSoftwarePark();
-      nangangMesh.position.set(310, 0, -200);
+      nangangMesh.position.set(326.5, 0, -200);
+      nangangMesh.rotation.y = -Math.PI / 2;
       this.scene.add(nangangMesh);
     }
     if (nangangMesh) {
       this.softwareParks.push({
         id: 'nangang_0',
         mesh: nangangMesh,
-        pos: nangangMesh.position,
+        // The bonus is still earned on the road at the landmark point; the towers stand beside it.
+        pos: new THREE.Vector3(310, 0, -200),
+        clearHalf: [0, 0],
         drone: nangangMesh.userData?.deliveryDrone,
         lidar: nangangMesh.userData?.lidarPuck,
         cooldown: 0

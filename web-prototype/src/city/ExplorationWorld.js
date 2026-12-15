@@ -245,36 +245,48 @@ export function expandWorld(scene, factory, colliders) {
 
   if (factory.createMaokongGondolaTeaHouse) {
     const maokongModel = factory.createMaokongGondolaTeaHouse();
-    maokongModel.position.set(-120, 0, 540);
+    // South of the z=540 road, tea house facing it. The landmark point stays on the road at
+    // (-120, 540); the pavilion used to stand on the carriageway.
+    maokongModel.position.set(-120, 0, 556);
+    maokongModel.rotation.y = Math.PI;
     scene.add(maokongModel);
     // Teahouse wooden pavilion & cableway pylon
-    colliders.push({ minX: -123.5, maxX: -116.5, minZ: 537.5, maxZ: 542.5, type: 'wall' });
-    colliders.push({ minX: -127.0, maxX: -126.0, minZ: 539.5, maxZ: 540.5, type: 'box' });
+    colliders.push({ minX: -123.5, maxX: -116.5, minZ: 553.5, maxZ: 558.5, type: 'wall' });
+    colliders.push({ minX: -114.0, maxX: -113.0, minZ: 555.5, maxZ: 556.5, type: 'box' });
   }
 
   if (factory.createSanchongFloodwayBridgeMarket) {
     const sanchongModel = factory.createSanchongFloodwayBridgeMarket();
-    sanchongModel.position.set(-310, 0, -120);
+    // West of the x=-310 road, stalls facing it. The landmark point stays on the road at
+    // (-310, -120); the pier and stalls used to stand across its lanes.
+    sanchongModel.position.set(-324, 0, -120);
+    sanchongModel.rotation.y = Math.PI / 2;
     scene.add(sanchongModel);
     // Concrete bridge pier & bazaar stall colliders
-    colliders.push({ minX: -312.0, maxX: -308.0, minZ: -122.0, maxZ: -118.0, type: 'wall' });
+    colliders.push({ minX: -326.0, maxX: -322.0, minZ: -122.0, maxZ: -118.0, type: 'wall' });
   }
 
   if (factory.createTaipeiMusicCenter) {
     const tmcModel = factory.createTaipeiMusicCenter();
-    tmcModel.position.set(310, 0, 60);
+    // East of the x=310 road with its stage facing the road. The landmark point stays on the
+    // road at (310, 60); the hall used to stand on it and wall off the whole carriageway.
+    tmcModel.position.set(336, 0, 60);
+    tmcModel.rotation.y = -Math.PI / 2;
     scene.add(tmcModel);
     // Crystalline shell base colliders
-    colliders.push({ minX: 302.0, maxX: 318.0, minZ: 52.0, maxZ: 68.0, type: 'wall' });
+    colliders.push({ minX: 328.0, maxX: 344.0, minZ: 52.0, maxZ: 68.0, type: 'wall' });
   }
 
   if (factory.createTaipeiZooPlaza) {
     const zooModel = factory.createTaipeiZooPlaza();
-    zooModel.position.set(120, 0, 540);
+    // South of the z=540 road, bear and gate facing it. The landmark point stays on the road at
+    // (120, 540); the bear's pedestal used to stand on the centre line.
+    zooModel.position.set(120, 0, 553.5);
+    zooModel.rotation.y = Math.PI;
     scene.add(zooModel);
     // Formosan black bear monument pedestal & ticket gate
-    colliders.push({ minX: 118.0, maxX: 122.0, minZ: 538.0, maxZ: 542.0, type: 'box' });
-    colliders.push({ minX: 115.0, maxX: 125.0, minZ: 534.0, maxZ: 535.5, type: 'wall' });
+    colliders.push({ minX: 118.0, maxX: 122.0, minZ: 551.5, maxZ: 555.5, type: 'box' });
+    colliders.push({ minX: 115.0, maxX: 125.0, minZ: 558.0, maxZ: 559.5, type: 'wall' });
   }
 
   if (factory.createErchongFloodwayPark) {
@@ -287,11 +299,14 @@ export function expandWorld(scene, factory, colliders) {
 
   if (factory.createNangangSoftwarePark) {
     const nangangModel = factory.createNangangSoftwarePark();
-    nangangModel.position.set(310, 0, -200);
+    // East of the x=310 road, front towards it. The landmark point stays on the road at
+    // (310, -200); the twin towers used to stand in its lanes with a 3 m gap between them.
+    nangangModel.position.set(326.5, 0, -200);
+    nangangModel.rotation.y = -Math.PI / 2;
     scene.add(nangangModel);
     // High-tech twin glass towers colliders
-    colliders.push({ minX: 303.5, maxX: 308.5, minZ: -205.5, maxZ: -194.5, type: 'wall' });
-    colliders.push({ minX: 311.5, maxX: 316.5, minZ: -205.5, maxZ: -194.5, type: 'wall' });
+    colliders.push({ minX: 321.0, maxX: 332.0, minZ: -206.5, maxZ: -201.5, type: 'wall' });
+    colliders.push({ minX: 321.0, maxX: 332.0, minZ: -198.5, maxZ: -193.5, type: 'wall' });
   }
 
   // 12 Exploration Landmark Pillars

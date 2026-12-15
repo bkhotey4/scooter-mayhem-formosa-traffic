@@ -6691,3 +6691,148 @@ test('the shop light column hides while the camera is right next to it', async (
   assert.equal(beaconColumnVisible({ x: -0.2, z: -143.5 }, shop), false, 'chase camera at the start of a shift');
   assert.equal(beaconColumnVisible({ x: 0, z: -110 }, shop), true, 'riding back towards the shop');
 });
+
+test('gas station, shrine, repair shop and tea shop stand off the road and still trigger', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const traffic = new TrafficSystem(new THREE.Scene(), new ModelFactory(), null);
+  traffic.spawnTrafficGrid([]);
+  const items = { gas: traffic.gasStations[0], shrine: traffic.earthGodShrines[0], repair: traffic.scooterRepairShops[0], tea: traffic.herbalTeaShops[0] };
+  for (const [name, it] of Object.entries(items)) {
+    const b = new THREE.Box3().setFromObject(it.mesh);
+    for (const r of ROADS) {
+      const half = r.width / 2;
+      const overlaps = r.x1 === r.x2
+        ? b.min.x < r.x1 + half && b.max.x > r.x1 - half && b.max.z > Math.min(r.z1, r.z2) && b.min.z < Math.max(r.z1, r.z2)
+        : b.min.z < r.z1 + half && b.max.z > r.z1 - half && b.max.x > Math.min(r.x1, r.x2) && b.min.x < Math.max(r.x1, r.x2);
+      assert.ok(!overlaps, `${name} overlaps the road ${JSON.stringify(r)}`);
+    }
+  }
+  let speed = 10;
+  const rider = { position: new THREE.Vector3(), getSpeedKmH: () => speed, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  // Pull onto the forecourt slowly.
+  rider.position.copy(items.gas.pos).add(new THREE.Vector3(-2, 0, 1)); traffic.update(0.05, rider);
+  assert.ok(items.gas.cooldown > 0, 'refuel on the forecourt');
+  // Shrine: a slow pass in the kerb lane of the x=210 road.
+  for (let z = -170; z > -190; z -= 0.4) { rider.position.set(215.25, 0, z); traffic.update(0.05, rider); }
+  assert.ok(items.shrine.cooldown > 0, 'shrine blesses a slow kerb-lane rider');
+  // Repair shop and tea shop: a normal pass in the near lane.
+  speed = 30;
+  for (let x = -150; x > -170; x -= 0.4) { rider.position.set(x, 0, -118); traffic.update(0.05, rider); }
+  assert.ok(items.repair.cooldown > 0, 'repair shop services a passing rider');
+  for (let z = 272; z > 252; z -= 0.4) { rider.position.set(68, 0, z); traffic.update(0.05, rider); }
+  assert.ok(items.tea.cooldown > 0, 'tea shop serves a passing rider');
+});
+
+test('the music centre stands beside its road, with the landmark point and bonus still on it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS, LANDMARKS, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const scene = new THREE.Scene(), factory = new ModelFactory(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const road = ROADS.find(r => r.x1 === 310 && r.x2 === 310);
+  const edge = 310 + road.width / 2;
+  assert.deepEqual(LANDMARKS.find(l => l.id === 'tmc'), { id: 'tmc', name: LANDMARKS.find(l => l.id === 'tmc').name, x: 310, z: 60 });
+  // (The landmark's own sign post, 0.6 m wide, still stands at the point.)
+  const blocking = colliders.filter(c => c.maxX - c.minX > 2 && c.maxX > 310 - road.width / 2 && c.minX < edge && c.maxZ > 40 && c.minZ < 80);
+  assert.deepEqual(blocking, [], 'no building on the carriageway at the landmark');
+  const hall = scene.getObjectByName('taipeiMusicCenter');
+  assert.ok(new THREE.Box3().setFromObject(hall).min.x > edge + 2.6, 'hall and stage are behind the pavement');
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.equal(traffic.musicCenters[0].mesh, hall);
+  const rider = { position: new THREE.Vector3(306.5, 0, 60), getSpeedKmH: () => 40, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  traffic.update(0.05, rider);
+  assert.ok(traffic.musicCenters[0].cooldown > 0, 'riding through the landmark point still starts the rock festival');
+});
+
+test('the software park towers stand beside their road, with the landmark point and bonus still on it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS, LANDMARKS, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const scene = new THREE.Scene(), factory = new ModelFactory(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const road = ROADS.find(r => r.x1 === 310 && r.x2 === 310), edge = 310 + road.width / 2;
+  const point = LANDMARKS.find(l => l.id === 'nangang');
+  assert.deepEqual([point.x, point.z], [310, -200]);
+  const blocking = colliders.filter(c => c.maxX - c.minX > 2 && c.maxX > 310 - road.width / 2 && c.minX < edge && c.maxZ > -215 && c.minZ < -185);
+  assert.deepEqual(blocking, [], 'no building on the carriageway at the landmark');
+  const park = scene.getObjectByName('nangangSoftwarePark');
+  const box = new THREE.Box3().setFromObject(park);
+  assert.ok(box.min.x > edge + 2.6, 'towers and forecourt are behind the pavement');
+  const towers = colliders.filter(c => c.type === 'wall' && c.minX >= 320 && c.maxX <= 333 && c.minZ > -207 && c.maxZ < -193);
+  assert.equal(towers.length, 2);
+  for (const c of towers) assert.ok(c.minX >= box.min.x - 0.5 && c.maxX <= box.max.x + 0.5 && c.minZ >= box.min.z - 0.5 && c.maxZ <= box.max.z + 0.5, 'tower collider sits inside the model');
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.equal(traffic.softwareParks[0].mesh, park);
+  const rider = { position: new THREE.Vector3(306.5, 0, -200), getSpeedKmH: () => 40, isCrashed: false, keys: {}, engineTemp: 1, triggerNitro() {}, triggerCrash() {} };
+  traffic.update(0.05, rider);
+  assert.ok(traffic.softwareParks[0].cooldown > 0, 'riding through the landmark point still triggers the tech bonus');
+});
+
+test('the Sanchong flea market stands beside its road, with the landmark point and bonus still on it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS, LANDMARKS, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const scene = new THREE.Scene(), factory = new ModelFactory(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const road = ROADS.find(r => r.x1 === -310 && r.x2 === -310), edge = -310 - road.width / 2;
+  const point = LANDMARKS.find(l => l.id === 'sanchong');
+  assert.deepEqual([point.x, point.z], [-310, -120]);
+  const blocking = colliders.filter(c => c.maxX - c.minX > 2 && c.minX < -310 + road.width / 2 && c.maxX > edge && c.maxZ > -135 && c.minZ < -105);
+  assert.deepEqual(blocking, [], 'no building on the carriageway at the landmark');
+  const market = scene.getObjectByName('sanchongFloodwayBridgeMarket');
+  assert.ok(new THREE.Box3().setFromObject(market).max.x < edge - 2.6, 'pier and stalls are behind the pavement');
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.equal(traffic.sanchongMarkets[0].mesh, market);
+  const rider = { position: new THREE.Vector3(-313.5, 0, -120), getSpeedKmH: () => 40, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  traffic.update(0.05, rider);
+  assert.ok(traffic.sanchongMarkets[0].cooldown > 0, 'riding through the landmark point still finds the treasure');
+});
+
+test('the zoo plaza stands beside its road, with the landmark point and bonus still on it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS, LANDMARKS, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const scene = new THREE.Scene(), factory = new ModelFactory(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const road = ROADS.find(r => r.z1 === 540 && r.z2 === 540), edge = 540 + road.width / 2;
+  const point = LANDMARKS.find(l => l.id === 'zoo');
+  assert.deepEqual([point.x, point.z], [120, 540]);
+  const blocking = colliders.filter(c => c.maxX - c.minX > 2 && c.maxZ > 540 - road.width / 2 && c.minZ < edge && c.maxX > 105 && c.minX < 135);
+  assert.deepEqual(blocking, [], 'no monument on the carriageway at the landmark');
+  const plaza = scene.getObjectByName('taipeiZooPlaza');
+  assert.ok(new THREE.Box3().setFromObject(plaza).min.z > edge + 2.6, 'bear, train and gate are behind the pavement');
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.equal(traffic.zooPlazas[0].mesh, plaza);
+  const rider = { position: new THREE.Vector3(120, 0, 543.5), getSpeedKmH: () => 40, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  traffic.update(0.05, rider);
+  assert.ok(traffic.zooPlazas[0].cooldown > 0, 'riding through the landmark point still gets the bear blessing');
+});
+
+test('the Maokong tea house stands beside its road, with the landmark point and bonus still on it', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ROADS, LANDMARKS, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const scene = new THREE.Scene(), factory = new ModelFactory(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const road = ROADS.find(r => r.z1 === 540 && r.z2 === 540), edge = 540 + road.width / 2;
+  const point = LANDMARKS.find(l => l.id === 'maokong');
+  assert.deepEqual([point.x, point.z], [-120, 540]);
+  const solid = colliders.filter(c => c.maxZ > 540 - road.width / 2 && c.minZ < edge && c.maxX > -135 && c.minX < -105);
+  assert.ok(solid.every(c => c.maxX - c.minX < 1), 'only the landmark sign post is left on the carriageway');
+  const house = scene.getObjectByName('maokongGondolaTeaHouse');
+  // The gondola cables (9 m up) may reach the kerb; the pavilion deck must be behind the pavement.
+  assert.ok(colliders.some(c => c.type === 'wall' && c.minX === -123.5 && c.minZ > edge + 2.6), 'pavilion collider is behind the pavement');
+  assert.ok(new THREE.Box3().setFromObject(house).min.z >= edge - 0.1, 'nothing of the tea house hangs over the lanes');
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  assert.equal(traffic.maokongTeaHouses[0].mesh, house);
+  const rider = { position: new THREE.Vector3(-120, 0, 543.5), getSpeedKmH: () => 40, isCrashed: false, keys: {}, triggerNitro() {}, triggerCrash() {} };
+  traffic.update(0.05, rider);
+  assert.ok(traffic.maokongTeaHouses[0].cooldown > 0, 'riding through the landmark point still gets the tea bonus');
+});
