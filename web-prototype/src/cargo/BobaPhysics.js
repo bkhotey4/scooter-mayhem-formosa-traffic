@@ -2,6 +2,15 @@
 // Supports: Boba Milk Tea, Farm Fresh Eggs, Shaved Ice Mountain, Hot Fried Chicken
 import * as THREE from 'three';
 
+// Time-decay rates, per second. An order's clock is about 65 s; these keep the five-star
+// window open for roughly the first 40 s of a steady ride (the old rates closed it after
+// 16 s for shaved ice and 20 s for noodles, so those orders could not reach five stars).
+export const ICE_MELT = 0.42;
+export const ICE_WIND_MELT = 0.2;
+export const NOODLE_SOFTEN = 0.85;
+export const CHICKEN_COOL = 0.5;
+export const CHICKEN_WIND_COOL = 0.3;
+
 // How hard a turn (speed x yaw rate) and the lean that goes with it push the tea sideways.
 export const SLOSH_TURN = 0.7;
 export const SLOSH_LEAN = 0.12;
@@ -253,7 +262,7 @@ export class BobaPhysics {
     // Noodles absorb soup and lose elasticity over time
     this.soggyTimer += dt;
     if (this.soggyTimer > 6.0) {
-      this.noodleTexture = Math.max(10, this.noodleTexture - dt * 2.2);
+      this.noodleTexture = Math.max(10, this.noodleTexture - dt * NOODLE_SOFTEN);
     }
 
     // Soup slosh & spill on violent leans or speed bumps
@@ -382,9 +391,9 @@ export class BobaPhysics {
   }
 
   updateShavedIce(dt, scooterSpeed, bumpJolt) {
-    // Melting rate: Base 1.1%/sec + wind melt from high speed
-    const windMelt = (scooterSpeed / 50) * 0.8;
-    const meltRate = (1.1 + windMelt) * dt;
+    // Melting: a base rate plus a little wind melt at speed
+    const windMelt = (scooterSpeed / 50) * ICE_WIND_MELT;
+    const meltRate = (ICE_MELT + windMelt) * dt;
     this.iceVolume = Math.max(0, this.iceVolume - meltRate);
     this.syrupLevel = Math.max(0, this.syrupLevel - meltRate * 0.9);
 
@@ -396,8 +405,8 @@ export class BobaPhysics {
 
   updateFriedChicken(dt, scooterSpeed, bumpJolt) {
     // Cools down from 100°C to ambient ~30°C
-    const windCooling = (scooterSpeed / 50) * 0.6;
-    const coolingRate = (0.75 + windCooling) * dt;
+    const windCooling = (scooterSpeed / 50) * CHICKEN_WIND_COOL;
+    const coolingRate = (CHICKEN_COOL + windCooling) * dt;
     this.chickenTemp = Math.max(25, this.chickenTemp - coolingRate);
 
     // Crispiness degrades as temperature falls below 70°C (steam softens crust)
