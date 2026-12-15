@@ -478,11 +478,18 @@ export class CityGenerator {
         ].forEach(([x, w, baseH, jitter, rotY]) => {
           const sign = signs[signIdx % signs.length]; signIdx++;
           const h = baseH + Math.random() * jitter;
-          const bldg = this.factory.createTaiwanBuilding(w, h, 15, sign.text, sign.sub);
-          bldg.position.set(x, 0, z);
+          // Shophouses share party walls: each lot runs to its neighbours, clipped
+          // to the block. Only the walls at the two block ends are exposed.
+          const z0 = Math.max(b.minZ, z - b.stepZ / 2), z1 = Math.min(b.maxZ, z + b.stepZ / 2);
+          const lot = z1 - z0, lotZ = (z0 + z1) / 2;
+          const first = z - b.stepZ < b.minZ + 8, last = z + b.stepZ > b.maxZ - 6;
+          // Rotated +90°, local +x points to -z; rotated -90°, to +z.
+          const sides = rotY > 0 ? [last, first] : [first, last];
+          const bldg = this.factory.createTaiwanBuilding(lot, h, 15, sign.text, sign.sub, { sides });
+          bldg.position.set(x, 0, lotZ);
           bldg.rotation.y = rotY;
           this.scene.add(bldg);
-          this.dressing.addBuilding(bldg, w, h, 15, { mainStreet: Math.abs(x) === 18 });
+          this.dressing.addBuilding(bldg, lot, h, 15, { mainStreet: Math.abs(x) === 18 });
         });
       }
 

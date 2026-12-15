@@ -19,6 +19,18 @@ export function part(parent, geometry, material, x = 0, y = 0, z = 0) {
 export function box(parent, w, h, d, material, x = 0, y = 0, z = 0, radius = 0) {
   return part(parent, radius ? new RoundedBoxGeometry(w, h, d, 2, radius) : new THREE.BoxGeometry(w, h, d), material, x, y, z);
 }
+// Box for tiled walls: UVs run in metres (one texture repeat per `metres`), so
+// tiles keep their real size on every face whatever the box measures.
+export function tileBox(parent, w, h, d, material, x = 0, y = 0, z = 0, metres = 2) {
+  const geometry = new THREE.BoxGeometry(w, h, d), uv = geometry.attributes.uv;
+  // BoxGeometry faces, four vertices each: +x, -x, +y, -y, +z, -z.
+  const spans = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let i = 0; i < uv.count; i++) {
+    const [su, sv] = spans[Math.floor(i / 4)];
+    uv.setXY(i, uv.getX(i) * su / metres, uv.getY(i) * sv / metres);
+  }
+  return part(parent, geometry, material, x, y, z);
+}
 export function rod(parent, a, b, radius, material) {
   const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b);
   const mesh = part(parent, new THREE.CylinderGeometry(radius, radius, start.distanceTo(end), 8), material);

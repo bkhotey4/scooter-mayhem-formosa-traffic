@@ -48,7 +48,7 @@ export class ModelFactory {
       tileWallBeige: new THREE.MeshStandardMaterial({ map: this.tileBeigeTex, roughness: 0.65 }),
       tileWallTeal: new THREE.MeshStandardMaterial({ map: this.tileTealTex, roughness: 0.65 }),
       tileWallBrown: new THREE.MeshStandardMaterial({ map: this.tileBrownTex, roughness: 0.65 }),
-      metalShutter: new THREE.MeshStandardMaterial({ map: this.shutterTex, roughness: 0.45, metalness: 0.65 }),
+      metalShutter: new THREE.MeshStandardMaterial({ map: this.shutterTex, roughness: 0.5, metalness: 0.3 }),
       potteryRed: new THREE.MeshStandardMaterial({ color: 0xbf360c, roughness: 0.75 }),
       plantGreen: new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.5 }),
       taipowerGreen: new THREE.MeshStandardMaterial({ color: 0x33691e, roughness: 0.55 }),
@@ -96,45 +96,34 @@ export class ModelFactory {
   }
 
   // Authentic Taiwanese Two-Ding-Hang ceramic tile facade
+  // Small glazed facade tiles (二丁掛, about 23 x 6 cm) in running bond. One
+  // repeat covers 2 m; walls built with tileBox() keep that scale on every face.
   createTileWallCanvasTexture(baseHex, groutHex) {
     const canvas = document.createElement('canvas');
     canvas.width = 256;
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
-
     ctx.fillStyle = groutHex;
     ctx.fillRect(0, 0, 256, 256);
-
-    const tileW = 60;
-    const tileH = 20;
-    const gap = 3;
-
-    for (let y = 0; y < 256; y += tileH + gap) {
-      const rowIdx = Math.floor(y / (tileH + gap));
-      const offsetX = (rowIdx % 2 === 0) ? 0 : tileW / 2;
-
-      for (let x = -tileW; x < 256 + tileW; x += tileW + gap) {
-        // Subtle tile color variation
+    const tileW = 32, tileH = 8;
+    let seed = parseInt(baseHex.slice(1), 16) || 1;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (let row = 0; row < 256 / tileH; row++) {
+      const offsetX = row % 2 ? tileW / 2 : 0;
+      for (let x = -tileW; x < 256; x += tileW) {
         ctx.fillStyle = baseHex;
-        ctx.fillRect(x + offsetX, y, tileW, tileH);
-
-        // Highlight top/left bevel
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
-        ctx.fillRect(x + offsetX, y, tileW, 2);
-        ctx.fillRect(x + offsetX, y, 2, tileH);
-
-        // Shadow bottom/right
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
-        ctx.fillRect(x + offsetX, y + tileH - 2, tileW, 2);
-        ctx.fillRect(x + offsetX + tileW - 2, y, 2, tileH);
+        ctx.fillRect(x + offsetX, row * tileH, tileW - 1, tileH - 1);
+        // Kiln variation: each tile a touch lighter or darker.
+        const shade = rand() - 0.5;
+        ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade * 0.16})` : `rgba(0,0,0,${-shade * 0.16})`;
+        ctx.fillRect(x + offsetX, row * tileH, tileW - 1, tileH - 1);
       }
     }
-
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(3, 3);
+    tex.anisotropy = 4;
     return tex;
   }
 
@@ -145,7 +134,7 @@ export class ModelFactory {
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = '#607d8b';
+    ctx.fillStyle = '#a9b4b8';   // galvanised steel, not navy
     ctx.fillRect(0, 0, 128, 256);
 
     // Ribbed horizontal grooves
@@ -153,7 +142,7 @@ export class ModelFactory {
     for (let y = 0; y < 256; y += grooveH) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
       ctx.fillRect(0, y, 128, 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
       ctx.fillRect(0, y + 2, 128, 4);
     }
 
@@ -1150,8 +1139,8 @@ export class ModelFactory {
   }
 
   // 7. Shophouse Building with Arcade (透天厝騎樓店面、冷氣、鐵皮屋頂、霓虹招牌)
-  createTaiwanBuilding(width = 12, height = 16, depth = 14, signText = '五十嵐', signSub = '正宗奶茶') {
-    const building = createShophouse(this, width, height, depth, signText, signSub);
+  createTaiwanBuilding(width = 12, height = 16, depth = 14, signText = '五十嵐', signSub = '正宗奶茶', options = {}) {
+    const building = createShophouse(this, width, height, depth, signText, signSub, options);
 
     // Protruding Vertical Neon Signboard (經典台灣懸掛直立招牌)
     if (signText) {
@@ -1169,7 +1158,7 @@ export class ModelFactory {
       building.add(sign);
 
       // Support metal bracket
-      const bracketGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.2);
+      const bracketGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6);
       bracketGeo.rotateX(Math.PI / 2);
       const bracket = new THREE.Mesh(bracketGeo, this.materials.chrome);
       bracket.position.set(-width / 2 + 0.68, 9.95, depth / 2 + 0.6);

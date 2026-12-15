@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { crowdPersonGeometry } from '../models/PeopleModels.js';
-import { bladeSignSlots } from '../models/BuildingModels.js';
+import { bladeSignSlots, unitEdges } from '../models/BuildingModels.js';
 
 // Street density pass: stacked vertical blade signs, scooters parked in the
 // arcades (騎樓) and strolling pedestrians. Everything is batched — one merged
@@ -203,7 +203,9 @@ export class CityDressing {
 
     // 2–3 blade signs at staggered heights, sticking out of the upper floors.
     const slots = bladeSignSlots(width);
-    const count = 2 + (r() < 0.5 ? 1 : 0);
+    // Signs stay below the shortest unit's parapet and thicken with the lot's width.
+    height = building.userData.minHeight ?? height;
+    const count = Math.max(2, Math.round(width / 5)) + (r() < 0.5 ? 1 : 0);
     for (let i = 0; i < count; i++) {
       const x = slots[Math.floor(r() * slots.length)] + (r() - 0.5) * 0.2;
       const h = 2.6 + r() * 2.4;
@@ -231,7 +233,9 @@ export class CityDressing {
     // Scooters parked nose-in along the arcade, in clusters with gaps.
     const tmp = new THREE.Object3D();
     // Arcade columns sit at ±(width/2 - 0.6); keep clear of them.
+    const edges = unitEdges(width);
     for (let x = -width / 2 + 1.4; x < width / 2 - 1.3; x += 0.78) {
+      if (edges.some(e => Math.abs(e - x) < 0.85)) continue;     // a column stands here
       if (r() < 0.3) { x += 0.8; continue; }
       tmp.position.set(x + (r() - 0.5) * 0.12, 0, front - 1.25);
       tmp.rotation.set(0, Math.PI + (r() - 0.5) * 0.25, 0);

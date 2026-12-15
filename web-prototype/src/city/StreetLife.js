@@ -57,10 +57,61 @@ export function enrichStreet(scene, factory, colliders) {
     }
   }
   // Utility lines and distant buildings give depth beyond the two street walls.
+  utilityPoles(scene, colliders);
+}
+
+// Concrete utility poles along both kerbs of Main Avenue, staggered, with
+// cross-arms, insulators, a pole transformer on every other one, and the
+// sagging lines between them plus service drops to the shophouses.
+const CROSS_STREETS = [-420, -345, -230, -115, 0, 115, 230, 345, 420];
+function utilityPoles(scene, colliders) {
+  const concrete = paint(0x9d9a91, 0.9), arm = paint(0x4a4f4c, 0.7), ceramic = paint(0xe8e4da, 0.4), wire = paint(0x161616, 0.8);
+  const can = paint(0x7e8f86, 0.5, 0.3), yellow = paint(0xf2c21a, 0.6), black = paint(0x1b1b1b, 0.7), paper = paint(0xf1eee4, 0.8);
+  const group = new THREE.Group();
+  const quiet = (mesh) => { mesh.castShadow = false; return mesh; };
+  // A line hanging between two points: a three-sided tube with `sag` metres of droop.
+  const line = (a, b, sag, radius = 0.014) => {
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - sag, (a[2] + b[2]) / 2];
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(...a), new THREE.Vector3(mid[0], mid[1] - sag, mid[2]), new THREE.Vector3(...b));
+    quiet(part(group, new THREE.TubeGeometry(curve, 6, radius, 3, false), wire));
+  };
   for (const side of [-1, 1]) {
-    const cable = new THREE.CatmullRomCurve3(Array.from({ length: 15 }, (_, i) => new THREE.Vector3(side * 9.4, 9 + i % 2, -180 + i * 26)));
-    part(scene, new THREE.TubeGeometry(cable, 80, 0.025, 4, false), steel);
+    const x = side * 6.98;
+    let last = null, index = 0;
+    for (let z = -404 + (side > 0 ? 0 : 16); z <= 404; z += 32) {
+      if (CROSS_STREETS.some(c => Math.abs(z - c) < 13)) continue;
+      index++;
+      part(group, new THREE.CylinderGeometry(0.11, 0.17, 9.6, 8), concrete, x, 4.8, z);
+      for (let k = 0; k < 4; k++) quiet(part(group, new THREE.CylinderGeometry(0.176, 0.18, 0.22, 8, 1, true), k % 2 ? black : yellow, x, 0.9 + k * 0.22, z));
+      quiet(box(group, 0.2, 0.28, 0.01, paper, x - side * 0.02, 1.95, z + 0.16));          // pasted flyer
+      const arms = [[9.15, 1.9], [8.3, 1.5]];
+      for (const [y, w] of arms) {
+        box(group, w, 0.1, 0.1, arm, x, y, z);
+        for (const dx of [-0.42, 0, 0.42]) quiet(part(group, new THREE.CylinderGeometry(0.045, 0.06, 0.16, 6), ceramic, x + dx * w, y + 0.13, z));
+      }
+      quiet(box(group, 0.34, 0.24, 0.5, black, x - side * 0.05, 6.1, z));                  // telecom splice case
+      if (index % 2) {
+        // Pole transformer with its bracket and the fuse cut-outs above it.
+        part(group, new THREE.CylinderGeometry(0.34, 0.34, 0.95, 10), can, x + side * 0.5, 7.0, z);
+        quiet(part(group, new THREE.CylinderGeometry(0.36, 0.36, 0.05, 10), arm, x + side * 0.5, 7.5, z));
+        box(group, 0.5, 0.08, 0.08, arm, x + side * 0.25, 6.7, z);
+        for (const dz of [-0.2, 0.2]) quiet(part(group, new THREE.CylinderGeometry(0.03, 0.04, 0.22, 6), ceramic, x + side * 0.5, 7.66, z + dz));
+      }
+      colliders.push({ minX: x - 0.22, maxX: x + 0.22, minZ: z - 0.22, maxZ: z + 0.22, type: 'box' });
+      // Service drops: two to the near shopfronts, one across the avenue.
+      line([x, 8.3, z], [side * 10.4, 6.6 + (index % 3) * 0.5, z + 5.5], 0.25);
+      line([x, 8.3, z], [side * 10.4, 7.2 - (index % 2) * 0.6, z - 6.5], 0.25);
+      line([x, 8.25, z], [-side * 10.4, 7.4, z + (index % 2 ? 3 : -3)], 0.7);
+      if (last !== null) {
+        for (const dx of [-0.8, 0, 0.8]) line([x + dx, 9.3, last], [x + dx, 9.3, z], 0.45);
+        for (const dx of [-0.63, 0.63]) line([x + dx, 8.45, last], [x + dx, 8.45, z], 0.55);
+        line([x - side * 0.05, 6.1, last], [x - side * 0.05, 6.1, z], 0.6, 0.035);          // telecom bundle
+        line([x - side * 0.05, 5.75, last], [x - side * 0.05, 5.75, z], 0.75, 0.02);
+      }
+      last = z;
+    }
   }
+  scene.add(group);
 }
 
 

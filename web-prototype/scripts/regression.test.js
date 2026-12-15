@@ -4185,16 +4185,21 @@ test('shophouse windows fill every floor and use no wireframe stand-ins', () => 
   tall.traverse(o => { if (o.isMesh) assert.ok(!o.material.wireframe); });
 });
 
-test('blade sign slots stay clear of window cages and balconies', () => {
-  for (const width of [12, 14, 15, 20]) {
-    const cols = width >= 14 ? 3 : 2, colW = width / cols, ww = Math.min(2.5, colW - 1.1);
-    const half = (ww + 0.8) / 2; // balcony, the widest window feature
-    for (const slot of bladeSignSlots(width)) {
-      for (let c = 0; c < cols; c++) {
-        const x = -width / 2 + colW * (c + 0.5);
-        assert.ok(Math.abs(slot - x) > half + 0.11, `width ${width}: slot ${slot} hits window ${x}`);
+test('blade sign slots stay clear of window cages and balconies', async () => {
+  const { lotUnits, windowColumns } = await import('../src/models/BuildingModels.js');
+  for (const width of [12, 14, 15, 17, 18, 20, 22]) {
+    const slots = bladeSignSlots(width);
+    assert.ok(slots.length >= 1, `width ${width} has somewhere to hang a sign`);
+    for (const unit of lotUnits(width)) {
+      const cols = windowColumns(unit.width), colW = unit.width / cols, ww = Math.min(2.5, colW - 1.1);
+      const half = (ww + 0.8) / 2; // balcony, the widest window feature
+      for (const slot of slots) {
+        for (let c = 0; c < cols; c++) {
+          const x = unit.x - unit.width / 2 + colW * (c + 0.5);
+          assert.ok(Math.abs(slot - x) > half + 0.11, `width ${width}: slot ${slot} hits window ${x}`);
+        }
+        assert.ok(Math.abs(slot) < width / 2 - 0.2, 'on the façade');
       }
-      assert.ok(Math.abs(slot) < width / 2 - 0.2, 'on the façade');
     }
   }
 });
