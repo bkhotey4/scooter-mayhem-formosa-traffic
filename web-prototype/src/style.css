@@ -4288,6 +4288,23 @@ body.touch-enabled .pause-help-details { display: none; }
   body.touch-enabled .touch-interact { height: 34px; }
 }
 
+/* Real-street district: start-screen entry, description card and map credit. */
+.real-map-entry {
+  display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding: 8px 12px;
+  border: 1px dashed rgba(255, 213, 79, 0.7); border-radius: 10px;
+  background: rgba(255, 213, 79, 0.08); color: #ffe082; text-decoration: none; font-size: 14px;
+}
+.real-map-entry:hover, .real-map-entry:focus-visible { background: rgba(255, 213, 79, 0.18); outline: none; }
+.real-map-entry small { color: #d7ccc8; font-size: 12px; }
+.real-map-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.14); color: #eceff1; font-size: 13px; line-height: 1.5;
+}
+.real-map-card b { font-size: 16px; color: #ffe082; }
+.real-map-card small, .real-map-credit { color: #b0bec5; font-size: 11px; }
+.real-map-card a, .real-map-credit a { color: #b0bec5; }
+.real-map-credit { margin: 10px 0 0; text-align: center; }
+
 /* Train station ticket board */
 .station-box { max-width: 520px; }
 .station-box p { font-size: 12px; color: #bacfc5; }

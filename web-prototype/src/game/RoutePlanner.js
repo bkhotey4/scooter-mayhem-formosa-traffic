@@ -8,7 +8,7 @@ const STEP_C = [1, -1, 0, 0];
 const STEP_R = [0, 0, 1, -1];
 
 export class RoutePlanner {
-  constructor({ bounds, colliders = [], roads = [], cell = 2, clearance = 0.8, offRoadCost = 4 }) {
+  constructor({ bounds, colliders = [], roads = [], roadOffset = null, cell = 2, clearance = 0.8, offRoadCost = 4 }) {
     this.cell = cell;
     this.minX = bounds.minX;
     this.minZ = bounds.minZ;
@@ -17,6 +17,19 @@ export class RoutePlanner {
     const n = this.cols * this.rows;
     this.blocked = new Uint8Array(n);
     this.cost = new Float32Array(n).fill(offRoadCost);
+
+    // Streets that are not axis-aligned (real-map districts) give roadOffset(x, z):
+    // how far across the road a point is, 0 at the centre line to 1 at the edge,
+    // or null off the road.
+    if (roadOffset) {
+      roads = [];
+      for (let row = 0; row < this.rows; row++) {
+        for (let col = 0; col < this.cols; col++) {
+          const off = roadOffset(this.cx(col), this.cz(row));
+          if (off !== null && off !== undefined) this.cost[row * this.cols + col] = 1 + 0.5 * Math.min(1, off);
+        }
+      }
+    }
 
     // Roads are axis-aligned strips; cells near the centre line are cheapest so
     // the route settles in the middle of the street rather than along a wall.
