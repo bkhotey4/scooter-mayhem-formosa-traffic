@@ -3540,7 +3540,7 @@ body.touch-enabled .touch-controls,
   border-radius: 6px;
   color: #f6e7cb;
   z-index: 1001;
-  animation: radioPopIn 0.3s ease;
+  animation: tutTipIn 0.3s ease;
 }
 .tut-tip.hidden, .tut-subtitle.hidden { display: none; }
 .tut-tip-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
@@ -4410,3 +4410,7 @@ body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch-enabled:has(.tut-tip:not(.hidden)) .tut-subtitle { left: calc((100vw - min(260px, 36vw) - 20px) / 2); max-width: calc(100vw - min(260px, 36vw) - 44px); }
 }
+
+/* The tip card used the radio pill's pop-in, which is written for a centred box (translate -50%):
+   the card jumped half its width to the left and snapped back. It fades in where it stands. */
+@keyframes tutTipIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
