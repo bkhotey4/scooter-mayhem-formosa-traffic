@@ -8,7 +8,7 @@ const STEP_C = [1, -1, 0, 0];
 const STEP_R = [0, 0, 1, -1];
 
 export class RoutePlanner {
-  constructor({ bounds, colliders = [], roads = [], roadOffset = null, cell = 2, clearance = 0.8, offRoadCost = 4 }) {
+  constructor({ bounds, colliders = [], roads = [], roadOffset = null, cell = 2, clearance = 0.8, offRoadCost = 4, wrongSideCost = 0.8 }) {
     this.cell = cell;
     this.minX = bounds.minX;
     this.minZ = bounds.minZ;
@@ -17,6 +17,11 @@ export class RoutePlanner {
     const n = this.cols * this.rows;
     this.blocked = new Uint8Array(n);
     this.cost = new Float32Array(n).fill(offRoadCost);
+    // Which half of a two-way street a cell is in (-1 / 0 / +1 across x and across z),
+    // so routes keep to the right like the rest of the traffic.
+    this.sideX = new Int8Array(n);
+    this.sideZ = new Int8Array(n);
+    this.wrongSideCost = wrongSideCost;
 
     // Streets that are not axis-aligned (real-map districts) give roadOffset(x, z):
     // how far across the road a point is, 0 at the centre line to 1 at the edge,
@@ -43,7 +48,13 @@ export class RoutePlanner {
           const off = alongX ? Math.abs(this.cz(row) - r.z1) : Math.abs(this.cx(col) - r.x1);
           const c = 1 + 0.5 * Math.min(1, off / half);
           const i = row * this.cols + col;
-          if (c < this.cost[i]) this.cost[i] = c;
+          if (c < this.cost[i]) {
+            this.cost[i] = c;
+            const signed = alongX ? this.cz(row) - r.z1 : this.cx(col) - r.x1;
+            const side = r.width >= 8 && Math.abs(signed) >= 0.5 ? Math.sign(signed) : 0;
+            this.sideX[i] = alongX ? 0 : side;
+            this.sideZ[i] = alongX ? side : 0;
+          }
         }
       }
     }
@@ -113,7 +124,7 @@ export class RoutePlanner {
     const start = this.openNear(from.x, from.z);
     const goal = this.openNear(to.x, to.z);
     if (start < 0 || goal < 0) return null;
-    const { cols, rows, blocked, cost, g, from: parent, stamp, closed } = this;
+    const { cols, rows, blocked, cost, g, from: parent, stamp, closed, sideX, sideZ, wrongSideCost } = this;
     const run = ++this.run;
     const goalCol = goal % cols;
     const goalRow = (goal - goalCol) / cols;
@@ -179,7 +190,10 @@ export class RoutePlanner {
         if (blocked[ni] || closed[ni] === run) continue;
         // Carrying straight on is a hair cheaper than turning, which irons out zig-zags.
         const straight = parent[cur] === -1 || cur - parent[cur] === ni - cur;
-        const ng = g[cur] + (cost[cur] + cost[ni]) * 0.5 + (straight ? 0 : 0.6);
+        // Right-hand traffic: heading +z the rider's lane is on the -x half, heading +x
+        // it is on the +z half. The oncoming half costs extra.
+        const wrongSide = sideX[ni] * STEP_R[k] > 0 || sideZ[ni] * STEP_C[k] < 0;
+        const ng = g[cur] + (cost[cur] + cost[ni]) * 0.5 + (straight ? 0 : 0.6) + (wrongSide ? wrongSideCost : 0);
         if (stamp[ni] === run && ng >= g[ni]) continue;
         g[ni] = ng;
         parent[ni] = cur;
