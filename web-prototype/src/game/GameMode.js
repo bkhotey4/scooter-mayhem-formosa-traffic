@@ -1,4 +1,5 @@
 // GameMode.js - Crazy Taxi Style Multi-Cargo Delivery Loop, Streak & Scoring
+import { isTrick } from './ComboRules.js';
 import * as THREE from 'three';
 import { ORDER_TYPES, rollOrderType, rivalEta, RIVAL_TAUNTS } from './OrderTypes.js';
 import { RIVAL_LINES, pick, customerReview } from './StoryScript.js';
@@ -217,6 +218,13 @@ export class GameMode {
 
   addCombo(title, points) {
     if (this.state !== 'DELIVERING') return;
+    // Street encounters (riding past a stall, a temple, a shop) score their points
+    // but do not build the chain or buy time: the chain is for tricks.
+    if (!isTrick(title)) {
+      this.score += points;
+      this.onComboPopup?.(title, points);
+      return;
+    }
     this.chainCount++;
     this.chainTimer = this.chainWindow;
     this.bestChain = Math.max(this.bestChain, this.chainCount);

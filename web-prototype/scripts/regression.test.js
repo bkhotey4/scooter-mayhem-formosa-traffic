@@ -546,9 +546,9 @@ test('stunt chain raises multiplier, banks bonus, and pays out only without a cr
   const events = [];
   game.onChainEvent = (type, data) => events.push({ type, ...data });
 
-  game.addCombo('A', 100);
-  game.addCombo('B', 100);
-  game.addCombo('C', 100);
+  game.addCombo('甩尾 A', 100);
+  game.addCombo('甩尾 B', 100);
+  game.addCombo('甩尾 C', 100);
   assert.equal(game.comboMultiplier, 2);
   assert.equal(game.score, 300);
   assert.equal(game.chainBank, 50 + 100);
@@ -559,8 +559,8 @@ test('stunt chain raises multiplier, banks bonus, and pays out only without a cr
   assert.equal(game.orderStuntCash, Math.floor(150 / 20));
   assert.equal(game.chainCount, 0);
 
-  game.addCombo('D', 100);
-  game.addCombo('E', 100);
+  game.addCombo('甩尾 D', 100);
+  game.addCombo('甩尾 E', 100);
   game.breakChain();
   assert.equal(events[1].type, 'broken');
   assert.equal(game.score, 650);
@@ -4571,4 +4571,33 @@ test('on-foot hints name the touch button instead of keyboard keys on phones', a
   for (const t of ['🚶 請走到車輛旁邊再按 [F] 上車！', '🚶 已下車！使用 W/A/S/D 步行，Shift 跑步，靠近車輛按 [F] 上車！', '🔑 拿到機車鑰匙與 $500 零用錢！走回停車處按 [F] 發動機車！']) {
     assert.doesNotMatch(forTouch(t, true), /\[F\]|W\/A\/S\/D/);
   }
+});
+
+test('street encounters score points but only tricks build the chain and buy time', async () => {
+  const { isTrick } = await import('../src/game/ComboRules.js');
+  for (const t of ['擦身而過・尾流加速！', '🔄 待轉大富翁・待轉格極限甩尾！', '【禮讓行人楷模】行人親切揮手致意！', '神之翹孤輪極限壓尾！', '🚀 台灣路面起飛！完美滯空落地！', '喇叭逼退惡犬！']) {
+    assert.equal(isTrick(t), true, t);
+  }
+  for (const t of ['熱情土窯雞打招呼！', '【後座乘客趕高鐵】運將油門踩到底！', '【粉紅超跑神力加持】媽祖保庇大吉！', '【飛越減速丘】底盤狂震！', '飛越施工鋼板！', '【台灣高鐵音速超頻同騎】700T 子彈列車呼嘯破風！音速同騎極限狂飆！', '【切入東側夜市後巷】美食街飄香！', '【廟埕百鴿齊飛】劃破天際極限穿梭！']) {
+    assert.equal(isTrick(t), false, t);
+  }
+  const game = new GameMode(null, new BobaPhysics(null));
+  game.initMissions([{ pos: new THREE.Vector3(0, 0, 100), name: 'x' }]);
+  game.startDelivery();
+  const time = game.timeRemaining;
+  const popups = [];
+  game.onComboPopup = (title, pts, mult) => popups.push([title, pts, mult]);
+  game.addCombo('【粉紅超跑神力加持】媽祖保庇大吉！', 1500);
+  game.addCombo('熱情土窯雞打招呼！', 400);
+  assert.equal(game.chainCount, 0, 'riding past things starts no chain');
+  assert.equal(game.chainBank, 0);
+  assert.equal(game.timeRemaining, time, 'and buys no time');
+  assert.equal(game.score, 1900, 'but still scores');
+  assert.equal(popups.length, 2);
+  assert.equal(popups[0][2], undefined, 'shown as a plain notice, not a chain beat');
+  game.addCombo('擦身而過・尾流加速！', 180);
+  game.addCombo('【後座乘客趕高鐵】運將油門踩到底！', 350);
+  game.addCombo('神之翹孤輪極限壓尾！', 600);
+  assert.equal(game.chainCount, 2, 'an encounter in between neither adds to nor breaks the chain');
+  assert.ok(game.timeRemaining > time);
 });
