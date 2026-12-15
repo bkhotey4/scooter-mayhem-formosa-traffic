@@ -32,7 +32,10 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { TrainRide, rideCaption } from './game/TrainRide.js';
+import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
+import { ShopVisit, counterMenu } from './game/ShopVisit.js';
+import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
+import { footInput } from './game/TaiwanSandboxSystem.js';
 import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
@@ -40,9 +43,9 @@ import { flattenRigid } from './models/Flatten.js';
 import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS } from './city/OuterDistricts.js';
 import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
 import { RealDistrictCity } from './city/real/RealDistrict.js';
-import { RealTraffic } from './traffic/RealTraffic.js';
+import { RealTraffic, advanceRail } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
-import { signalPhase, crossedStopLine, eventSegment } from './city/real/RealMapData.js';
+import { signalPhase, crossedStopLine, eventSegment, movingActorSegments } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
@@ -646,7 +649,7 @@ class GameApp {
 
   // Landmark lift: the ride freezes and the camera goes up to the viewing deck.
   openDeck() {
-    if (this.deck.active || !this.running || this.paused || this.stationOpen || this.trainRide?.active) return;
+    if (this.deck.active || !this.running || this.paused || this.stationOpen || this.trainRide?.active || this.shopVisit?.active) return;
     this.deck.start(this.countySystem?.currentCounty?.id);
     this.controller.keys = {};
     this.controller.speed = 0;
@@ -685,6 +688,101 @@ class GameApp {
     this.camera.position.set(...pose.position);
     this.camera.lookAt(...pose.target);
     if (this.scene.fog?.density > DECK_FOG_DENSITY) this.scene.fog.density = DECK_FOG_DENSITY;
+  }
+
+  // --- Walk-in convenience store (trial: one shop) ---
+  // Returns true when the player went inside; false keeps the old pop-up
+  // (phones, other shops).
+  enterShop(store) {
+    if (!store || store.id !== 'seven_eleven' || !this.running || this.paused) return false;
+    if (typeof document === 'undefined' || document.body.classList.contains('touch-enabled')) return false;
+    this.shopVisit ||= new ShopVisit();
+    if (!this.shopVisit.start(store)) return false;
+    this.shopRoom ||= buildShopInterior(this.scene);
+    this.shopRoom.visible = true;
+    this.controller.keys = {};
+    this.sound?.playConvenienceDoorbell?.();
+    this.sound?.startShopRoom?.();
+    const rider = this.taiwanSandbox?.footRider;
+    this.shopRiderWasVisible = rider?.visible;
+    if (rider) rider.visible = false;
+    document.body.classList.add('indoor-view');
+    if (!this.shopPanel) {
+      const panel = document.createElement('div');
+      panel.id = 'shop-counter';
+      panel.setAttribute('role', 'status');
+      panel.addEventListener('click', (e) => {
+        const btn = e.target?.closest?.('button');
+        if (btn?.dataset.key) this.buyAtCounter(btn.dataset.key);
+        else if (btn?.dataset.leave) this.leaveShop();
+      });
+      document.body.append(panel);
+      this.shopPanel = panel;
+    }
+    this.shopZoneShown = undefined;
+    this.shopNote = '店員：「歡迎光臨！」';
+    this.renderShopPanel();
+    return true;
+  }
+
+  leaveShop() {
+    if (!this.shopVisit?.active) return;
+    this.shopVisit.stop();
+    if (this.shopRoom) this.shopRoom.visible = false;
+    const rider = this.taiwanSandbox?.footRider;
+    if (rider && this.shopRiderWasVisible !== undefined) rider.visible = this.shopRiderWasVisible;
+    this.controller.keys = {};
+    document.body.classList.remove('indoor-view');
+    this.sound?.stopShopRoom?.();
+    this.sound?.playConvenienceDoorbell?.();
+    this.cameraHeading = this.controller.heading;
+    this.updateCamera(1);
+  }
+
+  renderShopPanel() {
+    const visit = this.shopVisit;
+    if (!this.shopPanel || !visit?.active) return;
+    const zone = visit.zone;
+    const cash = this.gameMode?.totalEarnings || 0;
+    let html = '';
+    if (zone === 'counter') {
+      html = `<div class="shop-counter-title">🧾 櫃台　現金 $${cash}</div>` + counterMenu(visit.store.items).map(m =>
+        `<button data-key="${m.key}"><b>${m.key}</b> ${m.label} <span>$${m.price}</span><small>${m.note}</small></button>`).join('');
+    } else if (zone === 'door') {
+      html = `<button data-leave="1">🚪 按 E 走出店門</button>`;
+    } else {
+      html = `<div class="shop-counter-tip">W/A/S/D 走動 · 左手邊櫃台結帳 · Esc 離開</div>`;
+    }
+    if (this.shopNote) html = `<div class="shop-counter-note">${this.shopNote}</div>` + html;
+    this.shopPanel.innerHTML = html;
+    this.shopZoneShown = zone;
+  }
+
+  buyAtCounter(key) {
+    const visit = this.shopVisit;
+    if (!visit?.active || visit.zone !== 'counter') return;
+    const item = counterMenu(visit.store.items).find(m => m.key === key);
+    if (!item) return;
+    const before = this.gameMode?.totalEarnings || 0;
+    this.taiwanSandbox?.buyStoreItem(item.type, item.price, item.id, visit.store);
+    const paid = (this.gameMode?.totalEarnings || 0) < before || item.price === 0;
+    this.shopNote = paid ? `✅ 買了 ${item.label}：${item.note}` : `⚠️ 現金不足，${item.label} 要 $${item.price}`;
+    this.saveCareer?.();
+    this.renderShopPanel();
+  }
+
+  // Every frame while inside: walk, place the camera at eye height, refresh the panel.
+  updateShopVisit(dt) {
+    const visit = this.shopVisit;
+    if (!visit?.active || this.paused) return;
+    if (visit.update(dt, footInput(this.controller.keys || {}))) this.sound?.playFootstep?.(false);
+    const pose = visit.pose();
+    this.camera.position.set(SHOP_ORIGIN.x + pose.position[0], SHOP_ORIGIN.y + pose.position[1], SHOP_ORIGIN.z + pose.position[2]);
+    this.camera.lookAt(SHOP_ORIGIN.x + pose.target[0], SHOP_ORIGIN.y + pose.target[1], SHOP_ORIGIN.z + pose.target[2]);
+    if (visit.zone !== this.shopZoneShown) {
+      if (visit.zone !== 'counter' && this.shopZoneShown === 'counter') this.shopNote = '';
+      this.renderShopPanel();
+    }
   }
 
   // Ticket board of the train station: pick a county and arrive there.
@@ -762,7 +860,8 @@ class GameApp {
     this.controller.keys = {};
     this.controller.speed = 0;
     this.sound?.updateEngine(0, false);
-    this.sound?.playStationChime?.();
+    if (this.sound?.playTrainRide) this.sound.playTrainRide(TRAIN_RIDE_SECONDS);
+    else this.sound?.playStationChime?.();
     const el = this.trainRideEl;
     el.querySelector('.train-ride-route').textContent = rideCaption(stationName(countyPlaces(from).city), stationName(countyPlaces(cid).city));
     el.querySelector('.train-ride-next').textContent = `下一站　${COUNTIES[cid].name}`;
@@ -862,6 +961,8 @@ class GameApp {
       // The street events that work anywhere (parked vans, potholes, stalls, the
       // snitch...) are placed along the real roads; the moving parades wait.
       this.traffic.spawnRealEvents(this.cityData.streetEvents.map(eventSegment).filter(Boolean));
+      // The moving ones are spawned at the start and put on their lanes once traffic exists.
+      this.traffic.spawnSegmentEvents(movingActorSegments(this.cityData.bobaShop));
       this.flattenTrafficModels();
     } else {
       this.traffic.spawnTrafficGrid(this.cityData.segments);
@@ -876,9 +977,11 @@ class GameApp {
           lanes: this.cityData.lanes, roads: this.city.map.ground, start: this.cityData.bobaShop,
           isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z),
           signalStops: this.cityData.signalStops,
-          obstacles: this.cityData.streetEvents.filter(e => e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)).map(e => ({ x: e.x, z: e.z, r: 1.1 }))
+          obstacles: this.cityData.streetEvents.filter(e => (e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)) || e.type === 'templeParade')
+            .map(e => ({ x: e.x, z: e.z, r: e.type === 'templeParade' ? 2.6 : 1.1 }))
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
+    if (real) this.outerTraffic.guests = this.traffic.putOnRails(this.outerTraffic.lanes, advanceRail);
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     const outerCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     if (!real) {
@@ -1202,6 +1305,7 @@ class GameApp {
     }
     this.tutorial = new TutorialGuide();
     this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
+    this.taiwanSandbox.onEnterStore = (store) => this.enterShop(store);
     // Riding into the curbside scooter row knocks it over like dominoes.
     const dressing = this.city?.dressing;
     if (dressing) {
@@ -1463,12 +1567,14 @@ class GameApp {
         this.shiftStartLevel = this.career.level.level;
       }
       if (this.selectedMode !== 'practice') {
-        if (this.cityData.real || TaiwanSandboxSystem.hasCompletedPrologue()) {
+        if (TaiwanSandboxSystem.hasCompletedPrologue()) {
           this.taiwanSandbox?.startOnScooter();
           // Ming's $500 is a one-time gift now that the wallet persists.
           if (!this.career.starterCash) this.gameMode.totalEarnings += 500;
         } else {
-          this.taiwanSandbox?.initPrologue();
+          // Real districts start wherever their shop is; the avenue keeps its own spot.
+          if (this.cityData.real) this.taiwanSandbox?.initPrologue(this.shopStart(), (x, z) => !!this.cityData.isBuilding?.(x, z));
+          else this.taiwanSandbox?.initPrologue();
         }
         this.career.starterCash = true;
         this.saveCareer();
@@ -1584,6 +1690,15 @@ class GameApp {
       }
       if (this.stationOpen) {
         if (e.key === 'Escape') { e.preventDefault(); this.closeStationDialog(); }
+        return;
+      }
+      if (this.shopVisit?.active) {
+        const key = e.key.toLowerCase();
+        if (this.paused) { if (key === 'escape') { e.preventDefault(); this.setPaused(false); } return; }
+        if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) { e.preventDefault(); this.controller.keys[key] = true; return; }
+        if (key === 'escape') { e.preventDefault(); this.leaveShop(); return; }
+        if (key === 'e' || key === 'enter') { e.preventDefault(); if (this.shopVisit.zone === 'door') this.leaveShop(); return; }
+        if (/^[1-9]$/.test(key)) { e.preventDefault(); this.buyAtCounter(key); }
         return;
       }
       if (this.deck?.active) {
@@ -3165,7 +3280,7 @@ class GameApp {
       dt *= 0.35;
     }
     this.lastFrameTime = now;
-    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.trainRide?.active && !this.deck?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.trainRide?.active && !this.deck?.active && !this.shopVisit?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
     this.updateAudioListener(dt, active);
     // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
     const menuUp = this.running && !active;
@@ -3184,7 +3299,7 @@ class GameApp {
     if (this.timeWeather) this.postFx?.setGradeFromSky(this.timeWeather.sky);
     if (this.timeWeather) {
       this.wetRoad ||= new WetRoad(this.scene);
-      this.wetRoad.update(dt, !!this.timeWeather.currentMode?.rain);
+      this.wetRoad.update(dt, !!this.timeWeather.currentMode?.rain, this.timeWeather.sky.cityGlow);
     }
     if (this.timeWeather && this.scooter) {
       this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads);
@@ -3344,6 +3459,7 @@ class GameApp {
     }
 
     this.updateDeckView(dt);
+    this.updateShopVisit(dt);
     this.updateTrainRide(dt);
     // Pick up objects spawned after load (remote riders, events) every ~2 s.
     if (this.culler) {

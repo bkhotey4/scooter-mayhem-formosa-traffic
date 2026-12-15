@@ -8,6 +8,7 @@
 import { loadAudioSettings, saveAudioSettings, normalizeAudioSettings, faderToGain } from './AudioSettings.js';
 import { StreetAmbience, ZoneAmbience, buildZones, crossingCue } from './Ambience.js';
 import { CityPopBGM, moodForWeather } from './CityPopBGM.js';
+import { technoStep, lofiStep, TECHNO_STEP_SEC, LOFI_STEP_SEC } from './RadioStations.js';
 
 // Per-vehicle engine character.
 //   am / depth : combustion pulse (4-stroke single thump = 0.5, 2-stroke or multi = 1) and how deep
@@ -98,6 +99,7 @@ const SFX_MIN_GAP = {
   default: 0.06,
   playSuspensionThud: 0.12,
   playCrash: 0.25,
+  playTrainRide: 2,
   playRadioSquelch: 1.5,
   playShrineFound: 1,
   playStationChime: 2,
@@ -115,7 +117,9 @@ const SFX_MIN_GAP = {
   playTone: 0.03
 };
 // Never re-wrap these: they manage their own state or are continuous voices.
-const SFX_UNTHROTTLED = new Set(['playBrakeSqueal', 'playRadioTuningChirp']);
+// playAt only routes another play* call (which has its own guard); guarding it too would
+// drop one of two different positional sounds that happen in the same instant.
+const SFX_UNTHROTTLED = new Set(['playBrakeSqueal', 'playRadioTuningChirp', 'playAt']);
 const SFX_BURST_WINDOW = 0.25;
 const SFX_BURST_MAX = 14;
 
@@ -138,9 +142,50 @@ export function pickHonkBack(nearby, sinceLast, roll, chance = 0.4) {
   return v || null;
 }
 
+// When the wheels cross rail joints during a ride of `total` seconds: sparse while the
+// train pulls away and brakes, about three a second at full speed.
+export function railJointTimes(total) {
+  const times = [];
+  const start = 0.55, stop = total - 0.5;
+  let t = start;
+  while (t < stop) {
+    times.push(+t.toFixed(3));
+    const p = (t - start) / Math.max(0.01, stop - start);       // 0..1 through the ride
+    const speed = Math.sin(Math.min(1, Math.max(0, p)) * Math.PI); // slow - fast - slow
+    t += 0.62 - 0.3 * speed;
+  }
+  return times;
+}
+
 // Clamp a crash strength to the range the crash sound is tuned for.
 export function crashImpact(impact) {
   return Number.isFinite(impact) ? Math.max(0.35, Math.min(1.4, impact)) : 1;
+}
+
+// Fridge compressor inside the store: mains hum (60 Hz in Taiwan) and two harmonics.
+export const SHOP_ROOM_HUM = [[60, 0.02], [120, 0.014], [180, 0.006]];
+export function footstepBus(indoor, worldBus, sfxBus) {
+  return (indoor ? sfxBus : worldBus) || null;
+}
+
+// World bus level: silent under menus, a little lower while a voice line plays.
+export const SPEECH_WORLD_DUCK = 0.65;
+export function worldBusLevel(active, speechDucked) {
+  if (!active) return 0;
+  return speechDucked ? SPEECH_WORLD_DUCK : 1;
+}
+
+// Longest a spoken line can plausibly last; the duck is released after this even if
+// the browser never fires the utterance's end event.
+export function speechMaxSeconds(text) {
+  return Math.min(12, 2.5 + String(text || '').length * 0.35);
+}
+
+// True when the audio clock is stopped although the page is on screen.
+export const RESUME_GESTURES = ['pointerdown', 'touchend', 'keydown'];
+export function shouldResumeAudio(state, hidden) {
+  if (hidden) return false;
+  return state === 'suspended' || state === 'interrupted';
 }
 
 export class SoundManager {
@@ -292,16 +337,40 @@ export class SoundManager {
       }
       this.bgm = new CityPopBGM(ctx, this.musicOut, this.whiteNoiseBuffer());
       this.bgm.setMood(moodForWeather(this.weatherId));
-      if (typeof document !== 'undefined' && document.addEventListener) {
-        document.addEventListener('visibilitychange', () => {
-          if (!this.ctx) return;
-          if (document.hidden) this.ctx.suspend?.();
-          else this.ctx.resume?.();
-        });
-      }
+      this.bindResume();
       this.initialized = true;
     } catch (e) {
       console.warn("Web Audio not supported or blocked", e);
+    }
+  }
+
+  // Phones stop the audio clock on their own: a call or Siri ("interrupted" on iOS),
+  // a locked screen, a tab switch, or a page restored from the back/forward cache.
+  // Resume whenever the page is visible again and on the next touch or key, because
+  // some browsers only allow resume() inside a user gesture.
+  resumeContext() {
+    const ctx = this.ctx;
+    if (!ctx) return false;
+    const hidden = typeof document !== 'undefined' && !!document.hidden;
+    if (!shouldResumeAudio(ctx.state, hidden)) return false;
+    try { ctx.resume?.()?.catch?.(() => {}); } catch (e) { /* retried on the next gesture */ }
+    return true;
+  }
+
+  bindResume() {
+    if (this._resumeBound || typeof document === 'undefined' || !document.addEventListener) return;
+    this._resumeBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) this.ctx.suspend?.()?.catch?.(() => {});
+      else this.resumeContext();
+    });
+    const wake = () => this.resumeContext();
+    const opts = { capture: true, passive: true };
+    for (const type of RESUME_GESTURES) document.addEventListener(type, wake, opts);
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('pageshow', wake);
+      window.addEventListener('focus', wake);
     }
   }
 
@@ -406,7 +475,7 @@ export class SoundManager {
     // Measured mix (offline render): at 50 km/h the soundtrack sat 12 dB under the engine and
     // was effectively buried; with these levels it rides about 6 dB under.
     set(this.musicBus, faderToGain(this.settings.music) * 4.2);
-    set(this.worldBus, this.worldActive ? 1 : 0.0);
+    set(this.worldBus, worldBusLevel(this.worldActive, this.speechDucked));
   }
 
   // Engine, skid and street ambience fade out under pause/shop/map screens.
@@ -415,7 +484,7 @@ export class SoundManager {
     this.worldActive = !!active;
     if (!this.ctx || !this.worldBus) return;
     const now = this.ctx.currentTime;
-    this.worldBus.gain.setTargetAtTime(this.worldActive ? 1 : 0, now, this.worldActive ? 0.12 : 0.06);
+    this.worldBus.gain.setTargetAtTime(worldBusLevel(this.worldActive, this.speechDucked), now, this.worldActive ? 0.12 : 0.06);
     this.musicMuffle?.frequency.setTargetAtTime(this.worldActive ? 18000 : 900, now, 0.15);
   }
 
@@ -629,8 +698,11 @@ export class SoundManager {
     if (!this.initialized || this.muted || !this.ctx) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const wet = ['RAIN_NIGHT', 'STORM', 'TYPHOON'].includes(this.weatherId);
+    const indoor = !!this.shopRoomVoice;
+    const wet = !indoor && ['RAIN_NIGHT', 'STORM', 'TYPHOON'].includes(this.weatherId);
     const loud = sprint ? 1.3 : 1;
+    // Indoors the world bus is faded out, so steps go to the effects bus (dry, on tile).
+    const stepOut = footstepBus(indoor, this.worldBus, this.sfxBus) || this.out;
     // Heel thud.
     const o = ctx.createOscillator();
     const og = ctx.createGain();
@@ -639,20 +711,20 @@ export class SoundManager {
     o.frequency.exponentialRampToValueAtTime(60, now + 0.06);
     og.gain.setValueAtTime(0.09 * loud, now);
     og.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-    o.connect(og); og.connect(this.worldBus || this.out);
+    o.connect(og); og.connect(stepOut);
     o.start(now); o.stop(now + 0.09);
     // Sole scuff on asphalt, or a splash on wet ground.
     const n = ctx.createBufferSource();
     n.buffer = this.whiteNoiseBuffer();
     const f = ctx.createBiquadFilter();
     f.type = 'bandpass';
-    f.frequency.value = wet ? 3200 + Math.random() * 800 : 1500 + Math.random() * 600;
+    f.frequency.value = wet ? 3200 + Math.random() * 800 : (indoor ? 2400 : 1500) + Math.random() * 600;
     f.Q.value = wet ? 1.2 : 0.9;
     const ng = ctx.createGain();
     const dur = wet ? 0.11 : 0.05;
     ng.gain.setValueAtTime((wet ? 0.08 : 0.05) * loud, now + 0.005);
     ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    n.connect(f); f.connect(ng); ng.connect(this.worldBus || this.out);
+    n.connect(f); f.connect(ng); ng.connect(stepOut);
     n.start(now, Math.random()); n.stop(now + dur + 0.02);
   }
 
@@ -2019,8 +2091,22 @@ export class SoundManager {
       utter.rate = opts.rate ?? 1.3;
       utter.pitch = opts.pitch ?? 1.1;
       utter.volume = Math.min(1, Math.sqrt(voiceVol));
-      utter.onstart = () => this.duckMusic(true);
-      utter.onend = utter.onerror = () => this.duckMusic(false);
+      // Only the newest line may release the duck (a cancelled line ends after the next one
+      // starts), and a timer releases it if the browser never reports the end.
+      this._utter = utter;
+      const release = () => {
+        if (this._utter !== utter) return;
+        this._utter = null;
+        clearTimeout(this._duckTimer);
+        this.duckMusic(false);
+      };
+      utter.onstart = () => {
+        if (this._utter !== utter) return;
+        this.duckMusic(true);
+        clearTimeout(this._duckTimer);
+        this._duckTimer = setTimeout(release, speechMaxSeconds(text) * 1000);
+      };
+      utter.onend = utter.onerror = release;
       this.lastSpeech = { text, at: nowMs, priority };
       synth.speak(utter);
     } catch (e) {
@@ -2045,6 +2131,9 @@ export class SoundManager {
   duckMusic(on) {
     if (!this.ctx || !this.musicDuck) return;
     this.musicDuck.gain.setTargetAtTime(on ? 0.45 : 1, this.ctx.currentTime, on ? 0.08 : 0.4);
+    // The engine and street bed sit in the same band as a voice: pull them down a little too.
+    this.speechDucked = !!on;
+    this.worldBus?.gain.setTargetAtTime(worldBusLevel(this.worldActive, on), this.ctx.currentTime, on ? 0.08 : 0.4);
   }
 
   playEggCrack() {
@@ -2521,6 +2610,55 @@ playGameOverSound() {
     if (!silent) this.playTone(783.99, 0.35, 'sine', 0.1);
   }
 
+  // Inside the walk-in store: fridge compressor hum and air-conditioning hiss.
+  // Goes to the effects bus because the world bus is faded out indoors.
+  startShopRoom() {
+    if (!this.initialized || this.muted || !this.ctx || this.shopRoomVoice) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, now);
+    out.gain.setTargetAtTime(1, now + 0.25, 0.3); // after the door chime
+    out.connect(this.sfxBus || this.out);
+    const nodes = [];
+    for (const [freq, level] of SHOP_ROOM_HUM) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      const g = ctx.createGain();
+      g.gain.value = level;
+      o.connect(g); g.connect(out);
+      o.start(now);
+      nodes.push(o);
+    }
+    const air = ctx.createBufferSource();
+    air.buffer = this.whiteNoiseBuffer();
+    air.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1400;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 250;
+    const ag = ctx.createGain();
+    ag.gain.value = 0.012;
+    air.connect(lp); lp.connect(hp); hp.connect(ag); ag.connect(out);
+    air.start(now, Math.random());
+    nodes.push(air);
+    this.shopRoomVoice = { out, nodes };
+  }
+
+  stopShopRoom() {
+    const v = this.shopRoomVoice;
+    if (!v) return;
+    this.shopRoomVoice = null;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    v.out.gain.cancelScheduledValues(now);
+    v.out.gain.setTargetAtTime(0, now, 0.1);
+    v.nodes.forEach(n => { try { n.stop(now + 0.6); } catch (_) { /* already ended */ } });
+  }
+
   // Police radio keying up: a click, a burst of static, a click. Dry, like a handset speaker.
   playRadioSquelch() {
     if (!this.initialized || this.muted || !this.ctx) return;
@@ -2573,6 +2711,89 @@ playGameOverSound() {
       const f = 3300 + k * 450 + Math.random() * 200;
       ping(f, now + at, 0.06, 0.09, 'triangle');
       ping(f * 1.52, now + at, 0.03, 0.06, 'triangle');
+    });
+  }
+
+  // The train between two counties, heard from inside the carriage while the screen is
+  // covered: door-closing beeps, the motor winding up, wheels over rail joints, then the
+  // arrival chime as the view opens. `seconds` is the length of the cut-scene.
+  playTrainRide(seconds = 3.15) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const total = Math.max(1.5, seconds);
+    const end = now + total;
+    const dest = this.sfxBus || this.out; // the street is faded out during the ride
+    // Door-closing beeps.
+    [0, 0.13, 0.26].forEach(at => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'square';
+      o.frequency.value = 2050;
+      g.gain.setValueAtTime(0.035, now + at);
+      g.gain.setValueAtTime(0.035, now + at + 0.06);
+      g.gain.linearRampToValueAtTime(0.0001, now + at + 0.075);
+      o.connect(g); g.connect(dest);
+      o.start(now + at); o.stop(now + at + 0.08);
+    });
+    // Traction motor: winds up, holds, winds down.
+    const motor = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const mg = ctx.createGain();
+    motor.type = 'sawtooth';
+    motor.frequency.setValueAtTime(70, now + 0.3);
+    motor.frequency.exponentialRampToValueAtTime(240, now + total * 0.45);
+    motor.frequency.setValueAtTime(240, now + total * 0.7);
+    motor.frequency.exponentialRampToValueAtTime(90, end);
+    lp.type = 'lowpass';
+    lp.frequency.value = 700;
+    mg.gain.setValueAtTime(0.0001, now + 0.3);
+    mg.gain.linearRampToValueAtTime(0.045, now + 0.7);
+    mg.gain.setValueAtTime(0.045, end - 0.5);
+    mg.gain.linearRampToValueAtTime(0.0001, end);
+    motor.connect(lp); lp.connect(mg); mg.connect(dest);
+    motor.start(now + 0.3); motor.stop(end + 0.05);
+    // Carriage rumble.
+    const rumble = ctx.createBufferSource();
+    rumble.buffer = this.whiteNoiseBuffer();
+    rumble.loop = true;
+    const rlp = ctx.createBiquadFilter();
+    rlp.type = 'lowpass';
+    rlp.frequency.value = 260;
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.0001, now + 0.3);
+    rg.gain.linearRampToValueAtTime(0.22, now + total * 0.4);
+    rg.gain.setValueAtTime(0.22, end - 0.7);
+    rg.gain.linearRampToValueAtTime(0.0001, end);
+    rumble.connect(rlp); rlp.connect(rg); rg.connect(dest);
+    rumble.start(now + 0.3, Math.random()); rumble.stop(end + 0.05);
+    // Rail joints: "ka-dunk ... ka-dunk", closer together at speed.
+    for (const t of railJointTimes(total)) {
+      [0, 0.085].forEach((gap, k) => {
+        const at = now + t + gap;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(k ? 105 : 130, at);
+        o.frequency.exponentialRampToValueAtTime(55, at + 0.05);
+        g.gain.setValueAtTime(k ? 0.16 : 0.12, at);
+        g.gain.exponentialRampToValueAtTime(0.001, at + 0.07);
+        o.connect(g); g.connect(dest);
+        o.start(at); o.stop(at + 0.08);
+      });
+    }
+    // Arrival chime as the view opens.
+    [783.99, 1046.5].forEach((f, k) => {
+      const at = end - 0.45 + k * 0.2;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(0.1, at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0004, at + 0.9);
+      o.connect(g); g.connect(dest);
+      o.start(at); o.stop(at + 0.95);
     });
   }
 
@@ -2914,120 +3135,104 @@ playGameOverSound() {
   }
 
   startTechnoRadio() {
-    // 128 BPM Tai-Ke Techno Synth Rhythm (~234ms per step)
-    const bassNotes = [58.27, 58.27, 69.30, 77.78, 58.27, 58.27, 87.31, 77.78]; // Bb0, Bb0, Db1, Eb1...
     let step = 0;
-
-    const playTechnoStep = (now) => {
+    this.radioTimer = this.radioScheduler(TECHNO_STEP_SEC, (t) => {
       if (!this.ctx || this.currentRadioStationIndex !== 2) return;
-
-      // Punchy Bass Kick on steps 0, 2, 4, 6
-      if (step % 2 === 0) {
-        const kickOsc = this.ctx.createOscillator();
-        const kickGain = this.ctx.createGain();
-        kickOsc.type = 'sine';
-        kickOsc.frequency.setValueAtTime(140, now);
-        kickOsc.frequency.exponentialRampToValueAtTime(38, now + 0.09);
-        kickGain.gain.setValueAtTime(0.28, now);
-        kickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        kickOsc.connect(kickGain);
-        kickGain.connect(this.musicOut);
-        kickOsc.start(now);
-        kickOsc.stop(now + 0.11);
-      } else {
-        // Offbeat Hi-hat
-        const hhOsc = this.ctx.createOscillator();
-        const hhGain = this.ctx.createGain();
-        hhOsc.type = 'square';
-        hhOsc.frequency.setValueAtTime(9500, now);
-        hhGain.gain.setValueAtTime(0.03, now);
-        hhGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
-        hhOsc.connect(hhGain);
-        hhGain.connect(this.musicOut);
-        hhOsc.start(now);
-        hhOsc.stop(now + 0.06);
-      }
-
-      // Synth Bassline on every 8th note
-      const noteFreq = bassNotes[step % bassNotes.length] * 2.0;
-      const bOsc = this.ctx.createOscillator();
-      const bFilter = this.ctx.createBiquadFilter();
-      const bGain = this.ctx.createGain();
-
-      bOsc.type = 'sawtooth';
-      bOsc.frequency.setValueAtTime(noteFreq, now);
-
-      bFilter.type = 'lowpass';
-      bFilter.frequency.setValueAtTime(650, now);
-      bFilter.Q.setValueAtTime(5.0, now);
-
-      bGain.gain.setValueAtTime(0.09, now);
-      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-
-      bOsc.connect(bFilter);
-      bFilter.connect(bGain);
-      bGain.connect(this.musicOut);
-      bOsc.start(now);
-      bOsc.stop(now + 0.21);
-
+      for (const ev of technoStep(step)) this.radioEvent(ev, t, TECHNO_STEP_SEC, 'techno');
       step++;
-    };
-
-    this.radioTimer = this.radioScheduler(0.234, playTechnoStep);
+    });
   }
 
   startLofiRadio() {
-    // 82 BPM Taipei Midnight Lo-Fi Jazz Chords (~365ms per beat)
-    const chords = [
-      [146.83, 220.00, 261.63, 329.63], // Dm9
-      [196.00, 246.94, 329.63, 392.00], // G13
-      [130.81, 196.00, 246.94, 293.66], // Cmaj9
-      [110.00, 174.61, 220.00, 277.18]  // A7(b13)
-    ];
-    let chordIdx = 0;
+    // Vinyl surface noise under the whole station.
+    this.radioNoiseNode = this.ctx.createBufferSource();
+    this.radioNoiseNode.buffer = this.whiteNoiseBuffer();
+    this.radioNoiseNode.loop = true;
+    const hiss = this.ctx.createBiquadFilter();
+    hiss.type = 'bandpass';
+    hiss.frequency.value = 3200;
+    hiss.Q.value = 0.4;
+    this.radioNoiseGain = this.ctx.createGain();
+    this.radioNoiseGain.gain.value = 0.004;
+    this.radioNoiseNode.connect(hiss);
+    hiss.connect(this.radioNoiseGain);
+    this.radioNoiseGain.connect(this.musicOut);
+    this.radioNoiseNode.start();
 
-    const playLofiChord = (now) => {
+    let step = 0;
+    this.radioTimer = this.radioScheduler(LOFI_STEP_SEC, (t) => {
       if (!this.ctx || this.currentRadioStationIndex !== 3) return;
-      const notes = chords[chordIdx % chords.length];
+      for (const ev of lofiStep(step)) this.radioEvent(ev, t, LOFI_STEP_SEC, 'lofi');
+      // Record crackle: a few random ticks.
+      if (Math.random() < 0.35) this.radioEvent({ type: 'tick', delay: Math.random() }, t, LOFI_STEP_SEC, 'lofi');
+      step++;
+    });
+  }
 
-      notes.forEach((freq, i) => {
-        const osc = this.ctx.createOscillator();
-        const filter = this.ctx.createBiquadFilter();
-        const gain = this.ctx.createGain();
-
-        osc.type = i === 0 ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(freq, now + i * 0.02);
-
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(950, now);
-
-        gain.gain.setValueAtTime(0.06, now + i * 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
-
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.musicOut);
-        osc.start(now + i * 0.02);
-        osc.stop(now + 1.4);
-      });
-
-      // Soft lofi kick on beat
-      const kick = this.ctx.createOscillator();
-      const kGain = this.ctx.createGain();
-      kick.type = 'sine';
-      kick.frequency.setValueAtTime(95, now);
-      kick.frequency.exponentialRampToValueAtTime(32, now + 0.15);
-      kGain.gain.setValueAtTime(0.18, now);
-      kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-      kick.connect(kGain);
-      kGain.connect(this.musicOut);
-      kick.start(now);
-      kick.stop(now + 0.17);
-
-      chordIdx++;
+  // One pattern event from RadioStations.js, at audio time t.
+  radioEvent(ev, t, stepSec, style = 'techno') {
+    const ctx = this.ctx;
+    const dest = this.musicOut;
+    if (!ctx || !dest) return;
+    const at = t + (ev.delay || 0) * stepSec;
+    const lvl = ev.level ?? 1;
+    const lofi = style === 'lofi';
+    const tone = (type, f0, f1, peak, attack, decay, cutoff) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, at);
+      if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, at + decay * 0.6);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(peak, at + attack);
+      g.gain.exponentialRampToValueAtTime(0.0005, at + attack + decay);
+      if (cutoff) {
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = cutoff;
+        lp.Q.value = lofi ? 0.7 : 4;
+        o.connect(lp); lp.connect(g);
+      } else o.connect(g);
+      g.connect(dest);
+      o.start(at); o.stop(at + attack + decay + 0.03);
     };
-
-    this.radioTimer = this.radioScheduler(1.46, playLofiChord); // 4 beats per chord
+    const noise = (type, freq, q, peak, decay, sweepTo) => {
+      const n = ctx.createBufferSource();
+      n.buffer = this.whiteNoiseBuffer();
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.setValueAtTime(freq, at);
+      if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, at + decay);
+      f.Q.value = q;
+      const g = ctx.createGain();
+      if (sweepTo) {
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(peak, at + decay);
+        g.gain.linearRampToValueAtTime(0.0001, at + decay + 0.03);
+      } else {
+        g.gain.setValueAtTime(peak, at);
+        g.gain.exponentialRampToValueAtTime(0.0005, at + decay);
+      }
+      n.connect(f); f.connect(g); g.connect(dest);
+      n.start(at, Math.random() * 0.4); n.stop(at + decay + 0.05);
+    };
+    const dur = (ev.dur || 1) * stepSec;
+    switch (ev.type) {
+      case 'kick': lofi ? tone('sine', 95, 34, 0.2 * lvl, 0.004, 0.17) : tone('sine', 140, 38, 0.28 * lvl, 0.003, 0.11); break;
+      case 'hat': noise('highpass', lofi ? 6000 : 8500, 0.5, (lofi ? 0.02 : 0.035) * lvl, lofi ? 0.05 : 0.04); break;
+      case 'clap': [0, 0.012, 0.026].forEach(d => { const n = { ...ev, type: 'clapHit', delay: (ev.delay || 0) + d / stepSec }; this.radioEvent(n, t, stepSec, style); }); break;
+      case 'clapHit': noise('bandpass', 1500, 1.2, 0.09 * lvl, 0.09); break;
+      case 'snare': noise('bandpass', lofi ? 1500 : 2200, 0.8, (lofi ? 0.09 : 0.1) * lvl, lofi ? 0.14 : 0.08); break;
+      case 'crash': noise('highpass', 5000, 0.5, 0.06, 0.9); break;
+      case 'riser': noise('bandpass', 500, 2.5, 0.07, Math.min(1.3, dur), 6000); break;
+      case 'tick': noise('highpass', 4000, 0.5, 0.012 + Math.random() * 0.02, 0.006); break;
+      case 'bass': lofi ? tone('triangle', ev.f, ev.f, 0.16 * lvl, 0.012, dur, 420) : tone('sawtooth', ev.f, ev.f, 0.09 * lvl, 0.004, Math.max(0.12, dur), 650); break;
+      case 'lead': tone('square', ev.f, ev.f, 0.045 * lvl, 0.005, Math.max(0.12, dur), 2600); tone('sawtooth', ev.f * 1.006, ev.f * 1.006, 0.03 * lvl, 0.005, Math.max(0.12, dur), 2600); break;
+      case 'keys': tone('triangle', ev.f, ev.f, 0.07 * lvl, 0.01, dur, 1500); tone('sine', ev.f * 2, ev.f * 2, 0.012 * lvl, 0.004, 0.25); break;
+      case 'chord': ev.notes.forEach((f, i) => { const n = { type: 'chordNote', f, dur: ev.dur, delay: (ev.delay || 0) + (i * 0.02) / stepSec, level: i === 0 ? 1 : 0.85 }; this.radioEvent(n, t, stepSec, style); }); break;
+      case 'chordNote': tone(lvl === 1 ? 'triangle' : 'sine', ev.f, ev.f, 0.055 * lvl, 0.012, dur, 950); break;
+      default: break;
+    }
   }
 
   // 35. Taiwanese Convenience Store Doorbell Chime (7-11 / 全家 叮咚～歡迎光臨)

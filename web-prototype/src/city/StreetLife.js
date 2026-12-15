@@ -31,6 +31,17 @@ export function enrichStreet(scene, factory, colliders) {
       colliders.push({ minX: side * 8.8 - 0.6, maxX: side * 8.8 + 0.6, minZ: z + 4.4, maxZ: z + 5.6, type: 'box' });
     }
   }
+  // Cross streets get a lamp on each of their four pavement stretches beside the avenue,
+  // reaching over the cross street, so side roads are not black holes at night.
+  for (const cz of CROSS_STREETS) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const lamp = createStreetLamp(factory, 1);
+      lamp.position.set(sx * 20, 0, cz + sz * 6.9);
+      lamp.rotation.y = sz * Math.PI / 2;
+      (factory.lampHeads ||= []).push(new THREE.Vector3(sx * 20, 8.34, cz + sz * (6.9 - 2.22)));
+      scene.add(lamp);
+    }
+  }
   const stalls = [
     [-8.3, -122, '手作飯糰', 0x3e7772], [8.3, -80, '古早味豆花', 0xb78a4c],
     [-8.3, -8, '炭烤香腸', 0xb65240], [8.3, 32, '現炸鹽酥雞', 0xb78a4c],

@@ -1,0 +1,96 @@
+// Walking around inside the convenience store. Pure logic in room-local metres:
+// +Z runs from the door wall to the fridge wall, heading 0 faces +Z, and a
+// positive turn swings left exactly like walking outside.
+export const SHOP_ROOM = { halfX: 5, halfZ: 4, height: 3 };
+export const SHOP_EYE = 1.62;
+export const SHOP_WALK_SPEED = 2.6;
+export const SHOP_TURN_RATE = 2.4;
+const BODY = 0.32;
+
+// Solid furniture as boxes: { x, z, halfX, halfZ }.
+export const SHOP_SOLIDS = [
+  { id: 'counter', x: -2.8, z: -2.2, halfX: 1.6, halfZ: 0.4 },
+  { id: 'clerk', x: -2.8, z: -3.3, halfX: 1.6, halfZ: 0.7 },
+  { id: 'shelfA', x: -1.4, z: 1.1, halfX: 0.45, halfZ: 1.7 },
+  { id: 'shelfB', x: 1.4, z: 1.1, halfX: 0.45, halfZ: 1.7 },
+  { id: 'fridge', x: 0, z: 3.6, halfX: 5, halfZ: 0.4 },
+  { id: 'coffee', x: 4.55, z: 0.6, halfX: 0.45, halfZ: 1.3 }
+];
+export const SHOP_DOOR = { x: 3, z: -3.3, r: 1.0 };
+export const SHOP_COUNTER = { x: -2.8, z: -1.2, r: 1.25 };
+export const SHOP_START = { x: 3, z: -3.1, heading: 0 };
+
+function pushOut(p, box) {
+  const dx = p.x - box.x, dz = p.z - box.z;
+  const ox = box.halfX + BODY - Math.abs(dx), oz = box.halfZ + BODY - Math.abs(dz);
+  if (ox <= 0 || oz <= 0) return;
+  if (ox < oz) p.x += dx >= 0 ? ox : -ox;
+  else p.z += dz >= 0 ? oz : -oz;
+}
+
+// "1 急凍結冰水 $50" rows for the counter: the same goods the pop-up sold.
+export function counterMenu(items = []) {
+  return items.slice(0, 9).map((item, i) => ({ key: String(i + 1), id: item.id, label: item.name, price: item.price, note: item.buff, type: item.type }));
+}
+
+export class ShopVisit {
+  constructor() {
+    this.active = false;
+    this.store = null;
+    this.x = SHOP_START.x;
+    this.z = SHOP_START.z;
+    this.heading = SHOP_START.heading;
+    this.walked = 0;
+  }
+
+  start(store) {
+    if (this.active || !store) return false;
+    this.active = true;
+    this.store = store;
+    this.x = SHOP_START.x;
+    this.z = SHOP_START.z;
+    this.heading = SHOP_START.heading;
+    this.walked = 0;
+    return true;
+  }
+
+  stop() {
+    this.active = false;
+    this.store = null;
+  }
+
+  // Returns true on the frames a footstep lands (every 0.7 m).
+  update(dt, { turn = 0, move = 0 } = {}) {
+    if (!this.active) return false;
+    const step = Math.min(Math.max(dt, 0), 0.1);
+    this.heading += turn * SHOP_TURN_RATE * step;
+    const dist = move * SHOP_WALK_SPEED * (move < 0 ? 0.6 : 1) * step;
+    const before = { x: this.x, z: this.z };
+    this.x += Math.sin(this.heading) * dist;
+    this.z += Math.cos(this.heading) * dist;
+    for (const box of SHOP_SOLIDS) pushOut(this, box);
+    const limX = SHOP_ROOM.halfX - BODY, limZ = SHOP_ROOM.halfZ - BODY;
+    this.x = Math.min(limX, Math.max(-limX, this.x));
+    this.z = Math.min(limZ, Math.max(-limZ, this.z));
+    const stepsBefore = Math.floor(this.walked / 0.7);
+    this.walked += Math.hypot(this.x - before.x, this.z - before.z);
+    return Math.floor(this.walked / 0.7) !== stepsBefore;
+  }
+
+  // 'counter', 'door' or null. Leaving needs a step away from the door first,
+  // so the player is not asked to leave the moment they come in.
+  get zone() {
+    if (!this.active) return null;
+    if (Math.hypot(this.x - SHOP_COUNTER.x, this.z - SHOP_COUNTER.z) < SHOP_COUNTER.r) return 'counter';
+    if (Math.hypot(this.x - SHOP_DOOR.x, this.z - SHOP_DOOR.z) < SHOP_DOOR.r) return 'door';
+    return null;
+  }
+
+  // Eye position and look target in room-local coordinates.
+  pose() {
+    return {
+      position: [this.x, SHOP_EYE, this.z],
+      target: [this.x + Math.sin(this.heading), SHOP_EYE - 0.06, this.z + Math.cos(this.heading)]
+    };
+  }
+}
