@@ -2536,6 +2536,13 @@ class GameApp {
     }
   }
 
+  // How hard the tea is swinging in the cup (0..1), for the slosh sound.
+  sloshAmount() {
+    const b = this.boba;
+    if (this.gameMode?.state !== 'DELIVERING' || b?.cargoType !== 'boba' || !(b.liquid > 0)) return 0;
+    return Math.min(1, Math.abs(b.liquidAngleVel || 0) * 0.6 + Math.abs(b.liquidAngle || 0) * 0.4) * Math.min(1, b.liquid / 40);
+  }
+
   musicIntensity() {
     if (this.traffic?.pursuitActive) return 3;
     const gm = this.gameMode;
@@ -2547,6 +2554,10 @@ class GameApp {
   // the nearest-vehicle scan only runs every few frames.
   updateAudioListener(dt, active) {
     if (!this.sound?.initialized) return;
+    if (!this.audioZonesSet && this.cityData?.landmarks) {
+      this.sound.setZones(this.cityData.landmarks);
+      this.audioZonesSet = true;
+    }
     this.audioScanFrame = ((this.audioScanFrame || 0) + 1) % 4;
     if (this.audioScanFrame === 0) {
       this.audioNearest = active
@@ -2560,6 +2571,7 @@ class GameApp {
       heading: onFoot ? this.taiwanSandbox.footHeading : this.controller.heading,
       sirenPos: t?.pursuitActive ? t.pursuitPos : null,
       musicIntensity: this.musicIntensity(),
+      slosh: this.sloshAmount(),
       timeLeft: this.gameMode?.state === 'DELIVERING' ? this.gameMode.timeRemaining : null,
       active,
       speedKmH: active ? (this.controller.getSpeedKmH?.() ?? 0) : 0,

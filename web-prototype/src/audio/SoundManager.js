@@ -6,7 +6,7 @@
 //   street ambience┴─ worldBus (ducks in menus)┘          ├─ master ─ limiter ─ speakers / recorder
 //   BGM + radio ───── musicDuck (ducks under voice) ─ musicBus ┘
 import { loadAudioSettings, saveAudioSettings, normalizeAudioSettings, faderToGain } from './AudioSettings.js';
-import { StreetAmbience } from './Ambience.js';
+import { StreetAmbience, ZoneAmbience, buildZones } from './Ambience.js';
 import { CityPopBGM, moodForWeather } from './CityPopBGM.js';
 
 // Per-vehicle engine character: AM pulse ratio (4-stroke thump = 0.5, 2-stroke = 1),
@@ -182,6 +182,8 @@ export class SoundManager {
       try {
         this.ambience = new StreetAmbience(ctx, this.worldBus, this.reverbSend);
         this.ambience.setWeather(this.weatherId);
+        this.zoneAmbience = new ZoneAmbience(ctx, this.worldBus, this.reverbSend);
+        this.zoneAmbience.setZones(this.pendingZones || []);
       } catch (e) {
         console.warn('Ambience unavailable', e);
       }
@@ -310,6 +312,12 @@ export class SoundManager {
     const now = this.ctx.currentTime;
     this.worldBus.gain.setTargetAtTime(this.worldActive ? 1 : 0, now, this.worldActive ? 0.12 : 0.06);
     this.musicMuffle?.frequency.setTargetAtTime(this.worldActive ? 18000 : 900, now, 0.15);
+  }
+
+  // Landmarks ({id, x, z}) that get their own place ambience.
+  setZones(landmarks) {
+    this.pendingZones = buildZones(landmarks);
+    this.zoneAmbience?.setZones(this.pendingZones);
   }
 
   setWeather(modeId) {
@@ -517,6 +525,9 @@ export class SoundManager {
       this.skidGain.gain.setTargetAtTime(skidding ? this.skidLevel : 0, now, skidding ? 0.03 : 0.08);
     }
     if (this.ambience && !this.muted) this.ambience.update(dt, listener);
+    if (this.zoneAmbience && !this.muted) {
+      this.zoneAmbience.update(dt, this.listener?.pos, this.listener?.heading || 0, listener.active !== false);
+    }
   }
 
   getAudioStream() {

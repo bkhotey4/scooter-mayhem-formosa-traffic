@@ -4179,4 +4179,12 @@ test('Audio polish: mixer settings, ambience helpers and sfx repeat guard', asyn
   cd.updateCountdown(4.5, true); // resuming mid-second stays quiet until the next second
   cd.updateCountdown(3.9, true);
   assert.deepEqual(ticks, [4]);
+
+  // Place ambience: landmarks map to kinds and fade in smoothly toward the centre.
+  const { buildZones, zoneLevel, ZONE_RADIUS } = await import('../src/audio/Ambience.js');
+  const zones = buildZones([{ id: 'market', x: 1, z: 2 }, { id: 'ciyou', x: 0, z: 0 }, { id: 'nope', x: 0, z: 0 }]);
+  assert.deepEqual(zones.map(z => z.kind), ['market', 'temple']);
+  assert.equal(zoneLevel(ZONE_RADIUS + 1), 0);
+  assert.equal(zoneLevel(0), 1);
+  assert.ok(zoneLevel(10) > zoneLevel(40) && zoneLevel(40) > 0);
 });
