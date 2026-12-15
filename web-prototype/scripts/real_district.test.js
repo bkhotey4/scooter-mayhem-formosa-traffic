@@ -7,6 +7,7 @@ import {
   groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
+import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
 import { buildDistrict, clipLine, simplify, simplifyRing, overpassQuery, DISTRICT } from './osm/build_district.mjs';
 
 // The committed district file: the game loads exactly this, with no map service at runtime.
@@ -199,4 +200,55 @@ test('signals: only riding forward over the line on the right side counts as cro
   assert.equal(crossedStopLine(stop, -9, -1, -9, 0.5), false, 'on the pavement');
   assert.equal(crossedStopLine(stop, -3, -20, -3, 20), false, 'a teleport is not a crossing');
   assert.equal(crossedStopLine({ ...stop, oneway: true }, 4, -1, 4, 0.5), true, 'one-way streets use the full width');
+});
+
+// ---- police on real streets --------------------------------------------------
+
+test('police: the cruiser pulls out behind the rider on the same road and follows the street route', () => {
+  const index = new RoadIndex(map.ground);
+  const grid = new Grid(map.bounds, 1, map.margin);
+  const roadMask = rasterRoads(map.ground, grid, 0.4);
+  const isRoad = (x, z) => !!grid.at(roadMask, x, z);
+  // An L-shaped street route: east along z = 12, then north up x = 100.
+  const corner = { x: 100, z: 12 };
+  const plan = (from, to) => (Math.abs(to.z - 12) < 1 || from.x > 99.5 ? [from, to] : [from, corner, to]);
+  const chase = new RealChase({ plan, nearestRoad: (x, z) => index.nearest(x, z, 40), isRoad });
+
+  const rider = { x: -100, z: 12, heading: Math.PI / 2 }; // on Zhongxiao East Road, facing east
+  const at = chase.begin(rider);
+  assert.ok(isRoad(at.x, at.z), 'starts on the road');
+  assert.ok(at.x < rider.x - 9 && Math.abs(at.z - rider.z) < 12, `behind the rider, got ${at.x.toFixed(0)},${at.z.toFixed(0)}`);
+  assert.ok(Math.abs(chase.heading - Math.PI / 2) < 0.5, 'facing the rider');
+
+  // Rider waits round the corner; the cruiser must go via the corner, not through the block.
+  const target = { x: 100, z: -60 };
+  let passedCorner = false, last = null;
+  for (let i = 0; i < 600; i++) {
+    last = chase.update(1 / 30, target, 20);
+    if (Math.hypot(last.x - corner.x, last.z - corner.z) < 1.5) passedCorner = true;
+    assert.ok(last.z <= 12.5 + Math.abs(at.z - 12) && (last.x <= 100.5), 'stays on the route');
+  }
+  assert.ok(passedCorner, 'went round the corner');
+  assert.ok(last.dist < 1 && last.route < 1, 'reached the rider');
+  assert.ok(Math.abs(Math.abs(last.heading) - Math.PI) < 0.3, 'ends up facing north');
+});
+
+test('police: with no way through, the cruiser waits and reports no route', () => {
+  const chase = new RealChase({ plan: () => null, nearestRoad: () => null, isRoad: () => true });
+  chase.begin({ x: 0, z: 0, heading: 0 });
+  const r = chase.update(0.1, { x: 50, z: 0 }, 20);
+  assert.equal(r.route, Infinity);
+  assert.ok(Math.abs(r.x) < 0.01 && Math.abs(r.z + 12) < 0.01, 'stays 12 m behind where it started');
+});
+
+test('police: riding against a one-way street is noticed only at speed and on the carriageway', () => {
+  const east = { dx: 1, dz: 0, dist: 1, half: 6, oneway: true };
+  const facing = (dx, dz) => Math.atan2(dx, dz);
+  assert.equal(ridingWrongWay(east, facing(-1, 0), 30), true);
+  assert.equal(ridingWrongWay(east, facing(1, 0), 30), false, 'with the flow');
+  assert.equal(ridingWrongWay(east, facing(0, 1), 30), false, 'crossing it');
+  assert.equal(ridingWrongWay(east, facing(-1, 0), 8), false, 'pushing the scooter round');
+  assert.equal(ridingWrongWay({ ...east, oneway: false }, facing(-1, 0), 30), false, 'two-way street');
+  assert.equal(ridingWrongWay({ ...east, dist: 9 }, facing(-1, 0), 30), false, 'on the pavement beside it');
+  assert.equal(ridingWrongWay(null, 0, 30), false);
 });

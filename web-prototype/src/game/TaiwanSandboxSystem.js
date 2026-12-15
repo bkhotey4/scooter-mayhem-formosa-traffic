@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
-import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, AFTER_CHATTER, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
@@ -724,8 +724,11 @@ export class TaiwanSandboxSystem {
 
   // One line of small talk per pass, cycling so it doesn't repeat right away.
   afterChat(quest) {
-    const lines = AFTER_CHATTER[quest.id]?.(this.storyPlaces);
-    if (!lines?.length) return;
+    const done = id => !!this.quests.find(q => q.id === id)?.completed;
+    const lines = afterChatLines(quest.id, this.storyPlaces, { raceDone: done('strong_race'), convoyDone: done('crew_convoy'), leopardDone: done('leopard_race') });
+    if (!lines.length) return;
+    // News came in since the last pass: start again from the newest line.
+    if (quest.chatCount !== lines.length) { quest.chatCount = lines.length; quest.chatIdx = -1; }
     quest.chatIdx = ((quest.chatIdx ?? -1) + 1) % lines.length;
     this.onSubtitle?.(quest.npcName, lines[quest.chatIdx], 3.5);
   }

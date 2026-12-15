@@ -40,19 +40,14 @@ export const CARGO_CHALLENGES = {
   ]
 };
 
+// Notes any order can carry.
 export const QUIRKY_CUSTOMER_NOTES = [
   '請幫我送上五樓，老舊透天沒電梯，放門口紅地毯上即可！',
   '電鈴壞了千萬別按，家裡吉娃娃會狂吠，到了請在門口學貓叫一聲～',
-  '湯汁千萬不能灑出來！昨天的外送員灑出來我給了一星！',
-  '老闆說雞排要切不要辣，但如果太燙可以先幫我吹涼！',
   '放在一樓警衛室就好，但警衛阿伯很兇，請跟他說通關密碼：天王蓋地虎！',
-  '請幫我跟店員說珍珠要現煮大波霸，小珍珠退散！',
   '如果巷口那隻小黑狗在追你，請幫我對牠按兩聲喇叭嚇退牠！',
   '請掛在三樓陽台垂下來的紅色塑膠繩上，我會自己拉上去。',
   '請不要敲門！小寶寶剛哄睡，到了請手機響一聲就掛斷！',
-  '全糖珍奶是我的靈魂之水！拜託別讓封膜破掉！',
-  '土雞蛋一顆都不能少！今天晚上要吃十全大補溫泉蛋！',
-  '天氣好熱！八寶挫冰如果融成水，我就要拿去冰冷凍庫了！',
   '請從後門防火巷鑽進來，正門房東阿姨在收租我不敢出去！',
   '外送員辛苦了！門口鞋櫃上有放一罐冰麥香紅茶請自取！',
   '請停在白線內，對面二樓檢舉魔人正在架大砲鏡頭！',
@@ -60,11 +55,54 @@ export const QUIRKY_CUSTOMER_NOTES = [
   '樓下那台白色機車是我的，可以掛在後照鏡上～',
   '我家阿嬤耳朵不好，按電鈴請按三長一短！',
   '餐點是要給加班的同事，請送到大樓櫃台說是「十二樓的宵夜」。',
-  '請幫我多拿兩包胡椒鹽，沒有的話我會哭。',
   '巷子很窄，請不要騎進來，停巷口我自己出去拿！',
   '今天是我生日，可以的話跟我說聲生日快樂嗎？',
   '如果看到一隻橘貓坐在門口，牠是警衛，請跟牠打招呼。'
 ];
+
+// Notes that only make sense for one kind of food (a fried-chicken note no
+// longer turns up on an egg order).
+export const CARGO_NOTES = {
+  boba: [
+    '請幫我跟店員說珍珠要現煮大波霸，小珍珠退散！',
+    '全糖珍奶是我的靈魂之水！拜託別讓封膜破掉！',
+    '吸管請幫我拿粗的，細的吸不起來珍珠會生氣。',
+    '我的那杯是微糖，另一杯全糖是我老闆的，千萬不要拿錯！'
+  ],
+  eggs: [
+    '土雞蛋一顆都不能少！今天晚上要吃十全大補溫泉蛋！',
+    '蛋是要孵小雞的，開玩笑的啦，但還是不要破！',
+    '阿嬤說破一顆扣一顆星，我只是轉達。'
+  ],
+  shaved_ice: [
+    '天氣好熱！八寶挫冰如果融成水，我就要拿去冰冷凍庫了！',
+    '煉乳請幫我跟老闆多要一圈，謝謝！',
+    '我在頂樓加蓋，很熱，冰真的會融很快，拜託了。'
+  ],
+  fried_chicken: [
+    '老闆說雞排要切不要辣，但如果太燙可以先幫我吹涼！',
+    '請幫我多拿兩包胡椒鹽，沒有的話我會哭。',
+    '袋口請不要綁死，悶到會軟掉！'
+  ],
+  beef_noodles: [
+    '湯汁千萬不能灑出來！昨天的外送員灑出來我給了一星！',
+    '湯跟麵有分開裝嗎？沒有的話請騎快一點，麵會爛！',
+    '酸菜請幫我多夾一點，辣油放旁邊。',
+    '我碗公都準備好了，就等你的湯。'
+  ],
+  sweet_potato_balls: [
+    '地瓜球請不要壓到，我要拍照打卡！',
+    '梅子粉另外放，小孩不吃酸的。',
+    '上次送來變成地瓜餅，這次拜託放最上面！'
+  ]
+};
+
+// Half the time a note about the food itself, otherwise a general one.
+export function customerNote(cargoId, rng = Math.random) {
+  const own = CARGO_NOTES[cargoId] || [];
+  const list = own.length && rng() < 0.5 ? own : QUIRKY_CUSTOMER_NOTES;
+  return list[Math.floor(rng() * list.length) % list.length];
+}
 
 // Lines live in StoryScript.js (several per cargo and tier, picked at random).
 export function getCustomerReview(cargoId, stars, rng) {
@@ -192,7 +230,7 @@ export class GameMode {
     this.timeRemaining = 65;
     this.ordersIssued = 0;
     if (mode !== 'practice') this.setupOrderType();
-    this.currentNote = QUIRKY_CUSTOMER_NOTES[Math.floor(Math.random() * QUIRKY_CUSTOMER_NOTES.length)];
+    this.currentNote = customerNote(this.currentCargo?.id);
     this.navArrow.visible = this.state === 'DELIVERING';
     this.updateBeacons();
     if (mode !== 'practice') {
@@ -462,7 +500,7 @@ export class GameMode {
     this.boba.setCargoType(this.currentCargo.id);
 
     this.currentTarget = this.orders[this.currentOrderIdx];
-    this.currentNote = QUIRKY_CUSTOMER_NOTES[Math.floor(Math.random() * QUIRKY_CUSTOMER_NOTES.length)];
+    this.currentNote = customerNote(this.currentCargo?.id);
     this.setupOrderType();
     this.updateBeacons();
 

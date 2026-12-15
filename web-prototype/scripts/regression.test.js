@@ -5540,6 +5540,43 @@ test('the lift tiles are off the roads and need a full stop', () => {
   assert.equal(opened, 1);
 });
 
+test('small talk moves on with the story and customer notes match the food', async () => {
+  const { afterChatLines, AFTER_CHATTER, LATER_CHATTER } = await import('../src/game/StoryScript.js');
+  const { customerNote, CARGO_NOTES, QUIRKY_CUSTOMER_NOTES, CARGO_TYPES } = await import('../src/game/GameMode.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const p = storyPlaces('KEELUNG');
+  const base = afterChatLines('ming_tea', p);
+  assert.deepEqual(base, AFTER_CHATTER.ming_tea(p), 'nothing new before the race');
+  const after = afterChatLines('ming_tea', p, { raceDone: true, convoyDone: true, leopardDone: true });
+  assert.equal(after[0], LATER_CHATTER.ming_tea(p).leopardDone[0], 'the newest news comes first');
+  assert.equal(after.length, base.length + 6);
+  assert.equal(new Set(after).size, after.length);
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const all = Object.keys(LATER_CHATTER).flatMap(q => afterChatLines(q, storyPlaces(id), { raceDone: true, convoyDone: true, leopardDone: true }));
+    assert.doesNotMatch(JSON.stringify(all), /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+    for (const line of all) assert.ok(line.length <= 34, line);
+  }
+
+  for (const c of CARGO_TYPES) assert.ok(CARGO_NOTES[c.id]?.length >= 3, `${c.id} has its own notes`);
+  assert.doesNotMatch(QUIRKY_CUSTOMER_NOTES.join(''), /雞排|珍珠|珍奶|土雞蛋|挫冰|湯汁|胡椒鹽/, 'general notes name no dish');
+  assert.ok(CARGO_NOTES.eggs.includes(customerNote('eggs', () => 0.1)));
+  assert.ok(QUIRKY_CUSTOMER_NOTES.includes(customerNote('eggs', () => 0.9)));
+  assert.ok(QUIRKY_CUSTOMER_NOTES.includes(customerNote(undefined, () => 0.1)));
+});
+
+test('continuity: lines written before acts 2 and 3 agree with them', async () => {
+  const { STORY_CALLS, reactionFor, RIVAL_LINES, MING_REACTIONS } = await import('../src/game/StoryScript.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const p = storyPlaces('TAICHUNG');
+  const ending = JSON.stringify(STORY_CALLS.ch6_legend(p));
+  assert.doesNotMatch(ending, /下次跑外環，我們車隊跟你一起跑/, 'the crew already cheered on this lap');
+  assert.match(JSON.stringify(STORY_CALLS.ch5_ring(p)), /阿豹/);
+  assert.equal(reactionFor('fail', { reason: RIVAL_LINES.lost, allied: true }), 'rival_lost_allied');
+  assert.equal(reactionFor('fail', { reason: RIVAL_LINES.lost }), 'rival_lost');
+  assert.equal(reactionFor('fail', { reason: 'x', allied: true }), 'cargo_fail');
+  assert.ok(MING_REACTIONS(p).rival_lost_allied);
+});
+
 // --- Train ride between counties ---
 test('the train ride swaps county exactly once, only while the screen is covered', async () => {
   const { TrainRide, TRAIN_RIDE, TRAIN_RIDE_SECONDS, rideCaption } = await import('../src/game/TrainRide.js');
