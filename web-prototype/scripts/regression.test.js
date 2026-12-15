@@ -5130,7 +5130,7 @@ test('a shrine is found once, saved, and the last one announces the bonus', () =
 
 // --- County landmark, train station, street chatter ---
 import { COUNTY_TOWERS, LANDMARK_PLOT, towerGeometries } from '../src/models/CountyLandmarks.js';
-import { STATION, StationGate, stationCollider, stationPlot } from '../src/game/TrainStation.js';
+import { STATION, StationGate, stationCollider, stationPlot, yardCollider, stationGeometries } from '../src/game/TrainStation.js';
 import { StreetChatter, CHATTER, chatterPool } from '../src/game/StreetChatter.js';
 import { COUNTIES as ALL_COUNTIES } from '../src/game/CountySystem.js';
 
@@ -5272,4 +5272,18 @@ test('courier titles, time modes and food spots take the picked county\'s names'
   applyCountyFlavor('TAIPEI');
   assert.equal(LEVELS.find(l => l.level === 4).title, '西門快遞員');
   assert.equal(TIME_MODES.RAIN_NIGHT.name, '🌧️ 西門雨夜');
+});
+
+test('the station yard (platform, track, train) stays on its block and within budget', () => {
+  const y = yardCollider(), c = stationCollider(), p = stationPlot();
+  assert.ok(y.minX >= c.maxX, 'yard sits behind the hall');
+  assert.ok(p.maxX < 210 - 14 / 2, 'plot must stop before the road at x=210');
+  assert.ok(p.minZ > -115 + 6 && p.maxZ < 0 - 8, 'plot must stay between the cross streets');
+  const g = stationGeometries();
+  g.body.computeBoundingBox();
+  const b = g.body.boundingBox;
+  assert.ok(STATION.x + b.max.x <= p.maxX && STATION.x + b.min.x >= p.minX - 0.5);
+  assert.ok(STATION.z + b.max.z <= p.maxZ && STATION.z + b.min.z >= p.minZ);
+  const tris = (g.body.attributes.position.count + g.glow.attributes.position.count) / 3;
+  assert.ok(tris > 3000 && tris < 14000, `station uses ${tris} triangles`);
 });
