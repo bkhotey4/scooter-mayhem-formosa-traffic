@@ -79,7 +79,8 @@ export class StoryDirector {
       if (!(q.id in (data.quests || {}))) continue;
       q.completed = true;
       if (q.id === 'xiaomei_betelnut') q.arcStep = Math.max(0, Number(data.arc) || 0);
-      const round = Number(data.quests[q.id]) || 0;
+      // A-Bao offers rematches after his race, also in saves made before he did.
+      const round = Number(data.quests[q.id]) || (q.id === 'leopard_race' ? 1 : 0);
       if (round) { q.rematchRound = round; this.sandbox.applyRematch?.(q); }
     }
     // Saved by the next chapter's id. Saves from before act 2 only have the

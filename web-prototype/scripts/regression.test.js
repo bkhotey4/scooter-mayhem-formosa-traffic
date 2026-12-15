@@ -5836,3 +5836,47 @@ test('store clerks: county names, story and weather greetings, thanks and the em
   sb.resetQuests();
   assert.match(stand.name, /檳榔/);
 });
+
+test('A-Bao comes back alone for southbound rematches on a shorter clock', async () => {
+  const { LEOPARD_REMATCH, LEOPARD_REMATCH_REWARD, leopardClock, runChatterLine, afterChatLines } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+  assert.deepEqual([1, 2, 3, 4, 9].map(leopardClock), [56, 52, 48, 44, 44]);
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(id);
+    const all = [1, 2, 3, 4, 5].map(r => LEOPARD_REMATCH(p, r)).concat(afterChatLines('leopard_race', p, {}));
+    assert.doesNotMatch(JSON.stringify(all), /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+  }
+  const p = storyPlaces('YILAN');
+  assert.notEqual(LEOPARD_REMATCH(p, 1).win, LEOPARD_REMATCH(p, 2).win, 'he says something new each time');
+  assert.equal(LEOPARD_REMATCH(p, 9).dialogue, LEOPARD_REMATCH(p, 4).dialogue.replace('44', '44'));
+
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, null);
+  sb.showActionToast = () => {}; sb.speakVoice = () => {};
+  const bao = sb.quests.find(q => q.id === 'leopard_race');
+  for (const id of ['strong_race', 'guoshi_wolf', 'crew_convoy']) sb.quests.find(q => q.id === id).completed = true;
+  const target = bao.targetPos;
+  sb.completeQuest(bao);
+  assert.equal(bao.completed, true, 'the story still counts the first win');
+  assert.equal(bao.repeatable, true);
+  assert.equal(bao.timeLimit, 56);
+  assert.equal(bao.rewardMoney, LEOPARD_REMATCH_REWARD);
+  assert.equal(bao.targetPos, target, 'same road south');
+  assert.ok(bao.race, 'he still rides it');
+  assert.match(bao.dialogue, /一個人，不算違約/);
+  assert.match(runChatterLine(bao, sb.storyPlaces, 'mid').text, /練過了/);
+  sb.completeQuest(bao);
+  assert.equal(bao.timeLimit, 52);
+
+  // A save from before rematches existed (round 0) still gets him back.
+  const store = { v: JSON.stringify({ chapter: 7, next: 'ch5_ring', quests: { strong_race: 1, guoshi_wolf: 0, crew_convoy: 0, leopard_race: 0 } }), getItem() { return this.v; }, setItem(k, v) { this.v = v; }, removeItem() { this.v = null; } };
+  const sb2 = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, null);
+  new StoryDirector({ sandbox: sb2, gameMode: { ordersCompleted: 0, state: 'IDLE' }, storage: store });
+  const bao2 = sb2.quests.find(q => q.id === 'leopard_race');
+  assert.equal(bao2.repeatable, true);
+  assert.equal(bao2.timeLimit, 56);
+  sb2.resetQuests();
+  assert.equal(bao2.timeLimit, 60);
+  assert.equal(bao2.repeatable, false);
+});
