@@ -18,6 +18,9 @@
 //   A-Guo-shi     (6.2, -100)   across the road from Ming's shop
 //   old master    (-65, 115)    oldStreet at crossS
 //   Xiao-Hei      (50, 5.5)     crossC, east of the main road
+// Act 3 (after the crew quest): an out-of-town crew boss at the north gate
+//   A-Bao         (-6.5, -190)  north end of the main road
+//   race finish   (0, 205)      south end of the main road, past crossS
 //   temple fair   (-117, -115)  riverside at crossN
 
 export const PROLOGUE = p => ({
@@ -86,6 +89,18 @@ export const QUEST_SCRIPT = {
     win: '老大說他欠你一次。車隊群組已經把你加進去了，不要已讀不回喔。',
     fail: '便當涼了……廟方說可以再等一下，回來找我重送。',
     target: `${p.roads.riverside} / ${p.roads.crossN}路口`
+  }),
+  // Act 3: an out-of-town crew boss turns up. Ah-Qiang, already beaten, sends
+  // the player to answer for the town. The race runs south, the other way.
+  leopard_race: p => ({
+    npcName: '海線閃電阿豹',
+    npcTitle: '外地車隊老大',
+    cargo: '賭注：整個' + p.town + '的面子',
+    dialogue: `「聽說${p.town}最快的是一個送珍奶的？笑死。來，從${p.roads.northGate}沿${p.roads.main}一路往南，衝過${p.roads.crossS}，60 秒。你贏了，我的車隊從此不踏進${p.town}一步。」`,
+    voice: '往南衝到底，敢不敢！',
+    win: `……你們${p.town}的外送員是怎樣。好，願賭服輸，我們走。`,
+    fail: '就這樣？難怪這裡沒人敢出來。想再試，我還在這。',
+    target: `${p.roads.main}南端（過${p.roads.crossS}）`
   })
 };
 
@@ -139,6 +154,14 @@ export const STORY_CALLS = {
     call: [
       '化油器的事阿國師很滿意，一直誇你。欸等等，有插撥……',
       { who: `${p.pass}過彎王阿強`, text: `喂，是我。我的人小黑在${p.roads.crossC}摔車，身上有一張大單。……這次算我拜託你。` }
+    ]
+  }),
+  act3_leopard: p => ({
+    objective: `去${p.roads.northGate}會會外地車隊的阿豹`,
+    caller: `${p.pass}過彎王阿強`,
+    call: [
+      { who: `${p.pass}過彎王阿強`, text: `喂，出事了。海線有個叫阿豹的帶車隊來${p.roads.northGate}嗆聲，說${p.town}沒有人會騎車。` },
+      { who: `${p.pass}過彎王阿強`, text: '我輸過你，沒資格代表這條街。這次換你出面。……不准輸。' }
     ]
   }),
   // Ending: the ring lap is done. Ah-Qiang grabs the phone, so a line can
@@ -212,14 +235,18 @@ export const RADIO_STORY_ALERTS = p => ({
     `警廣插播：${p.roads.main}昨晚有兩台機車競速，其中一台據說是新來的外送員，請勿模仿！`,
     `聽眾點播：${p.town}的車行阿明，點一首歌送給他「跑贏過彎王的表弟」。`
   ],
+  leopardDone: [
+    `警廣插播：昨晚有外地車隊從${p.roads.northGate}整隊離開${p.city}，據說是賭輸了。`,
+    `聽眾點播：${p.pass}過彎王阿強點歌給「我們${p.town}的代表」，他說不要唸出他的名字。`
+  ],
   convoyDone: [
     `警廣路況：${p.roads.riverside}廟會圓滿結束，主辦單位特別感謝「臨時幫忙的外送員」。`,
     `聽眾留言：${p.pass}過彎王的車隊最近都乖乖停紅燈，是不是發生什麼事了？`
   ]
 });
-export function radioAlerts(p, { raceDone = false, convoyDone = false } = {}) {
+export function radioAlerts(p, { raceDone = false, convoyDone = false, leopardDone = false } = {}) {
   const extra = RADIO_STORY_ALERTS(p);
-  return [...RADIO_ALERTS(p), ...(raceDone ? extra.raceDone : []), ...(convoyDone ? extra.convoyDone : [])];
+  return [...RADIO_ALERTS(p), ...(raceDone ? extra.raceDone : []), ...(convoyDone ? extra.convoyDone : []), ...(leopardDone ? extra.leopardDone : [])];
 }
 
 export const RADIO_ALERTS = p => [
@@ -403,7 +430,8 @@ export function rematchClock(round) {
 // so being ahead of him on the road means being ahead of the clock.
 export function racePacerPos(start, target, frac) {
   const t = Math.min(1, Math.max(0, frac));
-  const lane = target.x + 3;
+  // He keeps to the right of his direction: +x going north, -x going south.
+  const lane = target.x + (target.z < start.z ? 3 : -3);
   const merge = Math.min(1, t / 0.06); // pulls out of his corner in the first few seconds
   return { x: start.x + (lane - start.x) * merge, z: start.z + (target.z - start.z) * t };
 }
@@ -489,6 +517,11 @@ export const RUN_CHATTER = {
     near: `${p.roads.riverside}快到了。……謝啦。這句我只說一次。`,
     hurry: '快沒時間了！你不是贏過我嗎？拿出來啊！'
   }),
+  leopard_race: p => ({
+    mid: `才過${p.roads.crossN}而已，後照鏡裡看得到我吧？`,
+    near: '怎麼可能……那台是送外送的車耶！',
+    hurry: '時間要到了！回去多送幾年珍奶再來！'
+  }),
   strong_race: p => ({
     mid: `過了${p.roads.crossC}又怎樣，後面還有${p.roads.crossN}！`,
     near: `可惡……${p.roads.northGate}就在前面了！`,
@@ -525,6 +558,7 @@ export const QUEST_HINTS = {
   xiaomei_betelnut: p => `車行就在${p.roads.main}上、${p.roads.crossN}前面一點，直直往北騎，不要繞路。`,
   strong_race: p => `跟阿強比不要跟在車後面，走中間；氮氣留給${p.roads.crossN}之後那段直線。`,
   guoshi_wolf: p => `先沿${p.roads.main}往南衝到${p.roads.crossS}再右轉，比鑽小巷快。`,
+  leopard_race: p => `往南那段${p.roads.crossC}路口車最多，提早切到沒車的車道；氮氣留給過${p.roads.crossS}的最後一段。`,
   crew_convoy: p => `從${p.roads.crossC}往西直走到底，到${p.roads.riverside}再右轉往北，那條路最寬。`
 };
 export function questHint(questId, places, fails) {
@@ -533,4 +567,10 @@ export function questHint(questId, places, fails) {
 }
 
 // One line for the pause menu: which part of the story this is.
-export const STORY_ACTS = ['第一幕・新來的外送員', '第二幕・車行與車隊', '尾聲・外環挑戰', '主線完成'];
+export const STORY_ACTS = ['第一幕・新來的外送員', '第二幕・車行與車隊', '第三幕・外地車隊', '尾聲・外環挑戰', '主線完成'];
+export function storyAct(chapterId) {
+  if (!chapterId || chapterId === 'end') return 4;
+  if (chapterId.startsWith('act2')) return 1;
+  if (chapterId.startsWith('act3')) return 2;
+  return chapterId === 'ch5_ring' || chapterId === 'ch6_legend' ? 3 : 0;
+}
