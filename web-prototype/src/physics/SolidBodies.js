@@ -18,6 +18,7 @@ const PERSON_RADIUS = 0.32;
 // stray light cone or banner, not the body.
 const MAX_HALF_WIDTH = 1.6;
 const MAX_HALF_LENGTH = 6.5;
+const BUMPER_SLIP = 0.08; // metres per frame sideways while pinned on a bumper
 const NEAR = 14; // only bodies this close to the player are tested
 
 const box = new THREE.Box3();
@@ -93,7 +94,10 @@ export function circleVsBox(px, pz, r, b) {
     else { nlx = 0; nlz = Math.sign(lz) || 1; pen = ez + r; }
   }
   // Box frame -> world.
-  return { nx: c * nlx + s * nlz, nz: -s * nlx + c * nlz, pen, body: b };
+  // endOn: caught on the nose or tail. slipX/slipZ point across the box towards the
+  // circle's side, so whatever is pushed along can be eased off the bumper.
+  const side = Math.sign(lx) || 1;
+  return { nx: c * nlx + s * nlz, nz: -s * nlx + c * nlz, pen, body: b, endOn: Math.abs(nlz) > 0.7, slipX: c * side, slipZ: -s * side };
 }
 
 export function circleVsCircle(px, pz, r, b) {
@@ -176,6 +180,9 @@ export class SolidBodies {
         const hit = circleVsBox(pos.x, pos.z, r, b);
         if (!hit) continue;
         pos.x += hit.nx * hit.pen; pos.z += hit.nz * hit.pen;
+        // A vehicle that drives into the rider used to carry them along on its bumper
+        // for as long as it kept going. Ease them off to the side instead.
+        if (hit.endOn && b.kind === 'vehicle' && pass === 0) { pos.x += hit.slipX * BUMPER_SLIP; pos.z += hit.slipZ * BUMPER_SLIP; }
         moved = any = true;
         onHit?.(hit);
       }

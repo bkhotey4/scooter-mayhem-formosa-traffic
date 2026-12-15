@@ -5960,6 +5960,36 @@ test('the map only learns about shrines the player has already found', async () 
   assert.ok(!map.includes('SHRINES'), 'the map must not read the full shrine list');
 });
 
+test('routes keep to the right-hand half of a two-way street', () => {
+  const planner = new RoutePlanner({
+    bounds: { minX: -20, maxX: 20, minZ: -100, maxZ: 100 },
+    roads: [{ x1: 0, z1: -100, x2: 0, z2: 100, width: 12 }]
+  });
+  const mid = path => path.slice(1, -1).map(p => p.x);
+  // heading +z the rider's right is -x; heading -z it is +x
+  const south = planner.plan({ x: 1, z: -80 }, { x: 1, z: 80 });
+  assert.ok(mid(south).length && mid(south).every(x => x < 0), `southbound on the -x half: ${mid(south)}`);
+  const north = planner.plan({ x: -1, z: 80 }, { x: -1, z: -80 });
+  assert.ok(mid(north).length && mid(north).every(x => x > 0), `northbound on the +x half: ${mid(north)}`);
+});
+
+test('a vehicle driving into the rider eases them off its bumper instead of carrying them', async () => {
+  const { SolidBodies } = await import('../src/physics/SolidBodies.js');
+  const solids = new SolidBodies({});
+  const truck = { x: 2.2, z: 0, hx: 1.2, hz: 3, rot: Math.PI, kind: 'vehicle' };
+  const pos = { x: 1.2, z: -3.3 }; // on the nose of a truck heading -z
+  let frames = 0;
+  for (; frames < 120; frames++) {
+    truck.z -= 0.18; // 10.8 m/s at 60 fps
+    solids.boxes = [truck];
+    solids.circles = [];
+    if (!solids.resolve(pos, 0.5)) break;
+  }
+  assert.ok(frames < 40, `free within ${frames} frames`);
+  assert.ok(pos.x < 0.6, 'slid off towards the side it was already on');
+  assert.ok(pos.z > -12, `carried only a few metres: ${pos.z}`);
+});
+
 test('direction words and clocks in the script follow the map the story is on', async () => {
   const { QUEST_SCRIPT, LEOPARD_REMATCH, REMATCH, XIAOMEI_ARC, questHint, REAL_HINTS, compassWord, way, secs } = await import('../src/game/StoryScript.js');
   const { storyPlaces } = await import('../src/game/CountyPlaces.js');
