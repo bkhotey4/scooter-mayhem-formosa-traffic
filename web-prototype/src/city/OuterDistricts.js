@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { box, rod, paint, createTree } from '../models/StreetArt.js';
+import { box, part, rod, paint, tileBox } from '../models/StreetArt.js';
+import { createTree } from '../models/StreetsceneModels.js';
 import { WORLD_BOUNDS, LANDMARKS } from './ExplorationWorld.js';
 
 // The Greater Taipei map is 720 x 1200 m, but outside the central grid most of
@@ -113,6 +114,10 @@ class Kit {
     this.path = paint(0xcbbd9c, 0.85);
     this.bench = paint(0x86644c);
     this.signMats = new Map();
+    this.frame = paint(0x5a5f5c, 0.5, 0.4);
+    this.pipe = paint(0xb9b6ad, 0.7);
+    this.tank = paint(0xb4bcbe, 0.3, 0.75);
+    this.canopies = [paint(0x3f7d6a, 0.6), paint(0x9c4a3c, 0.6), paint(0xd9d4c6, 0.6), paint(0x3d5f8a, 0.6)];
   }
   signMaterial(text, bg) {
     if (!this.signMats.has(text)) {
@@ -124,25 +129,53 @@ class Kit {
 }
 
 // Front (+z local) faces the road. Origin at the centre of the footprint, on the ground.
+// A terraced walk-up: tiled walls, an arcade behind two columns, a signboard over
+// it, a window grid with sills and rain canopies, and the rooftop add-on and tank.
 function shophouse(kit, rand, w, d, floors) {
   const g = new THREE.Group();
   const h = 4 + floors * 3.2;
   const wall = kit.walls[Math.floor(rand() * kit.walls.length)];
-  box(g, w, h - 4, d, wall, 0, 4 + (h - 4) / 2, 0);
-  box(g, w, 4, d - 3, wall, 0, 2, -1.5);                         // ground floor set back: 騎樓
-  box(g, w - 1.2, 3.2, 0.12, kit.shutter, 0, 1.7, d / 2 - 2.9);
-  for (const x of [-w / 2 + 0.4, w / 2 - 0.4]) box(g, 0.7, 4, 0.7, wall, x, 2, d / 2 - 0.35);
-  for (let f = 0; f < floors; f++) {
-    const y = 5.6 + f * 3.2;
-    box(g, w - 1.4, 1.3, 0.08, rand() < 0.55 ? kit.warm : kit.darkGlass, 0, y, d / 2 + 0.04);
-    box(g, w + 0.1, 0.16, 0.3, kit.cream, 0, y - 1.05, d / 2 + 0.1);
-    if (rand() < 0.4) box(g, 0.9, 0.6, 0.45, kit.ac, (rand() - 0.5) * (w - 2), y - 0.6, d / 2 + 0.3);
+  const solid = wall.map ? tileBox : box, front = d / 2;
+  // Every part keeps the default shadow flags: batches are split by them, and a
+  // second flag set would add a draw call to every outer cell.
+  const quiet = (mesh) => mesh;
+  solid(g, w, h - 4, d, wall, 0, 4 + (h - 4) / 2, 0);
+  solid(g, w, 4, d - 3, wall, 0, 2, -1.5);                       // ground floor set back: 騎樓
+  for (const x of [-w / 2 + 0.3, w / 2 - 0.3]) solid(g, 0.6, 4, 0.6, wall, x, 2, front - 0.3);
+  // Shopfront: a rolled-down shutter, or a lit window with a door.
+  if (rand() < 0.45) quiet(box(g, w - 1.2, 3.2, 0.12, kit.shutter, 0, 1.7, front - 2.9));
+  else {
+    quiet(box(g, w - 1.4, 2.5, 0.1, kit.warm, 0, 1.55, front - 2.9));
+    quiet(box(g, w - 1.2, 0.5, 0.14, kit.frame, 0, 3.05, front - 2.9));
+    quiet(box(g, 0.12, 2.6, 0.14, kit.frame, (rand() - 0.5) * (w - 3), 1.5, front - 2.88));
   }
-  if (rand() < 0.65) box(g, w - 1.2, 2.8, d - 2, kit.roofs[Math.floor(rand() * kit.roofs.length)], 0, h + 1.4, -0.5); // 頂樓加蓋
+  if (rand() < 0.75) {
+    const [text, bg] = SIGNS[Math.floor(rand() * SIGNS.length)];
+    quiet(box(g, w - 0.9, 1.0, 0.18, kit.signMaterial(text, bg), 0, 4.15, front + 0.1));
+  } else quiet(box(g, w + 0.1, 0.5, 0.5, kit.cream, 0, 4.0, front + 0.05));
+  const cols = Math.max(2, Math.round(w / 4)), pitch = w / cols, canopy = kit.canopies[Math.floor(rand() * kit.canopies.length)];
+  for (let f = 0; f < floors; f++) {
+    const y = 5.7 + f * 3.2;
+    for (let c = 0; c < cols; c++) {
+      const x = -w / 2 + pitch * (c + 0.5);
+      quiet(box(g, pitch * 0.58, 1.45, 0.08, rand() < 0.4 ? kit.warm : kit.darkGlass, x, y, front + 0.03));
+      quiet(box(g, pitch * 0.66, 0.1, 0.22, kit.cream, x, y - 0.8, front + 0.08));
+      if (rand() < 0.35) { const cover = quiet(box(g, pitch * 0.7, 0.05, 0.6, canopy, x, y + 0.92, front + 0.28)); cover.rotation.x = 0.3; }
+      if (rand() < 0.3) quiet(box(g, 0.8, 0.55, 0.4, kit.ac, x + pitch * 0.18, y - 1.2, front + 0.26));
+    }
+    quiet(box(g, 0.07, 3.2, 0.07, kit.pipe, w / 2 - 0.12, y - 0.2, front + 0.05));  // downpipe
+  }
+  const top = rand();
+  if (top < 0.6) box(g, w - 1.2, 2.8, d - 2, kit.roofs[Math.floor(rand() * kit.roofs.length)], 0, h + 1.4, -0.5); // 頂樓加蓋
+  else box(g, w, 0.9, 0.2, wall.map ? kit.cream : wall, 0, h + 0.45, front - 0.1);                             // parapet
+  if (rand() < 0.55) {
+    const ty = h + (top < 0.6 ? 2.8 : 0);
+    part(g, new THREE.CylinderGeometry(0.55, 0.55, 1.3, 8), kit.tank, (rand() - 0.5) * (w - 3), ty + 1.15, -d / 4);
+  }
   if (rand() < 0.45) {
     const [text, bg] = SIGNS[Math.floor(rand() * SIGNS.length)];
     const side = rand() < 0.5 ? -1 : 1;
-    box(g, 0.3, 3.6, 1.3, kit.signMaterial(text, bg), side * (w / 2 - 0.6), 6.4, d / 2 + 0.75);
+    box(g, 0.3, 3.6, 1.3, kit.signMaterial(text, bg), side * (w / 2 - 0.2), 7.4, front + 0.75);
   }
   return { group: g, height: h };
 }
@@ -207,8 +240,8 @@ export function buildOuterDistricts(scene, factory, colliders, occupancy) {
           for (let z = z0 + 6; z < z1 - 4; z += 11) {
             if (Math.abs(x - (x0 + x1) / 2) < 4 || Math.abs(z - (z0 + z1) / 2) < 4) continue;
             if (rand() < 0.3) continue;
-            const tree = createTree();
-            const s = 0.9 + rand() * 0.6;
+            const tree = createTree({ pit: false, seed: Math.floor(rand() * 1e6) });
+            const s = 0.85 + rand() * 0.35;
             tree.scale.setScalar(s);
             tree.position.set(x + (rand() - 0.5) * 3, 0.05, z + (rand() - 0.5) * 3);
             add(tree);
@@ -255,7 +288,7 @@ export function buildOuterDistricts(scene, factory, colliders, occupancy) {
             claim(px - hx, px + hx, pz - hz, pz + hz);
             buildings++;
           }
-          t += w + (kind === 'tower' ? 6 : 0.2);
+          t += w + (kind === 'tower' ? 6 : 0);
           run++;
           if (kind !== 'tower' && run % 4 === 0) t += 7;
         }

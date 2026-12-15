@@ -75,7 +75,9 @@ function collectRefs(value, out, depth = 0) {
 // closure may hold any of their children.
 // With `wholeBody`, the caller vouches that only the root ever moves, so named
 // parts and own functions don't block the merge (hidden parts still stay apart).
-export function flattenRigid(root, keep = [], { wholeBody = false } = {}) {
+// With `look` (see StreetLife.vertexLook), meshes whose materials differ only in
+// colour, roughness, metalness or glow also share a mesh: those are baked per vertex.
+export function flattenRigid(root, keep = [], { wholeBody = false, look = null } = {}) {
   let animated = false;
   const refs = new Set(keep);
   root.traverse(o => {
@@ -95,8 +97,9 @@ export function flattenRigid(root, keep = [], { wholeBody = false } = {}) {
   const groups = new Map();
   root.traverse(o => {
     if (o === root || kept.has(o) || !isMergeableMesh(o)) return;
-    const key = `${o.material.uuid}:${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}`;
-    if (!groups.has(key)) groups.set(key, []);
+    const shared = look?.key(o.material) || null;
+    const key = `${shared || o.material.uuid}:${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}`;
+    if (!groups.has(key)) groups.set(key, Object.assign([], { shared }));
     groups.get(key).push(o);
   });
 
@@ -104,12 +107,16 @@ export function flattenRigid(root, keep = [], { wholeBody = false } = {}) {
   const matrix = new THREE.Matrix4();
   for (const meshes of groups.values()) {
     if (meshes.length < 2) continue;
+    // One material already: plain merge. Several look-alikes: bake what differs.
+    const mixed = meshes.shared && meshes.some(o => o.material !== meshes[0].material);
+    const material = mixed ? look.material(meshes.shared, meshes[0].material) : meshes[0].material;
     const withColor = !!meshes[0].material.vertexColors;
-    const geometries = meshes.map(o => bakeGeometry(o, matrix.multiplyMatrices(toLocal, o.matrixWorld), { withColor }));
+    const geometries = meshes.map(o => bakeGeometry(o, matrix.multiplyMatrices(toLocal, o.matrixWorld),
+      mixed ? look.options(o.material) : { withColor }));
     const merged = mergeGeometries(geometries);
     geometries.forEach(g => g.dispose());
     if (!merged) continue;
-    const mesh = new THREE.Mesh(merged, meshes[0].material);
+    const mesh = new THREE.Mesh(merged, material);
     mesh.castShadow = meshes[0].castShadow;
     mesh.receiveShadow = meshes[0].receiveShadow;
     root.add(mesh);
