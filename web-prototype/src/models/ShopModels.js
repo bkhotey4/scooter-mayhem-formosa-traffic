@@ -1059,7 +1059,7 @@ export function createBetelNutKioskModel(factory) {
   // Floating pickup: a frosted bottle of iced water (TrafficSystem bobs and spins it).
   const bottle = new THREE.Group();
   bottle.name = 'nitroBottle';
-  bottle.position.set(2.4, 1.1, 0.5);
+  bottle.position.set(2.4, 1.1, 1.6);   // out over the kerb lane, where a passing rider can take it
   const ice = cached('shop-betel-ice', () => new THREE.MeshStandardMaterial({ color: 0x40c4ff, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.85, emissive: 0x00e5ff, emissiveIntensity: 0.6 }));
   part(bottle, cached('shop-betel-bottle', () => new THREE.LatheGeometry([[0, -0.4], [0.2, -0.4], [0.21, 0.12], [0.16, 0.26], [0.08, 0.34], [0.08, 0.42], [0, 0.42]].map(([x, y]) => new THREE.Vector2(x, y)), 12)), ice, 0, 0, 0);
   cyl(bottle, paint(0x0288d1, 0.5), 0.095, 0.095, 0.1, 0, 0.46, 0, 10);

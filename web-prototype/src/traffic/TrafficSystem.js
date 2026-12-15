@@ -509,6 +509,8 @@ export class TrafficSystem {
           mesh: kiosk,
           pos: new THREE.Vector3(seg.kioskX, 0, seg.kioskZ),
           bottleMesh: bottle,
+          // Where the pickup floats, in the kiosk's own frame (set by the model).
+          bottleHome: bottle ? bottle.position.clone() : new THREE.Vector3(2.4, 1.1, 0.5),
           peacockMesh: peacock,
           bottleActive: true,
           respawnTimer: 0
@@ -2410,10 +2412,10 @@ export class TrafficSystem {
       // Bobbing and rotating 3D Nitro bottle
       if (k.bottleMesh && k.bottleActive) {
         k.bottleMesh.rotation.y += dt * 2.8;
-        k.bottleMesh.position.y = 1.1 + Math.sin(Date.now() * 0.006) * 0.12;
+        k.bottleMesh.position.y = k.bottleHome.y + Math.sin(Date.now() * 0.006) * 0.12;
 
         // Check player pickup
-        const bottleWorld = new THREE.Vector3(2.4, 1.1, 0.5)
+        const bottleWorld = k.bottleHome.clone()
           .applyAxisAngle(new THREE.Vector3(0, 1, 0), k.mesh.rotation.y)
           .add(k.pos);
 
@@ -4051,7 +4053,8 @@ export class TrafficSystem {
       const bumperWorld = bumperLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), fs.rotY).add(fs.pos);
       const bDist = playerPos.distanceTo(bumperWorld);
 
-      if (bDist < 1.6 && playerSpeed > 15 && fs.cooldown <= 0 && !playerController.isCrashed) {
+      // 2.4 m: the pile sits at the kerb now, so the right half of the kerb lane reaches it.
+      if (bDist < 2.4 && playerSpeed > 15 && fs.cooldown <= 0 && !playerController.isCrashed) {
         fs.cooldown = 8.0;
         // Bouncy melon pad absorbs crash and spring-bounces scooter
         if (typeof playerController.speed === 'number') {
@@ -4476,7 +4479,8 @@ export class TrafficSystem {
       if (ens.cooldown > 0) ens.cooldown -= dt;
       const dist = playerPos.distanceTo(ens.pos);
       const isHonking = playerController.keys?.['h'] || playerController.hornPressed;
-      if (dist < 6.5 && (playerSpeed < 14 || isHonking) && ens.cooldown <= 0 && !playerController.isCrashed) {
+      // The troupe stands in a lot 15 m off the street: 11 m lets a slow or honking pass in the kerb lane count.
+      if (dist < 11 && (playerSpeed < 14 || isHonking) && ens.cooldown <= 0 && !playerController.isCrashed) {
         ens.cooldown = 24.0;
         playerController.divineWardCharges = 2;
         playerController.stability = 1.0;
@@ -4572,7 +4576,7 @@ export class TrafficSystem {
       }
 
       const isStunt = (playerController.isWheelie || (playerController.driftLevel && playerController.driftLevel > 0) || playerController.isHonking || playerSpeed > 16);
-      if (dist < 9.5 && isStunt && troupe.cooldown <= 0 && !playerController.isCrashed) {
+      if (dist < 13.5 && isStunt && troupe.cooldown <= 0 && !playerController.isCrashed) {
         troupe.cooldown = 16.0;
         if (troupe.lionDancer) {
           troupe.lionDancer.position.y = 2.8;
