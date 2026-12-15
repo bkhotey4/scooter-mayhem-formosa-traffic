@@ -331,3 +331,47 @@ test('Audio pass 17: train ride sound and positional sounds that coincide', asyn
   proto.playDogBark = bark; proto.playCatMeow = meow;
   assert.deepEqual(played, ['bark', 'meow']);
 });
+
+test('Audio pass 18: resume after interruptions, speech duck, capped raindrops', async () => {
+  const { SoundManager, shouldResumeAudio, worldBusLevel, SPEECH_WORLD_DUCK, speechMaxSeconds, RESUME_GESTURES } = await import('../src/audio/SoundManager.js');
+  const { rainDropRate, RAIN_DROP_MAX_RATE, RAIN_DROP_PANS, WEATHER_AMBIENCE } = await import('../src/audio/Ambience.js');
+
+  // A stopped clock is restarted only while the page is on screen.
+  assert.equal(shouldResumeAudio('suspended', false), true);
+  assert.equal(shouldResumeAudio('interrupted', false), true); // iOS after a call or Siri
+  assert.equal(shouldResumeAudio('running', false), false);
+  assert.equal(shouldResumeAudio('closed', false), false);
+  assert.equal(shouldResumeAudio('suspended', true), false);
+  assert.ok(RESUME_GESTURES.includes('touchend') && RESUME_GESTURES.includes('pointerdown'));
+
+  const s = new SoundManager();
+  assert.equal(s.resumeContext(), false); // safe before audio starts
+  let resumed = 0;
+  s.ctx = { state: 'interrupted', resume() { resumed++; return Promise.reject(new Error('needs a gesture')); } };
+  assert.equal(s.resumeContext(), true); // a refused resume must not throw
+  s.ctx.state = 'running';
+  assert.equal(s.resumeContext(), false);
+  assert.equal(resumed, 1);
+
+  // Voice lines pull the engine and street bed down a little; menus still silence them.
+  assert.equal(worldBusLevel(true, false), 1);
+  assert.equal(worldBusLevel(true, true), SPEECH_WORLD_DUCK);
+  assert.equal(worldBusLevel(false, true), 0);
+  assert.ok(SPEECH_WORLD_DUCK >= 0.5 && SPEECH_WORLD_DUCK < 0.9);
+  const sets = [];
+  const param = (name) => ({ setTargetAtTime(v) { sets.push([name, v]); } });
+  const d = new SoundManager();
+  d.ctx = { currentTime: 1 };
+  d.musicDuck = { gain: param('music') };
+  d.worldBus = { gain: param('world') };
+  d.duckMusic(true);
+  d.duckMusic(false);
+  assert.deepEqual(sets, [['music', 0.45], ['world', SPEECH_WORLD_DUCK], ['music', 1], ['world', 1]]);
+  assert.ok(speechMaxSeconds('前方路口右轉') > 3 && speechMaxSeconds('x'.repeat(500)) <= 12);
+
+  // Raindrop ticks: light rain is unchanged, a typhoon is capped, and pans are shared.
+  assert.equal(rainDropRate(0), 0);
+  assert.ok(Math.abs(rainDropRate(WEATHER_AMBIENCE.RAIN_NIGHT.rain) - 13.2) < 1e-9);
+  assert.equal(rainDropRate(WEATHER_AMBIENCE.TYPHOON.rain), RAIN_DROP_MAX_RATE);
+  assert.ok(RAIN_DROP_PANS.length <= 6 && RAIN_DROP_PANS.some(p => p < 0) && RAIN_DROP_PANS.some(p => p > 0));
+});
