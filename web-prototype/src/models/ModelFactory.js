@@ -11,7 +11,7 @@ import { createBapuTricycleModel, createCardboardTricycleModel, createFaCaiTruck
 import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
 import { createSignalJunction } from './StreetsceneModels.js';
 import { installRides, LAMP_LENS } from './RideModels.js';
-import { createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
+import { createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
 import { createFlowerPotsModel, createPigeonModel, createStreetHogModel, createTaipowerBoxModel } from './SidewalkModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
@@ -4460,85 +4460,7 @@ export class ModelFactory {
 
   // 43. Retro Night Market Pinball & Marble Table Stall (夜市木造復古彈珠台與小鋼珠遊戲攤)
   createPinballStall() {
-    const stall = new THREE.Group();
-    stall.name = 'pinballStall';
-    stall.userData = { type: 'pinballStall' };
-
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.7 });
-    const tableTopMat = new THREE.MeshStandardMaterial({ color: 0xffecb3, roughness: 0.5 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, metalness: 0.8, roughness: 0.2 });
-    const acrylicMat = this.materials.glassClear || new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 });
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xe53935, roughness: 0.4 });
-
-    // 1. Colorful Striped Tent Canopy (紅白相間夜市帳篷遮雨棚)
-    const tentRoof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.2, 4), redMat);
-    tentRoof.position.set(0, 3.2, 0);
-    tentRoof.rotation.y = Math.PI / 4;
-    stall.add(tentRoof);
-
-    // Neon Header Sign: "古早味打彈珠 獎品香腸冬瓜茶"
-    const signTex = this.createTextTexture('古早味打彈珠', '#e53935', '#ffffff', 32, '連線送烤香腸 冬瓜茶');
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.8, 0.7),
-      new THREE.MeshStandardMaterial({ map: signTex })
-    );
-    sign.position.set(0, 2.7, 1.2);
-    stall.add(sign);
-
-    // 2. Wooden Pinball Table Base (傾斜木造打彈珠台)
-    const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 1.8), woodMat);
-    base.position.set(0, 0.45, 0);
-    stall.add(base);
-
-    // Slanted Playfield Board (傾斜式彈珠走道)
-    const playfield = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 1.5), tableTopMat);
-    playfield.position.set(0, 0.95, 0.05);
-    playfield.rotation.x = 0.22; // angled upwards
-    stall.add(playfield);
-
-    // Transparent Acrylic Glass Cover (壓克力玻璃防護蓋)
-    const cover = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.02, 1.52), acrylicMat);
-    cover.position.set(0, 1.05, 0.05);
-    cover.rotation.x = 0.22;
-    stall.add(cover);
-
-    // Brass Deflection Pins (走道黃銅擋釘陣列)
-    for (let row = 0; row < 3; row++) {
-      for (let col = -3; col <= 3; col++) {
-        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 6), brassMat);
-        pin.position.set(col * 0.3, 1.0 + row * 0.05, -0.3 + row * 0.35);
-        stall.add(pin);
-      }
-    }
-
-    // Spring Plunger Handle on the right side (彈簧發射把手)
-    const plunger = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.35, 8), redMat);
-    plunger.rotation.x = Math.PI / 2;
-    plunger.position.set(1.2, 0.88, 0.8);
-    plunger.name = 'pinballPlunger';
-    stall.add(plunger);
-
-    // Glowing LED Score Light Bar across top (跑馬燈獎品計分光條)
-    const lightBar = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 0.1, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 1.8 })
-    );
-    lightBar.position.set(0, 1.25, -0.65);
-    lightBar.name = 'pinballLightBar';
-    stall.add(lightBar);
-
-    // Hanging Grilled Sausage Prize Rack (吊掛烤香腸獎品區)
-    const sausageRack = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.05), brassMat);
-    sausageRack.position.set(0, 2.1, 0.6);
-    stall.add(sausageRack);
-
-    [-0.5, 0, 0.5].forEach(sx => {
-      const sausage = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.28, 8), redMat);
-      sausage.position.set(sx, 1.95, 0.6);
-      stall.add(sausage);
-    });
-
-    return stall;
+    return createPinballStallModel(this);
   }
 
   // 44. Traditional Taiwanese Fresh Fruit Stall & Watermelon Mountain (台灣在地青果行與西瓜山彈跳)
@@ -6254,71 +6176,7 @@ export class ModelFactory {
 
   // 70. 24-Hour Neon Claw Machine Arcade (24H 無人夾娃娃機旗艦店)
   createClawMachineArcade() {
-    const arcade = new THREE.Group();
-    arcade.name = 'clawMachineArcade';
-
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.8, metalness: 0.2 });
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: 0x80deea,
-      roughness: 0.1,
-      metalness: 0.85,
-      transparent: true,
-      opacity: 0.75
-    });
-    const neonPinkMat = new THREE.MeshStandardMaterial({ color: 0xff007f, emissive: 0xff007f, emissiveIntensity: 2.2 });
-    const neonCyanMat = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 2.2 });
-    const neonYellowMat = new THREE.MeshStandardMaterial({ color: 0xffeb3b, emissive: 0xffeb3b, emissiveIntensity: 2.0 });
-
-    // Storefront Building Shell (8.0m wide x 3.8m high x 4.0m deep)
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(8.2, 3.8, 3.8), wallMat);
-    shell.position.set(0, 1.9, 0);
-    arcade.add(shell);
-
-    // Glowing Top Fascia Marquee: "24H 夾娃娃旗艦店"
-    const signTex = this.createTextTexture('24H 夾娃娃機旗艦店', '#ff007f', '#212121', 36, '保夾大滿貫・巨型珍珠奶茶抱枕・正版公仔');
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.8, 0.9),
-      new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xff007f, emissiveIntensity: 0.4 })
-    );
-    sign.position.set(0, 3.25, 1.92);
-    arcade.add(sign);
-
-    // 6 Illuminated Claw Machines inside
-    const machines = [];
-    const colors = [neonPinkMat, neonCyanMat, neonYellowMat];
-    for (let i = -2; i <= 2; i++) {
-      const machine = new THREE.Group();
-      machine.position.set(i * 1.35, 0, 1.0);
-
-      // Lower Cabinet
-      const cabinet = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.9, 0.9), colors[Math.abs(i) % colors.length]);
-      cabinet.position.y = 0.45;
-      machine.add(cabinet);
-
-      // Glass Prize Display Box
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.0, 0.85), glassMat);
-      glass.position.y = 1.4;
-      machine.add(glass);
-
-      // Roof Canopy
-      const topCap = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.25, 0.9), colors[Math.abs(i) % colors.length]);
-      topCap.position.y = 2.0;
-      machine.add(topCap);
-
-      // Cute Plush Doll Prize inside
-      const plush = new THREE.Mesh(
-        new THREE.SphereGeometry(0.18, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0xffab91, roughness: 0.9 })
-      );
-      plush.position.set(0, 1.1, 0);
-      machine.add(plush);
-
-      arcade.add(machine);
-      machines.push(machine);
-    }
-    arcade.userData.machines = machines;
-
-    return arcade;
+    return createClawMachineArcadeModel(this);
   }
 
   // 71. Taiwan Freeway / Expressway eTag Electronic Toll Collection Gantry (eTag 高速公路電子收費門架)

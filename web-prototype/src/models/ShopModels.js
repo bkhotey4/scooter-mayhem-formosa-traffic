@@ -10,7 +10,7 @@ import { bakePlain } from './SidewalkModels.js';
 // parts are baked into two vertex-coloured meshes, so a shop costs a handful
 // of draw calls. Named parts that game code or tests look up stay separate.
 
-const W = 4.6, D = 2.8, H = 3.7, OPEN = 2.65;   // unit width, depth, height, height of the open front
+const UNIT_W = 4.6, W = UNIT_W, D = 2.8, H = 3.7, OPEN = 2.65;   // unit width, depth, height, height of the open front
 
 const cylGeo = (rt, rb, h, sides = 12) => cached(`shop-cyl${rt}/${rb}/${h}/${sides}`, () => new THREE.CylinderGeometry(rt, rb, h, sides));
 const ballGeo = (w = 7, h = 5) => cached(`shop-ball${w}/${h}`, () => new THREE.SphereGeometry(1, w, h));
@@ -40,6 +40,7 @@ const wood = () => paint(0x8a6548, 0.75);
 
 // The shop unit itself. `look`: wall / trim / floor colours, awning stripe pair, sign material.
 function shell(look) {
+  const W = look.width ?? UNIT_W;
   const g = new THREE.Group();
   const wall = paint(look.wall, 0.8), trim = paint(look.trim ?? 0x6d7377, 0.6), floor = paint(look.floor ?? 0x9a9c97, 0.85);
   const t = 0.14;
@@ -56,12 +57,12 @@ function shell(look) {
   for (const s of [-1, 1]) box(g, 0.05, OPEN - 0.2, 0.07, trim, s * (W / 2 - 0.27), (OPEN - 0.2) / 2, D / 2 - 0.3);   // shutter rails
   box(g, W + 0.1, 0.08, 0.3, trim, 0, H + 0.04, D / 2 - 0.1);                  // parapet cap
   // Sign box with the shop name, lit from inside.
-  box(g, W - 0.3, 0.86, 0.16, paint(0xe9e6dc, 0.5), 0, (H + OPEN) / 2 + 0.02, D / 2 + 0.06);
-  board(g, look.sign, W - 0.42, 0.74, 0, (H + OPEN) / 2 + 0.02, D / 2 + 0.145);
+  box(g, W - 0.3, 0.86, 0.16, paint(look.signBox ?? 0xe9e6dc, 0.5), 0, (H + OPEN) / 2 + 0.02, D / 2 + 0.06);
+  board(g, look.sign, Math.min(W - 0.42, 4.18), 0.74, 0, (H + OPEN) / 2 + 0.02, D / 2 + 0.145);
   // Striped canvas awning on a steel frame.
   if (look.awning) {
     const [a, b] = look.awning.map(c => paint(c, 0.85));
-    const n = 10, sw = (W - 0.2) / n, drop = 0.34, reach = 1.05;
+    const n = Math.round(W / 0.46), sw = (W - 0.2) / n, drop = 0.34, reach = 1.05;
     const slope = Math.atan2(drop, reach), len = Math.hypot(drop, reach);
     for (let i = 0; i < n; i++) {
       const x = -W / 2 + 0.1 + sw * (i + 0.5), strip = box(g, sw, 0.025, len, i % 2 ? a : b, x, OPEN + 0.22 - drop / 2, D / 2 + reach / 2);
@@ -71,7 +72,7 @@ function shell(look) {
     for (const s of [-1, 1]) rod(g, [s * (W / 2 - 0.15), OPEN - 0.3, D / 2], [s * (W / 2 - 0.15), OPEN + 0.22 - drop, D / 2 + reach], 0.018, steel());
   }
   // Strip lights and an air-conditioner on the roof.
-  for (const x of [-1.1, 1.1]) {
+  for (const x of W > 6 ? [-2.7, -0.9, 0.9, 2.7] : [-1.1, 1.1]) {
     box(g, 1.2, 0.05, 0.12, white(), x, OPEN + 0.22, 0.1);
     box(g, 1.16, 0.035, 0.05, paint(0xfffbe8, 0.3), x, OPEN + 0.185, 0.1);
   }
@@ -465,4 +466,125 @@ export function createFruitStallModel(factory) {
   g.add(melons);
   g.userData.watermelonBumper = melons;
   return finish(g, [melons], 'fruitStall', 'fruitStall');
+}
+
+const GLOW = {};
+const glow = colour => GLOW[colour] || (GLOW[colour] = new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 1.6, roughness: 0.4 }));
+
+// 24H 夾娃娃機旗艦店: a double-width unit, white and over-lit, five claw machines along the back, change machine, plush shelf.
+export function createClawMachineArcadeModel(factory) {
+  const sign = signMaterial(factory, 'claw', '24H 夾娃娃機旗艦店', '#ff007f', '#212121', 36, '保夾大滿貫・巨型珍珠奶茶抱枕・正版公仔');
+  const g = shell({ width: 8.2, wall: 0xf4f2ee, trim: 0x2b2b30, floor: 0xe6e3dc, pillar: 0xf4f2ee, signBox: 0xff007f, sign });
+  const Wd = 8.2, cabinetColours = [0xff4f9a, 0x29c5e6, 0xffd23f];
+  // Neon tubes round the opening instead of an awning.
+  box(g, Wd - 0.3, 0.05, 0.05, glow(0xff2d8a), 0, OPEN - 0.2, D / 2 + 0.02);
+  for (const s of [-1, 1]) box(g, 0.05, OPEN - 0.3, 0.05, glow(0x21d4fd), s * (Wd / 2 - 0.3), (OPEN - 0.3) / 2 + 0.1, D / 2 + 0.02);
+  const machines = [];
+  for (let i = -2; i <= 2; i++) {
+    const m = new THREE.Group(), colour = cabinetColours[Math.abs(i) % 3], body = paint(colour, 0.45);
+    m.position.set(i * 1.42, 0.1, -D / 2 + 0.72);
+    box(m, 0.98, 0.82, 0.9, body, 0, 0.41, 0, 0.03);                         // lower cabinet
+    box(m, 0.5, 0.2, 0.02, dark(), 0.12, 0.34, 0.455);                       // prize door
+    box(m, 0.86, 0.1, 0.24, paint(0x2b2b30, 0.5), 0, 0.87, 0.36).rotation.x = 0.3;   // control deck
+    cyl(m, dark(), 0.014, 0.014, 0.13, -0.2, 0.97, 0.36, 6);
+    ball(m, paint(0xe53935, 0.3), -0.2, 1.05, 0.36, 0.035);
+    cyl(m, paint(0x43a047, 0.3), 0.04, 0.04, 0.03, 0.2, 0.93, 0.38, 10);
+    box(m, 0.1, 0.14, 0.02, steel(), 0.36, 0.6, 0.455);                      // coin slot
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(m, 0.05, 1.05, 0.05, white(), sx * 0.465, 1.345, sz * 0.425);
+    box(m, 0.96, 1.03, 0.02, paint(0xcfe9f5, 0.2), 0, 1.345, -0.43);         // mirrored back
+    box(m, 0.98, 0.3, 0.9, body, 0, 2.02, 0, 0.03);                          // marquee
+    box(m, 0.8, 0.16, 0.02, paint(0xfff6d5, 0.3), 0, 2.02, 0.455);
+    // Gantry, claw and a heap of plush.
+    box(m, 0.86, 0.03, 0.04, steel(), 0, 1.82, 0.05 * i);
+    cyl(m, steel(), 0.008, 0.008, 0.3, 0.1 * i, 1.66, 0.05 * i, 5);
+    for (let k = 0; k < 3; k++) rod(m, [0.1 * i, 1.52, 0.05 * i], [0.1 * i + Math.cos(k * 2.1) * 0.07, 1.4, 0.05 * i + Math.sin(k * 2.1) * 0.07], 0.008, steel());
+    const plush = [0xffab91, 0xfff176, 0x81d4fa, 0xf48fb1, 0xa5d6a7, 0xce93d8];
+    for (let k = 0; k < 6; k++) {
+      const px = -0.3 + (k % 4) * 0.2, pz = -0.2 + Math.floor(k / 4) * 0.3 + (k % 2) * 0.06, c = paint(plush[(k + i + 6) % 6], 0.9);
+      ball(m, c, px, 0.94, pz, 0.11, 0.1, 0.1);
+      ball(m, c, px, 1.07, pz, 0.075);
+    }
+    bakePlain(m);
+    g.add(m);
+    machines.push(m);
+  }
+  // One sheet of glass across the fronts of all five prize boxes.
+  const glass = part(g, new THREE.PlaneGeometry(1.42 * 4 + 0.98, 1.05), cached('shop-claw-glass', () => new THREE.MeshStandardMaterial({ color: 0xbfe6f2, transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.6 })), 0, 1.445, -D / 2 + 0.72 + 0.43);
+  glass.castShadow = false;
+  // Change machine, plush wall shelf, a bin of prize bags and floor arrows.
+  box(g, 0.6, 1.5, 0.4, paint(0x1565c0, 0.4), Wd / 2 - 0.5, 0.85, 0.5, 0.03);
+  box(g, 0.02, 0.3, 0.26, paint(0xfff6d5, 0.3), Wd / 2 - 0.81, 1.25, 0.5);
+  box(g, 0.02, 0.08, 0.2, dark(), Wd / 2 - 0.81, 0.85, 0.5);
+  for (const y of [1.5, 2.0]) {
+    box(g, 0.3, 0.03, 1.6, white(), -Wd / 2 + 0.3, y, 0.2);
+    for (let k = 0; k < 5; k++) {
+      const c = paint([0xffab91, 0x81d4fa, 0xfff176, 0xf48fb1, 0xa5d6a7][(k + (y > 1.8 ? 2 : 0)) % 5], 0.9);
+      ball(g, c, -Wd / 2 + 0.3, y + 0.13, -0.45 + k * 0.33, 0.12, 0.115, 0.12);
+      ball(g, c, -Wd / 2 + 0.3, y + 0.28, -0.45 + k * 0.33, 0.08);
+    }
+  }
+  crate(g, -Wd / 2 + 0.5, 0.12, 0.95, 0.5, 0.4, 0xff4f9a);
+  for (let k = 0; k < 4; k++) box(g, 0.3, 0.012, 0.12, paint(0xff4f9a, 0.6), -2.2 + k * 1.45, 0.107, 0.7);
+  g.userData.machines = machines;
+  return finish(g, machines, 'clawMachineArcade', 'clawMachineArcade');
+}
+
+// 古早味打彈珠: a night-market stall under a tarp, three sloped pinball tables, prize sausages and stools.
+export function createPinballStallModel(factory) {
+  const g = new THREE.Group();
+  const w = 3.4, d = 2.2, h = 2.5, pole = steel();
+  // Frame and striped tarp, higher at the front.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(g, pole, 0.022, 0.022, sz > 0 ? h : h - 0.3, sx * w / 2, (sz > 0 ? h : h - 0.3) / 2, sz * d / 2, 8);
+  for (const sx of [-1, 1]) rod(g, [sx * w / 2, h - 0.3, -d / 2], [sx * w / 2, h, d / 2], 0.018, pole);
+  for (const [z, y] of [[-d / 2, h - 0.3], [d / 2, h]]) rod(g, [-w / 2, y, z], [w / 2, y, z], 0.018, pole);
+  const n = 8, sw = (w + 0.3) / n, slope = Math.atan2(0.3, d + 0.3), len = Math.hypot(0.3, d + 0.3);
+  for (let i = 0; i < n; i++) {
+    const tarp = box(g, sw, 0.02, len, paint(i % 2 ? 0xe53935 : 0xf6f1e4, 0.85), -w / 2 - 0.15 + sw * (i + 0.5), h - 0.13, 0);
+    tarp.rotation.x = -slope;
+    box(g, sw, 0.18, 0.02, paint(i % 2 ? 0xe53935 : 0xf6f1e4, 0.85), -w / 2 - 0.15 + sw * (i + 0.5), h - 0.08, d / 2 + 0.15);
+  }
+  board(g, signMaterial(factory, 'pinball', '古早味打彈珠', '#e53935', '#ffffff', 32, '連線送烤香腸 冬瓜茶'), 2.6, 0.62, 0, h - 0.5, d / 2 + 0.02);
+  box(g, 2.7, 0.7, 0.03, wood(), 0, h - 0.5, d / 2 - 0.005);
+  // Three tables: wooden cabinet, sloped playfield under a pane, brass pins, score board.
+  const brass = paint(0xc9a227, 0.3, 0.8);
+  for (let t = -1; t <= 1; t++) {
+    const x = t * 1.05;
+    box(g, 0.9, 0.78, 1.25, paint(0x7a5134, 0.75), x, 0.39, -0.05);
+    const field = box(g, 0.82, 0.04, 1.2, paint([0x2e7d32, 0x1565c0, 0x6a1b9a][t + 1], 0.6), x, 0.9, -0.05); field.rotation.x = -0.2;
+    for (const s of [-1, 1]) { const rail = box(g, 0.04, 0.1, 1.24, wood(), x + s * 0.43, 0.93, -0.05); rail.rotation.x = -0.2; }
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 5; col++) {
+      const pz = -0.5 + row * 0.24, px = x - 0.3 + col * 0.15 + (row % 2) * 0.07;
+      cyl(g, brass, 0.012, 0.012, 0.06, px, 0.95 - pz * 0.2 - 0.01, pz - 0.05, 5);
+    }
+    for (let k = 0; k < 5; k++) box(g, 0.13, 0.03, 0.08, paint([0xffd23f, 0xe53935, 0xf6f1e4, 0x29c5e6, 0xff8a3d][k], 0.5), x - 0.3 + k * 0.15, 0.82, 0.5);
+    box(g, 0.84, 0.4, 0.04, paint(0x2b2b30, 0.5), x, 1.25, -0.68);
+    for (let k = 0; k < 6; k++) ball(g, paint(0xfff6d5, 0.3), x - 0.3 + k * 0.12, 1.36, -0.655, 0.022, 0.022, 0.012, 5, 4);
+    stool(g, x, 0.95);
+  }
+  const plunger = new THREE.Mesh(cylGeo(0.022, 0.022, 0.3, 8), paint(0xe53935, 0.4));
+  plunger.rotation.x = Math.PI / 2;
+  plunger.position.set(1.05 + 0.38, 0.84, 0.66);
+  plunger.name = 'pinballPlunger';
+  g.add(plunger);
+  const lightBar = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.08, 0.06), new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 1.8 }));
+  lightBar.position.set(0, 1.5, -0.68);
+  lightBar.name = 'pinballLightBar';
+  g.add(lightBar);
+  // Prize rail: sausages and bagged toys; bare bulbs on a wire; cash tin on a small table.
+  rod(g, [-w / 2, h - 0.75, -d / 2 + 0.1], [w / 2, h - 0.75, -d / 2 + 0.1], 0.012, pole);
+  for (let k = 0; k < 9; k++) {
+    const x = -1.4 + k * 0.35;
+    if (k % 3 === 1) { ball(g, paint([0xffab91, 0x81d4fa, 0xfff176][k % 3 + (k > 4 ? 1 : 0) - 1] ?? 0xf48fb1, 0.9), x, h - 0.95, -d / 2 + 0.1, 0.11, 0.13, 0.09); continue; }
+    cyl(g, paint(0xb23b2a, 0.5), 0.03, 0.03, 0.26, x, h - 0.9, -d / 2 + 0.1, 6);
+  }
+  for (let k = 0; k < 5; k++) {
+    const x = -1.4 + k * 0.7;
+    cyl(g, dark(), 0.004, 0.004, 0.14, x, h - 0.2, d / 2 - 0.2, 4);
+    ball(g, paint(0xfff1b8, 0.3), x, h - 0.3, d / 2 - 0.2, 0.045, 0.055, 0.045, 6, 5);
+  }
+  box(g, 0.5, 0.03, 0.4, paint(0xe9e6de, 0.4), w / 2 - 0.1, 0.75, 0.75);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(g, pole, 0.012, 0.012, 0.74, w / 2 - 0.1 + sx * 0.2, 0.37, 0.75 + sz * 0.15, 5);
+  box(g, 0.24, 0.1, 0.16, paint(0x2e7d32, 0.5, 0.3), w / 2 - 0.1, 0.82, 0.75);
+  g.userData = { type: 'pinballStall' };
+  return finish(g, [plunger, lightBar], 'pinballStall', 'pinballStall');
 }
