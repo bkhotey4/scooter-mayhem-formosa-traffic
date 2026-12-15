@@ -2664,7 +2664,10 @@ class GameApp {
       active,
       speedKmH: active ? (this.controller.getSpeedKmH?.() ?? 0) : 0,
       onFoot: this.taiwanSandbox?.playerMode === 'on_foot',
-      nearby: this.audioNearby || []
+      nearby: this.audioNearby || [],
+      signals: t?.trafficSignals?.map(sig => ({
+        x: sig.mesh?.position?.x ?? 0, z: sig.interZ, state: sig.state, timer: sig.timer
+      }))
     });
   }
 

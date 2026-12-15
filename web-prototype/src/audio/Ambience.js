@@ -369,7 +369,7 @@ export const TRAFFIC_VOICES = 3;
 const TRAFFIC_RANGE = 24;
 
 // The closest moving vehicles around the rider, nearest first: city traffic lists plus
-// the instanced traffic of the outer districts. Each entry is { ref, dist, side, kind, heavy }.
+// the instanced traffic of the outer districts. Each entry is { ref, x, z, dist, side, kind, heavy }.
 export function nearbyVehicles(traffic, pos, heading = 0, lists = [], outer = null, limit = TRAFFIC_VOICES, maxDist = TRAFFIC_RANGE) {
   if (!pos) return [];
   const found = [];
@@ -380,7 +380,7 @@ export function nearbyVehicles(traffic, pos, heading = 0, lists = [], outer = nu
     const d2 = dx * dx + dz * dz;
     if (!(d2 < max2)) return; // also drops vehicles without a valid position
     if (found.length >= limit && d2 >= found[found.length - 1].d2) return;
-    found.push({ ref, dx, dz, d2, kind });
+    found.push({ ref, x, z, dx, dz, d2, kind });
     found.sort((a, b) => a.d2 - b.d2);
     if (found.length > limit) found.length = limit;
   };
@@ -409,7 +409,7 @@ export function nearbyVehicles(traffic, pos, heading = 0, lists = [], outer = nu
   return found.map(f => {
     const dist = Math.sqrt(f.d2);
     const right = -(f.dx * cos - f.dz * sin);
-    return { ref: f.ref, dist, side: dist > 0.01 ? right / dist : 0, kind: f.kind, heavy: f.kind === 'heavy' };
+    return { ref: f.ref, x: f.x, z: f.z, dist, side: dist > 0.01 ? right / dist : 0, kind: f.kind, heavy: f.kind === 'heavy' };
   });
 }
 
@@ -430,6 +430,15 @@ export function assignVoiceSlots(slots, vehicles) {
     next[i] = v;
   }
   return next;
+}
+
+// How a vehicle's own road speed (m/s) shapes its voice: `pitch` multiplies the firing
+// rate (idling at a red light sits well below cruising revs), `level` the loudness and
+// `tyre` the tyre-noise share, which is silent at a standstill.
+export function trafficRev(speed) {
+  const v = Number.isFinite(speed) ? Math.max(0, speed) : 8;
+  const rev = Math.min(1.2, v / 12);
+  return { pitch: 0.62 + 0.5 * rev, level: 0.5 + 0.5 * Math.min(1, rev * 1.5), tyre: Math.min(1, v / 8) };
 }
 
 // Stable 0..1 number per vehicle so the same scooter always has the same pitch.
@@ -490,11 +499,20 @@ export class TrafficVoices {
       osc.start(now);
       lfo.start(now);
       tyreSrc.start(now, Math.random() * (noiseBuffer?.duration || 1));
-      return { osc, tone, am, lfo, lfoDepth, tyre, gain, air, pan, base: 80, dist: Infinity, closing: 0, since: 0 };
+      return { osc, tone, am, lfo, lfoDepth, tyre, gain, air, pan, base: 80, dist: Infinity, closing: 0, speed: NaN, x: 0, z: 0 };
     });
   }
 
   update(dt, vehicles, now = this.ctx.currentTime) {
+    // The game rescans traffic every few frames and passes the same list in between,
+    // so speeds are measured from one scan to the next.
+    this.sinceScan = (this.sinceScan || 0) + dt;
+    const fresh = vehicles !== this.lastList;
+    const elapsed = this.sinceScan;
+    if (fresh) {
+      this.lastList = vehicles;
+      this.sinceScan = 0;
+    }
     const next = assignVoiceSlots(this.slots, (vehicles || []).filter(v => Number.isFinite(v.dist)));
     this.voices.forEach((voice, i) => {
       const v = next[i];
@@ -505,34 +523,58 @@ export class TrafficVoices {
         return;
       }
       const timbre = TRAFFIC_TIMBRE[v.kind] || TRAFFIC_TIMBRE.car;
+      const tracked = Number.isFinite(v.x) && Number.isFinite(v.z);
       if (this.slots[i] !== v.ref) {
         // New vehicle on this voice: set its character at once (it is still silent or far).
         this.slots[i] = v.ref;
         voice.base = timbre.hz[0] + (timbre.hz[1] - timbre.hz[0]) * tintFor(v.ref);
         voice.dist = v.dist;
         voice.closing = 0;
-        voice.since = 0;
+        voice.speed = NaN; // unknown until the next scan
         voice.tone.frequency.setTargetAtTime(timbre.cut, now, 0.05);
         voice.lfoDepth.gain.setTargetAtTime(timbre.putt * 0.5, now, 0.05);
         voice.am.gain.setTargetAtTime(1 - timbre.putt * 0.5, now, 0.05);
-        voice.tyre.gain.setTargetAtTime(timbre.tyre, now, 0.05);
-      }
-      // The scan only runs every few frames, so measure closing speed between changes.
-      voice.since += dt;
-      if (v.dist !== voice.dist && voice.since > 0) {
-        const closing = (voice.dist - v.dist) / voice.since;
+      } else if (fresh && elapsed > 0) {
+        const closing = (voice.dist - v.dist) / elapsed;
         if (Number.isFinite(closing)) voice.closing += (closing - voice.closing) * 0.5;
         voice.dist = v.dist;
-        voice.since = 0;
+        if (tracked) {
+          const speed = Math.min(40, Math.hypot(v.x - voice.x, v.z - voice.z) / elapsed);
+          voice.speed = Number.isFinite(voice.speed) ? voice.speed + (speed - voice.speed) * 0.4 : speed;
+        }
       }
-      const hz = voice.base * dopplerRatio(voice.closing);
-      voice.osc.frequency.setTargetAtTime(hz, now, 0.12);
-      voice.lfo.frequency.setTargetAtTime(hz * 0.5, now, 0.12);
-      voice.gain.gain.setTargetAtTime(passByGain(v.dist) * timbre.level, now, 0.1);
+      if (tracked) { voice.x = v.x; voice.z = v.z; }
+      const rev = trafficRev(voice.speed);
+      const hz = voice.base * rev.pitch * dopplerRatio(voice.closing);
+      voice.osc.frequency.setTargetAtTime(hz, now, 0.15);
+      voice.lfo.frequency.setTargetAtTime(hz * 0.5, now, 0.15);
+      voice.tyre.gain.setTargetAtTime(timbre.tyre * rev.tyre, now, 0.15);
+      voice.gain.gain.setTargetAtTime(passByGain(v.dist) * timbre.level * rev.level, now, 0.1);
       voice.air.frequency.setTargetAtTime(Math.max(700, 7000 / (1 + v.dist / 7)), now, 0.1);
       voice.pan?.pan.setTargetAtTime(Math.max(-0.85, Math.min(0.85, v.side || 0)), now, 0.08);
     });
   }
+}
+
+// ---------------------------------------------------------------------------
+// Pedestrian-crossing bird chirp. It sounds while the rider's light is red (people are
+// crossing) and doubles its pace for the last seconds, so a rider waiting at the line
+// can hear the green coming without looking at the countdown.
+export const CROSSING_RANGE = 45;
+export const CROSSING_HURRY = 5;
+// `signals` = [{ x, z, state, timer }]. Returns the nearest red crossing in range as
+// { x, z, dist, level (0..1), interval (s between chirps) }, or null.
+export function crossingCue(signals, pos, range = CROSSING_RANGE) {
+  if (!pos || !signals) return null;
+  let best = null;
+  for (const s of signals) {
+    if (!s || s.state !== 'RED' || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue;
+    const dist = Math.hypot(s.x - pos.x, s.z - pos.z);
+    if (dist < range && (!best || dist < best.dist)) best = { x: s.x, z: s.z, dist, timer: s.timer };
+  }
+  if (!best) return null;
+  const t = 1 - best.dist / range;
+  return { x: best.x, z: best.z, dist: best.dist, level: t * (2 - t), interval: best.timer <= CROSSING_HURRY ? 0.42 : 1.1 };
 }
 
 // ---------------------------------------------------------------------------
