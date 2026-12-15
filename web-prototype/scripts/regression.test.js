@@ -6660,6 +6660,38 @@ test('the arcade corridor sits on the pavement and is ridden through from there'
   assert.ok(combos.some(c => c.includes('騎樓')), 'riding the corridor scores');
 });
 
+test('only tickets use the red camera toast; rewards, warnings and news look different', async () => {
+  const { toastLook, fineKind } = await import('../src/game/RideFeedback.js');
+  assert.equal(fineKind(500), 'fine');
+  assert.equal(fineKind(-200), 'reward');
+  assert.equal(fineKind(0), 'warn');
+  assert.deepEqual(toastLook('fine'), { icon: '📸', cls: '' });
+  const looks = ['reward', 'warn', 'info'].map(k => toastLook(k));
+  assert.equal(new Set(looks.map(l => l.cls)).size, 3);
+  for (const l of looks) { assert.ok(l.cls); assert.notEqual(l.icon, '📸'); }
+  assert.deepEqual(toastLook('nonsense'), toastLook('fine'));
+});
+
+test('nothing that sways across the avenue is parked on the spot where shifts start', async () => {
+  const { CityGenerator } = await import('../src/city/CityGenerator.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const cityData = new CityGenerator(new THREE.Scene(), new ModelFactory()).generateCity();
+  const start = cityData.bobaShop;
+  const parade = cityData.segments.find(s => s.hasTempleParade);
+  assert.ok(parade, 'the temple parade still exists');
+  // chase camera sits ~6 m behind the rider; the palanquin swings 3.5 m to each side
+  assert.ok(Math.abs(parade.templeZ - start.z) > 25, `parade at z=${parade.templeZ}, start at z=${start.z}`);
+  const crackers = cityData.segments.find(s => s.hasFirecrackers);
+  assert.ok(Math.abs(crackers.firecrackerZ - start.z) > 25);
+});
+
+test('the shop light column hides while the camera is right next to it', async () => {
+  const { beaconColumnVisible } = await import('../src/game/RideFeedback.js');
+  const shop = { x: 0, z: -140 };
+  assert.equal(beaconColumnVisible({ x: -0.2, z: -143.5 }, shop), false, 'chase camera at the start of a shift');
+  assert.equal(beaconColumnVisible({ x: 0, z: -110 }, shop), true, 'riding back towards the shop');
+});
+
 test('gas station, shrine, repair shop and tea shop stand off the road and still trigger', async () => {
   const { ModelFactory } = await import('../src/models/ModelFactory.js');
   const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
@@ -6826,4 +6858,12 @@ test('every delivery drop can be reached: none is sealed inside a building or wa
   }
   const park = city.destinations.find(d => d.name.includes('疏洪道'));
   assert.ok(Math.hypot((park.pos || park).x + 310, (park.pos || park).z - 200) > 8 + HANDOFF, 'floodway drop is outside the ramp launch zone');
+});
+
+test('landscape phones keep the story subtitle left of the tutorial tip card', () => {
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  const rule = css.match(/body\.touch-enabled:has\(\.tut-tip:not\(\.hidden\)\) \.tut-subtitle \{([^}]*)\}/);
+  assert.ok(rule, 'subtitle is repositioned while a tip card shows');
+  assert.match(rule[1], /left: calc\(\(100vw - min\(260px, 36vw\) - 20px\) \/ 2\)/);
+  assert.match(rule[1], /max-width: calc\(100vw - min\(260px, 36vw\) - 44px\)/);
 });
