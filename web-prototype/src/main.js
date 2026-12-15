@@ -32,7 +32,7 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { TrainRide, rideCaption } from './game/TrainRide.js';
+import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
@@ -762,7 +762,8 @@ class GameApp {
     this.controller.keys = {};
     this.controller.speed = 0;
     this.sound?.updateEngine(0, false);
-    this.sound?.playStationChime?.();
+    if (this.sound?.playTrainRide) this.sound.playTrainRide(TRAIN_RIDE_SECONDS);
+    else this.sound?.playStationChime?.();
     const el = this.trainRideEl;
     el.querySelector('.train-ride-route').textContent = rideCaption(stationName(countyPlaces(from).city), stationName(countyPlaces(cid).city));
     el.querySelector('.train-ride-next').textContent = `下一站　${COUNTIES[cid].name}`;
