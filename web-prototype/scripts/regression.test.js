@@ -5836,3 +5836,16 @@ test('store clerks: county names, story and weather greetings, thanks and the em
   sb.resetQuests();
   assert.match(stand.name, /檳榔/);
 });
+
+// --- Found shrines on the area map ---
+test('the map only learns about shrines the player has already found', async () => {
+  const { ShrineHunt, SHRINES } = await import('../src/game/HiddenShrines.js');
+  const hunt = new ShrineHunt(null);
+  assert.deepEqual(hunt.foundShrines(), []);
+  const first = SHRINES[3];
+  hunt.visit({ x: first.x, z: first.z });
+  assert.deepEqual(hunt.foundShrines().map(s => s.id), [first.id]);
+  const map = fs.readFileSync(new URL('../src/game/WorldMap.js', import.meta.url), 'utf8');
+  assert.ok(map.includes('mapShrines'), 'the map draws found shrines');
+  assert.ok(!map.includes('SHRINES'), 'the map must not read the full shrine list');
+});
