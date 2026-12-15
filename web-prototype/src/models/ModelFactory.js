@@ -11,7 +11,7 @@ import { createBapuTricycleModel, createCardboardTricycleModel, createFaCaiTruck
 import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
 import { createSignalJunction } from './StreetsceneModels.js';
 import { installRides, LAMP_LENS } from './RideModels.js';
-import { createShavedIceStallModel, createBbqCornStallModel, createSugarCaneCartModel, createSausageCartModel, createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
+import { createRingTossStallModel, createRaincoatVendorModel, createShavedIceStallModel, createBbqCornStallModel, createSugarCaneCartModel, createSausageCartModel, createClawMachineArcadeModel, createPinballStallModel, createBarberShopModel, createBreakfastShopModel, createFruitStallModel, createHerbalTeaShopModel, createScooterRepairShopModel } from './ShopModels.js';
 import { createFlowerPotsModel, createPigeonModel, createStreetHogModel, createTaipowerBoxModel } from './SidewalkModels.js';
 import { applyMountedRiderOutfit } from '../game/CharacterOutfits.js';
 
@@ -4511,79 +4511,7 @@ export class ModelFactory {
 
   // 50. Scooter Waterfall Raincoat Street Peddler (暴雨機車族救星 雨衣阿姨活動小攤車)
   createRaincoatVendor() {
-    const stall = new THREE.Group();
-    stall.name = 'raincoatVendor';
-    stall.userData = { type: 'raincoatVendor' };
-
-    const clothYellow = new THREE.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.3 }); // Iconic Taiwan yellow raincoat
-    const clothBlue = new THREE.MeshStandardMaterial({ color: 0x0288d1, roughness: 0.3 });
-    const clothPink = new THREE.MeshStandardMaterial({ color: 0xe91e63, roughness: 0.3 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.8 });
-    const umbrellaMat = new THREE.MeshStandardMaterial({ color: 0x0277bd, roughness: 0.4 });
-
-    // 1. Large Street Market Umbrella Awning (路邊營業遮雨大陽傘)
-    const umbrellaPole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.03, 0.03, 2.4, 8),
-      new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.7 })
-    );
-    umbrellaPole.position.y = 1.2;
-    stall.add(umbrellaPole);
-
-    const umbrellaCanopy = new THREE.Mesh(
-      new THREE.ConeGeometry(1.6, 0.6, 12),
-      umbrellaMat
-    );
-    umbrellaCanopy.position.y = 2.4;
-    stall.add(umbrellaCanopy);
-
-    // 2. Folding Merchandise Display Table (折疊擺攤商品桌)
-    const table = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.75, 0.9), woodMat);
-    table.position.set(0, 0.38, 0);
-    stall.add(table);
-
-    // Signboard: "暴雨必備 雙拉鍊小飛俠雨衣 特價$100 加厚鞋套"
-    const signTex = this.createTextTexture('雨衣阿姨專賣', '#ffffff', '#e65100', 32, '雙拉鍊一件式雨衣 防暴雨鞋套 機車專用');
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.6, 0.45),
-      new THREE.MeshStandardMaterial({ map: signTex })
-    );
-    sign.position.set(0, 0.55, 0.46);
-    stall.add(sign);
-
-    // 3. Stacks of Packaged Raincoats in Taiwan Neon Colors (整齊堆疊的袋裝雨衣)
-    const colors = [clothYellow, clothBlue, clothPink];
-    for (let rx = -0.55; rx <= 0.55; rx += 0.55) {
-      for (let rz = -0.2; rz <= 0.2; rz += 0.25) {
-        const mat = colors[Math.floor(Math.random() * colors.length)];
-        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.2), mat);
-        pack.position.set(rx, 0.88, rz);
-        stall.add(pack);
-      }
-    }
-
-    // 4. Mannequin / Display Hanger with Iconic Bright Yellow Raincoat (招牌黃色一件式長雨衣)
-    const hangerGroup = new THREE.Group();
-    hangerGroup.name = 'yellowRaincoatDisplay';
-    hangerGroup.position.set(1.1, 0.7, 0);
-
-    const coatBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.35, 1.2, 10),
-      clothYellow
-    );
-    coatBody.position.y = 0.6;
-    hangerGroup.add(coatBody);
-
-    const coatHood = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 10, 10),
-      clothYellow
-    );
-    coatHood.position.y = 1.25;
-    hangerGroup.add(coatHood);
-
-    stall.add(hangerGroup);
-    stall.userData.raincoatDisplay = hangerGroup;
-
-    return stall;
+    return createRaincoatVendorModel(this);
   }
 
   // 51. Chunghwa Post Green Delivery Scooter (中華郵政野狼綠色郵務車)
@@ -6133,133 +6061,7 @@ export class ModelFactory {
 
   // 73. Taiwanese Night Market Classic Ring Toss Grand Arena (夜市經典九層套圈圈酒瓶特獎陣)
   createRingTossStall() {
-    const stall = new THREE.Group();
-    stall.name = 'ringTossStall';
-
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.8 });
-    const canopyMat = new THREE.MeshStandardMaterial({ color: 0xd32f2f, roughness: 0.5 });
-    const yellowStripeMat = new THREE.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.5 });
-    const bottleGlassMat = new THREE.MeshStandardMaterial({
-      color: 0x2e7d32,
-      roughness: 0.1,
-      metalness: 0.3,
-      transparent: true,
-      opacity: 0.85
-    });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, roughness: 0.2, metalness: 0.8 });
-    const redPlasticMat = new THREE.MeshStandardMaterial({ color: 0xf44336, roughness: 0.5 });
-    const lightBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff9c4, emissive: 0xfff59d, emissiveIntensity: 2.2 });
-
-    // Wooden Stepped Grandstand Bleachers (4.6m wide x 3.0m deep)
-    const tiers = 4;
-    for (let t = 0; t < tiers; t++) {
-      const step = new THREE.Mesh(
-        new THREE.BoxGeometry(4.4, 0.22, 0.65),
-        woodMat
-      );
-      step.position.set(0, 0.2 + t * 0.22, -0.9 + t * 0.6);
-      stall.add(step);
-    }
-
-    // Array of 32 Vintage Green Taiwan Beer Glass Bottles
-    const bottles = [];
-    for (let row = 0; row < tiers; row++) {
-      const zPos = -0.9 + row * 0.6;
-      const yPos = 0.31 + row * 0.22;
-      for (let col = -3; col <= 3; col++) {
-        // Skip center on top row for grand prize
-        if (row === tiers - 1 && Math.abs(col) <= 1) continue;
-
-        const bottle = new THREE.Group();
-        bottle.position.set(col * 0.58, yPos, zPos);
-
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.32, 8), bottleGlassMat);
-        body.position.y = 0.16;
-        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.18, 8), bottleGlassMat);
-        neck.position.y = 0.38;
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 8), goldMat);
-        cap.position.y = 0.48;
-
-        bottle.add(body, neck, cap);
-        stall.add(bottle);
-        bottles.push(bottle);
-      }
-    }
-
-    // Top Tier Centerpiece: Golden Maneki-Neko Lucky Cat Grand Prize (特獎招財金貓)
-    const grandPrize = new THREE.Group();
-    grandPrize.position.set(0, 0.31 + (tiers - 1) * 0.22, -0.9 + (tiers - 1) * 0.6);
-
-    const catBody = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), goldMat);
-    catBody.position.y = 0.24;
-    const catHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), goldMat);
-    catHead.position.y = 0.52;
-    const catEarL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 6), goldMat);
-    catEarL.position.set(-0.1, 0.68, 0);
-    const catEarR = catEarL.clone();
-    catEarR.position.x = 0.1;
-
-    // Waving Golden Paw
-    const catPaw = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.18, 6), goldMat);
-    catPaw.position.set(0.15, 0.48, 0.1);
-    catPaw.rotation.z = -0.5;
-
-    grandPrize.add(catBody, catHead, catEarL, catEarR, catPaw);
-    stall.add(grandPrize);
-
-    // Front Counter & Red Plastic Ring Buckets (櫃台與套圈圈塑膠桶)
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.8, 0.5), woodMat);
-    counter.position.set(0, 0.4, -1.5);
-    stall.add(counter);
-
-    [-1.2, 0.0, 1.2].forEach(bx => {
-      const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.2, 0.3, 10), redPlasticMat);
-      bucket.position.set(bx, 0.95, -1.5);
-
-      // Stack of toss rings inside
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.02, 6, 12), redPlasticMat);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.14;
-      bucket.add(ring);
-
-      stall.add(bucket);
-    });
-
-    // Retro Striped Canopy Roof (紅白/黃紅白相間棚架)
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.1, 3.4), canopyMat);
-    roof.position.set(0, 2.7, 0);
-    roof.rotation.x = 0.1;
-    stall.add(roof);
-
-    // 4 Corner Poles
-    [[-2.3, -1.6], [2.3, -1.6], [-2.3, 1.6], [2.3, 1.6]].forEach(([px, pz]) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), woodMat);
-      pole.position.set(px, 1.3, pz);
-      stall.add(pole);
-    });
-
-    // Overhead Carnival Light String (8 Tungsten Fairy Bulbs)
-    for (let lx = -2.0; lx <= 2.0; lx += 0.55) {
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), lightBulbMat);
-      bulb.position.set(lx, 2.5, -1.55);
-      stall.add(bulb);
-    }
-
-    // Top Signboard: "夜市傳統套圈圈・一桶50・套中特獎！"
-    const signTex = this.createTextTexture('夜市傳統套圈圈', '#ffd600', '#c62828', 34, '一桶五十・神準套中特獎金貓！');
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.2, 0.75),
-      new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xc62828, emissiveIntensity: 0.35 })
-    );
-    sign.position.set(0, 2.9, -1.6);
-    stall.add(sign);
-
-    stall.userData = {
-      bottles,
-      grandPrize
-    };
-
-    return stall;
+    return createRingTossStallModel(this);
   }
 
   // 74. Classic Taiwanese Ba-Pu Ice Cream Tricycle (古早味叭噗三輪冰淇淋車與十八啦彈珠台)

@@ -793,3 +793,134 @@ export function createSausageCartModel(factory) {
   g.name = 'sausageCart';
   return g;
 }
+
+// A pitch under a steel-pole tent: four posts, a striped roof sloping to the
+// back, a valance and a string of bulbs along the front. Faces +Z.
+function tent(g, w, d, h, colours) {
+  const [a, b] = colours.map(c => paint(c, 0.85)), frame = steel();
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(g, frame, 0.022, 0.022, h + (sz > 0 ? 0.12 : -0.12), sx * (w / 2 - 0.05), (h + (sz > 0 ? 0.12 : -0.12)) / 2, sz * (d / 2 - 0.05), 6);
+  const n = 8, sw = (w + 0.3) / n;
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 - 0.15 + sw * (i + 0.5), strip = box(g, sw, 0.025, d + 0.4, i % 2 ? a : b, x, h + 0.02, 0);
+    strip.rotation.x = -0.1;
+    box(g, sw, 0.16, 0.015, i % 2 ? a : b, x, h + 0.05, d / 2 + 0.2);
+  }
+  rod(g, [-w / 2, h - 0.12, d / 2 - 0.05], [w / 2, h - 0.12, d / 2 - 0.05], 0.004, dark());
+  for (let x = -w / 2 + 0.3; x < w / 2; x += 0.55) ball(g, paint(0xfff1b8, 0.3), x, h - 0.19, d / 2 - 0.05, 0.045, 0.055, 0.045, 6, 4);
+}
+
+// 夜市套圈圈: stepped stand of beer bottles with the golden cat on top, prizes,
+// a low rail with ring buckets, under a striped tent.
+export function createRingTossStallModel(factory) {
+  const g = new THREE.Group(), W = 4.2, D = 2.4;
+  tent(g, W, D, 2.45, [0xc62828, 0xf2c230]);
+  board(g, signMaterial(factory, 'ringtoss', '夜市傳統套圈圈', '#ffd600', '#c62828', 34, '一桶五十・神準套中特獎金貓！'), 3.6, 0.6, 0, 2.95, D / 2 + 0.16);
+  box(g, 3.7, 0.68, 0.05, paint(0x7a1414, 0.7), 0, 2.95, D / 2 + 0.13);
+  box(g, W - 0.2, 0.02, D - 0.2, paint(0xa32222, 0.9), 0, 0.01, 0);                 // ground sheet
+  const cloth = paint(0xb23b2a, 0.85), glass = paint(0x2e7d32, 0.18, 0.25), gold = paint(0xe2b53a, 0.25, 0.7);
+  const tiers = 4, bottles = [];
+  for (let t = 0; t < tiers; t++) {
+    const z = 0.35 - t * 0.42, y = 0.16 + t * 0.2;
+    box(g, W - 0.5, y, 0.42, cloth, 0, y / 2, z);
+    box(g, W - 0.5, 0.02, 0.42, wood(), 0, y + 0.01, z);
+    for (let col = -3; col <= 3; col++) {
+      if (t === tiers - 1 && Math.abs(col) <= 1) continue;
+      const x = col * 0.52, marker = new THREE.Object3D();
+      marker.position.set(x, y + 0.02, z);
+      g.add(marker);
+      bottles.push(marker);
+      cyl(g, glass, 0.045, 0.045, 0.2, x, y + 0.12, z, 6);
+      cyl(g, glass, 0.017, 0.04, 0.1, x, y + 0.27, z, 6);
+      cyl(g, gold, 0.02, 0.02, 0.02, x, y + 0.33, z, 6);
+    }
+  }
+  // The grand prize: a golden beckoning cat on the top step.
+  const grandPrize = new THREE.Group();
+  grandPrize.name = 'ringTossGrandPrize';
+  grandPrize.position.set(0, 0.16 + (tiers - 1) * 0.2 + 0.02, 0.35 - (tiers - 1) * 0.42);
+  ball(grandPrize, gold, 0, 0.2, 0, 0.2, 0.2, 0.17, 10, 7);
+  ball(grandPrize, gold, 0, 0.48, 0.02, 0.16, 0.14, 0.14, 10, 7);
+  for (const sx of [-1, 1]) cyl(grandPrize, gold, 0.001, 0.05, 0.1, sx * 0.09, 0.63, 0.02, 4);
+  rod(grandPrize, [0.16, 0.3, 0.06], [0.2, 0.56, 0.1], 0.04, gold);
+  box(grandPrize, 0.14, 0.1, 0.02, paint(0xc62828, 0.6), 0, 0.2, 0.165);
+  bakePlain(grandPrize);
+  g.add(grandPrize);
+  // Boxed prizes and soft toys on the lower steps.
+  [[-1.85, 0, 0x1e88e5], [1.85, 0, 0xf2c230], [-1.85, 2, 0xe91e63], [1.85, 2, 0x43a047]].forEach(([x, t, c]) => {
+    box(g, 0.26, 0.3, 0.2, paint(c, 0.6), x, 0.16 + t * 0.2 + 0.17, 0.35 - t * 0.42, 0.01);
+  });
+  // Front rail with ring buckets, the stall keeper's stool and cash tin.
+  for (const y of [0.45, 0.8]) rod(g, [-W / 2 + 0.05, y, D / 2 - 0.05], [W / 2 - 0.05, y, D / 2 - 0.05], 0.016, steel());
+  for (const x of [-1.05, 0, 1.05]) cyl(g, steel(), 0.016, 0.016, 0.8, x, 0.4, D / 2 - 0.05, 6);
+  const plastic = paint(0xe53935, 0.55);
+  for (const x of [-1.5, -0.5, 0.6, 1.5]) {
+    cyl(g, plastic, 0.15, 0.12, 0.22, x, 0.92, D / 2 - 0.05, 10);
+    for (let k = 0; k < 3; k++) part(g, cached('shop-toss-ring', () => new THREE.TorusGeometry(0.1, 0.012, 5, 12)), paint([0xfdd835, 0x1e88e5, 0xf3f1ea][k], 0.5), x, 1.04 + k * 0.022, D / 2 - 0.05).rotation.x = Math.PI / 2;
+  }
+  for (let k = 0; k < 4; k++) part(g, cached('shop-toss-ring', () => new THREE.TorusGeometry(0.1, 0.012, 5, 12)), paint(0xfdd835, 0.5), -1.2 + k * 0.75, 0.035, 0.75 + (k % 2) * 0.12).rotation.x = Math.PI / 2;
+  stool(g, W / 2 - 0.4, 0.8, 0x1e63b5);
+  g.userData = { bottles, grandPrize };
+  bakePlain(g, [grandPrize]);
+  g.name = 'ringTossStall';
+  return g;
+}
+
+// 雨衣阿姨: folding table of bagged raincoats under a market umbrella, with
+// one-piece raincoats on a hanging rail and boxes of stock.
+export function createRaincoatVendorModel(factory) {
+  const g = new THREE.Group(), frame = steel();
+  // Folding table with a plastic cover and the sign hung on its front.
+  box(g, 1.8, 0.04, 0.8, paint(0xe9e2d2, 0.6), 0, 0.74, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) rod(g, [sx * 0.8, 0.72, sz * 0.32], [sx * 0.62, 0, -sz * 0.32], 0.014, frame);
+  box(g, 1.72, 0.5, 0.012, paint(0xbf360c, 0.7), 0, 0.46, 0.405);
+  board(g, signMaterial(factory, 'raincoat', '雨衣阿姨專賣', '#ffffff', '#e65100', 32, '雙拉鍊一件式雨衣 防暴雨鞋套 機車專用'), 1.6, 0.45, 0, 0.47, 0.413);
+  const cloth = [0xfdd835, 0x0288d1, 0xe91e63, 0x43a047, 0xf3f1ea];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2 + ((i + j) % 2); k++) {
+    box(g, 0.36, 0.05, 0.26, paint(cloth[(i + j * 2 + k) % 5], 0.35), -0.63 + i * 0.42, 0.79 + k * 0.052, -0.17 + j * 0.34);
+  }
+  // Market umbrella: weighted base, pole, eight alternating panels, ribs.
+  cyl(g, paint(0x8a8f94, 0.8), 0.24, 0.26, 0.1, -0.2, 0.05, -0.62, 10);
+  cyl(g, frame, 0.022, 0.022, 2.5, -0.2, 1.3, -0.62, 6);
+  const panelGeo = cached('shop-umbrella-panel', () => {
+    const r = 1.55, a = Math.PI / 8, geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.42, 0, Math.sin(-a) * r, 0, Math.cos(-a) * r, Math.sin(a) * r, 0, Math.cos(a) * r,
+      Math.sin(-a) * r, 0, Math.cos(-a) * r, Math.sin(-a) * r, -0.1, Math.cos(-a) * r, Math.sin(a) * r, -0.1, Math.cos(a) * r,
+      Math.sin(-a) * r, 0, Math.cos(-a) * r, Math.sin(a) * r, -0.1, Math.cos(a) * r, Math.sin(a) * r, 0, Math.cos(a) * r], 3));
+    geo.computeVertexNormals();
+    return geo;
+  });
+  for (let i = 0; i < 8; i++) {
+    const m = paint(i % 2 ? 0x0277bd : 0xf3f1ea, 0.8);
+    m.side = THREE.DoubleSide;
+    part(g, panelGeo, m, -0.2, 2.2, -0.62).rotation.y = i * Math.PI / 4;
+    const a = i * Math.PI / 4 + Math.PI / 8;
+    rod(g, [-0.2, 2.6, -0.62], [-0.2 + Math.sin(a) * 1.55, 2.19, -0.62 + Math.cos(a) * 1.55], 0.008, frame);
+  }
+  // Hanging rail of one-piece raincoats (the yellow one is the famous one).
+  const display = new THREE.Group();
+  display.name = 'yellowRaincoatDisplay';
+  display.position.set(1.7, 0, -0.15);
+  for (const sx of [-1, 1]) { cyl(display, frame, 0.016, 0.016, 1.85, sx * 0.62, 0.925, 0, 6); box(display, 0.04, 0.03, 0.4, frame, sx * 0.62, 0.015, 0); }
+  rod(display, [-0.62, 1.83, 0], [0.62, 1.83, 0], 0.014, frame);
+  [0xfdd835, 0x0288d1, 0xe91e63].forEach((c, i) => {
+    const x = -0.38 + i * 0.38, m = paint(c, 0.3);
+    const coat = cyl(display, m, 0.15, 0.27, 1.05, x, 1.1, 0, 8);
+    coat.scale.z = 0.28;
+    for (const s of [-1, 1]) rod(display, [x + s * 0.12, 1.58, 0], [x + s * 0.2, 1.05, 0.02], 0.045, m);
+    ball(display, m, x, 1.7, 0, 0.1, 0.12, 0.08, 7, 5);
+    box(display, 0.012, 0.9, 0.01, paint(0xf3f1ea, 0.5), x, 1.12, 0.078);              // zip
+    rod(display, [x, 1.83, 0], [x, 1.78, 0], 0.006, dark());
+  });
+  bakePlain(display);
+  g.add(display);
+  // Stock boxes, shoe covers in a basket and the auntie's stool.
+  box(g, 0.5, 0.36, 0.4, paint(0xb08a5a, 0.85), -1.25, 0.18, -0.1, 0.01);
+  box(g, 0.44, 0.3, 0.36, paint(0xb08a5a, 0.85), -1.22, 0.51, -0.12, 0.01);
+  crate(g, -1.25, 0, 0.45, 0.46, 0.34, 0x1e63b5);
+  for (let i = 0; i < 4; i++) box(g, 0.18, 0.05, 0.24, paint(cloth[i], 0.35), -1.34 + (i % 2) * 0.2, 0.2 + Math.floor(i / 2) * 0.05, 0.45);
+  stool(g, 0.3, -0.75, 0xc62828);
+  g.userData = { type: 'raincoatVendor', raincoatDisplay: display };
+  bakePlain(g, [display]);
+  g.name = 'raincoatVendor';
+  return g;
+}
