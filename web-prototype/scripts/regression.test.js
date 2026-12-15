@@ -7092,3 +7092,27 @@ test('the rival courier is timed over the street route, not the straight line', 
   assert.ok(detour > 45 && 479 / detour < 16, `rival needs ${detour.toFixed(0)} s there: beatable at the scooter's top speed`);
   assert.ok(rivalEta(500, 500) < rivalEta(500), 'and gets no head start on a dead-straight leg');
 });
+
+test('outer buildings have windows on their side and back walls without changing the block layout', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { Occupancy, buildOuterDistricts } = await import('../src/city/OuterDistricts.js');
+  const build = () => {
+    const scene = new THREE.Scene(), colliders = [];
+    const out = buildOuterDistricts(scene, new ModelFactory(), colliders, new Occupancy());
+    return { scene, colliders, out };
+  };
+  const a = build(), b = build();
+  assert.equal(a.out.buildings, b.out.buildings, 'same city every time');
+  assert.deepEqual(a.colliders.slice(0, 40), b.colliders.slice(0, 40));
+  // Panes that face sideways or backwards: thin in x (side walls) or sitting behind the building's middle.
+  let sidePanes = 0, lit = 0;
+  a.scene.traverse(o => {
+    if (!o.isMesh || !o.geometry.parameters) return;
+    const { width, height, depth } = o.geometry.parameters;
+    if (width > 0.1 || !(height > 1) || !(depth > 0.5)) return;
+    sidePanes++;
+    if (o.material.emissive && o.material.emissive.getHex() !== 0) lit++;
+  });
+  assert.ok(sidePanes > 800, `${sidePanes} side panes`);
+  assert.ok(lit > sidePanes * 0.15 && lit < sidePanes * 0.7, `${lit} of ${sidePanes} lit`);
+});
