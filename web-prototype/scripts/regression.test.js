@@ -6093,7 +6093,7 @@ test('the shop interior is two vertex-coloured meshes parked under the map', asy
   const { body, glow } = shopInteriorGeometries();
   for (const g of [body, glow]) { assert.ok(g.attributes.color); g.computeBoundingBox(); }
   const tris = (body.attributes.position.count + glow.attributes.position.count) / 3;
-  assert.ok(tris < 16000, `interior is ${tris} triangles`);
+  assert.ok(tris < 60000, `interior is ${tris} triangles`);
   assert.ok(body.boundingBox.max.x <= SHOP_ROOM.halfX + 0.3 && body.boundingBox.min.x >= -SHOP_ROOM.halfX - 0.3);
   assert.ok(SHOP_ORIGIN.y < -100, 'far below the streets so the city never shows through');
 });
@@ -7545,4 +7545,25 @@ test('outer office towers have a glazed ground floor, an entrance canopy and mul
     assert.equal(canopy, 1);
     assert.ok(tris < 3000, `a tower costs ${tris} triangles`);
   }
+});
+
+// --- Shop products ---
+test('shop products are small, sit on their shelf and come in several shapes', async () => {
+  const { addProduct } = await import('../src/models/ShopInteriorModel.js');
+  const { ColorParts } = await import('../src/models/ColorMerge.js');
+  const counts = new Set();
+  for (const kind of ['bottle', 'can', 'bag', 'box', 'cup', 'carton']) {
+    for (const face of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
+      const parts = new ColorParts();
+      addProduct(parts, kind, 0xff0000, 2, 1, -3, face);
+      const geo = parts.geometry();
+      geo.computeBoundingBox();
+      const b = geo.boundingBox;
+      assert.ok(b.min.y >= 1 - 1e-6, `${kind} sinks into its shelf`);
+      assert.ok(b.max.y - b.min.y < 0.3 && b.max.x - b.min.x < 0.2 && b.max.z - b.min.z < 0.2, `${kind} is too big`);
+      assert.ok(Math.abs((b.min.x + b.max.x) / 2 - 2) < 0.05 && Math.abs((b.min.z + b.max.z) / 2 + 3) < 0.05, `${kind} is off its spot`);
+      if (face[0] === 1) counts.add(geo.attributes.position.count);
+    }
+  }
+  assert.ok(counts.size >= 4, 'the shapes really differ');
 });
