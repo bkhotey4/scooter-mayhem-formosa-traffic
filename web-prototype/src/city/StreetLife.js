@@ -58,6 +58,7 @@ export function enrichStreet(scene, factory, colliders) {
   gate.position.z = 4;
   gate.rotation.y = Math.PI;
   scene.add(gate);
+  for (const x of [-4.5, -2.8, 2.8, 4.5]) (factory.lanternHeads ||= []).push(new THREE.Vector3(x, 5.25, 4));
   for (const x of [-6.5, 6.5]) colliders.push({ minX: x - 0.5, maxX: x + 0.5, minZ: 3.5, maxZ: 4.5, type: 'box' });
   for (const z of [-48, -24, 24, 48]) {
     const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-10, 7, z), new THREE.Vector3(0, 5.8, z), new THREE.Vector3(10, 7, z)]);
@@ -66,6 +67,8 @@ export function enrichStreet(scene, factory, colliders) {
       const lantern = createLantern();
       lantern.position.copy(curve.getPoint(i / 10));
       lantern.position.y -= 0.4;
+      // For the night halos (game/NightLights.js).
+      (factory.lanternHeads ||= []).push(lantern.position.clone());
       scene.add(lantern);
     }
   }
