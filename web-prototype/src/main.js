@@ -2592,6 +2592,7 @@ class GameApp {
   updateHUD() {
     const guidanceEl = document.getElementById('delivery-guidance');
     const guidance = this.deliveryGuidance();
+    this.sound?.updateHeadsUp?.(guidance);
     if (guidanceEl.textContent !== guidance) {
       guidanceEl.textContent = guidance;
       guidanceEl.classList.toggle('guidance-alert', /^(🔴|🚸|👮|📸)/u.test(guidance));
