@@ -924,6 +924,8 @@ export class BobaPhysics {
         } else if (this.soupVolume >= 65) {
           stars = 4; rank = 'A';
           comment = '稍微灑了一點在塑膠袋底，但牛肉還是很大塊，吃得很過癮！';
+          // A full bowl that arrived late: the review blames the soft noodles, not a spill.
+          if (this.soupVolume >= 85) { why = 'noodles'; comment = '湯一滴都沒灑，可是麵泡太久有點糊了，下次快一點！'; }
         } else if (this.soupVolume >= 40) {
           stars = 3; rank = 'B';
           comment = '高湯漏了一半，麵條泡得有點爛爛的，下次請騎慢一點！';
@@ -940,6 +942,8 @@ export class BobaPhysics {
         } else if (this.ballsIntact >= 9) {
           stars = 4; rank = 'A';
           comment = '壓扁了兩三顆，不過還是很酥脆，很香！';
+          // Nothing crushed, only gone soft on the way.
+          if (this.ballsIntact === 12) { why = 'crisp'; comment = '一顆都沒壓到，可是放太久皮軟掉了，下次快一點！'; }
         } else if (this.ballsIntact >= 5) {
           stars = 3; rank = 'B';
           comment = '一半都被壓成扁扁的番薯餅了，空氣感都沒了啦！';
