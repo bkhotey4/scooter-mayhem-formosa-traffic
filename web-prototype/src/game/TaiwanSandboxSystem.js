@@ -1237,6 +1237,7 @@ export class TaiwanSandboxSystem {
       const kmh = Math.abs(this.controller.getSpeedKmH?.() ?? 0);
       if (kmh > DISMOUNT_MAX_KMH) {
         this.showActionToast('🛑 先停車再下車！');
+        this.sound?.playDeny?.();
         return;
       }
       this.dismountToOnFoot();
