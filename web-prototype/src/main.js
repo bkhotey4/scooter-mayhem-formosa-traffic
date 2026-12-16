@@ -21,6 +21,7 @@ import { createTree } from './models/StreetsceneModels.js';
 import { createPotRowModel } from './models/SidewalkModels.js';
 import { parkedRows, streetTrees, pavementPots, pavementPeople } from './city/OuterParking.js';
 import { createBystandersModel } from './models/FestivalModels.js';
+import { lotPlots, createLotModel, lotColliders } from './city/LotLife.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -473,6 +474,9 @@ class GameApp {
   buildOuterDistricts() {
     const occupancy = new Occupancy();
     occupancy.markScene(this.scene, new Set([this.scooter, this.controller.particleGroup, this.boba.particleGroup]));
+    // What physically stands, before the wide rings reserved round gameplay points are added.
+    const built = new Occupancy();
+    built.cells.set(occupancy.cells);
     reserveGameplaySpots(occupancy, this.cityData);
     for (const s of SHRINES) occupancy.mark(s.x - 2, s.x + 2, s.z - 2, s.z + 2);
     // County landmark tower and train station: solid, and their plots stay clear.
@@ -537,10 +541,44 @@ class GameApp {
       taken.mark(p.x - 0.9, p.x + 0.9, p.z - 0.9, p.z + 0.9);
       people++;
     }
+    // Car parks, hoarded plots and weedy land on lots that are still empty behind the pavements.
+    // The main occupancy map also holds the wide rings reserved round gameplay points, which is where
+    // most of the empty land is. Lots only need the ground to be physically clear: `built` (the scene as
+    // it stood before the outer districts) plus `taken` (every collider, so every outer building).
+    built.mark(-263, -223, -442, 442); // river and promenade
+    for (const s of SHRINES) built.mark(s.x - 3, s.x + 3, s.z - 3, s.z + 3);
+    built.mark(plot.minX, plot.maxX, plot.minZ, plot.maxZ);
+    built.mark(LIFT_ZONE.x - LIFT_ZONE.r - 1, LIFT_ZONE.x + LIFT_ZONE.r + 6, LIFT_ZONE.z - LIFT_ZONE.r - 1, LIFT_ZONE.z + LIFT_ZONE.r + 1);
+    for (const p of parks) if (p && p.minX !== undefined) built.mark(p.minX, p.maxX, p.minZ, p.maxZ);
+    // `taken` keeps 3.5 m clear round every roadside stall, which would rule out the land behind them.
+    // Lots sit further back, so they only keep off the stalls themselves (and off any marked forecourt).
+    const solid = new Occupancy();
+    for (const c of this.cityData.colliders) solid.mark(c.minX, c.maxX, c.minZ, c.maxZ);
+    for (const list of Object.values(this.traffic || {})) {
+      if (!Array.isArray(list)) continue;
+      for (const it of list) {
+        const [hx, hz] = it?.clearHalf || [1.6, 1.6];
+        for (const p of [it?.pos, it?.mesh?.position]) if (p?.isVector3) solid.mark(p.x - hx, p.x + hx, p.z - hz, p.z + hz);
+      }
+    }
+    solid.mark(...CIYOU_TEMPLE.forecourt);
+    const lots = { parking: 0, fenced: 0, weedy: 0, blocked: 0 };
+    for (const site of lotPlots(ROADS)) {
+      const area = [site.minX - 0.9, site.maxX + 0.9, site.minZ - 0.9, site.maxZ + 0.9];
+      if (!built.free(site.minX, site.maxX, site.minZ, site.maxZ) || !solid.free(...area)) { lots.blocked++; continue; }
+      const lot = createLotModel(this.factory, site.kind, site.seed);
+      lot.position.set(site.x, 0, site.z);
+      lot.rotation.y = site.yaw;
+      greenery.add(lot);
+      built.mark(...area);
+      solid.mark(...area);
+      this.cityData.colliders.push(...lotColliders(site, lot.userData.solids));
+      lots[site.kind]++;
+    }
     this.scene.add(greenery);
     roots.push(greenery);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
-    Object.assign(this.outerDistrictStats, { streetTrees: trees, potClusters: pots, bystanderGroups: people });
+    Object.assign(this.outerDistrictStats, { streetTrees: trees, potClusters: pots, bystanderGroups: people, lots });
     const rows = parkedRows(ROADS).filter(p => taken.free(p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5));
     this.city?.dressing?.addParkedRows?.(rows);
     this.outerDistrictStats.parkedScooters = rows.length;
