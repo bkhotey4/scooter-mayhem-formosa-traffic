@@ -753,6 +753,7 @@ class GameApp {
       document.body.append(this.deckCaptionEl);
     }
     if (this.deckCaptionEl) this.deckCaptionEl.textContent = `${deckCaption(this.deck.countyId)}　←→ 轉頭 · 按 Esc 或點這裡下樓`;
+    this.deckThoughtDue = true;
   }
 
   closeDeck() {
@@ -771,6 +772,12 @@ class GameApp {
     const k = this.controller.keys || {};
     const steer = (k.a || k.arrowleft ? 1 : 0) - (k.d || k.arrowright ? 1 : 0);
     this.deck.update(dt, steer);
+    // Once the lift is up, one thought about the view (subtitle).
+    if (this.deckThoughtDue && this.deck.t > DECK_RISE_SECONDS + 1) {
+      this.deckThoughtDue = false;
+      const line = this.story?.deckThought?.(COUNTY_TOWERS[this.deck.countyId]?.name || '觀景台');
+      if (line) this.tutorial?.say(line.who, line.text, 5);
+    }
     const pose = this.deck.pose();
     this.camera.position.set(...pose.position);
     this.camera.lookAt(...pose.target);
@@ -909,6 +916,7 @@ class GameApp {
     modal.innerHTML = `<div class="modal-box station-box">
       <div class="retro-badge">TICKETS</div>
       <h2 id="station-title">🚉 要搭去哪裡？</h2>
+      <p class="station-greeting"></p>
       <p>機車跟你一起上車。訂單、收入和集章都會保留。</p>
       <div class="station-grid"></div>
       <button class="return-menu-button" data-close="1">先不搭 · Esc</button>
@@ -950,6 +958,8 @@ class GameApp {
       b.disabled = current;
       b.textContent = current ? `${COUNTIES[b.dataset.county].name}（目前所在）` : COUNTIES[b.dataset.county].name;
     });
+    const greet = this.stationModal.querySelector('.station-greeting');
+    if (greet) greet.textContent = this.story?.stationGreeting?.() || '';
     this.stationOpen = true;
     this.controller.keys = {};
     this.controller.speed = 0;
@@ -993,6 +1003,7 @@ class GameApp {
       this.controller.keys = {};
       const cid = ride.to;
       this.showOuterToast(`🚉 抵達${countyPlaces(cid).city}車站 · 歡迎來到${COUNTIES[cid].name}`);
+      this.story?.onArrival?.();
     }
   }
 

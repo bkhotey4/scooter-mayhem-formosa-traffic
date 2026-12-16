@@ -915,6 +915,57 @@ export function storeGreeting(storeId, places, { raceDone = false, convoyDone = 
   return special.length && rng() < 0.55 ? pick(special, rng) : pick(t.greetings, rng);
 }
 
+// --- The station and the viewing deck ---
+// What the rider thinks at the top of the county's tower: one line per visit,
+// the newest story news or the sky about half the time. `tower` is its name.
+export const DECK_THOUGHTS = (p, tower) => ({
+  base: [
+    `從${tower}上面看，${p.roads.main}的車跟螞蟻一樣。`,
+    `原來${p.town}這麼小，平常怎麼會塞成那樣。`,
+    '表哥的車行……應該是那個鐵皮屋頂吧。'
+  ],
+  raceDone: [`那條就是跟阿強比過的${p.roads.main}，從上面看其實沒多長。`],
+  convoyDone: ['下面那幾台並排的機車，是阿強車隊在巡街吧。'],
+  leopardDone: [`${p.town}現在算是我的地盤了嗎？……想太多，下去送單。`],
+  shopOpen: ['看到了，小美的店門口在排隊。'],
+  rain: ['雨打在玻璃上，整座城市糊成一片。'],
+  night: ['招牌一格一格亮起來，晚上比白天好看。']
+});
+export const DECK_SPEAKER = '（心裡的話）';
+export function deckThought(p, tower, { raceDone = false, convoyDone = false, leopardDone = false, shopOpen = false, rain = false, night = false } = {}, rng = Math.random) {
+  const t = DECK_THOUGHTS(p, tower);
+  const news = (shopOpen && t.shopOpen) || (leopardDone && t.leopardDone) || (convoyDone && t.convoyDone) || (raceDone && t.raceDone) || [];
+  const sky = (rain && t.rain) || (night && t.night) || [];
+  const special = [...news, ...sky];
+  return { who: DECK_SPEAKER, text: special.length && rng() < 0.55 ? pick(special, rng) : pick(t.base, rng) };
+}
+
+// The ticket clerk's line on the station board, for where the story stands.
+export function stationGreeting(p, { raceDone = false, convoyDone = false, leopardDone = false } = {}) {
+  if (leopardDone) return `站務員：「${p.town}的代表要出遠門喔？別的縣市也有很快的人，小心。」`;
+  if (convoyDone) return '站務員：「阿強車隊剛剛整隊搭車去吃宵夜，你也要跟嗎？」';
+  if (raceDone) return '站務員：「你就是贏阿強那個？月台上都在講。機車自己牽好喔。」';
+  return '站務員：「機車可以上車，自己牽好。要去哪裡？」';
+}
+
+// A message when the train pulls into a county: the story's people are found
+// in every county under its own names, so the newest friend the story has
+// given the player says where to find them here. Once per county each.
+export const ARRIVAL_LINES = p => ({
+  shopOpen: { who: '小美（LINE）', text: `你到${p.city}了喔？我的店在${p.roads.crossC}那邊，有空來喝一杯～` },
+  convoyDone: { who: '阿強車隊・小黑', text: `老大說你到${p.city}了！車隊今晚在${p.roads.market.replace(/大道$/, '')}集合，來不來？` },
+  raceDone: { who: `${p.pass}過彎王阿強`, text: `到${p.city}了？${p.roads.crossC}那個路口很亂，不熟不要逞強。……我只是提醒。` }
+});
+// Returns { key, who, text } for the newest stage not yet said in this county, else null.
+export function arrivalLine(p, { raceDone = false, convoyDone = false, shopOpen = false } = {}, said = new Set()) {
+  const lines = ARRIVAL_LINES(p);
+  for (const [stage, on] of [['shopOpen', shopOpen], ['convoyDone', convoyDone], ['raceDone', raceDone]]) {
+    const key = `arrive_${stage}_${p.id}`;
+    if (on && !said.has(key)) return { key, ...lines[stage] };
+  }
+  return null;
+}
+
 // One line for the pause menu: which part of the story this is.
 export const STORY_ACTS = ['第一幕・新來的外送員', '第二幕・車行與車隊', '第三幕・外地車隊', '尾聲・外環挑戰', '主線完成'];
 export function storyAct(chapterId) {
