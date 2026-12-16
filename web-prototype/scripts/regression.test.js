@@ -7522,3 +7522,27 @@ test('every county now has its own quest', async () => {
   const { COUNTY_SPECIALS } = await import('../src/game/StoryScript.js');
   for (const id of COUNTY_PLACE_IDS) assert.ok(COUNTY_SPECIALS[id], id);
 });
+
+test('outer office towers have a glazed ground floor, an entrance canopy and mullions', async () => {
+  const { buildOuterDistricts, Occupancy } = await import('../src/city/OuterDistricts.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const THREE = await import('three');
+  const scene = new THREE.Scene(), colliders = [];
+  const { roots } = buildOuterDistricts(scene, new ModelFactory(), colliders, new Occupancy());
+  // A tower is the only outer building taller than 25 m.
+  const towers = roots.filter(r => new THREE.Box3().setFromObject(r).max.y > 25);
+  assert.ok(towers.length > 10, `${towers.length} towers`);
+  for (const t of towers.slice(0, 12)) {
+    let mullions = 0, canopy = 0, tris = 0;
+    t.traverse(o => {
+      if (!o.isMesh) return;
+      tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+      const p = o.geometry.parameters || {};
+      if (p.width === 0.14 && p.depth === 0.14 && p.height > 15) mullions++;
+      if (p.width === 5.2 && p.depth === 2.2) canopy++;
+    });
+    assert.ok(mullions >= 12, `${mullions} mullions`);
+    assert.equal(canopy, 1);
+    assert.ok(tris < 3000, `a tower costs ${tris} triangles`);
+  }
+});
