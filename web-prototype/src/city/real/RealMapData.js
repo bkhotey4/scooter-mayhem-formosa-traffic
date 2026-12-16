@@ -372,7 +372,10 @@ export const STREET_EVENTS = [
   { type: 'steelPlate', count: 5, where: 'kerb', inset: 2.7, kinds: ['secondary', 'tertiary'], minWidth: 9 },
   { type: 'firecrackers', count: 2, where: 'centre', kinds: ['tertiary', 'residential'], minWidth: 6 },
   { type: 'templeParade', count: 1, where: 'kerb', inset: 2.6, kinds: ['secondary', 'tertiary'], minWidth: 10 },
-  { type: 'checkpoint', count: 1, where: 'kerb', inset: 1.5, kinds: ['secondary'], minWidth: 10, solid: [1.1, 1.1] }
+  { type: 'checkpoint', count: 1, where: 'kerb', inset: 1.5, kinds: ['secondary'], minWidth: 10, solid: [1.1, 1.1] },
+  // The breath-test station stands in the kerb lane of the avenue (see
+  // TrafficSystem.placeSobrietyStation).
+  { type: 'sobriety', count: 1, where: 'kerb', inset: 1.5, kinds: ['primary'], minWidth: 10, solid: [1.2, 1.2] }
 ];
 
 // options: isRoad(x, z), isBuilding(x, z), blocked(x, z), avoid [{x, z}] (start, drop-offs, stop lines),
@@ -450,6 +453,7 @@ export function eventSegment(e) {
     // The palanquin takes the kerb lane and sways a little; traffic eases round it.
     case 'templeParade': return { hasTempleParade: true, templeX: x, templeZ: z, face: rot, templeSway: 1.3 };
     case 'checkpoint': return { hasPoliceCheckpoint: true, policeX: x, policeZ: z, face: rot };
+    case 'sobriety': return { hasSobrietyStation: true, sobrietyX: x, sobrietyZ: z, sobrietyRot: rot };
     default: return null;
   }
 }

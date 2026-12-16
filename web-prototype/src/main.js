@@ -1140,8 +1140,8 @@ class GameApp {
           isBlocked: (x, z) => this.cityData.isRoad(x, z) || this.cityData.isBuilding(x, z),
           signalStops: this.cityData.signalStops,
           crossings: this.cityData.crossings,
-          obstacles: this.cityData.streetEvents.filter(e => (e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)) || e.type === 'templeParade' || e.type === 'checkpoint')
-            .map(e => ({ x: e.x, z: e.z, r: e.type === 'templeParade' ? 2.6 : e.type === 'checkpoint' ? 1.4 : 1.1 }))
+          obstacles: this.cityData.streetEvents.filter(e => (e.solid && ['alphard', 'taxi', 'truck'].includes(e.type)) || ['templeParade', 'checkpoint', 'sobriety'].includes(e.type))
+            .map(e => ({ x: e.x, z: e.z, r: e.type === 'templeParade' ? 2.6 : e.type === 'checkpoint' ? 1.4 : e.type === 'sobriety' ? 1.9 : 1.1 }))
         })
       : new OuterTraffic(this.scene, this.factory, { colliders: this.cityData.colliders });
     if (real) this.outerTraffic.guests = this.traffic.putOnRails(this.outerTraffic.lanes, advanceRail);
@@ -1476,6 +1476,8 @@ class GameApp {
     // Moving solids (traffic, pedestrians, the parked ride) for rider and walker.
     this.solids = new SolidBodies({ traffic: this.traffic, outerTraffic: this.outerTraffic, sandbox: this.taiwanSandbox });
     this.taiwanSandbox.solids = this.solids;
+    // Taxi fares get their time from the street distance, as orders do.
+    this.taiwanSandbox.routeMeters = (to, from) => this.gameMode.routeMeters?.(to, from) || 0;
     if (this.cityData.real) {
       // The story moves onto the real streets: same people and lines, real spots and road names.
       const planner = this.streetPlanner();
