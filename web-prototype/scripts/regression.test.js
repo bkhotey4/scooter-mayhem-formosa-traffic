@@ -7467,3 +7467,12 @@ test('landscape phones: quest offer and store dialogs keep their buttons on scre
   assert.match(block, /\.quest-box \.quest-actions \{ flex-direction: row;/, 'accept and decline sit side by side');
   assert.match(block, /\.store-box \.store-items-list \{ display: grid; grid-template-columns: repeat\(2,/, 'store items in two columns');
 });
+
+test('tablets: speedometer and cargo monitor stay clear of the touch pads', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const block = css.slice(css.lastIndexOf('Tablets (touch, taller than a phone)'));
+  assert.match(block, /@media \(min-height: 501px\) and \(min-width: 900px\)/, 'does not touch the phone layout (under 500 px tall)');
+  assert.match(block, /body\.touch-enabled \.bottom-right \{[^}]*left: 50%; transform: translateX\(-50%\)/, 'speed sits between the pads');
+  assert.match(block, /body\.touch-enabled \.bottom-left \{[^}]*bottom: 150px/, 'cargo sits above the 110 px steering pads');
+  assert.match(block, /body\.touch-enabled \.minimal-hint \{ display: none !important; \}/, 'no keyboard hint on touch');
+});
