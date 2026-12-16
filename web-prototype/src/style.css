@@ -4429,3 +4429,19 @@ body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px
 #shop-fade.run { animation: shop-door-fade 0.45s ease-out; }
 @keyframes shop-door-fade { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #shop-fade.run { animation: none; } }
+
+/* Landscape phones: the shop's banner, title and savings took 190 of 342 px and left a 25 px
+   strip of the item list; the pause menu's last button fell off the bottom. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .modal-box.shop-box { padding: 8px 16px 10px; max-height: 96vh; width: 94vw; }
+  .shop-box .retro-badge { display: none; }
+  .shop-box .modal-title { font-size: 15px; margin: 0 0 2px; }
+  .shop-box .shop-funds-row { font-size: 12px; margin-bottom: 6px; }
+  .shop-box .shop-funds-val { font-size: 16px; }
+  .shop-box .shop-sections-container { flex: 1 1 auto; min-height: 0; max-height: none; gap: 10px; }
+  .shop-box #btn-close-shop { margin-top: 8px !important; padding-top: 8px; padding-bottom: 8px; font-size: 14px; }
+  .pause-box .pause-col-main button { padding-top: 6px; padding-bottom: 6px; font-size: 12.5px; margin: 4px 0 0 !important; }
+  .pause-box .pause-place { padding: 3px 8px; }
+  .pause-box h2 { font-size: 16px; margin: 0 0 4px; }
+  .pause-place span { font-size: 11px; }
+}
