@@ -189,8 +189,46 @@ function shophouse(kit, rand, w, d, floors) {
       box(g, pitch * 0.4, 1.2, 0.08, dr() < 0.3 ? kit.warm : kit.darkGlass, -w / 2 + pitch * (c + 0.5), y, -d / 2 - 0.03);
     }
   }
+  // What makes a Taiwanese walk-up read as one: a slab line at every floor, balconies caged in iron
+  // grilles (鐵窗) on some houses, a meter box on the pier, an eave on the tin rooftop add-on.
+  for (let f = 0; f <= floors; f++) box(g, w + 0.1, 0.16, d + 0.1, kit.cream, 0, 4.05 + f * 3.2, 0);
+  const style = dr();
+  if (style < 0.4) {
+    const bars = Math.max(4, Math.round(w / 1.1));
+    for (let f = 0; f < floors; f++) {
+      const y0 = 4.15 + f * 3.2;
+      box(g, w - 0.3, 0.12, 0.95, kit.cream, 0, y0, front + 0.47);                    // balcony slab
+      box(g, w - 0.3, 0.85, 0.08, wall.map ? kit.cream : wall, 0, y0 + 0.48, front + 0.9); // low wall
+      if (dr() < 0.7) {                                                                // caged in
+        for (const y of [y0 + 1.5, y0 + 2.3]) box(g, w - 0.3, 0.05, 0.05, kit.frame, 0, y, front + 0.9);
+        for (let i = 0; i <= bars; i++) box(g, 0.04, 1.5, 0.04, kit.frame, -(w - 0.3) / 2 + ((w - 0.3) * i) / bars, y0 + 1.65, front + 0.9);
+        for (const sx of [-1, 1]) box(g, 0.04, 1.5, 0.9, kit.frame, sx * (w - 0.3) / 2, y0 + 1.65, front + 0.47);
+      } else box(g, w - 0.3, 0.06, 0.1, kit.frame, 0, y0 + 0.95, front + 0.9);        // open, with a rail
+      if (dr() < 0.5) box(g, 1.6 + dr() * 1.2, 0.9, 0.04, kit.canopies[Math.floor(dr() * kit.canopies.length)], (dr() - 0.5) * (w - 3), y0 + 1.5, front + 0.8); // washing
+    }
+  } else if (style < 0.75) {
+    // Flat front: a grille box over about half the windows instead.
+    for (let f = 0; f < floors; f++) {
+      const y = 5.7 + f * 3.2;
+      for (let c = 0; c < cols; c++) {
+        if (dr() < 0.5) continue;
+        const x = -w / 2 + pitch * (c + 0.5), gw = pitch * 0.62;
+        for (const yy of [y - 0.7, y, y + 0.7]) box(g, gw, 0.04, 0.04, kit.frame, x, yy, front + 0.3);
+        for (const xx of [-gw / 2, 0, gw / 2]) box(g, 0.04, 1.44, 0.04, kit.frame, x + xx, y, front + 0.3);
+        box(g, gw, 0.04, 0.3, kit.frame, x, y - 0.72, front + 0.16);
+      }
+    }
+  }
+  box(g, 0.5, 0.7, 0.16, kit.ac, w / 2 - 0.3, 1.6, front + 0.06);                    // meter box on the pier
+  box(g, 0.34, 0.26, 0.12, kit.canopies[1], -w / 2 + 0.3, 1.35, front + 0.05);       // letter box
+  box(g, w, 0.18, 0.5, kit.kerb, 0, 0.09, front - 0.05);                             // arcade step
   const top = rand();
-  if (top < 0.6) box(g, w - 1.2, 2.8, d - 2, kit.roofs[Math.floor(rand() * kit.roofs.length)], 0, h + 1.4, -0.5); // 頂樓加蓋
+  if (top < 0.6) {
+    const tin = kit.roofs[Math.floor(rand() * kit.roofs.length)];
+    box(g, w - 1.2, 2.8, d - 2, tin, 0, h + 1.4, -0.5); // 頂樓加蓋
+    box(g, w - 0.5, 0.12, d - 1.2, tin, 0, h + 2.86, -0.5); // eave
+    box(g, w - 2.4, 1.2, 0.06, kit.darkGlass, 0, h + 1.5, d / 2 - 1.47);
+  }
   else box(g, w, 0.9, 0.2, wall.map ? kit.cream : wall, 0, h + 0.45, front - 0.1);                             // parapet
   if (rand() < 0.55) {
     const ty = h + (top < 0.6 ? 2.8 : 0);
