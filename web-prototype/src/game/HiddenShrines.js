@@ -24,25 +24,28 @@ const KEY = 'formosa.shrines.v1';
 const REACH = 3.2;
 
 export class ShrineHunt {
-  constructor(storage) {
+  // shrines / key: another map's own shrines and save slot (real districts).
+  constructor(storage, { shrines = SHRINES, key = KEY } = {}) {
     this.storage = storage;
+    this.shrines = shrines;
+    this.key = key;
     try {
-      const saved = JSON.parse(storage?.getItem(KEY) || '[]');
-      this.found = new Set(Array.isArray(saved) ? saved.filter(id => SHRINES.some(s => s.id === id)) : []);
+      const saved = JSON.parse(storage?.getItem(key) || '[]');
+      this.found = new Set(Array.isArray(saved) ? saved.filter(id => shrines.some(s => s.id === id)) : []);
     } catch { this.found = new Set(); }
   }
-  get total() { return SHRINES.length; }
+  get total() { return this.shrines.length; }
   get count() { return this.found.size; }
   get complete() { return this.count === this.total; }
   // Only the shrines already discovered: the map must not give the others away.
-  foundShrines() { return SHRINES.filter(s => this.found.has(s.id)); }
+  foundShrines() { return this.shrines.filter(s => this.found.has(s.id)); }
 
   // Returns the shrine just discovered at this position, or null.
   visit(position) {
-    const s = SHRINES.find(p => !this.found.has(p.id) && Math.hypot(p.x - position.x, p.z - position.z) < REACH);
+    const s = this.shrines.find(p => !this.found.has(p.id) && Math.hypot(p.x - position.x, p.z - position.z) < REACH);
     if (!s) return null;
     this.found.add(s.id);
-    try { this.storage?.setItem(KEY, JSON.stringify([...this.found])); } catch { /* Session progress still works. */ }
+    try { this.storage?.setItem(this.key, JSON.stringify([...this.found])); } catch { /* Session progress still works. */ }
     return s;
   }
 }
@@ -72,7 +75,7 @@ function shrineGeometry() {
 
 // Returns { markFound(id) }.
 export function buildShrines(scene, hunt) {
-  const n = SHRINES.length;
+  const SHRINES = hunt.shrines, n = SHRINES.length;
   const body = new THREE.InstancedMesh(shrineGeometry(),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 }), n);
   // Unfound shrines burn a small incense glow at the door; it goes out once visited.
