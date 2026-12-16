@@ -14,7 +14,9 @@ export const SHOP_SOLIDS = [
   { id: 'shelfA', x: -1.4, z: 1.1, halfX: 0.45, halfZ: 1.7 },
   { id: 'shelfB', x: 1.4, z: 1.1, halfX: 0.45, halfZ: 1.7 },
   { id: 'fridge', x: 0, z: 3.6, halfX: 5, halfZ: 0.4 },
-  { id: 'coffee', x: 4.55, z: 0.6, halfX: 0.45, halfZ: 1.3 }
+  { id: 'coffee', x: 4.55, z: 0.6, halfX: 0.45, halfZ: 1.3 },
+  { id: 'kiosk', x: 0.4, z: -3.65, halfX: 0.95, halfZ: 0.35 },
+  { id: 'bins', x: 4.65, z: -1.5, halfX: 0.3, halfZ: 0.42 }
 ];
 export const SHOP_DOOR = { x: 3, z: -3.3, r: 1.0 };
 export const SHOP_COUNTER = { x: -2.8, z: -1.2, r: 1.25 };

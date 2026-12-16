@@ -25,6 +25,54 @@ function bakeShade(geo) {
   }
 }
 
+const KINDS = ['bottle', 'can', 'bag', 'box', 'cup', 'carton'];
+
+// One product standing at x,y,z (y = shelf top). `face` is the unit direction
+// the label looks at: [1,0] / [-1,0] for the aisles, [0,-1] for the fridge wall.
+// Returns nothing; every product is a handful of flat-coloured parts.
+export function addProduct(parts, kind, color, x, y, z, face = [0, -1], scale = 1) {
+  const [fx, fz] = face;
+  const label = 0xf7f4ee;
+  const flat = (w, h, off, yy, c) => {
+    // A thin plate on the facing side: w along the shelf, h tall.
+    const alongX = Math.abs(fz) > 0.5;
+    parts.box(alongX ? w : 0.006, h, alongX ? 0.006 : w, c, x + fx * off, yy, z + fz * off);
+  };
+  if (kind === 'bottle') {
+    const r = 0.036 * scale, h = 0.2 * scale;
+    parts.cyl(r, r, h, color, x, y + h / 2, z, 6);
+    parts.cyl(r * 0.45, r * 0.9, 0.04 * scale, color, x, y + h + 0.02 * scale, z, 6);
+    parts.cyl(r * 0.5, r * 0.5, 0.018 * scale, label, x, y + h + 0.049 * scale, z, 6);
+    parts.cyl(r * 1.04, r * 1.04, h * 0.36, label, x, y + h * 0.5, z, 6);
+  } else if (kind === 'can') {
+    const r = 0.034 * scale, h = 0.12 * scale;
+    parts.cyl(r, r, h, color, x, y + h / 2, z, 8);
+    parts.cyl(r * 0.92, r * 0.92, 0.008, 0xc9cfd3, x, y + h + 0.004, z, 8);
+  } else if (kind === 'bag') {
+    const w = 0.15 * scale, h = 0.2 * scale, d = 0.06 * scale;
+    const alongX = Math.abs(fz) > 0.5;
+    parts.box(alongX ? w : d, h, alongX ? d : w, color, x, y + h / 2, z);
+    parts.box(alongX ? w : 0.012, 0.025, alongX ? 0.012 : w, 0xd9dde0, x, y + h + 0.0125, z);
+    flat(w * 0.55, h * 0.3, d / 2 + 0.003, y + h * 0.55, label);
+  } else if (kind === 'box') {
+    const w = 0.13 * scale, h = 0.17 * scale, d = 0.07 * scale;
+    const alongX = Math.abs(fz) > 0.5;
+    parts.box(alongX ? w : d, h, alongX ? d : w, color, x, y + h / 2, z);
+    flat(w * 0.9, h * 0.22, d / 2 + 0.003, y + h * 0.7, label);
+  } else if (kind === 'cup') {
+    const h = 0.11 * scale;
+    parts.cyl(0.055 * scale, 0.04 * scale, h, label, x, y + h / 2, z, 8);
+    parts.cyl(0.058 * scale, 0.058 * scale, 0.012, color, x, y + h + 0.006, z, 8);
+    parts.cyl(0.05 * scale, 0.045 * scale, h * 0.4, color, x, y + h * 0.5, z, 8);
+  } else {
+    // Milk-style carton with a gable top.
+    const w = 0.07 * scale, h = 0.17 * scale;
+    parts.box(w, h, w, label, x, y + h / 2, z);
+    parts.box(w, h * 0.4, w + 0.004, color, x, y + h * 0.45, z);
+    parts.box(w, 0.03 * scale, 0.012, label, x, y + h + 0.015 * scale, z);
+  }
+}
+
 export function shopInteriorGeometries() {
   const body = new ColorParts(), glow = new ColorParts();
   const { halfX: X, halfZ: Z, height: H } = SHOP_ROOM;
@@ -67,11 +115,21 @@ export function shopInteriorGeometries() {
   glow.box(0.3, 0.18, 0.02, 0x9fe8d0, counter.x + 0.3, 1.2, counter.z + 0.19);
   body.box(0.7, 0.5, 0.5, 0xd7dde0, counter.x - 0.95, 1.25, counter.z);
   glow.box(0.62, 0.36, 0.02, 0xffd9a0, counter.x - 0.95, 1.27, counter.z + 0.26);
-  for (let i = 0; i < 5; i++) body.box(0.1, 0.14, 0.1, GOODS[i * 2], counter.x + 0.9 + i * 0.13, 1.07, counter.z + 0.2);
+  for (let i = 0; i < 5; i++) addProduct(body, i % 2 ? 'box' : 'can', GOODS[i * 2], counter.x + 0.85 + i * 0.14, 1.0, counter.z + 0.15, [0, 1], 0.8);
+  // Tea-egg pot and steamer on the counter, the smell of every Taiwanese corner shop.
+  body.cyl(0.17, 0.15, 0.2, 0x2b2f33, counter.x - 0.25, 1.1, counter.z - 0.05, 12);
+  body.cyl(0.155, 0.155, 0.01, 0x4a2f1c, counter.x - 0.25, 1.195, counter.z - 0.05, 12);
+  for (let i = 0; i < 6; i++) body.cyl(0.03, 0.03, 0.035, 0x7a5236, counter.x - 0.25 + Math.cos(i * 1.05) * 0.085, 1.21, counter.z - 0.05 + Math.sin(i * 1.05) * 0.085, 6);
+  body.box(0.26, 0.012, 0.1, 0xf7f4ee, counter.x - 0.25, 1.32, counter.z + 0.16);
+  body.box(0.012, 0.13, 0.012, 0x8a8f94, counter.x - 0.25, 1.26, counter.z + 0.16);
   // Back wall behind the clerk: shelf of boxes.
   for (let row = 0; row < 3; row++) {
     body.box(3.0, 0.04, 0.3, 0xcfc9bb, counter.x, 1.3 + row * 0.42, -Z + 0.17);
-    for (let i = 0; i < 16; i++) body.box(0.15, 0.2 + rand() * 0.1, 0.16, GOODS[Math.floor(rand() * GOODS.length)], counter.x - 1.4 + i * 0.186, 1.44 + row * 0.42, -Z + 0.17);
+    for (let g = 0; g < 6; g++) {
+      const kind = row === 2 ? 'box' : KINDS[Math.floor(rand() * KINDS.length)], color = GOODS[Math.floor(rand() * GOODS.length)];
+      for (let i = 0; i < 3; i++) addProduct(body, kind, color, counter.x - 1.38 + (g * 3 + i) * 0.162, 1.32 + row * 0.42, -Z + 0.17, [0, 1]);
+    }
+    body.box(3.0, 0.035, 0.008, 0xf7f4ee, counter.x, 1.3 + row * 0.42, -Z + 0.325);
   }
 
   // Two gondola shelves full of goods on both sides.
@@ -82,9 +140,14 @@ export function shopInteriorGeometries() {
     for (let level = 0; level < 4; level++) {
       const y = 0.18 + level * 0.38;
       body.box(s.halfX * 2, 0.03, s.halfZ * 2, 0xf3f0e8, s.x, y, s.z);
-      for (const side of [-1, 1]) for (let i = 0; i < 14; i++) {
-        const h = 0.16 + rand() * 0.14;
-        body.box(0.2, h, 0.17, GOODS[Math.floor(rand() * GOODS.length)], s.x + side * 0.27, y + 0.015 + h / 2, s.z - s.halfZ + 0.14 + i * 0.24);
+      for (const side of [-1, 1]) {
+        body.box(0.008, 0.035, s.halfZ * 2, 0xf7f4ee, s.x + side * (s.halfX + 0.004), y, s.z);
+        for (let g = 0; g < 6; g++) {
+          const kind = KINDS[Math.floor(rand() * KINDS.length)], color = GOODS[Math.floor(rand() * GOODS.length)];
+          const z0 = s.z - s.halfZ + 0.16 + g * 0.56;
+          body.box(0.006, 0.028, 0.09, 0xf2c14e, s.x + side * (s.halfX + 0.009), y, z0 + 0.17);
+          for (let i = 0; i < 3; i++) for (const depth of [0.3, 0.17]) addProduct(body, kind, color, s.x + side * depth, y + 0.015, z0 + i * 0.17, [side, 0]);
+        }
       }
     }
     body.box(s.halfX * 2, 0.16, 0.03, 0xf2c14e, s.x, 1.68, s.z - s.halfZ);
@@ -98,9 +161,9 @@ export function shopInteriorGeometries() {
   for (let level = 0; level < 4; level++) {
     const y = 0.2 + level * 0.5;
     body.box(X * 2 - 0.5, 0.03, 0.06, 0xaab4ba, 0, y, Z - 0.6);
-    for (let i = 0; i < 44; i++) {
-      const color = GOODS[(Math.floor(i / 4) + level * 3) % GOODS.length];
-      body.cyl(0.045, 0.05, 0.26, color, -X + 0.4 + i * 0.21, y + 0.15, Z - 0.63, 6);
+    for (let g = 0; g < 11; g++) {
+      const kind = ['bottle', 'can', 'carton', 'bottle'][(g + level) % 4], color = GOODS[(g * 3 + level * 5) % GOODS.length];
+      for (let i = 0; i < 4; i++) addProduct(body, kind, color, -X + 0.42 + (g * 4 + i) * 0.21, y + 0.015, Z - 0.6, [0, -1], 1.25);
     }
   }
 
@@ -112,6 +175,22 @@ export function shopInteriorGeometries() {
   glow.box(0.02, 0.14, 0.3, 0xffb35a, cf.x - 0.13, 1.42, cf.z - 0.6);
   body.box(0.4, 0.5, 0.4, 0xd7dde0, cf.x + 0.1, 1.2, cf.z + 0.2);
   for (let i = 0; i < 4; i++) body.cyl(0.05, 0.04, 0.12, 0xf5f0e6, cf.x - 0.15, 1.01, cf.z + 0.7 + i * 0.13, 8);
+  // Ticket kiosk and cash machine against the front wall, recycling bins by the door.
+  const kiosk = SHOP_SOLIDS.find(s => s.id === 'kiosk');
+  body.box(0.7, 1.5, 0.5, 0xd7dde0, kiosk.x - 0.5, 0.75, kiosk.z);
+  glow.box(0.5, 0.36, 0.02, 0x9fd8f0, kiosk.x - 0.5, 1.2, kiosk.z + 0.26);
+  body.box(0.5, 0.05, 0.3, 0x55606a, kiosk.x - 0.5, 0.92, kiosk.z + 0.3);
+  body.box(0.72, 0.16, 0.52, 0xe2574c, kiosk.x - 0.5, 1.58, kiosk.z);
+  body.box(0.7, 1.7, 0.55, 0x39424a, kiosk.x + 0.45, 0.85, kiosk.z);
+  glow.box(0.42, 0.3, 0.02, 0xbfe6c8, kiosk.x + 0.45, 1.3, kiosk.z + 0.285);
+  body.box(0.42, 0.1, 0.1, 0x8a8f94, kiosk.x + 0.45, 1.02, kiosk.z + 0.3);
+  body.box(0.72, 0.14, 0.57, 0x2f9c95, kiosk.x + 0.45, 1.77, kiosk.z);
+  const bins = SHOP_SOLIDS.find(s => s.id === 'bins');
+  for (const [i, c] of [0x4fa3d9, 0x6cc26a, 0x8a8f94].entries()) {
+    body.box(0.5, 0.75, 0.24, 0xe6e2d6, bins.x, 0.375, bins.z - 0.26 + i * 0.26);
+    body.box(0.52, 0.06, 0.25, c, bins.x, 0.78, bins.z - 0.26 + i * 0.26);
+    body.box(0.02, 0.1, 0.14, 0x2b2f33, bins.x - 0.25, 0.6, bins.z - 0.26 + i * 0.26);
+  }
   // Notice board by the door.
   body.box(0.03, 0.8, 1.1, 0xb98a55, X - 0.02, 1.6, -2.6);
   for (let i = 0; i < 6; i++) body.box(0.02, 0.24, 0.2, GOODS[(i * 3 + 1) % GOODS.length], X - 0.045, 1.42 + (i % 2) * 0.34, -3.0 + Math.floor(i / 2) * 0.36);
