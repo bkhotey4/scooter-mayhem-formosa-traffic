@@ -67,6 +67,9 @@ import { nearbyVehicles, signalsForRider } from './audio/Ambience.js';
 import { drivenEngineId } from './audio/SoundManager.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
+import { initPwa } from './pwa/pwa.js';
+
+initPwa();
 
 const RIDE_WARMUP_METRES = 30;
 const RED_WAIT_RANGE = 30;
@@ -1156,7 +1159,7 @@ class GameApp {
     if (real) this.outerTraffic.guests = this.traffic.putOnRails(this.outerTraffic.lanes, advanceRail);
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     // Crossing rules on real districts: fined and wanted through the same channels as the original city's.
-    this.outerTraffic.onFine = (reason, amount, heat) => { this.traffic.onFineEvent?.(reason, amount); if (heat) this.traffic.addWantedHeat(heat); };
+    this.outerTraffic.onFine = (reason, amount, heat) => { this.sound?.soundFine?.(reason); this.traffic.onFineEvent?.(reason, amount); if (heat) this.traffic.addWantedHeat(heat); };
     const outerCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     // The ring challenge: the outer ring road, or a lap of the real district's wide streets.
     const realRing = real ? this.cityData.ringCheckpoints || [] : null;

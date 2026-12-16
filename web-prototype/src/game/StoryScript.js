@@ -516,6 +516,14 @@ export const TAXI_LINES = {
 
 // Ming's one-off texts about how the shift is going. Each plays once per
 // session, as a subtitle when the next ride starts (never over a dialog).
+// Finishing every county's own quest: Ming's red envelope.
+export const LOCALS_ALL_REWARD = 3000;
+// Ming's one-off for how many county quests are done (of `total`), else null.
+export function localsReaction(done, total) {
+  if (total > 0 && done >= total) return 'locals_all';
+  if (total >= 2 && done >= Math.ceil(total / 2)) return 'locals_half';
+  return null;
+}
 export const MING_REACTIONS = p => ({
   rival_win: '剛剛那單從阿強車隊手上搶回來？幹得好！',
   rival_win_after: '阿強車隊又被你搶一單，他們快哭了啦。',
@@ -527,6 +535,9 @@ export const MING_REACTIONS = p => ({
   cargo_fail: '貨壞了沒差啦，表哥以前也摔過，再接一單！',
   orders_10: `十單了！今天油錢穩了，收工來${p.town}車行吃宵夜。`,
   orders_25: `二十五單？！${p.town}的阿伯阿姨都認得你的車了。`,
+  // The counties' own quests: halfway round the island, then all of them.
+  locals_half: '四個縣市的在地人都認識你了？表哥我活到現在也才認識兩個。繼續跑，把全台跑完！',
+  locals_all: `八個縣市的在地任務全跑完了！我在車行牆上掛了一張全台地圖，每個縣市都插了你的旗。這 $${LOCALS_ALL_REWARD} 是表哥包的紅包。`,
   // Xiaomei's side story: Ming is the last to know.
   xiaomei_arc_open: { who: '小美（LINE）', text: '聽說你贏了阿強～有空來攤子找我一下，有件事想拜託你。先不要跟阿明說喔。' },
   xiaomei_arc_2: '欸表弟，小美最近神神秘秘的，還跑去看店面？你是不是知道什麼。……算了，你不講我也不問。',

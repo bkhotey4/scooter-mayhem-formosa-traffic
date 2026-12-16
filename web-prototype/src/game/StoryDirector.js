@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, crewResultLine, deckThought, stationGreeting, arrivalLine, STORY_ACTS, storyAct } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, crewResultLine, deckThought, stationGreeting, arrivalLine, COUNTY_SPECIALS, localsReaction, LOCALS_ALL_REWARD, STORY_ACTS, storyAct } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -237,6 +237,7 @@ export class StoryDirector {
     const quiet = canRing && !(ch && ch.trigger(this.context()));
     this.watchWeather();
     this.watchMilestones();
+    this.watchLocals();
     this.saveClock = (this.saveClock || 0) + dt;
     if (this.saveClock >= 1) { this.saveClock = 0; this.save(); }
     if (quiet && this.resumed) {
@@ -314,14 +315,38 @@ export class StoryDirector {
     const open = this.activeObjective;
     const act = storyAct(open ? open.id : id);
     const todo = open ? this.script(open).objective : id === 'end' ? '可以找阿強再戰、幫小美跑腿' : id === 'ch6_legend' ? '跑完一圈外環挑戰' : '再送幾單，等表哥來電';
-    return `📖 ${STORY_ACTS[act]}：${todo}`;
+    // Once one county's own quest is done, the count rides along (pause menu only).
+    const { done, total } = this.localProgress();
+    return `📖 ${STORY_ACTS[act]}：${todo}${done ? ` · 在地任務 ${done}/${total}` : ''}`;
+  }
+
+  // How many counties' own quests are done, of how many are written.
+  localProgress() {
+    const doneIn = this.sandbox?.quests?.find(q => q.id === 'county_special')?.doneIn || {};
+    const ids = Object.keys(COUNTY_SPECIALS);
+    return { done: ids.filter(id => doneIn[id]).length, total: ids.length };
+  }
+
+  // Ming's word at the halfway mark and when every county is done (with a red envelope).
+  watchLocals() {
+    const { done, total } = this.localProgress();
+    const key = localsReaction(done, total);
+    if (!key || this.said?.has(key)) return;
+    if (key === 'locals_all') {
+      // No halfway remark after the fact.
+      (this.said ??= new Set()).add('locals_half');
+      this.pending = (this.pending || []).filter(k => k !== 'locals_half');
+      this.gameMode.totalEarnings = (this.gameMode.totalEarnings || 0) + LOCALS_ALL_REWARD;
+    }
+    this.queueOnce(key);
   }
 
   // Story beats that earn an achievement, reported once when they happen
   // in this session (not again when a save is loaded).
   watchMilestones() {
     const c = this.context();
-    const now = { STORY_RACE: c.questDone('strong_race'), STORY_CREW: c.questDone('crew_convoy'), STORY_LEGEND: this.chapterIdx >= STORY_CHAPTERS.length };
+    const local = this.localProgress();
+    const now = { STORY_RACE: c.questDone('strong_race'), STORY_CREW: c.questDone('crew_convoy'), STORY_LEGEND: this.chapterIdx >= STORY_CHAPTERS.length, STORY_LOCALS: local.total > 0 && local.done >= local.total };
     this.milestones ??= { ...now };
     for (const [id, done] of Object.entries(now)) {
       if (done && !this.milestones[id]) this.onMilestone?.(id);

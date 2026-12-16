@@ -463,3 +463,25 @@ test('Audio pass 21: two-stage left turn has a heads-up cue and the camera is he
   const hook = main.slice(main.indexOf('checkHookTurn(dt, last) {'), main.indexOf('hookTurnAhead(range'));
   assert.match(hook, /playCameraShutter/);
 });
+
+test('Audio pass 22: real-district pedestrian fines are heard', async () => {
+  const { SoundManager, fineCue } = await import('../src/audio/SoundManager.js');
+  const fs = await import('node:fs');
+  // Every fine the real-district traffic can report has a cue.
+  const real = fs.readFileSync(new URL('../src/traffic/RealTraffic.js', import.meta.url), 'utf8');
+  const reasons = [...real.matchAll(/onFine\?\.\('([^']+)'/g)].map(m => m[1]);
+  assert.ok(reasons.length >= 2);
+  for (const r of reasons) assert.ok(fineCue(r), r);
+  assert.equal(fineCue('【科技執法：未停讓行人穿越道行人】').play, 'playPoliceWhistle');
+  assert.equal(fineCue('【重大交通違規：衝撞斑馬線行人！】').play, undefined); // triggerCrash already plays the crash
+  assert.equal(fineCue('【科技執法】超速拍照罰單'), null); // sounded where it is issued
+  const calls = [];
+  const s = new SoundManager();
+  s.playPoliceWhistle = () => calls.push('whistle');
+  s.speak = (text) => calls.push(text);
+  assert.equal(s.soundFine('【科技執法：未停讓行人穿越道行人】'), true);
+  assert.equal(s.soundFine('別的'), false);
+  assert.deepEqual(calls, ['whistle', '逼逼！未禮讓行人！開單一千二！']);
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /outerTraffic\.onFine = [^\n]*soundFine/);
+});

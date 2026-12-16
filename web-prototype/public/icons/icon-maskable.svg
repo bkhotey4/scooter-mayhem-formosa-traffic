@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <pattern id="hz" width="36" height="36" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="18" height="36" fill="#ffd21f"/><rect x="18" width="18" height="36" fill="#111"/>
+    </pattern>
+  </defs>
+  <rect width="512" height="512" fill="#141414"/>
+  <rect y="430" width="512" height="82" fill="url(#hz)"/>
+  <g transform="translate(256 236) scale(0.78) translate(-256 -250)"><g transform="rotate(-4 256 250)">
+    <rect x="76" y="92" width="360" height="300" rx="14" fill="#f6efdc" stroke="#111" stroke-width="10"/>
+    <rect x="76" y="92" width="360" height="54" rx="14" fill="#d7261e"/>
+    <rect x="76" y="132" width="360" height="14" fill="#d7261e"/>
+    <text x="256" y="132" text-anchor="middle" font-family="WenQuanYi Zen Hei, Noto Sans TC, sans-serif" font-weight="900" font-size="38" fill="#fff" letter-spacing="6">違停大作戰</text>
+    <!-- scooter -->
+    <g fill="#111">
+      <circle cx="170" cy="318" r="38"/><circle cx="346" cy="318" r="38"/>
+    </g>
+    <g fill="#f6efdc"><circle cx="170" cy="318" r="15"/><circle cx="346" cy="318" r="15"/></g>
+    <path d="M150 300 L196 300 Q214 262 262 262 L300 262 L322 196 L346 196 L366 300 L338 300 Q326 280 300 290 L268 300 L150 300 Q132 284 150 268 Z" fill="#d7261e" stroke="#111" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M140 262 Q150 236 196 236 L250 236 Q262 236 258 250 L250 262 L150 268 Z" fill="#111"/>
+    <path d="M316 196 L330 168 L358 160" fill="none" stroke="#111" stroke-width="12" stroke-linecap="round"/>
+    <rect x="198" y="168" width="58" height="52" rx="6" fill="#ffd21f" stroke="#111" stroke-width="7"/>
+    <path d="M206 186 h42 M206 202 h28" stroke="#111" stroke-width="6"/>
+  </g></g>
+</svg>

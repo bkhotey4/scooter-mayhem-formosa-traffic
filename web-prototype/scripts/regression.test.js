@@ -7686,3 +7686,47 @@ test('outer junctions get scenery signals that share a handful of lamp-face mesh
   assert.equal(quads, signals.count * 4 * 6);
   signals.update(30);
 });
+
+test('county quests add up: pause line count, Ming at halfway and at all eight, an achievement', async () => {
+  const { COUNTY_SPECIALS, localsReaction, LOCALS_ALL_REWARD, MING_REACTIONS } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  assert.equal(localsReaction(0, 8), null);
+  assert.equal(localsReaction(3, 8), null);
+  assert.equal(localsReaction(4, 8), 'locals_half');
+  assert.equal(localsReaction(8, 8), 'locals_all');
+  assert.equal(localsReaction(0, 0), null);
+  const lines = MING_REACTIONS(storyPlaces('YILAN'));
+  assert.match(lines.locals_all, new RegExp(`\\$${LOCALS_ALL_REWARD}`));
+  assert.ok(lines.locals_half);
+  assert.ok(ACHIEVEMENTS.STORY_LOCALS);
+
+  const ids = Object.keys(COUNTY_SPECIALS);
+  const special = { id: 'county_special', doneIn: {} };
+  const gm = { ordersCompleted: 0, state: 'IDLE', totalEarnings: 100 };
+  const story = new StoryDirector({ sandbox: { quests: [special] }, gameMode: gm, storage: null });
+  const earned = [];
+  story.onMilestone = id => earned.push(id);
+  story.watchMilestones();
+  assert.doesNotMatch(story.progressLine(), /在地任務/);
+  special.doneIn[ids[0]] = true;
+  assert.match(story.progressLine(), new RegExp(`在地任務 1/${ids.length}`));
+  story.watchLocals();
+  assert.deepEqual(story.pending || [], []);
+  for (const id of ids.slice(0, Math.ceil(ids.length / 2))) special.doneIn[id] = true;
+  story.watchLocals(); story.watchLocals();
+  assert.deepEqual(story.pending, ['locals_half'], 'once');
+  for (const id of ids) special.doneIn[id] = true;
+  story.watchLocals(); story.watchLocals(); story.watchMilestones();
+  assert.deepEqual(story.pending, ['locals_all'], 'the halfway line gives way');
+  assert.equal(gm.totalEarnings, 100 + LOCALS_ALL_REWARD, 'the red envelope, once');
+  assert.deepEqual(earned, ['STORY_LOCALS']);
+
+  // Jumping straight to all eight (a loaded save) skips the halfway remark.
+  const gm2 = { ordersCompleted: 0, state: 'IDLE', totalEarnings: 0 };
+  const story2 = new StoryDirector({ sandbox: { quests: [special] }, gameMode: gm2, storage: null });
+  story2.watchLocals();
+  assert.deepEqual(story2.pending, ['locals_all']);
+  assert.ok(story2.said.has('locals_half'));
+});
