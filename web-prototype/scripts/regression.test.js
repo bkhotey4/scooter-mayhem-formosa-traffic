@@ -7202,6 +7202,34 @@ test('ring cheers fit the lap: the last-stop line is heard on a four-checkpoint 
   assert.match(STORY_CALLS.ch5_ring(real).call[1], /台北東區有一圈計時賽.*起點在忠孝東路四段/);
 });
 
+test('outer blocks get their own paving so empty lots stop reading as road', async () => {
+  const { lotSlabs, createLotGround } = await import('../src/city/LotGround.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const slabs = lotSlabs(ROADS);
+  assert.ok(slabs.length > 100, `${slabs.length} slabs`);
+  for (const s of slabs) {
+    assert.ok(Math.max(Math.abs(s.minX), Math.abs(s.maxX)) > 32, 'the central strip keeps its own ground');
+    // No slab may reach a carriageway or its pavement.
+    for (const r of ROADS) {
+      const half = r.width / 2 + 2.8;
+      const [minX, maxX, minZ, maxZ] = r.x1 === r.x2
+        ? [r.x1 - half, r.x1 + half, Math.min(r.z1, r.z2), Math.max(r.z1, r.z2)]
+        : [Math.min(r.x1, r.x2), Math.max(r.x1, r.x2), r.z1 - half, r.z1 + half];
+      const overlap = Math.min(s.maxX, maxX) - Math.max(s.minX, minX) > 0.01 && Math.min(s.maxZ, maxZ) - Math.max(s.minZ, minZ) > 0.01;
+      assert.ok(!overlap, `slab ${s.minX},${s.minZ} overlaps the road at ${r.x1},${r.z1}`);
+    }
+  }
+  const mesh = createLotGround(ROADS);
+  assert.equal(mesh.geometry.index.count, slabs.length * 6, 'one mesh holds every slab');
+  assert.ok(mesh.position.y > 0 && mesh.position.y < 0.05);
+});
+
+test('the gas station canopy is lit from below', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const lights = new ModelFactory().createGasStation().getObjectByName('canopyLights');
+  assert.ok(lights && lights.material.emissiveIntensity > 0.5);
+});
+
 // --- Shop clerk ---
 test('the shop clerk faces the customer and bows only after a sale', async () => {
   const { clerkPose, SHOP_CLERK, SHOP_COUNTER, SHOP_START, CLERK_BOW_SECONDS, SHOP_SOLIDS } = await import('../src/game/ShopVisit.js');
