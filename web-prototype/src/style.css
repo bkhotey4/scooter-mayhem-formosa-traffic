@@ -4530,3 +4530,14 @@ body.indoor-view.touch-enabled .touch-horn, body.indoor-view.touch-enabled .touc
 body.indoor-view.touch-enabled #shop-counter { bottom: auto; top: 8px; width: min(520px, 66vw); padding: 6px 8px; gap: 4px; font-size: 12px; }
 body.indoor-view.touch-enabled #shop-counter button { padding: 5px 8px; }
 body.indoor-view.touch-enabled #shop-counter button small { font-size: 11px; }
+
+/* Add-to-home-screen offer on the start screen (phones only, hidden once installed) */
+.install-app-row { margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.install-app-row:has(.btn-install-app[hidden]) { display: none; }
+.btn-install-app {
+  font: inherit; font-size: 13px; font-weight: 700; color: #ffd21f; background: #ffd21f14;
+  border: 1px solid #ffd21f80; border-radius: 999px; padding: 6px 14px; cursor: pointer;
+}
+.btn-install-app:active { background: #ffd21f33; }
+.install-app-hint { font-size: 12px; color: #f6e7cb; background: #0009; border-radius: 8px; padding: 6px 10px; max-width: 320px; text-align: center; line-height: 1.5; }
+.btn-install-app[hidden], .install-app-hint[hidden] { display: none; }
