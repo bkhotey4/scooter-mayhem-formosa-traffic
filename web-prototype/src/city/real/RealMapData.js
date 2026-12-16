@@ -590,3 +590,22 @@ export function walkPhase(crossing, speed = 1.3, margin = 2.5) {
   const red = crossing.stops.every(s => s.state === 'RED');
   return { walk: red, canStart: red && crossing.stops.every(s => s.left > need), left: red ? Math.min(...crossing.stops.map(s => s.left)) : 0 };
 }
+
+// The red light the rider is riding up to: the nearest stop line ahead in
+// their own approach that is red for more than `minLeft` more seconds.
+// stops carry state/left (RealDistrict.updateSignals). Returns { dist, seconds, stop } or null.
+export function redStopAhead(stops, pos, heading, range = 60, minLeft = 5) {
+  const fx = Math.sin(heading), fz = Math.cos(heading);
+  let best = null;
+  for (const stop of stops) {
+    if (stop.state !== 'RED' || !(stop.left > minLeft)) continue;
+    if (fx * stop.dx + fz * stop.dz < 0.7) continue; // not travelling this approach's way
+    const rx = stop.x - pos.x, rz = stop.z - pos.z;
+    const dist = rx * stop.dx + rz * stop.dz;
+    if (dist <= 0 || dist >= range || (best && dist >= best.dist)) continue;
+    const side = -rx * -stop.dz + -rz * stop.dx; // rider's offset right of the centre line
+    if (side <= (stop.oneway ? -stop.half : -0.6) || side >= stop.half + 0.5) continue;
+    best = { dist, seconds: Math.ceil(stop.left), stop };
+  }
+  return best;
+}
