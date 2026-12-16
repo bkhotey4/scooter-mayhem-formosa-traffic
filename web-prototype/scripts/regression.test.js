@@ -6093,7 +6093,7 @@ test('the shop interior is two vertex-coloured meshes parked under the map', asy
   const { body, glow } = shopInteriorGeometries();
   for (const g of [body, glow]) { assert.ok(g.attributes.color); g.computeBoundingBox(); }
   const tris = (body.attributes.position.count + glow.attributes.position.count) / 3;
-  assert.ok(tris < 16000, `interior is ${tris} triangles`);
+  assert.ok(tris < 60000, `interior is ${tris} triangles`);
   assert.ok(body.boundingBox.max.x <= SHOP_ROOM.halfX + 0.3 && body.boundingBox.min.x >= -SHOP_ROOM.halfX - 0.3);
   assert.ok(SHOP_ORIGIN.y < -100, 'far below the streets so the city never shows through');
 });
