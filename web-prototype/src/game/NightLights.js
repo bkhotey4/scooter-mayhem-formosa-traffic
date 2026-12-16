@@ -1,12 +1,16 @@
 // NightLights.js - cheap after-dark street lighting: pools of light under the avenue's
 // street lamps, a halo at each lamp head, and the rider's headlight beam on the road.
-// Everything is an additive decal or billboard (four draw calls in total), not a real
+// Everything is an additive decal or billboard (five draw calls in total), not a real
 // light, so no material pays a per-pixel cost for it.
 import * as THREE from 'three';
 
 const LAMP_COLOUR = new THREE.Color(0xffe4b8).multiplyScalar(1.05); // warm-white LED street lighting, above 1 so it reads on dark tarmac
 const POOL_RADIUS = 11;
 const POOL_HEIGHT = 0.27;     // just above the pavement top, so one layer covers road and kerb
+
+const SPILL_CROSS = [-420, -345, -230, -115, 0, 115, 230, 345, 420];
+const SPILL_FRONT = 9.7;       // building line of the avenue's shop fronts (|x|)
+const SPILL_REACH = 3.6;       // metres the shop light carries towards the road
 
 const BEAM_HEIGHT = 0.14;       // above junction plates and road paint, below the kerb top
 const MAX_TRAFFIC_BEAMS = 24;
@@ -53,6 +57,33 @@ function beamTexture() {
     }
     ctx.putImageData(img, 0, 0);
   });
+}
+
+// Light falling out of the shop fronts onto the arcade pavement: brightest at the
+// building line, gone by the kerb, and uneven from shop to shop along the street.
+function spillTexture() {
+  const tex = canvasTexture(128, (ctx, s) => {
+    const img = ctx.createImageData(s, s);
+    let seed = 31;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const shops = Array.from({ length: 8 }, () => 0.35 + 0.65 * rand());
+    for (let y = 0; y < s; y++) {
+      const t = y / s * shops.length, i = Math.floor(t), f = t - i;
+      const k = f * f * (3 - 2 * f);
+      const level = shops[i] * (1 - k) + shops[(i + 1) % shops.length] * k;
+      for (let x = 0; x < s; x++) {
+        const across = x / (s - 1);            // 0 at the building line, 1 towards the road
+        const v = Math.round(255 * level * (1 - across) ** 1.8);
+        const o = (y * s + x) * 4;
+        img.data[o] = img.data[o + 1] = img.data[o + 2] = v;
+        img.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 2);
+  return tex;
 }
 
 // Additive glow must fade to nothing in fog, not towards the fog colour.
@@ -114,7 +145,25 @@ export class NightLights {
     this.trafficBeams.frustumCulled = false;
     this.trafficBeams.renderOrder = 2;
 
-    this.group.add(this.pools, this.halos, this.beam, this.trafficBeams);
+    // Shop-front light on the avenue's arcade pavements: one strip per block and side.
+    const strip = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
+    const blocks = [];
+    for (let i = 0; i < SPILL_CROSS.length - 1; i++) blocks.push([SPILL_CROSS[i] + 9, SPILL_CROSS[i + 1] - 9]);
+    this.spill = new THREE.InstancedMesh(strip, glowMaterial(spillTexture(), { color: new THREE.Color(0xffc27a).multiplyScalar(1.6) }), blocks.length * 2);
+    const q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    blocks.forEach(([z0, z1], i) => {
+      for (const side of [-1, 1]) {
+        // Local +x runs from the building line towards the road.
+        q.setFromAxisAngle(up, side > 0 ? Math.PI : 0);
+        p.set(side * SPILL_FRONT, POOL_HEIGHT - 0.01, (z0 + z1) / 2);
+        sc.set(SPILL_REACH, 1, z1 - z0);
+        this.spill.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), m.compose(p, q, sc));
+      }
+    });
+    this.spill.frustumCulled = false;
+    this.spill.renderOrder = 2;
+
+    this.group.add(this.pools, this.halos, this.beam, this.trafficBeams, this.spill);
     this.group.visible = false;
     scene.add(this.group);
   }
@@ -128,6 +177,7 @@ export class NightLights {
       this.level = on;
       this.pools.material.opacity = on;
       this.halos.material.opacity = on;
+      this.spill.material.opacity = 1.0 * on;
       this.beam.material.opacity = Math.min(1, on * 1.5);
       this.trafficBeams.material.opacity = 0.7 * Math.min(1, on * 1.5);
       // Lit windows and lamp lenses: faint by day, bright at night.
