@@ -612,3 +612,12 @@ test('story: the county quest runs between two real junctions the script can nam
   assert.ok(d > 150 && d < 450, `a ride of ${Math.round(d)} m`);
   assert.ok(isRoad(q.pos.x, q.pos.z) && isRoad(q.target.x, q.target.z));
 });
+
+test("Xiaomei's story runs: the clock fits the run's own street distance", async () => {
+  const { arcClockScale } = await import('../src/game/TaiwanSandboxSystem.js');
+  assert.equal(arcClockScale(0), 1);
+  assert.equal(arcClockScale(200), 1, 'a short run keeps the scripted 75 s');
+  const s = Math.round(75 * arcClockScale(324));
+  assert.ok(s >= 85 && s <= 100, `324 m gets ${s} s`);
+  assert.ok(75 * arcClockScale(900) >= 900 / 8.3 + 60, 'a long run leaves room for two red lights at 30 km/h');
+});
