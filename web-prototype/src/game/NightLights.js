@@ -1,6 +1,6 @@
 // NightLights.js - cheap after-dark street lighting: pools of light under the avenue's
 // street lamps, a halo at each lamp head, and the rider's headlight beam on the road.
-// Everything is an additive decal or billboard (five draw calls in total), not a real
+// Everything is an additive decal or billboard (six draw calls in total), not a real
 // light, so no material pays a per-pixel cost for it.
 import * as THREE from 'three';
 
@@ -145,6 +145,14 @@ export class NightLights {
     this.trafficBeams.frustumCulled = false;
     this.trafficBeams.renderOrder = 2;
 
+    // Red glow on the road behind each of those vehicles and the rider; one more instanced draw call.
+    const tail = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.tailGlows = new THREE.InstancedMesh(tail, glowMaterial(radialTexture([[0, 255], [0.35, 120], [1, 0]]), { color: 0xff2414 }), MAX_TRAFFIC_BEAMS + 1);
+    this.tailGlows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.tailGlows.count = 0;
+    this.tailGlows.frustumCulled = false;
+    this.tailGlows.renderOrder = 2;
+
     // Shop-front light on the avenue's arcade pavements: one strip per block and side.
     const strip = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
     const blocks = [];
@@ -163,7 +171,7 @@ export class NightLights {
     this.spill.frustumCulled = false;
     this.spill.renderOrder = 2;
 
-    this.group.add(this.pools, this.halos, this.beam, this.trafficBeams, this.spill);
+    this.group.add(this.pools, this.halos, this.beam, this.trafficBeams, this.tailGlows, this.spill);
     this.group.visible = false;
     scene.add(this.group);
   }
@@ -175,17 +183,18 @@ export class NightLights {
     this.group.visible = on > 0.02;
     if (this.level !== on) {
       this.level = on;
-      this.pools.material.opacity = on;
+      this.pools.material.opacity = 0.6 * on;   // two opposite lamps overlap on the road; more washes the tarmac out
       this.halos.material.opacity = on;
       this.spill.material.opacity = 1.0 * on;
       this.beam.material.opacity = Math.min(1, on * 1.5);
       this.trafficBeams.material.opacity = 0.7 * Math.min(1, on * 1.5);
+      this.tailGlows.material.opacity = 0.6 * Math.min(1, on * 1.5);
       // Lit windows and lamp lenses: faint by day, bright at night.
       const warm = this.factory?.materials?.windowWarm;
       if (warm) warm.emissiveIntensity = 0.3 + 0.9 * on;
     }
     if (!this.group.visible) return;
-    this.placeTrafficBeams(traffic, rider);
+    this.placeTrafficBeams(traffic, riding ? rider : null, rider);
     this.beam.visible = !!(riding && rider);
     if (this.beam.visible) {
       this.beam.position.set(rider.position.x, BEAM_HEIGHT, rider.position.z);
@@ -194,8 +203,16 @@ export class NightLights {
   }
 
   // Lay a beam in front of each moving vehicle near the rider (nearest first, capped).
-  placeTrafficBeams(traffic, rider) {
-    let n = 0;
+  // `ridden` is the rider when on the scooter (it gets a tail glow too), `rider` the range centre.
+  placeTrafficBeams(traffic, ridden, rider = ridden) {
+    let n = 0, t = 0;
+    const tailAt = (x, z, yaw, width, back) => {
+      _pos.set(x - Math.sin(yaw) * back, BEAM_HEIGHT + 0.02, z - Math.cos(yaw) * back);
+      _quat.setFromAxisAngle(_up, yaw);
+      _scale.set(1.6 + width * 1.4, 1, 3.2);
+      this.tailGlows.setMatrixAt(t++, _mat.compose(_pos, _quat, _scale));
+    };
+    if (ridden) tailAt(ridden.position.x, ridden.position.z, ridden.heading || 0, 0.6, 1.5);
     if (traffic && rider) {
       const px = rider.position.x, pz = rider.position.z;
       for (const [name, width, nose] of BEAM_LISTS) {
@@ -209,8 +226,13 @@ export class NightLights {
           _quat.setFromAxisAngle(_up, yaw);
           _scale.set(width, 1, 0.8);
           this.trafficBeams.setMatrixAt(n++, _mat.compose(_pos, _quat, _scale));
+          tailAt(mesh.position.x, mesh.position.z, yaw, width, nose + 1.2);
         }
       }
+    }
+    if (t || this.tailGlows.count) {
+      this.tailGlows.count = t;
+      this.tailGlows.instanceMatrix.needsUpdate = true;
     }
     if (n || this.trafficBeams.count) {
       this.trafficBeams.count = n;

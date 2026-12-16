@@ -649,6 +649,7 @@ class GameApp {
     if (!caught || c.isCrashed || this.countySystem?.currentCounty?.id === 'KAOHSIUNG') return;
     if (c.isPlateHidden) { this.traffic.triggerCombo('【極限鬼切免待轉・翹孤輪遮牌】！', 1200); return; }
     this.hookTurnsCut = (this.hookTurnsCut || 0) + 1;
+    this.sound?.playCameraShutter?.();
     if (this.hookTurnsCut === 1) { this.showOuterToast(`📸 這個路口要兩段式左轉！這次先警告，下次罰 $${HOOK_TURN_FINE}`); return; }
     this.traffic.onScreenFlash?.();
     this.traffic.onFineEvent?.('【科技執法：未依兩段式左轉】', HOOK_TURN_FINE);
