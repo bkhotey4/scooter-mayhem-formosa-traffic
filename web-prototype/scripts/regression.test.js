@@ -7518,6 +7518,17 @@ test('empty outer lots become car parks, hoarded plots or weedy land behind the 
   assert.ok(Math.abs(wall.minX - east.minX) < 0.01 && Math.abs(wall.minZ - east.minZ) < 0.01);
 });
 
+test('toasts, the call pill, trick notices and the tip card do not share a spot', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /body:has\(\.fine-toast:not\(\.hidden\)\) :is\(\.radio-banner, \.story-call\) \{ top: 190px !important; \}/, 'the pill drops below a fine toast instead of covering it');
+  const block = css.slice(css.lastIndexOf('the call pill sat mid-screen on the trick notices'));
+  assert.match(block, /@media \(orientation: landscape\) and \(max-height: 500px\)/);
+  assert.match(block, /body\.touch-enabled \.story-call \{ top: 72px !important; left: calc\(40vw \+ 16px\); transform: none;/, 'phone: pill under the shift strip, right of the destination card');
+  assert.match(block, /body\.touch-enabled:has\(\.fine-toast:not\(\.hidden\)\) \.story-call \{ opacity: 0; \}/);
+  assert.match(block, /body\.touch-enabled:has\(\.tut-tip:not\(\.hidden\)\) \.combo-container \{ left: calc\(50% - 52px\); \}/);
+  assert.match(block, /body\.touch-enabled:has\(\.achievement-toast:not\(\.hidden\)\) \.tut-tip \{ opacity: 0; \}/, 'phone: the tip steps aside while an achievement shows');
+});
+
 test('every county now has its own quest', async () => {
   const { COUNTY_SPECIALS } = await import('../src/game/StoryScript.js');
   for (const id of COUNTY_PLACE_IDS) assert.ok(COUNTY_SPECIALS[id], id);
