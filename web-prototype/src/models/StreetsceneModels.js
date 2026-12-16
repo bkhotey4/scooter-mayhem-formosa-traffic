@@ -264,7 +264,8 @@ export function junctionPhases(state, seconds) {
 
 // options: mainName / crossName (street names on the plates), halfMain / halfCross
 // (kerb distance from the centre line of the avenue / the cross street).
-export function createSignalJunction(factory, { mainName = '中正路', crossName = '民生路', halfMain = 7.5, halfCross = 5.9 } = {}) {
+// plates: false leaves the street-name plates off (junctions that share one set of faces).
+export function createSignalJunction(factory, { mainName = '中正路', crossName = '民生路', halfMain = 7.5, halfCross = 5.9, plates = true } = {}) {
   const junction = new THREE.Group();
   junction.name = 'trafficSignalPole';
   const steel = paint(0x9aa3a5, 0.5, 0.5), black = paint(0x17191a, 0.6, 0.1), build = new THREE.Group();
@@ -302,13 +303,13 @@ export function createSignalJunction(factory, { mainName = '中正路', crossNam
     box(mast, 1.56, 0.56, 0.3, black, headX, armY, -0.02);
     for (let i = -1; i <= 1; i++) box(mast, 0.46, 0.04, 0.3, black, headX + i * 0.5, armY + 0.25, -0.26);
     box(mast, 0.6, 0.56, 0.26, black, countX, armY, -0.02);
-    box(mast, 1.66, 0.46, 0.05, steel, plateX, armY - 0.52, 0);
+    if (plates) box(mast, 1.66, 0.46, 0.05, steel, plateX, armY - 0.52, 0);
     for (const x of [headX, countX]) box(mast, 0.08, 0.3, 0.08, steel, x, armY, 0.12);
     const toWorld = (x, y, z) => new THREE.Vector3(x, y, z).applyAxisAngle(UP, mast.rotation.y).add(mast.position);
     const faceRight = left.clone().negate();
     panel(toWorld(headX, armY, -0.18), faceRight, 1.5, 0.5, main ? 'mainLamps' : 'crossLamps');
     panel(toWorld(countX, armY, -0.16), faceRight, 0.5, 0.5, main ? 'mainCount' : 'crossCount');
-    panel(toWorld(plateX, armY - 0.52, -0.03), faceRight, 1.6, 0.4, main ? 'mainPlate' : 'crossPlate');
+    if (plates) panel(toWorld(plateX, armY - 0.52, -0.03), faceRight, 1.6, 0.4, main ? 'mainPlate' : 'crossPlate');
     // Pedestrian heads: one faces walkers crossing this approach's road, one
     // faces walkers coming along it over the other road.
     const acrossThis = main ? 'pedX' : 'pedZ', alongThis = main ? 'pedZ' : 'pedX';
