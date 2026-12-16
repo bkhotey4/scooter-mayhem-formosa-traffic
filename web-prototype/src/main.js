@@ -563,10 +563,12 @@ class GameApp {
     }
     solid.mark(...CIYOU_TEMPLE.forecourt);
     const lots = { parking: 0, fenced: 0, weedy: 0, blocked: 0 };
-    for (const site of lotPlots(ROADS)) {
+    // Full-size plots first, then narrow weedy ones (nothing solid) for the gaps a house was skipped in.
+    const sites = [...lotPlots(ROADS), ...lotPlots(ROADS, { seed: 1220, w: 7.6, d: 9, kinds: ['weedy'] })];
+    for (const site of sites) {
       const area = [site.minX - 0.9, site.maxX + 0.9, site.minZ - 0.9, site.maxZ + 0.9];
       if (!built.free(site.minX, site.maxX, site.minZ, site.maxZ) || !solid.free(...area)) { lots.blocked++; continue; }
-      const lot = createLotModel(this.factory, site.kind, site.seed);
+      const lot = createLotModel(this.factory, site.kind, site.seed, site.w, site.d);
       lot.position.set(site.x, 0, site.z);
       lot.rotation.y = site.yaw;
       greenery.add(lot);
