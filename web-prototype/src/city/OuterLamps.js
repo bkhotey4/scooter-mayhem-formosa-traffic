@@ -31,7 +31,6 @@ export function outerLampSpots() {
       continue;
     }
     const x = road.x1, main = x === 0;
-    if (!main && Math.abs(x) < 125) continue;
     const z0 = Math.min(road.z1, road.z2), z1 = Math.max(road.z1, road.z2);
     let n = 0;
     for (let z = z0 + SPACING / 2; z < z1; z += SPACING) {

@@ -6113,7 +6113,6 @@ test('outer lamps: kerb-side spots on the outer roads, clear of junctions and th
       assert.ok(Math.abs(x - road.x1) > road.width / 2, 'off the carriageway');
       assert.equal(Math.sign(x - road.x1), side);
       if (road.x1 === 0) assert.ok(Math.abs(z) >= 400, 'main avenue centre already has lamps');
-      else assert.ok(Math.abs(road.x1) >= 125, 'only outer avenues');
     } else {
       assert.ok(BLOCK_XS.every(c => Math.abs(x - c) >= 15), 'not in a junction');
       const road = ROADS.find(r => r.z1 === r.z2 && Math.abs(z - r.z1) < r.width / 2 + 2 && x > Math.min(r.x1, r.x2) && x < Math.max(r.x1, r.x2));
