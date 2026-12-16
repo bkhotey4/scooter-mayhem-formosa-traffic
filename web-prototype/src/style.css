@@ -4481,3 +4481,12 @@ body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px
   .store-box .store-footer { padding-top: 6px; }
   .store-box #btn-close-store { padding-top: 8px; padding-bottom: 8px; margin: 0 !important; }
 }
+
+/* Tablets (touch, taller than a phone): the speedometer sat under the brake/throttle pads and the
+   cargo monitor under the steering pads; the keyboard hint line is useless on touch.
+   Same arrangement as phones: speed between the pads, cargo above the left pads. */
+@media (min-height: 501px) and (min-width: 900px) {
+  body.touch-enabled .bottom-right { top: auto; bottom: 18px; right: auto; left: 50%; transform: translateX(-50%); width: auto; align-items: center; }
+  body.touch-enabled .bottom-left { top: auto; bottom: 150px; left: 18px; }
+  body.touch-enabled .minimal-hint { display: none !important; }
+}
