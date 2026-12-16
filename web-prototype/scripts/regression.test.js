@@ -7278,6 +7278,15 @@ test('the shop clerk faces the customer and bows only after a sale', async () =>
   assert.ok(geo.boundingBox.min.y >= 0 && geo.boundingBox.max.y < 2, 'a person-sized clerk standing on the floor');
 });
 
+test('landscape phones: the shop list and the pause menu fit the screen', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const block = css.slice(css.lastIndexOf('the shop\'s banner, title and savings'));
+  assert.match(block, /@media \(orientation: landscape\) and \(max-height: 500px\)/);
+  assert.match(block, /\.shop-box \.retro-badge \{ display: none; \}/);
+  assert.match(block, /\.shop-box \.shop-sections-container \{[^}]*max-height: none/, 'the item list takes the space the header gave up');
+  assert.match(block, /\.pause-box \.pause-col-main button \{[^}]*margin: 4px 0 0 !important/, 'five buttons fit in 342 px');
+});
+
 test('搶單 orders are against a named crew member who keeps score and has the last word', async () => {
   const { CREW_RIVALS, crewRival, crewTaunt, crewResultLine, RIVAL_TALK } = await import('../src/game/StoryScript.js');
   const { StoryDirector } = await import('../src/game/StoryDirector.js');
