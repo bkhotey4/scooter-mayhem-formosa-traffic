@@ -7634,3 +7634,29 @@ test('narrow gap plots are open weedy ground with nothing solid, and lot surface
     assert.ok(lowestTop > 0.07, `${kind} ground tops out at ${lowestTop}, under the 0.06 m block paving`);
   }
 });
+
+test('a taxi fare or an NPC errand holds the delivery clock, the rival and timed food decay', async () => {
+  const { sideJobActive } = await import('../src/game/RideFeedback.js');
+  assert.equal(sideJobActive(null), false);
+  assert.equal(sideJobActive({ activeTaxiFare: null, activeQuest: null }), false);
+  assert.equal(sideJobActive({ activeTaxiFare: { timer: 30 } }), true);
+  assert.equal(sideJobActive({ activeQuest: { id: 'x' } }), true);
+
+  const { GameMode } = await import('../src/game/GameMode.js');
+  const g = Object.create(GameMode.prototype);
+  Object.assign(g, { state: 'DELIVERING', timeRemaining: 10, chainCount: 0, rival: { elapsed: 3, eta: 99, taunted: 99 }, clockHeld: true });
+  const tick = () => { try { g.update(1, { x: 0, z: 0, distanceTo: () => 999 }, 0); } catch { /* the rest of update needs a full scene */ } };
+  tick();
+  assert.equal(g.timeRemaining, 10, 'held: no time lost');
+  assert.equal(g.rival.elapsed, 3, 'held: the rival waits too');
+  g.clockHeld = false;
+  tick();
+  assert.equal(g.timeRemaining, 9, 'released: the clock runs again');
+
+  const fs = await import('node:fs/promises');
+  const main = await fs.readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /this\.gameMode\.clockHeld = sideJobActive\(this\.taiwanSandbox\);\s*\n[^\n]*timer-held[^\n]*\n\s*this\.gameMode\.update\(/, 'the hold is set before the clock ticks');
+  assert.match(main, /if \(this\.gameMode\.clockHeld\) this\.boba\.decayScale = 0;[\s\S]{0,400}this\.boba\.decayScale = decayScale;/, 'timed decay pauses and is restored');
+  const css = await fs.readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.timer-card\.timer-held \.timer-display::before \{ content: '⏸'/, 'the existing timer shows the hold; no new HUD element');
+});

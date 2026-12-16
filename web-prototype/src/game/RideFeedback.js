@@ -65,3 +65,9 @@ export function fineKind(amount) {
 export function beaconColumnVisible(cameraPos, beaconPos, near = 9) {
   return Math.hypot(cameraPos.x - beaconPos.x, cameraPos.z - beaconPos.z) > near;
 }
+
+// A taxi fare or an NPC errand is running: both have their own countdown, and the delivery
+// order waits for them (clock, rival and timed food decay are held).
+export function sideJobActive(sandbox) {
+  return !!(sandbox && (sandbox.activeTaxiFare || sandbox.activeQuest));
+}
