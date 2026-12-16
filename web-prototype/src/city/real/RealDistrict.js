@@ -242,9 +242,9 @@ export class RealDistrictCity {
         minX: Math.min(...p.map(q => q[0])), maxX: Math.max(...p.map(q => q[0])),
         minZ: Math.min(...p.map(q => q[1])), maxZ: Math.max(...p.map(q => q[1]))
       })),
-      // Far outside the map: these two legacy stations do not exist here.
+      // Far outside the map: the tyre station does not exist here.
       airCompressor: new THREE.Vector3(1e6, 0, 1e6),
-      sobrietyCheckpoint: new THREE.Vector3(1e6, 0, 1e6),
+      sobrietyCheckpoint: (e => new THREE.Vector3(e ? e.x : 1e6, 0, e ? e.z : 1e6))(this.streetEvents.find(e => e.type === 'sobriety')),
       lanes: drivingLanes(map.ground),
       roadIndex: this.index,
       roadNameAt: (x, z) => this.index.nearest(x, z, 30, r => !!r.name)?.road.name || '',

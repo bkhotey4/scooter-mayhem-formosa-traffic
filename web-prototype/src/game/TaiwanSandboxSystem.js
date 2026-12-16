@@ -13,6 +13,7 @@ import { createDetailedRider } from '../models/VehicleModels.js';
 import { applyWalkingRiderOutfit } from './CharacterOutfits.js';
 import { pushOutOfStatic } from '../physics/SolidBodies.js';
 import { WORLD_BOUNDS } from '../city/ExplorationWorld.js';
+import { taxiClock } from './OrderTypes.js';
 
 const FOOT_RADIUS = 0.42;
 const SCOOTER_RADIUS = 0.55;
@@ -1102,8 +1103,10 @@ export class TaiwanSandboxSystem {
       destPos: dest.pos,
       baseFare: 85,
       meter: 85,
-      timer: 55
+      // By street distance where the app knows it (routeMeters is set by the app).
+      timer: taxiClock(this.routeMeters?.(dest.pos, p.pos) || 0)
     };
+    this.activeTaxiFare.total = this.activeTaxiFare.timer;
 
     // Show Taxi Meter HUD
     if (this.dom.taxiMeter) this.dom.taxiMeter.classList.remove('hidden');
@@ -1731,7 +1734,7 @@ export class TaiwanSandboxSystem {
       this.activeTaxiFare.meter += dt * 4.2; // ~$4.2/sec meter ticking
       // Halfway through the ride the passenger says something (once).
       const fare = this.activeTaxiFare;
-      if (!fare.midSaid && fare.timer < 34 && fare.passenger?.mid) {
+      if (!fare.midSaid && fare.timer < (fare.total || 55) * 0.62 && fare.passenger?.mid) {
         fare.midSaid = true;
         this.onSubtitle?.(fare.passenger.name, fare.passenger.mid, 3.5);
       }
