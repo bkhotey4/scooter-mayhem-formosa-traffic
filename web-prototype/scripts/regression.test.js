@@ -7661,6 +7661,32 @@ test('a taxi fare or an NPC errand holds the delivery clock, the rival and timed
   assert.match(css, /\.timer-card\.timer-held \.timer-display::before \{ content: '⏸'/, 'the existing timer shows the hold; no new HUD element');
 });
 
+test('outer junctions get scenery signals that share a handful of lamp-face meshes', async () => {
+  const { outerJunctions, signalPhase, OuterSignals, SIGNAL_CYCLE } = await import('../src/city/OuterSignals.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const junctions = outerJunctions(ROADS);
+  assert.ok(junctions.length > 60, `${junctions.length} junctions`);
+  assert.ok(junctions.every(j => Math.abs(j.x) >= 65), 'the avenue keeps its own enforced signals');
+  assert.equal(new Set(junctions.map(j => `${j.x},${j.z}`)).size, junctions.length, 'no junction twice');
+  // The cycle matches the avenue's: green 22 s, yellow 3.5 s, red 35 s.
+  assert.deepEqual(signalPhase(0), { state: 'GREEN', left: 22 });
+  assert.equal(signalPhase(23).state, 'YELLOW');
+  assert.equal(signalPhase(30).state, 'RED');
+  const total = SIGNAL_CYCLE.reduce((sum, [, len]) => sum + len, 0);
+  assert.equal(signalPhase(total + 1).state, 'GREEN');
+  const signals = new OuterSignals(new ModelFactory(), ROADS, j => !(j.x === 210 && j.z === 115));
+  assert.equal(signals.count, junctions.length - 1, 'a vetoed junction gets no signal');
+  assert.equal(signals.groups.length, signals.count);
+  assert.ok(signals.faces.length >= 2 && signals.faces.length <= 6, `${signals.faces.length} face meshes`);
+  assert.ok(signals.faces.every(m => m.userData.noBatch), 'lamp faces stay live');
+  assert.ok(signals.groups.every(g => g.children.length === 1 && !g.children[0].userData.noBatch && g.children[0].castShadow && g.children[0].receiveShadow), 'steel joins the street batches');
+  // Shared faces carry no street-name plates: 4 masts x (lamps + countdown + 2 pedestrian heads x 2 panels) quads each.
+  const quads = signals.faces.reduce((sum, m) => sum + m.geometry.index.count / 6, 0);
+  assert.equal(quads, signals.count * 4 * 6);
+  signals.update(30);
+});
+
 test('county quests add up: pause line count, Ming at halfway and at all eight, an achievement', async () => {
   const { COUNTY_SPECIALS, localsReaction, LOCALS_ALL_REWARD, MING_REACTIONS } = await import('../src/game/StoryScript.js');
   const { StoryDirector } = await import('../src/game/StoryDirector.js');

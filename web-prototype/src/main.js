@@ -22,6 +22,7 @@ import { createPotRowModel } from './models/SidewalkModels.js';
 import { parkedRows, streetTrees, pavementPots, pavementPeople } from './city/OuterParking.js';
 import { createBystandersModel } from './models/FestivalModels.js';
 import { lotPlots, createLotModel, lotColliders } from './city/LotLife.js';
+import { OuterSignals } from './city/OuterSignals.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -580,6 +581,12 @@ class GameApp {
       this.cityData.colliders.push(...lotColliders(site, lot.userData.solids));
       lots[site.kind]++;
     }
+    // Signals at the outer junctions (scenery only), skipping junctions a landmark stands on.
+    this.outerSignals = new OuterSignals(this.factory, ROADS, j => !this.cityData.colliders.some(c =>
+      c.type === 'wall' && c.maxX > j.x - j.halfMain && c.minX < j.x + j.halfMain && c.maxZ > j.z - j.halfCross && c.minZ < j.z + j.halfCross));
+    for (const group of this.outerSignals.groups) { this.scene.add(group); roots.push(group); }
+    for (const mesh of this.outerSignals.faces) this.scene.add(mesh);
+    this.outerDistrictStats.outerSignals = this.outerSignals.count;
     this.scene.add(greenery);
     roots.push(greenery);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
@@ -3600,6 +3607,7 @@ class GameApp {
 
       // 4. Traffic System & AI (with Two-Stage Hook Turn Waiting Boxes)
       this.traffic.update(dt, this.controller, this.countySystem?.currentCounty?.id, this.cityData.hookTurnBoxes);
+      this.outerSignals?.update(dt);
 
       // Ambient cars and pedestrians on the outer roads.
       this.outerTraffic?.update(dt, isOnFoot
