@@ -38,7 +38,7 @@ import { STATION, StationGate, buildStation, stationName, stationCollider, stati
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
-import { ShopVisit, counterMenu } from './game/ShopVisit.js';
+import { ShopVisit, counterMenu, clerkPose, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
 import { footInput } from './game/TaiwanSandboxSystem.js';
 import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
@@ -757,6 +757,9 @@ class GameApp {
     if (!this.shopVisit.start(store)) return false;
     this.shopRoom ||= buildShopInterior(this.scene);
     this.shopRoom.visible = true;
+    this.shopBow = 0;
+    this.shopClerkYaw = 0;
+    this.flashShopDoor();
     this.controller.keys = {};
     this.sound?.playConvenienceDoorbell?.();
     this.sound?.startShopRoom?.();
@@ -786,6 +789,7 @@ class GameApp {
     if (!this.shopVisit?.active) return;
     this.shopVisit.stop();
     if (this.shopRoom) this.shopRoom.visible = false;
+    this.flashShopDoor();
     const rider = this.taiwanSandbox?.footRider;
     if (rider && this.shopRiderWasVisible !== undefined) rider.visible = this.shopRiderWasVisible;
     this.controller.keys = {};
@@ -794,6 +798,19 @@ class GameApp {
     this.sound?.playConvenienceDoorbell?.();
     this.cameraHeading = this.controller.heading;
     this.updateCamera(1);
+  }
+
+  // A quick dip to dark as the door opens, so going in and out is not a hard cut.
+  flashShopDoor() {
+    if (typeof document === 'undefined' || !document.body?.append) return;
+    if (!this.shopFadeEl) {
+      this.shopFadeEl = document.createElement('div');
+      this.shopFadeEl.id = 'shop-fade';
+      document.body.append(this.shopFadeEl);
+    }
+    this.shopFadeEl.classList.remove('run');
+    void this.shopFadeEl.offsetWidth;
+    this.shopFadeEl.classList.add('run');
   }
 
   renderShopPanel() {
@@ -823,6 +840,7 @@ class GameApp {
     const before = this.gameMode?.totalEarnings || 0;
     this.taiwanSandbox?.buyStoreItem(item.type, item.price, item.id, visit.store);
     const paid = (this.gameMode?.totalEarnings || 0) < before || item.price === 0;
+    if (paid) this.shopBow = CLERK_BOW_SECONDS;
     this.shopNote = paid ? `✅ 買了 ${item.label}：${item.note}` : `⚠️ 現金不足，${item.label} 要 $${item.price}`;
     this.saveCareer?.();
     this.renderShopPanel();
@@ -836,6 +854,13 @@ class GameApp {
     const pose = visit.pose();
     this.camera.position.set(SHOP_ORIGIN.x + pose.position[0], SHOP_ORIGIN.y + pose.position[1], SHOP_ORIGIN.z + pose.position[2]);
     this.camera.lookAt(SHOP_ORIGIN.x + pose.target[0], SHOP_ORIGIN.y + pose.target[1], SHOP_ORIGIN.z + pose.target[2]);
+    const clerk = this.shopRoom?.userData.clerk;
+    if (clerk) {
+      this.shopBow = Math.max(0, (this.shopBow || 0) - dt);
+      const pose = clerkPose(visit, this.shopBow);
+      this.shopClerkYaw += (pose.yaw - this.shopClerkYaw) * Math.min(1, dt * 5);
+      clerk.rotation.set(pose.bow, this.shopClerkYaw, 0, 'YXZ');
+    }
     if (visit.zone !== this.shopZoneShown) {
       if (visit.zone !== 'counter' && this.shopZoneShown === 'counter') this.shopNote = '';
       this.renderShopPanel();
