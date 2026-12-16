@@ -5,7 +5,7 @@ import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
   drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
   groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES,
-  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase
+  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, redStopAhead
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
@@ -521,4 +521,23 @@ test('story: chapter 5 sends the rider to the district lap, in the district\'s w
   assert.match(real, /起點在忠孝東路四段/);
   assert.doesNotMatch(real, /外環有一圈/);
   assert.match(JSON.stringify(STORY_CALLS.ch5_ring(taipei)), /外環有一圈計時賽/);
+});
+
+test('red light cue: only the stop line of the approach the rider is in', () => {
+  // Approach heading +z along x = 0, two-way, 12 m wide: the rider's half is x < 0 (right of travel is -x).
+  const stop = { x: 0, z: 100, dx: 0, dz: 1, half: 6, oneway: false, state: 'RED', left: 20 };
+  const at = (x, z) => ({ x, z });
+  const hit = redStopAhead([stop], at(-3, 60), 0);
+  assert.ok(hit && Math.abs(hit.dist - 40) < 1e-9 && hit.seconds === 20);
+  assert.equal(redStopAhead([stop], at(-3, 60), 0, 30), null, 'beyond the range');
+  assert.equal(redStopAhead([stop], at(-3, 104), 0), null, 'already past the line');
+  assert.equal(redStopAhead([stop], at(-3, 60), Math.PI), null, 'riding away from it');
+  assert.equal(redStopAhead([stop], at(-3, 60), Math.PI / 2), null, 'riding across it');
+  assert.equal(redStopAhead([stop], at(3, 60), 0), null, 'the oncoming half belongs to the other approach');
+  assert.equal(redStopAhead([stop], at(-30, 60), 0), null, 'a parallel street');
+  assert.ok(redStopAhead([{ ...stop, oneway: true }], at(3, 60), 0), 'a one-way street is all one approach');
+  assert.equal(redStopAhead([{ ...stop, state: 'GREEN' }], at(-3, 60), 0), null);
+  assert.equal(redStopAhead([{ ...stop, left: 3 }], at(-3, 60), 0), null, 'about to turn green: no cue');
+  const near = redStopAhead([stop, { ...stop, z: 80, left: 9 }], at(-3, 60), 0);
+  assert.equal(near.seconds, 9, 'the nearer of two');
 });
