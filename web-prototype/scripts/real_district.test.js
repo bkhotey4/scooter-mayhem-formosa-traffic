@@ -5,7 +5,7 @@ import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
   drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
   groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES,
-  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase
+  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, redStopAhead
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
@@ -521,4 +521,55 @@ test('story: chapter 5 sends the rider to the district lap, in the district\'s w
   assert.match(real, /起點在忠孝東路四段/);
   assert.doesNotMatch(real, /外環有一圈/);
   assert.match(JSON.stringify(STORY_CALLS.ch5_ring(taipei)), /外環有一圈計時賽/);
+});
+
+test('red light cue: only the stop line of the approach the rider is in', () => {
+  // Approach heading +z along x = 0, two-way, 12 m wide: the rider's half is x < 0 (right of travel is -x).
+  const stop = { x: 0, z: 100, dx: 0, dz: 1, half: 6, oneway: false, state: 'RED', left: 20 };
+  const at = (x, z) => ({ x, z });
+  const hit = redStopAhead([stop], at(-3, 60), 0);
+  assert.ok(hit && Math.abs(hit.dist - 40) < 1e-9 && hit.seconds === 20);
+  assert.equal(redStopAhead([stop], at(-3, 60), 0, 30), null, 'beyond the range');
+  assert.equal(redStopAhead([stop], at(-3, 104), 0), null, 'already past the line');
+  assert.equal(redStopAhead([stop], at(-3, 60), Math.PI), null, 'riding away from it');
+  assert.equal(redStopAhead([stop], at(-3, 60), Math.PI / 2), null, 'riding across it');
+  assert.equal(redStopAhead([stop], at(3, 60), 0), null, 'the oncoming half belongs to the other approach');
+  assert.equal(redStopAhead([stop], at(-30, 60), 0), null, 'a parallel street');
+  assert.ok(redStopAhead([{ ...stop, oneway: true }], at(3, 60), 0), 'a one-way street is all one approach');
+  assert.equal(redStopAhead([{ ...stop, state: 'GREEN' }], at(-3, 60), 0), null);
+  assert.equal(redStopAhead([{ ...stop, left: 3 }], at(-3, 60), 0), null, 'about to turn green: no cue');
+  const near = redStopAhead([stop, { ...stop, z: 80, left: 9 }], at(-3, 60), 0);
+  assert.equal(near.seconds, 9, 'the nearer of two');
+});
+
+test('two-stage left turn: cutting left across a box junction is caught, the lawful ways are not', async () => {
+  const { stepHookTurnWatch, hookTurnBoxesNear } = await import('../src/city/real/RealMapData.js');
+  // Riding +z (heading 0) over a stop line at z = 0; left of travel is +x.
+  const stops = [{ x: 0, z: 0, dx: 0, dz: 1, half: 6, oneway: false }];
+  const box = (heading = Math.PI / 2) => ({ x: -4, z: 20, heading, radius: 2.2, completed: false });
+  const ride = (points, boxes, kmh = 35) => {
+    const watch = {}; let last = null, caught = 0;
+    for (const [x, z, heading, done] of points) {
+      if (done) boxes[0].completed = true;
+      if (stepHookTurnWatch(watch, { stops, boxes, last, pos: { x: -3 + x, z }, heading, kmh, dt: 0.1 })) caught++;
+      last = { x: -3 + x, z };
+    }
+    return caught;
+  };
+  const approach = [[0, -4, 0], [0, -1, 0], [0, 2, 0], [0, 6, 0]];
+  const cut = [...approach, [1, 10, 0.5], [4, 13, 1.1], [8, 14, 1.5], [12, 14, 1.57]];
+  assert.equal(ride(cut, [box()]), 1, 'a left turn in one go is caught once');
+  assert.equal(ride(cut, []), 0, 'no waiting box at the junction, no rule');
+  assert.equal(ride(cut, [box(0)]), 0, 'only a box for the street ridden on: the side street is narrow, the left turn is free');
+  assert.equal(ride(cut, [box()], 12), 0, 'creeping round is let off');
+  const straight = [...approach, [0.8, 10, 0.3], [1.2, 16, 0], [1.2, 24, 0], [1.2, 40, 0]];
+  assert.equal(ride(straight, [box()]), 0, 'a lane change on the way straight through is not a turn');
+  const right = [...approach, [-2, 9, -0.8], [-6, 11, -1.5], [-12, 11, -1.57]];
+  assert.equal(ride(right, [box()]), 0, 'right turns are free');
+  const twoStage = [...approach, [0, 12, 0], [-1, 19, 0.6], [-1, 20, 1.3, true], [3, 20, 1.57], [10, 20, 1.57]];
+  assert.equal(ride(twoStage, [box()]), 0, 'waiting in the box first makes the left turn lawful');
+  assert.equal(hookTurnBoxesNear([box()], 0, 10).length, 1);
+  assert.equal(hookTurnBoxesNear([box()], 0, 80).length, 0);
+  assert.equal(hookTurnBoxesNear([box()], 0, 10, 34, Math.PI / 2 + 0.2).length, 1);
+  assert.equal(hookTurnBoxesNear([box()], 0, 10, 34, 0).length, 0);
 });

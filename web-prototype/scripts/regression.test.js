@@ -7286,3 +7286,95 @@ test('landscape phones: the shop list and the pause menu fit the screen', async 
   assert.match(block, /\.shop-box \.shop-sections-container \{[^}]*max-height: none/, 'the item list takes the space the header gave up');
   assert.match(block, /\.pause-box \.pause-col-main button \{[^}]*margin: 4px 0 0 !important/, 'five buttons fit in 342 px');
 });
+
+test('搶單 orders are against a named crew member who keeps score and has the last word', async () => {
+  const { CREW_RIVALS, crewRival, crewTaunt, crewResultLine, RIVAL_TALK } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  assert.ok(CREW_RIVALS.length >= 4);
+  assert.equal(new Set(CREW_RIVALS.map(m => m.id)).size, CREW_RIVALS.length);
+  for (const m of CREW_RIVALS) {
+    assert.match(m.name, /^阿強車隊・/);
+    for (const stage of ['rival', 'beaten', 'allied']) for (const when of ['early', 'late']) {
+      assert.ok(m[stage][when].length >= 1, `${m.id} ${stage} ${when}`);
+      for (const line of m[stage][when]) assert.ok(line.length <= 30, line);
+    }
+    assert.ok(m.won.length >= 2 && m.lost.length >= 2);
+    assert.doesNotMatch(JSON.stringify(m), /西門町|台北|undefined/);
+  }
+  assert.equal(crewRival(() => 0).id, CREW_RIVALS[0].id);
+  const hei = CREW_RIVALS[0];
+  assert.ok(hei.allied.early.includes(crewTaunt(hei, 'allied', 'early', () => 0.1)), 'their own line');
+  assert.ok(RIVAL_TALK.allied.early.includes(crewTaunt(hei, 'allied', 'early', () => 0.9)), 'or the crew\'s');
+  assert.ok(RIVAL_TALK.rival.late.includes(crewTaunt(null, 'nope', 'late', () => 0.1)));
+  assert.equal(crewResultLine(null, true), null);
+  assert.ok(hei.won.includes(crewResultLine(hei, true, { won: 1, lost: 0 }).text));
+  assert.match(crewResultLine(hei, true, { won: 5, lost: 1 }).text, /第 5 次輸你了.*小黑/);
+  assert.match(crewResultLine(hei, false, { won: 2, lost: 3 }).text, /3 比 2/);
+  assert.equal(crewResultLine(hei, false, { won: 0, lost: 1 }).who, hei.name);
+
+  // In the game: the order names its rival, taunts come from them, the score is kept.
+  const gm = new GameMode(new THREE.Scene(), controller(), new BobaPhysics(), null);
+  gm.rng = () => 0;
+  gm.rival = { elapsed: 0, eta: null, taunted: 0, who: CREW_RIVALS[1] };
+  gm.settleRival(true); gm.settleRival(true); gm.settleRival(false);
+  assert.deepEqual(gm.rivalTally.fei, { won: 2, lost: 1 });
+  assert.equal(gm.lastRival.playerWon, false);
+  assert.deepEqual(gm.lastRival.tally, { won: 2, lost: 1 });
+
+  // The story lets Ming speak first, then the member; the score survives a reload.
+  const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; }, removeItem() { this.v = null; } };
+  const said = [];
+  const fake = { ordersCompleted: 2, state: 'DELIVERING', rivalTally: gm.rivalTally, lastRival: gm.lastRival, lastFail: null, lastOrder: null };
+  const story = new StoryDirector({ sandbox: { quests: [] }, gameMode: fake, tutorial: { say: (who, text) => said.push([who, text]), subtitleTimer: 0 }, storage: store });
+  assert.deepEqual(story.snapshot().rivals, { fei: { won: 2, lost: 1 } });
+  store.setItem('k', JSON.stringify(story.snapshot()));
+  const fresh = { ordersCompleted: 0, state: 'IDLE' };
+  const again = new StoryDirector({ sandbox: { quests: [] }, gameMode: fresh, storage: store });
+  assert.deepEqual(fresh.rivalTally, { fei: { won: 2, lost: 1 } });
+  again.restart();
+  assert.deepEqual(fresh.rivalTally, {});
+});
+
+test('the station clerk, the viewing deck and train arrivals speak for where the story stands', async () => {
+  const { deckThought, DECK_THOUGHTS, DECK_SPEAKER, stationGreeting, arrivalLine, ARRIVAL_LINES } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const all = { raceDone: true, convoyDone: true, leopardDone: true, shopOpen: true, rain: true, night: true };
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(id);
+    const text = JSON.stringify([DECK_THOUGHTS(p, '塔'), stationGreeting(p, all), stationGreeting(p, {}), ARRIVAL_LINES(p)]);
+    assert.doesNotMatch(text, /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+    for (const line of Object.values(DECK_THOUGHTS(p, '港都貨櫃塔')).flat()) assert.ok(line.length <= 34, line);
+  }
+  const p = storyPlaces('TAINAN'), t = DECK_THOUGHTS(p, '紅磚望樓');
+  assert.equal(deckThought(p, '紅磚望樓', {}, () => 0).who, DECK_SPEAKER);
+  assert.ok(t.base.includes(deckThought(p, '紅磚望樓', {}, () => 0.1).text), 'nothing special: a plain thought');
+  assert.ok(t.base.includes(deckThought(p, '紅磚望樓', all, () => 0.9).text));
+  assert.ok([...t.shopOpen, ...t.rain].includes(deckThought(p, '紅磚望樓', all, () => 0.1).text), 'the newest news or the sky');
+  assert.ok(t.night.includes(deckThought(p, '紅磚望樓', { night: true }, () => 0.1).text));
+  assert.match(stationGreeting(p, {}), /要去哪裡/);
+  assert.match(stationGreeting(p, { raceDone: true }), /贏阿強/);
+  assert.match(stationGreeting(p, all), /代表/);
+
+  // Arrivals: the newest friend first, each once per county, nothing before the race.
+  assert.equal(arrivalLine(p, {}), null);
+  const said = new Set();
+  const first = arrivalLine(p, all, said);
+  assert.match(first.who, /小美/);
+  said.add(first.key);
+  assert.match(arrivalLine(p, all, said).who, /小黑/);
+  assert.equal(arrivalLine(storyPlaces('HUALIEN'), all, said).key, 'arrive_shopOpen_HUALIEN');
+
+  const sandbox = { quests: [{ id: 'strong_race', completed: true }] };
+  const story = new StoryDirector({ sandbox, gameMode: { ordersCompleted: 0, state: 'IDLE' }, storage: null });
+  story.places = p;
+  story.weather = () => ({ night: true });
+  assert.equal(story.flags().night, true);
+  assert.match(story.stationGreeting(), /贏阿強/);
+  story.onArrival(); story.onArrival();
+  assert.equal(story.pending.length, 1, 'once per county');
+  assert.match(story.pending[0].who, /阿強/);
+  assert.ok(story.snapshot().said.includes('arrive_raceDone_TAINAN'), 'remembered in the save');
+  const page = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(page.includes('station-greeting') && page.includes('deckThoughtDue') && page.includes('onArrival'));
+});

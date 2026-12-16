@@ -495,6 +495,51 @@ export function hookTurnBoxSpots(stops, { isRoad, bounds = null, minHalf = 4.5, 
   return out;
 }
 
+// The waiting boxes of the junction around (x, z) that a rider leaves heading
+// `leave` (radians; any when omitted): a left turn onto that street is to be
+// made in two stages. A junction whose side street is too narrow for a box
+// has none, and the left turn into it is free.
+export function hookTurnBoxesNear(boxes, x, z, range = 34, leave = null) {
+  return boxes.filter(b => Math.hypot(b.x - x, b.z - z) < range
+    && (leave === null || Math.abs(Math.atan2(Math.sin(b.heading - leave), Math.cos(b.heading - leave))) < 0.6));
+}
+
+// Camera enforcement of the two-stage left turn. `watch` ({}) is kept by the
+// caller and stepped every frame with the rider's last and current position.
+// A rider who rides over a stop line into a junction that has waiting boxes
+// and swings left across it at speed, without having stopped in one of them,
+// is caught: returns the entry ({ x, z, heading }) once, else null.
+export const HOOK_TURN_SWING = 0.95; // rad: a turn, not a lane change
+export const HOOK_TURN_MIN_KMH = 20;
+export function stepHookTurnWatch(watch, { stops, boxes, last, pos, heading, kmh, dt }) {
+  watch.cooldown = Math.max(0, (watch.cooldown || 0) - dt);
+  if (!watch.entry && watch.cooldown <= 0 && last && kmh >= 8) {
+    for (const stop of stops) {
+      if (Math.abs(stop.x - pos.x) + Math.abs(stop.z - pos.z) > 40) continue;
+      if (!crossedStopLine(stop, last.x, last.z, pos.x, pos.z)) continue;
+      const heading = Math.atan2(stop.dx, stop.dz); // a left turn raises the heading by a quarter turn
+      const near = hookTurnBoxesNear(boxes, stop.x + stop.dx * (6 + stop.half), stop.z + stop.dz * (6 + stop.half), 34, heading + Math.PI / 2);
+      if (near.length) watch.entry = { x: stop.x, z: stop.z, dx: stop.dx, dz: stop.dz, heading, boxes: near, age: 0 };
+      break;
+    }
+    return null;
+  }
+  const e = watch.entry;
+  if (!e) return null;
+  e.age += dt;
+  const rx = pos.x - e.x, rz = pos.z - e.z;
+  // Left the junction, took too long, or waited in a box as the law asks.
+  if (e.age > 9 || Math.hypot(rx, rz) > 48 || e.boxes.some(b => b.completed)) { watch.entry = null; return null; }
+  const swing = Math.atan2(Math.sin(heading - e.heading), Math.cos(heading - e.heading)); // + = left
+  const left = rx * e.dz - rz * e.dx; // metres to the left of the line ridden in on
+  if (swing > HOOK_TURN_SWING && left > 2.5 && kmh >= HOOK_TURN_MIN_KMH) {
+    watch.entry = null;
+    watch.cooldown = 8;
+    return { x: e.x, z: e.z, heading: e.heading };
+  }
+  return null;
+}
+
 // A lap of the district for the ring challenge: a start on a wide street near
 // `start`, then one checkpoint towards each corner of the map (clockwise on
 // screen: x east, z south), and the start again. Every checkpoint sits on the
@@ -589,4 +634,23 @@ export function walkPhase(crossing, speed = 1.3, margin = 2.5) {
   const need = crossing.width / speed + margin;
   const red = crossing.stops.every(s => s.state === 'RED');
   return { walk: red, canStart: red && crossing.stops.every(s => s.left > need), left: red ? Math.min(...crossing.stops.map(s => s.left)) : 0 };
+}
+
+// The red light the rider is riding up to: the nearest stop line ahead in
+// their own approach that is red for more than `minLeft` more seconds.
+// stops carry state/left (RealDistrict.updateSignals). Returns { dist, seconds, stop } or null.
+export function redStopAhead(stops, pos, heading, range = 60, minLeft = 5) {
+  const fx = Math.sin(heading), fz = Math.cos(heading);
+  let best = null;
+  for (const stop of stops) {
+    if (stop.state !== 'RED' || !(stop.left > minLeft)) continue;
+    if (fx * stop.dx + fz * stop.dz < 0.7) continue; // not travelling this approach's way
+    const rx = stop.x - pos.x, rz = stop.z - pos.z;
+    const dist = rx * stop.dx + rz * stop.dz;
+    if (dist <= 0 || dist >= range || (best && dist >= best.dist)) continue;
+    const side = -rx * -stop.dz + -rz * stop.dx; // rider's offset right of the centre line
+    if (side <= (stop.oneway ? -stop.half : -0.6) || side >= stop.half + 0.5) continue;
+    best = { dist, seconds: Math.ceil(stop.left), stop };
+  }
+  return best;
 }

@@ -50,10 +50,11 @@ import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './gam
 import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic, advanceRail } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
-import { signalPhase, crossedStopLine, eventSegment, movingActorSegments } from './city/real/RealMapData.js';
+import { signalPhase, crossedStopLine, eventSegment, movingActorSegments, redStopAhead, stepHookTurnWatch, hookTurnBoxesNear } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
+const HOOK_TURN_FINE = 300;
 import { RIVAL_SPEAKER, shiftRemark, startBlurb } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns, ROADS, CIYOU_TEMPLE } from './city/ExplorationWorld.js';
@@ -582,6 +583,7 @@ class GameApp {
     const p = this.controller.position, last = this.signalLastPos;
     this.signalLastPos = { x: p.x, z: p.z };
     this.redLightCooldown = Math.max(0, (this.redLightCooldown || 0) - dt);
+    if (!onFoot && this.gameMode.state === 'DELIVERING') this.checkHookTurn(dt, last);
     if (onFoot || !last || this.redLightCooldown > 0 || this.gameMode.state !== 'DELIVERING' || Math.abs(this.controller.getSpeedKmH()) < 8) return;
     for (const stop of this.cityData.signalStops) {
       if (Math.abs(stop.x - p.x) + Math.abs(stop.z - p.z) > 40) continue;
@@ -595,6 +597,34 @@ class GameApp {
       else { this.traffic.onFineEvent?.('【科技執法：闖紅燈】', RED_LIGHT_FINE); this.traffic.addWantedHeat(1); }
       break;
     }
+  }
+
+  // Real districts: the camera at a junction with waiting boxes catches a left
+  // turn made in one go (see stepHookTurnWatch). The first one each shift is a
+  // warning; Kaohsiung lets riders turn left directly.
+  checkHookTurn(dt, last) {
+    const c = this.controller;
+    const caught = stepHookTurnWatch(this.hookTurnWatch ||= {}, {
+      stops: this.cityData.signalStops || [], boxes: this.cityData.hookTurnBoxes || [],
+      last, pos: c.position, heading: c.heading, kmh: Math.abs(c.getSpeedKmH()), dt
+    });
+    if (!caught || c.isCrashed || this.countySystem?.currentCounty?.id === 'KAOHSIUNG') return;
+    if (c.isPlateHidden) { this.traffic.triggerCombo('【極限鬼切免待轉・翹孤輪遮牌】！', 1200); return; }
+    this.hookTurnsCut = (this.hookTurnsCut || 0) + 1;
+    if (this.hookTurnsCut === 1) { this.showOuterToast(`📸 這個路口要兩段式左轉！這次先警告，下次罰 $${HOOK_TURN_FINE}`); return; }
+    this.traffic.onScreenFlash?.();
+    this.traffic.onFineEvent?.('【科技執法：未依兩段式左轉】', HOOK_TURN_FINE);
+    this.traffic.addWantedHeat(1);
+  }
+
+  // Where the route's next turn is a left at a junction with waiting boxes:
+  // metres to it, else null.
+  hookTurnAhead(range = 70) {
+    const guide = this.routeGuide, turn = guide?.turn;
+    if (!this.cityData.real || !guide?.path || turn?.side !== 'left' || turn.dist > range) return null;
+    if (this.countySystem?.currentCounty?.id === 'KAOHSIUNG') return null;
+    const at = pointAt(guide.path, guide.s + turn.dist), after = pointAt(guide.path, guide.s + turn.dist + 12);
+    return hookTurnBoxesNear(this.cityData.hookTurnBoxes || [], at.x, at.z, 30, after.angle).length ? turn.dist : null;
   }
 
   // Police on real streets: riding against a one-way street draws their
@@ -723,6 +753,7 @@ class GameApp {
       document.body.append(this.deckCaptionEl);
     }
     if (this.deckCaptionEl) this.deckCaptionEl.textContent = `${deckCaption(this.deck.countyId)}　←→ 轉頭 · 按 Esc 或點這裡下樓`;
+    this.deckThoughtDue = true;
   }
 
   closeDeck() {
@@ -741,6 +772,12 @@ class GameApp {
     const k = this.controller.keys || {};
     const steer = (k.a || k.arrowleft ? 1 : 0) - (k.d || k.arrowright ? 1 : 0);
     this.deck.update(dt, steer);
+    // Once the lift is up, one thought about the view (subtitle).
+    if (this.deckThoughtDue && this.deck.t > DECK_RISE_SECONDS + 1) {
+      this.deckThoughtDue = false;
+      const line = this.story?.deckThought?.(COUNTY_TOWERS[this.deck.countyId]?.name || '觀景台');
+      if (line) this.tutorial?.say(line.who, line.text, 5);
+    }
     const pose = this.deck.pose();
     this.camera.position.set(...pose.position);
     this.camera.lookAt(...pose.target);
@@ -879,6 +916,7 @@ class GameApp {
     modal.innerHTML = `<div class="modal-box station-box">
       <div class="retro-badge">TICKETS</div>
       <h2 id="station-title">🚉 要搭去哪裡？</h2>
+      <p class="station-greeting"></p>
       <p>機車跟你一起上車。訂單、收入和集章都會保留。</p>
       <div class="station-grid"></div>
       <button class="return-menu-button" data-close="1">先不搭 · Esc</button>
@@ -920,6 +958,8 @@ class GameApp {
       b.disabled = current;
       b.textContent = current ? `${COUNTIES[b.dataset.county].name}（目前所在）` : COUNTIES[b.dataset.county].name;
     });
+    const greet = this.stationModal.querySelector('.station-greeting');
+    if (greet) greet.textContent = this.story?.stationGreeting?.() || '';
     this.stationOpen = true;
     this.controller.keys = {};
     this.controller.speed = 0;
@@ -963,6 +1003,7 @@ class GameApp {
       this.controller.keys = {};
       const cid = ride.to;
       this.showOuterToast(`🚉 抵達${countyPlaces(cid).city}車站 · 歡迎來到${COUNTIES[cid].name}`);
+      this.story?.onArrival?.();
     }
   }
 
@@ -1227,7 +1268,7 @@ class GameApp {
       this.showComboPopup(`📍 第 ${n} 站送達！前往第 ${n + 1} / ${total} 站`, 0);
       this.sound?.speak(`第 ${n} 站送達，下一站！`);
     };
-    this.gameMode.onRivalTaunt = (text) => this.tutorial?.say(RIVAL_SPEAKER, `「${text}」`, 3);
+    this.gameMode.onRivalTaunt = (text, who) => this.tutorial?.say(who || RIVAL_SPEAKER, `「${text}」`, 3);
     this.orderTypeEl = document.createElement('div');
     this.orderTypeEl.className = 'order-type-line hidden';
     this.orderTypeEl.innerHTML = '<span></span><div class="race-bars hidden"><div class="race-row"><span>你</span><div class="race-track"><div class="race-you"></div></div></div><div class="race-row"><span>對手</span><div class="race-track"><div class="race-rival"></div></div></div></div>';
@@ -2171,6 +2212,7 @@ class GameApp {
 
   // Where every shift begins: at the tea shop, facing +Z up the main avenue.
   shopStart() {
+    this.hookTurnsCut = 0;
     this.redLightsRun = 0; // a new shift starts with one red-light warning again
     this.signalLastPos = null;
     return { x: this.cityData.bobaShop.x, z: this.cityData.bobaShop.z, heading: this.cityData.startHeading || 0 };
@@ -2337,6 +2379,9 @@ class GameApp {
       const mine = Math.max(0, Math.min(1, 1 - dist / this.raceStartDist));
       race.querySelector('.race-you').style.width = `${mine * 100}%`;
       race.querySelector('.race-rival').style.width = `${gm.rivalProgress * 100}%`;
+      // The race bar names who it is against (same label, no new element).
+      const label = race.querySelectorAll('.race-row > span')[1], name = gm.rival?.who?.name.split('・').pop() || '對手';
+      if (label && label.textContent !== name) label.textContent = name;
     }
   }
 
@@ -3527,7 +3572,7 @@ class GameApp {
         this.gameMode.update(dt, missionPos, isOnFoot ? 0 : this.controller.speed);
         // Waiting at a red light does not eat the delivery clock, so obeying it is never the losing move.
         if (!isOnFoot && this.gameMode.state === 'DELIVERING' && this.controller.getSpeedKmH() <= 8
-          && this.traffic.redLightAhead(this.controller, RED_WAIT_RANGE)) {
+          && this.redLightAhead(RED_WAIT_RANGE)) {
           this.gameMode.timeRemaining += dt;
           if (this.gameMode.rival) this.gameMode.rival.elapsed = Math.max(0, this.gameMode.rival.elapsed - dt);
         }
@@ -3786,6 +3831,13 @@ class GameApp {
 
   // One street planner for the delivery route and the police. Built on first
   // use so every static collider is already in place.
+  // The red light the rider is approaching: the avenue's signals, or on a real
+  // district the stop line of the approach they are in. { dist, seconds } or null.
+  redLightAhead(range = 60) {
+    if (this.cityData.real) return redStopAhead(this.cityData.signalStops || [], this.controller.position, this.controller.heading, range);
+    return this.traffic.redLightAhead(this.controller, range);
+  }
+
   streetPlanner() {
     this.routePlanner ||= new RoutePlanner({
       bounds: this.cityData.bounds, colliders: this.cityData.colliders, roads: this.cityData.roads,
@@ -3810,11 +3862,13 @@ class GameApp {
     const pos = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
     const heading = onFoot ? (this.taiwanSandbox.footHeading ?? this.controller.heading) : this.controller.heading;
     // A red light ahead takes over the line while it matters (nothing extra on screen).
-    const red = onFoot ? null : this.traffic.redLightAhead(this.controller);
+    const red = onFoot ? null : this.redLightAhead();
     if (red && (this.controller.getSpeedKmH() > 8 || red.dist > RED_WAIT_RANGE)) return `🔴 前方 ${Math.max(5, Math.round(red.dist / 5) * 5)}m 紅燈 · 停等線前停車`;
     if (red) return `🔴 紅燈 ${red.seconds} 秒 · 停等不扣時間`;
     // Real districts: people on a signalled crossing ahead (RealTraffic.crosserAhead).
     if (!onFoot && this.controller.getSpeedKmH() > 18 && this.outerTraffic?.crosserAhead?.(this.controller) != null) return '🚸 前方有行人過馬路 · 減速禮讓';
+    const hook = onFoot ? null : this.hookTurnAhead();
+    if (hook != null) return `↰ 前方 ${Math.max(10, Math.round(hook / 10) * 10)}m 要兩段式左轉 · 直走進待轉區停一下`;
     const rule = onFoot ? null : this.traffic.ruleAhead(this.controller);
     if (rule?.kind === 'crosswalk') return '🚸 前方有行人過馬路 · 減速禮讓';
     if (rule?.kind === 'checkpoint') return '👮 前方臨檢 · 減速通過，停車受檢有獎金';
