@@ -192,6 +192,15 @@ export function headsUpDue(kind, prevKind, lastAt, now, rearm = HEADS_UP_REARM_S
   return !(now - (lastAt ?? -Infinity) < rearm);
 }
 
+// Real districts report fines by their notice text only; this gives them the same
+// whistle / shutter and spoken line the original city plays for the same offence.
+export function fineCue(reason) {
+  const text = String(reason || '');
+  if (text.includes('衝撞斑馬線行人')) return { say: '哎唷喂呀！撞到路人了！' }; // the crash itself is already heard
+  if (text.includes('未停讓行人')) return { play: 'playPoliceWhistle', say: '逼逼！未禮讓行人！開單一千二！' };
+  return null;
+}
+
 // World bus level: silent under menus, a little lower while a voice line plays.
 export const SPEECH_WORLD_DUCK = 0.65;
 export function worldBusLevel(active, speechDucked) {
@@ -2632,6 +2641,15 @@ playGameOverSound() {
     v.out.gain.setTargetAtTime(0, now, 0.12);
     v.nodes.forEach(n => { try { n.stop(now + 0.7); } catch (_) { /* already ended */ } });
     if (!silent) this.playTone(783.99, 0.35, 'sine', 0.1);
+  }
+
+  // Whistle and voice for a fine that arrives as text only (name must not start with "play").
+  soundFine(reason) {
+    const cue = fineCue(reason);
+    if (!cue) return false;
+    if (cue.play) this[cue.play]?.();
+    if (cue.say) this.speak(cue.say, { priority: 2 });
+    return true;
   }
 
   // Called with the guidance line each HUD update (name must not start with "play").
