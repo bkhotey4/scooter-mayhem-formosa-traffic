@@ -13,8 +13,8 @@ export const TAIPEI_EAST_CAST = {
     main: '忠孝東路四段', crossN: '敦化南路一段', crossC: '光復南路', crossS: '延吉街',
     northGate: '仁愛敦南圓環', oldStreet: '仁愛路四段', riverside: '市民大道四段',
     // These three must really meet the cross streets the script pairs them with
-    // (market x crossC, finance x crossN, oldStreet x crossN and crossS).
-    finance: '敦化南路一段187巷', market: '光復南路96巷', northBlvd: '市民大道四段', southBlvd: '仁愛路四段',
+    // (market x crossC and crossS, finance x crossN, oldStreet x crossN and crossS).
+    finance: '敦化南路一段187巷', market: '光復南路260巷', northBlvd: '市民大道四段', southBlvd: '仁愛路四段',
     westRing: '敦化南路一段', eastRing: '光復南路'
   },
   // The script calls the race's finish the "south end" of the main road; here it runs east.
@@ -96,7 +96,10 @@ export function realStoryLayout(roads, cast, { isRoad, isBuilding, bounds, start
     guoshi_wolf: { pos: kerb(R.main, { x: shop.x - 40, z: shop.z }), target: road(meet(R.oldStreet, R.crossS, { x: centre.x, z: bounds.maxZ })) },
     crew_convoy: { pos: kerb(R.crossS, { x: centre.x, z: centre.z - 90 }), target: road(meet(R.riverside, R.crossN, { x: bounds.minX, z: bounds.minZ })) },
     // The out-of-town crew's race runs the main road, west to east past the cross street.
-    leopard_race: { pos: kerb(R.main, { x: shop.x - 90, z: shop.z }), target: road(along(R.main, p => -Math.abs(p.x - (centre.x + 110)))), targetName: cast.targets?.leopard_race }
+    leopard_race: { pos: kerb(R.main, { x: shop.x - 90, z: shop.z }), target: road(along(R.main, p => -Math.abs(p.x - (centre.x + 110)))), targetName: cast.targets?.leopard_race },
+    // The county's own quest (StoryScript COUNTY_SPECIALS): a local person on the
+    // old street, a run to where the market street meets the cross street.
+    county_special: (to => ({ pos: to && kerb(R.oldStreet, { x: to.x - 60, z: bounds.maxZ }), target: road(to) }))(meet(R.market, R.crossS, shop))
   };
   for (const [id, q] of Object.entries(quests)) if (!q.pos || !q.target) delete quests[id];
   // Where Xiaomei's own story sends the rider (StoryScript's XIAOMEI_ARC `to`).
