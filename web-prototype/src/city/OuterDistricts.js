@@ -226,6 +226,31 @@ function tower(kit, rand, w, d) {
     if (dr() < 0.3) box(g, (fw - 1) * 0.22, 1.4, 0.06, lit, (dr() < 0.5 ? -1 : 1) * fw * 0.3, y + 1.6, fd / 2 + 0.035);
   }
   box(g, w - 3, 2.4, d - 3, kit.cream, 0, h + 1.2, 0);           // roof crown
+  // Street level: a glazed ground floor between piers instead of a blank plinth, a cornice over it,
+  // an entrance canopy with steps, and mullions up the curtain wall so it reads as storeys of offices.
+  const piers = (span, put) => {
+    const n = Math.max(2, Math.round(span / 4.2));
+    for (let i = 0; i <= n; i++) put(-span / 2 + (span * i) / n);
+  };
+  for (const side of [-1, 1]) {
+    box(g, 0.05, 3, d - 1.2, kit.darkGlass, side * (w / 2 + 0.03), 2, 0);
+    piers(d - 0.5, z => box(g, 0.22, 5, 0.5, kit.cream, side * (w / 2 + 0.06), 2.5, z));
+    piers(fd, z => box(g, 0.14, h - 5.4, 0.14, kit.cream, side * (fw / 2 + 0.05), 5.2 + (h - 5.4) / 2, z));
+  }
+  box(g, w - 1.2, 3, 0.05, kit.darkGlass, 0, 2, -d / 2 - 0.03);
+  for (const face of [-1, 1]) {
+    piers(w - 0.5, x => box(g, 0.5, 5, 0.22, kit.cream, x, 2.5, face * (d / 2 + 0.06)));
+    piers(fw, x => box(g, 0.14, h - 5.4, 0.14, kit.cream, x, 5.2 + (h - 5.4) / 2, face * (fd / 2 + 0.05)));
+  }
+  box(g, w + 0.5, 0.4, d + 0.5, kit.cream, 0, 5.0, 0);
+  box(g, 5.2, 0.22, 2.2, kit.frame, 0, 3.75, d / 2 + 1.1);
+  for (const sx of [-1, 1]) box(g, 0.16, 3.7, 0.16, kit.frame, sx * 2.4, 1.85, d / 2 + 2.0);
+  box(g, 3.2, 2.7, 0.08, kit.darkGlass, 0, 1.55, d / 2 + 0.09);
+  box(g, 0.08, 2.7, 0.1, kit.frame, 0, 1.55, d / 2 + 0.12);
+  box(g, 5.6, 0.2, 1.4, kit.kerb, 0, 0.1, d / 2 + 0.7);
+  // Roof plant behind the crown: cooling units and a water tank.
+  for (let i = 0; i < 3; i++) box(g, 1.6, 1.1, 1.2, kit.ac, (i - 1) * 2.1, h + 2.95, -(d - 3) / 4);
+  box(g, 2.2, 1.6, 2.2, kit.tank, (dr() - 0.5) * (w - 8), h + 3.2, (d - 3) / 4);
   if (rand() < 0.5) rod(g, [0, h + 2.4, 0], [0, h + 8, 0], 0.12, kit.cream);
   if (rand() < 0.6) {
     const [text, bg] = TOWER_SIGNS[Math.floor(rand() * TOWER_SIGNS.length)];
