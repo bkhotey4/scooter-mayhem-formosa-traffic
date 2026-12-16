@@ -4513,3 +4513,9 @@ body:has(.fine-toast:not(.hidden)) :is(.radio-banner, .story-call) { top: 190px 
   body.touch-enabled:has(.tut-tip:not(.hidden)) .radio-banner { opacity: 0; }
   body.touch-enabled:has(.achievement-toast:not(.hidden)) .tut-tip { opacity: 0; }
 }
+
+/* Landscape phones: Ming's first line opened on top of the new-order card (258 x 45 px). While the
+   card is up, subtitles start at its right edge (the tip card is hidden meanwhile). */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled.order-popup-open .tut-subtitle { left: calc(36vw + 16px) !important; transform: none; max-width: calc(64vw - 32px) !important; }
+}
