@@ -7518,6 +7518,11 @@ test('empty outer lots become car parks, hoarded plots or weedy land behind the 
   assert.ok(Math.abs(wall.minX - east.minX) < 0.01 && Math.abs(wall.minZ - east.minZ) < 0.01);
 });
 
+test('every county now has its own quest', async () => {
+  const { COUNTY_SPECIALS } = await import('../src/game/StoryScript.js');
+  for (const id of COUNTY_PLACE_IDS) assert.ok(COUNTY_SPECIALS[id], id);
+});
+
 test('outer office towers have a glazed ground floor, an entrance canopy and mullions', async () => {
   const { buildOuterDistricts, Occupancy } = await import('../src/city/OuterDistricts.js');
   const { ModelFactory } = await import('../src/models/ModelFactory.js');
