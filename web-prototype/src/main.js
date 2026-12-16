@@ -50,7 +50,7 @@ import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './gam
 import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic, advanceRail } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
-import { signalPhase, crossedStopLine, eventSegment, movingActorSegments } from './city/real/RealMapData.js';
+import { signalPhase, crossedStopLine, eventSegment, movingActorSegments, redStopAhead } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
@@ -3541,7 +3541,7 @@ class GameApp {
         this.gameMode.update(dt, missionPos, isOnFoot ? 0 : this.controller.speed);
         // Waiting at a red light does not eat the delivery clock, so obeying it is never the losing move.
         if (!isOnFoot && this.gameMode.state === 'DELIVERING' && this.controller.getSpeedKmH() <= 8
-          && this.traffic.redLightAhead(this.controller, RED_WAIT_RANGE)) {
+          && this.redLightAhead(RED_WAIT_RANGE)) {
           this.gameMode.timeRemaining += dt;
           if (this.gameMode.rival) this.gameMode.rival.elapsed = Math.max(0, this.gameMode.rival.elapsed - dt);
         }
@@ -3800,6 +3800,13 @@ class GameApp {
 
   // One street planner for the delivery route and the police. Built on first
   // use so every static collider is already in place.
+  // The red light the rider is approaching: the avenue's signals, or on a real
+  // district the stop line of the approach they are in. { dist, seconds } or null.
+  redLightAhead(range = 60) {
+    if (this.cityData.real) return redStopAhead(this.cityData.signalStops || [], this.controller.position, this.controller.heading, range);
+    return this.traffic.redLightAhead(this.controller, range);
+  }
+
   streetPlanner() {
     this.routePlanner ||= new RoutePlanner({
       bounds: this.cityData.bounds, colliders: this.cityData.colliders, roads: this.cityData.roads,
@@ -3824,7 +3831,7 @@ class GameApp {
     const pos = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
     const heading = onFoot ? (this.taiwanSandbox.footHeading ?? this.controller.heading) : this.controller.heading;
     // A red light ahead takes over the line while it matters (nothing extra on screen).
-    const red = onFoot ? null : this.traffic.redLightAhead(this.controller);
+    const red = onFoot ? null : this.redLightAhead();
     if (red && (this.controller.getSpeedKmH() > 8 || red.dist > RED_WAIT_RANGE)) return `🔴 前方 ${Math.max(5, Math.round(red.dist / 5) * 5)}m 紅燈 · 停等線前停車`;
     if (red) return `🔴 紅燈 ${red.seconds} 秒 · 停等不扣時間`;
     // Real districts: people on a signalled crossing ahead (RealTraffic.crosserAhead).
