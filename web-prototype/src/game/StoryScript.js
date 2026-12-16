@@ -919,7 +919,7 @@ export function storeGreeting(storeId, places, { raceDone = false, convoyDone = 
 // --- One quest of its own per county ---
 // The main story is the same in every county under local names; this one
 // quest (id `county_special`) is different in each: a local person with a
-// local errand. A county without an entry simply has no such quest yet.
+// local errand. Every county has one; a county without an entry would have none.
 // Same spot and route everywhere; `secs` is the clock on the original avenue.
 export const COUNTY_SPECIAL_REWARD = 1600;
 export const COUNTY_SPECIALS = {
@@ -978,6 +978,62 @@ export const COUNTY_SPECIALS = {
     chatter: { speaker: '寶珠姐（電話）', mid: '文件不要被風吹走！港邊風大，袋口抓緊！', near: '我先生穿花襯衫、手上拿印章那個，很好認。', hurry: '船在鳴笛了啦！油門催下去！' },
     after: ['那船貨平安出港了，多謝你。', `${p.city}的太陽大，騎車記得多喝水。`, '下次有急件還是找你，別人我不放心。'],
     ming: '寶珠姐請你吃海產？她請客都是整桌的耶。記得打包。'
+  }),
+  HSINCHU: p => ({
+    avatar: '🍜',
+    npcName: '米粉寮阿嬤',
+    npcTitle: `${p.town}手工米粉・曬了五十年`,
+    cargo: '一大綑剛收的手工米粉',
+    dialogue: `「你是阿明的表弟齁？九降風今天特別大，米粉剛收下來最香，可是再吹一下就太乾會斷。${p.roads.market}的老店等著下鍋，${secs(p, 'county_special', 75)} 秒內送到${p.roads.market}跟${p.roads.crossS}路口。風大，車頭要抓穩喔！」`,
+    voice: '米粉趁香送過去，風大要抓穩！',
+    win: '老店說這批米粉炒起來一根都沒斷。阿嬤包一袋給你帶回去。',
+    fail: '吹太久斷掉了啦。沒關係，回來，阿嬤再收一批給你。',
+    target: `${p.roads.market} / ${p.roads.crossS}路口・炒米粉老店`,
+    chatter: { speaker: '米粉寮阿嬤（電話）', mid: '風從旁邊來的時候，車身往風那邊靠一點！', near: '看到門口有大鍋在冒煙的那間就是！', hurry: '緊啦，鍋子都熱好了，就等米粉！' },
+    after: ['米粉有帶回去吃嗎？要配貢丸湯才對味。', `${p.city}的風是我們的寶，沒有風曬不出好米粉。`, '少年人騎車，風大就慢一點，阿嬤會擔心。'],
+    ming: '阿嬤的米粉你有拿到？！那個過年都要排隊訂耶。今晚車行炒米粉。'
+  }),
+  KEELUNG: p => ({
+    avatar: '🦀',
+    npcName: '漁市大姊頭阿滿',
+    npcTitle: `${p.town}漁市・凌晨拍賣場`,
+    cargo: '一箱剛拍到的活萬里蟹',
+    dialogue: `「阿明的表弟？好，就你。這箱蟹剛從拍賣場標下來，還在吐泡泡，${p.roads.market}的攤子等著開賣。雨天路滑我知道，可是蟹離水撐不久，${secs(p, 'county_special', 75)} 秒內到${p.roads.market}跟${p.roads.crossS}路口。箱子不要倒，倒了牠們會打架！」`,
+    voice: '活蟹送去攤子，箱子不要倒！',
+    win: '攤子說每一隻都還會夾人。讚啦，晚上來，大姊請你吃蟹。',
+    fail: '蟹都沒力了，只能煮粥。回來，我再去標一箱。',
+    target: `${p.roads.market} / ${p.roads.crossS}路口・螃蟹攤`,
+    chatter: { speaker: '阿滿姐（電話）', mid: '箱子有綁好嗎？標線很滑，不要在上面煞車！', near: '黃色招牌、門口排最長的那攤就是！', hurry: '快啦！蟹沒精神客人不買！' },
+    after: ['那箱蟹一個小時就賣光了。', `${p.city}一年下兩百天雨，你騎久就會習慣。`, '凌晨來漁市，大姊帶你看拍賣。'],
+    ming: '阿滿姐請你吃蟹？她在漁市講話最大聲耶。幫我問能不能算便宜。'
+  }),
+  YILAN: p => ({
+    avatar: '🧅',
+    npcName: '蔥農阿土伯',
+    npcTitle: `${p.town}蔥農・三星蔥自產自銷`,
+    cargo: '兩大把清晨現拔的蔥',
+    dialogue: `「少年欸，你是阿明的表弟對吧？這蔥是天亮前拔的，蔥白這麼長一截。${p.roads.market}的蔥油餅攤今天生意太好，蔥用完了，客人排到馬路上。${secs(p, 'county_special', 75)} 秒內送到${p.roads.market}跟${p.roads.crossS}路口，蔥不能折到，折到就不脆了！」`,
+    voice: '蔥送去餅攤，不能折到喔！',
+    win: '餅攤說蔥一到，隊伍又多排一圈。來，這把蔥送你，回去煎蛋。',
+    fail: '客人等不及散了啦。沒關係，回來，我再去田裡拔。',
+    target: `${p.roads.market} / ${p.roads.crossS}路口・蔥油餅攤`,
+    chatter: { speaker: '阿土伯（電話）', mid: '蔥尾巴露在外面沒關係，不要去勾到別人的車！', near: '聞到蔥油餅的味道了吧？就是那攤！', hurry: '快喔，客人在走了！' },
+    after: ['那把蔥煎蛋有沒有香？', `${p.city}的水好，蔥才會甜。`, '下次來田裡，我教你怎麼拔才不會斷。'],
+    ming: '阿土伯送你蔥？三星蔥很貴耶！明天早餐車行吃蔥蛋。'
+  }),
+  HUALIEN: p => ({
+    avatar: '🍡',
+    npcName: '麻糬店頭家娘阿美姨',
+    npcTitle: `${p.town}手工麻糬・現做現賣`,
+    cargo: '兩盒剛捏好的手工麻糬',
+    dialogue: `「你就是阿明的表弟？太好了。這兩盒麻糬剛捏好，還是軟的，放久就硬了。${p.roads.market}有一團遊客的車要開了，說沒吃到不上車。${secs(p, 'county_special', 75)} 秒內送到${p.roads.market}跟${p.roads.crossS}路口，盒子要平放，不然會黏成一團！」`,
+    voice: '麻糬趁軟送過去，盒子要平放！',
+    win: '遊客說這是他們吃過最軟的麻糬，又加訂十盒。這盒花生的給你。',
+    fail: '遊覽車開走了啦。沒關係，回來，下一團還要訂。',
+    target: `${p.roads.market} / ${p.roads.crossS}路口・遊覽車`,
+    chatter: { speaker: '阿美姨（電話）', mid: '路上砂石車多，跟它保持距離，不要搶！', near: '遊覽車停在路口，司機在按喇叭了！', hurry: '快一點，導遊已經在點名了！' },
+    after: ['那盒花生的好吃嗎？下次給你紅豆的。', `${p.city}的路又長又直，但是不要騎太快喔。`, '有空帶你表哥來，阿姨請你們吃到飽。'],
+    ming: '阿美姨的麻糬？我每次去都被念太久沒來。你幫我帶兩盒，一盒給阿國師。'
   })
 };
 export function countySpecial(p) {
