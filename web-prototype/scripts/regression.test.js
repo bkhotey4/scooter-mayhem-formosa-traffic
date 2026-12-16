@@ -7578,3 +7578,29 @@ test('shop products are small, sit on their shelf and come in several shapes', a
   }
   assert.ok(counts.size >= 4, 'the shapes really differ');
 });
+
+test('outer walk-ups have floor lines, and a share of them caged balconies or window grilles', async () => {
+  const { buildOuterDistricts, Occupancy } = await import('../src/city/OuterDistricts.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const THREE = await import('three');
+  const scene = new THREE.Scene(), colliders = [];
+  const { roots } = buildOuterDistricts(scene, new ModelFactory(), colliders, new Occupancy());
+  const houses = roots.filter(r => { const top = new THREE.Box3().setFromObject(r).max.y; return top > 6 && top < 25; });
+  assert.ok(houses.length > 200, `${houses.length} walk-ups`);
+  let balconies = 0, grilles = 0, worst = 0;
+  for (const house of houses) {
+    let bars = 0, slabs = 0, tris = 0;
+    house.traverse(o => {
+      if (!o.isMesh) return;
+      tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+      const p = o.geometry.parameters || {};
+      if (p.width === 0.04 && p.depth === 0.04) bars++;
+      if (p.height === 0.12 && p.depth === 0.95) slabs++;
+    });
+    if (slabs) balconies++; else if (bars) grilles++;
+    worst = Math.max(worst, tris);
+  }
+  assert.ok(balconies > houses.length * 0.25 && balconies < houses.length * 0.55, `${balconies} of ${houses.length} with balconies`);
+  assert.ok(grilles > houses.length * 0.15, `${grilles} with window grilles`);
+  assert.ok(worst < 2600, `the heaviest walk-up costs ${worst} triangles`);
+});
