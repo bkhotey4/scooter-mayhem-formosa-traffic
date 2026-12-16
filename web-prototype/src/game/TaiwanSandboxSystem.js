@@ -47,6 +47,12 @@ export function forTouch(text, touch = typeof document !== 'undefined' && docume
 // Fastest the scooter may be rolling for F / the touch button to get the rider off.
 export const DISMOUNT_MAX_KMH = 10;
 
+// Real streets: how much longer than its scripted 75 s one of Xiaomei's story
+// runs gets for `meters` of street (25 s to get going, then 5 m/s with lights).
+export function arcClockScale(meters, base = 75) {
+  return Math.max(1, (25 + Math.max(0, meters) / 5) / base);
+}
+
 // How far behind the parked scooter the player stands when the shift opens on foot.
 export const PROLOGUE_STAND_BACK = 2;
 
@@ -299,6 +305,16 @@ export class TaiwanSandboxSystem {
     });
     this.beaconMeshes = this.beaconMeshes.filter(b => this.quests.includes(b.quest));
     for (const [key, p] of Object.entries(layout.arc || {})) if (p) this.arcSpots?.[key]?.set(p.x, 0, p.z);
+    const mei = layout.quests.xiaomei_betelnut;
+    this.arcTimeScale = {};
+    for (const [key, p] of Object.entries(layout.arc || {})) {
+      if (!p || !mei || !this.arcSpots?.[key]) continue;
+      // Her own story runs go to other places than her small runs, so each gets
+      // a clock for its own street distance. (The small runs' scale, carried
+      // over, gave 315 s for a 324 m ride.)
+      const now = routeLength?.(mei.pos, p) || Math.hypot(mei.pos.x - p.x, mei.pos.z - p.z) * 1.3;
+      this.arcTimeScale[key] = arcClockScale(now);
+    }
     this.stores = this.stores.filter((store, i) => {
       const spot = layout.shops[i], beacon = this.storeBeacons.find(b => b.store === store);
       if (!spot) { if (beacon) this.scene.remove(beacon.group); return false; }
@@ -739,11 +755,16 @@ export class TaiwanSandboxSystem {
       // runs to Ming's shop carry on before, between saves and after it.
       const step = quest.arcStep || 0;
       const raceWon = !!this.quests.find(q => q.id === 'strong_race')?.completed;
-      const arc = raceWon && step < XIAOMEI_ARC_STEPS ? XIAOMEI_ARC(this.storyPlaces, step) : null;
+      const isArc = raceWon && step < XIAOMEI_ARC_STEPS;
+      // On real streets the clock follows this run's own distance, and her lines quote it.
+      let scale = quest.timeScale || 1;
+      if (isArc && this.arcTimeScale) scale = this.arcTimeScale[XIAOMEI_ARC(this.storyPlaces, step).to] || scale;
+      if (this.storyPlaces?.timeScale) this.storyPlaces.timeScale[quest.id] = scale;
+      const arc = isArc ? XIAOMEI_ARC(this.storyPlaces, step) : null;
       const shopOpen = step >= XIAOMEI_ARC_STEPS;
       const r = arc || XIAOMEI_RUN(this.storyPlaces, quest.rematchRound, shopOpen);
       Object.assign(quest, xiaomeiIdentity(this.storyPlaces, shopOpen), {
-        dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: Math.round(r.timeLimit * (quest.timeScale || 1)), cargo: r.cargo, targetName: r.target,
+        dialogue: r.dialogue, voice: r.voice, winLine: r.win, failLine: r.fail, rewardText: r.rewardText, timeLimit: Math.round(r.timeLimit * scale), cargo: r.cargo, targetName: r.target,
         rewardMoney: arc ? arc.rewardMoney : XIAOMEI_RUN_REWARD,
         targetPos: arc ? this.arcSpots[arc.to] : quest.base.targetPos,
         arcRun: !!arc, repeatable: true
