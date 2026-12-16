@@ -7379,6 +7379,75 @@ test('the station clerk, the viewing deck and train arrivals speak for where the
   assert.ok(page.includes('station-greeting') && page.includes('deckThoughtDue') && page.includes('onArrival'));
 });
 
+test('each county can have a quest of its own: its person, its lines, done per county', async () => {
+  const { COUNTY_SPECIALS, countySpecial, COUNTY_SPECIAL_REWARD, runChatterLine } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { TaiwanSandboxSystem } = await import('../src/game/TaiwanSandboxSystem.js');
+  const names = new Set();
+  for (const id of Object.keys(COUNTY_SPECIALS)) {
+    const p = storyPlaces(id), sp = countySpecial(p);
+    assert.ok(COUNTY_PLACE_IDS.includes(id), id);
+    for (const k of ['avatar', 'npcName', 'npcTitle', 'cargo', 'dialogue', 'voice', 'win', 'fail', 'target', 'ming']) assert.ok(sp[k], `${id}.${k}`);
+    assert.ok(sp.after.length >= 3 && sp.chatter.mid && sp.chatter.near && sp.chatter.hurry && sp.chatter.speaker, id);
+    for (const line of [...sp.after, sp.chatter.mid, sp.chatter.near, sp.chatter.hurry, sp.win, sp.fail]) assert.ok(line.length <= 34, line);
+    assert.match(sp.dialogue, /75 秒內/);
+    assert.doesNotMatch(JSON.stringify(sp), /undefined/);
+    if (id !== 'TAIPEI') assert.doesNotMatch(JSON.stringify(sp), /西門町|台北|重慶南路|北門圓環|延平北路|淡水河/, id);
+    names.add(sp.npcName);
+  }
+  assert.equal(names.size, Object.keys(COUNTY_SPECIALS).length, 'a different person in each');
+  assert.equal(countySpecial({ id: 'NOWHERE' }), null);
+
+  const sb = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, null);
+  sb.showActionToast = () => {}; sb.speakVoice = () => {};
+  const q = sb.quests.find(x => x.id === 'county_special');
+  assert.equal(sb.questLocked(q), true, 'not before the first run for Ming');
+  sb.quests.find(x => x.id === 'ming_tea').completed = true;
+  assert.equal(sb.questLocked(q), false);
+  assert.match(q.npcName, /麗卿姐/);
+  assert.match(runChatterLine(q, sb.storyPlaces, 'mid').speaker, /麗卿姐/);
+  const told = [];
+  sb.onCountySpecial = quest => told.push(quest.mingLine);
+  const said = [];
+  sb.onSubtitle = (who, text) => said.push([who, text]);
+  sb.completeQuest(q);
+  assert.equal(q.completed, true);
+  assert.equal(told.length, 1);
+  sb.afterChat(q);
+  assert.ok(countySpecial(sb.storyPlaces).after.includes(said.at(-1)[1]));
+
+  // Another county: its own person, not done yet. A county without one has none.
+  sb.setStoryPlaces(storyPlaces('TAINAN'));
+  assert.equal(q.completed, false);
+  assert.match(q.npcName, /阿財伯/);
+  assert.equal(q.rewardMoney, COUNTY_SPECIAL_REWARD);
+  const none = COUNTY_PLACE_IDS.find(id => !COUNTY_SPECIALS[id]);
+  if (none) {
+    sb.setStoryPlaces(storyPlaces(none));
+    assert.equal(sb.questLocked(q), true, 'no quest where none is written');
+  }
+  sb.setStoryPlaces(storyPlaces('TAIPEI'));
+  assert.equal(q.completed, true, 'still done back in Taipei');
+
+  // Saved per county, and not mistaken for a main-story quest.
+  const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; }, removeItem() { this.v = null; } };
+  const story = new StoryDirector({ sandbox: sb, gameMode: { ordersCompleted: 0, state: 'IDLE' }, storage: store });
+  const snap = story.snapshot();
+  assert.deepEqual(snap.local, ['TAIPEI']);
+  assert.ok(!('county_special' in snap.quests));
+  store.setItem('k', JSON.stringify(snap));
+  const sb2 = new TaiwanSandboxSystem(new THREE.Scene(), null, null, controller(), null, null);
+  new StoryDirector({ sandbox: sb2, gameMode: { ordersCompleted: 0, state: 'IDLE' }, storage: store });
+  const q2 = sb2.quests.find(x => x.id === 'county_special');
+  assert.equal(q2.completed, true);
+  sb2.setStoryPlaces(storyPlaces('TAINAN'));
+  assert.equal(q2.completed, false);
+  sb2.resetQuests();
+  sb2.setStoryPlaces(storyPlaces('TAIPEI'));
+  assert.equal(q2.completed, false);
+});
+
 test('landscape phones: the shift strip starts right of the destination card', async () => {
   const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
   const rules = [...css.matchAll(/body\.touch-enabled \.shift-clock \{([^}]*)\}/g)];

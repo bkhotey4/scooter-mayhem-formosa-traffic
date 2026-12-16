@@ -800,7 +800,8 @@ export function runChatterStage(progress, secsLeft, said) {
 }
 
 export function runChatterLine(quest, places, stage) {
-  const c = RUN_CHATTER[quest.id]?.(places);
+  // The county's own quest carries its lines with it.
+  const c = quest.chatter || RUN_CHATTER[quest.id]?.(places);
   if (!c) return null;
   const set = quest.arcRun && c.arc?.[quest.arcStep || 0] ? c.arc[quest.arcStep || 0] : quest.rematchRound && c.again ? c.again : c;
   return set[stage] ? { speaker: c.speaker || quest.npcName, text: set[stage] } : null;
@@ -913,6 +914,46 @@ export function storeGreeting(storeId, places, { raceDone = false, convoyDone = 
   const sky = (rain && t.rain) || (night && t.night) || [];
   const special = [...news, ...sky];
   return special.length && rng() < 0.55 ? pick(special, rng) : pick(t.greetings, rng);
+}
+
+// --- One quest of its own per county ---
+// The main story is the same in every county under local names; this one
+// quest (id `county_special`) is different in each: a local person with a
+// local errand. A county without an entry simply has no such quest yet.
+// Same spot and route everywhere; `secs` is the clock on the original avenue.
+export const COUNTY_SPECIAL_REWARD = 1600;
+export const COUNTY_SPECIALS = {
+  TAIPEI: p => ({
+    avatar: '🎤',
+    npcName: '紅包場歌后麗卿姐',
+    npcTitle: `${p.town}紅包場・駐唱三十年`,
+    cargo: '亮片禮服與一疊紅包袋',
+    dialogue: `「少年欸，你是阿明的表弟齁？阿姨今晚在${p.roads.market}的舞台有一場，禮服卻忘在這裡。${secs(p, 'county_special', 75)} 秒內送到${p.roads.market}跟${p.roads.crossS}路口，亮片不要壓到，壓到就不閃了。」`,
+    voice: '禮服幫阿姨送去舞台，亮片不要壓到！',
+    win: '趕上了！阿姨今晚第一首歌點給你，〈愛拚才會贏〉。',
+    fail: '主持人先幫我撐場了啦。回來找我，再送一次，阿姨等你。',
+    target: `${p.roads.market} / ${p.roads.crossS}路口・紅包場舞台`,
+    chatter: { speaker: '麗卿姐（電話）', mid: '到哪了？台下阿伯們已經在喊安可了，我都還沒唱！', near: '看到舞台的燈了吧？從後台進來！', hurry: '快啦快啦，前奏已經下了！' },
+    after: ['昨天那場紅包收到手軟，你有功勞。', `${p.town}以前比現在還熱鬧，阿姨唱給你聽。`, '少年欸，騎車不要趕，歌可以等人，命不能。'],
+    ming: '麗卿姐是我媽那一輩的偶像耶！她有沒有給你簽名？幫我要一張。'
+  }),
+  TAINAN: p => ({
+    avatar: '🍲',
+    npcName: '牛肉湯頭家阿財伯',
+    npcTitle: `${p.town}溫體牛肉湯・凌晨四點開賣`,
+    cargo: '現沖溫體牛肉湯六碗',
+    dialogue: `「你就是阿明的表弟喔？牛肉湯是滾湯沖生肉，一沖下去就開始熟，過頭就柴掉。${secs(p, 'county_special', 75)} 秒內送到${p.roads.market}跟${p.roads.crossS}路口，客人是三十年的老主顧，嘴很刁。湯不能灑，肉不能老！」`,
+    voice: '湯不能灑，肉不能老，緊去！',
+    win: '客人說肉剛剛好，還是粉紅色的。少年欸，以後來我這吃免錢。',
+    fail: '肉老掉了啦，那碗我自己吃。回來，我重沖一份給你送。',
+    target: `${p.roads.market} / ${p.roads.crossS}路口・老主顧`,
+    chatter: { speaker: '阿財伯（電話）', mid: '湯有蓋好嗎？過彎慢慢來，湯面要平。', near: '客人站在路口等了，穿藍白拖那個。', hurry: '緊啦！再慢肉就變牛肉乾了！' },
+    after: ['透早四點來，我請你吃頭一碗。', `${p.city}人吃早餐是認真的，你慢慢就知道。`, '你那台車避震不錯，湯都沒灑。'],
+    ming: '阿財伯的牛肉湯要排一個小時耶，他說你可以免費吃？！帶我去啦。'
+  })
+};
+export function countySpecial(p) {
+  return COUNTY_SPECIALS[p?.id]?.(p) || null;
 }
 
 // --- The station and the viewing deck ---
