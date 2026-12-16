@@ -7230,3 +7230,22 @@ test('the gas station canopy is lit from below', async () => {
   const lights = new ModelFactory().createGasStation().getObjectByName('canopyLights');
   assert.ok(lights && lights.material.emissiveIntensity > 0.5);
 });
+
+// --- Shop clerk ---
+test('the shop clerk faces the customer and bows only after a sale', async () => {
+  const { clerkPose, SHOP_CLERK, SHOP_COUNTER, SHOP_START, CLERK_BOW_SECONDS, SHOP_SOLIDS } = await import('../src/game/ShopVisit.js');
+  const atCounter = clerkPose(SHOP_COUNTER, 0);
+  assert.ok(Math.abs(atCounter.yaw) < 0.3, 'a customer at the counter is straight ahead');
+  assert.equal(atCounter.bow, 0);
+  const atDoor = clerkPose(SHOP_START, 0);
+  assert.ok(atDoor.yaw > 0.8 && atDoor.yaw <= 1.25, 'turns towards the door without twisting past the shoulder');
+  const mid = clerkPose(SHOP_COUNTER, CLERK_BOW_SECONDS / 2);
+  assert.ok(mid.bow > 0.3 && mid.bow < 0.5);
+  assert.ok(clerkPose(SHOP_COUNTER, CLERK_BOW_SECONDS).bow < 1e-6 && clerkPose(SHOP_COUNTER, -1).bow === 0);
+  const zone = SHOP_SOLIDS.find(s => s.id === 'clerk');
+  assert.ok(Math.abs(SHOP_CLERK.x - zone.x) < zone.halfX && Math.abs(SHOP_CLERK.z - zone.z) < zone.halfZ, 'the clerk stands behind the counter');
+  const { clerkGeometry } = await import('../src/models/ShopInteriorModel.js');
+  const geo = clerkGeometry();
+  geo.computeBoundingBox();
+  assert.ok(geo.boundingBox.min.y >= 0 && geo.boundingBox.max.y < 2, 'a person-sized clerk standing on the floor');
+});
