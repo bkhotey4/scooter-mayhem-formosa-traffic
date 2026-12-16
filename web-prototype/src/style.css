@@ -4447,3 +4447,9 @@ body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px
   .pause-box h2 { font-size: 16px; margin: 0 0 4px; }
   .pause-place span { font-size: 11px; }
 }
+
+/* Landscape phones: the centred shift strip ("班表 8:00 · 今日挑戰…") sat on the corner of the
+   destination card (up to 40vw wide) and under the new-order card. It now starts right of them. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled .shift-clock { left: calc(40vw + 16px); transform: none; max-width: calc(60vw - 104px); }
+}
