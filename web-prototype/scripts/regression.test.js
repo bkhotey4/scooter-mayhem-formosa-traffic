@@ -7605,6 +7605,15 @@ test('outer walk-ups have floor lines, and a share of them caged balconies or wi
   assert.ok(worst < 2600, `the heaviest walk-up costs ${worst} triangles`);
 });
 
+test('landscape phones: subtitles start right of the new-order card while it is up', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const rule = css.match(/body\.touch-enabled\.order-popup-open \.tut-subtitle \{([^}]*)\}/);
+  assert.ok(rule);
+  assert.match(rule[1], /left: calc\(36vw \+ 16px\) !important/, 'the card is 44vw at 0.82 scale = 36vw wide, from 8px');
+  assert.match(rule[1], /transform: none/);
+  assert.match(rule[1], /max-width: calc\(64vw - 32px\) !important/);
+});
+
 test('narrow gap plots are open weedy ground with nothing solid, and lot surfaces sit above the block paving', async () => {
   const { lotPlots, createLotModel } = await import('../src/city/LotLife.js');
   const { ROADS } = await import('../src/city/ExplorationWorld.js');
