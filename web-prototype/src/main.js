@@ -1449,6 +1449,8 @@ class GameApp {
     this.story.onMilestone = id => this.achievementManager?.addProgress(id, 1);
     // Xiaomei's side story: Ming reacts to the second and third steps.
     this.taiwanSandbox.onXiaomeiArc = step => this.story.queueOnce({ 0: 'xiaomei_arc_open', 2: 'xiaomei_arc_2', 3: 'xiaomei_arc_3' }[step]);
+    // The county's own quest: Ming has something to say about the local celebrity.
+    this.taiwanSandbox.onCountySpecial = q => { if (q.mingLine) (this.story.pending ??= []).push({ who: '表哥阿明（訊息）', text: q.mingLine }); };
     this.refreshQuickStartSub();
     if (this.ringRace) this.ringRace.onCheckpoint = (kind, index, record) => {
       const line = this.story.ringCheer(kind, index, record);

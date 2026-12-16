@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
-import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, LEOPARD_REMATCH, LEOPARD_REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, compassWord, storeTalk, storeGreeting, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, LEOPARD_REMATCH, LEOPARD_REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, compassWord, countySpecial, COUNTY_SPECIAL_REWARD, storeTalk, storeGreeting, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { pacerOnRoute } from './RoutePlanner.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
@@ -163,6 +163,22 @@ export class TaiwanSandboxSystem {
         symbol: '豹',
         requires: 'crew_convoy',
         race: { tag: '阿豹', tagColor: '#f9a825' },
+        completed: false
+      },
+      // One quest that is different in every county (StoryScript COUNTY_SPECIALS):
+      // a local person on the old-street corner, a run across town to the market avenue.
+      {
+        id: 'county_special',
+        avatar: '📍',
+        pos: new THREE.Vector3(-58.5, 0, -6.5),
+        rewardText: `現金 $${COUNTY_SPECIAL_REWARD} ＋ 在地人的交情`,
+        rewardMoney: COUNTY_SPECIAL_REWARD,
+        timeLimit: 75,
+        targetPos: new THREE.Vector3(125, 0, 108),
+        color: 0x26a69a,
+        symbol: '在',
+        requires: 'ming_tea',
+        doneIn: {},
         completed: false
       }
     ];
@@ -689,6 +705,14 @@ export class TaiwanSandboxSystem {
     this.prologueText = PROLOGUE(places);
     this.nameTaxiDestinations();
     for (const q of this.quests) {
+      if (q.id === 'county_special') {
+        // Its person, words and "done" follow the county; no entry, no quest here.
+        const sp = countySpecial(places);
+        q.unavailable = !sp;
+        q.completed = !!q.doneIn?.[places.id];
+        if (sp) Object.assign(q, { avatar: sp.avatar, npcName: sp.npcName, npcTitle: sp.npcTitle, dialogue: sp.dialogue, cargo: sp.cargo, voice: sp.voice, winLine: sp.win, failLine: sp.fail, targetName: q.realTargetName || sp.target, chatter: sp.chatter, afterLines: sp.after, mingLine: sp.ming });
+        continue;
+      }
       const t = QUEST_SCRIPT[q.id]?.(places);
       if (!t) continue;
       Object.assign(q, { npcName: t.npcName, npcTitle: t.npcTitle, dialogue: t.dialogue, cargo: t.cargo, voice: t.voice, winLine: t.win, failLine: t.fail, targetName: q.realTargetName || t.target });
@@ -760,13 +784,14 @@ export class TaiwanSandboxSystem {
 
   // A quest that waits for an earlier one (act 2) is not in the world yet.
   questLocked(quest) {
-    return !!quest.requires && !this.quests.find(q => q.id === quest.requires)?.completed;
+    return !!quest.unavailable || (!!quest.requires && !this.quests.find(q => q.id === quest.requires)?.completed);
   }
 
   // Start the story's quests over (the pause menu's "restart story").
   resetQuests() {
     for (const q of this.quests) {
       Object.assign(q, q.base, { completed: false, rematchRound: 0, arcStep: 0, arcRun: false, repeatable: false, chatIdx: undefined });
+      if (q.doneIn) q.doneIn = {};
     }
     this.activeQuest = null;
     this.setStoryPlaces(this.storyPlaces);
@@ -841,7 +866,7 @@ export class TaiwanSandboxSystem {
   // One line of small talk per pass, cycling so it doesn't repeat right away.
   afterChat(quest) {
     const done = id => !!this.quests.find(q => q.id === id)?.completed;
-    const lines = afterChatLines(quest.id, this.storyPlaces, { raceDone: done('strong_race'), convoyDone: done('crew_convoy'), leopardDone: done('leopard_race'), shopOpen: (this.quests.find(q => q.id === 'xiaomei_betelnut')?.arcStep || 0) >= XIAOMEI_ARC_STEPS });
+    const lines = quest.id === 'county_special' ? quest.afterLines || [] : afterChatLines(quest.id, this.storyPlaces, { raceDone: done('strong_race'), convoyDone: done('crew_convoy'), leopardDone: done('leopard_race'), shopOpen: (this.quests.find(q => q.id === 'xiaomei_betelnut')?.arcStep || 0) >= XIAOMEI_ARC_STEPS });
     if (!lines.length) return;
     // News came in since the last pass: start again from the newest line.
     if (quest.chatCount !== lines.length) { quest.chatCount = lines.length; quest.chatIdx = -1; }
@@ -1777,6 +1802,11 @@ export class TaiwanSandboxSystem {
     this.speakVoice('讚啦！任務完成了！');
     quest.completed = true;
     this.activeQuest = null;
+    if (quest.id === 'county_special') {
+      // Done in this county only; the next county has its own.
+      (quest.doneIn ??= {})[this.storyPlaces.id] = true;
+      this.onCountySpecial?.(quest);
+    }
     if (quest.id === 'xiaomei_betelnut' && quest.arcRun) {
       // A step of her own story, not one of the small runs.
       quest.arcStep = (quest.arcStep || 0) + 1;
