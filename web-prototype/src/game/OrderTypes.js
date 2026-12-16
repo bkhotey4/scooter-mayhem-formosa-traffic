@@ -38,9 +38,14 @@ export const RIVAL_SPEED = 11; // m/s, a bit under a committed player's average
 // far off on some legs: one 479 m ride is only 141 m as the crow flies, so the rival "arrived"
 // in 22 s. The route pace keeps the usual difficulty (most legs are about 1.3x the straight line).
 export const RIVAL_ROUTE_SPEED = RIVAL_SPEED * 1.3 / 1.4;
+// Seconds the rival gives away. The rider starts from a standstill and has to stop for the handoff;
+// with 4 s a steady 40 km/h rider who obeyed every light lost 9 of the 10 short opening legs
+// (150-270 m) and 3 of 10 at 50 km/h, and a lost race fails the order. With 10 s that rider wins
+// narrowly and crashes or wrong turns still lose.
+export const RIVAL_HEAD_START = 10;
 export function rivalEta(distance, routeMeters = 0) {
-  if (routeMeters > 0) return routeMeters / RIVAL_ROUTE_SPEED + 4;
-  return (distance * 1.4) / RIVAL_SPEED + 4;
+  if (routeMeters > 0) return routeMeters / RIVAL_ROUTE_SPEED + RIVAL_HEAD_START;
+  return (distance * 1.4) / RIVAL_SPEED + RIVAL_HEAD_START;
 }
 
 // [rival progress, lines to pick one from]. The rival rides for Ah-Qiang's
