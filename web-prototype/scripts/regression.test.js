@@ -7604,3 +7604,24 @@ test('outer walk-ups have floor lines, and a share of them caged balconies or wi
   assert.ok(grilles > houses.length * 0.15, `${grilles} with window grilles`);
   assert.ok(worst < 2600, `the heaviest walk-up costs ${worst} triangles`);
 });
+
+test('narrow gap plots are open weedy ground with nothing solid, and lot surfaces sit above the block paving', async () => {
+  const { lotPlots, createLotModel } = await import('../src/city/LotLife.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const THREE = await import('three');
+  const narrow = lotPlots(ROADS, { seed: 1220, w: 7.6, d: 9, kinds: ['weedy'] });
+  assert.ok(narrow.length > 500 && narrow.every(p => p.kind === 'weedy' && p.w === 7.6));
+  assert.ok(narrow.every(p => Math.abs((p.maxX - p.minX) * (p.maxZ - p.minZ) - 7.6 * 9) < 0.01));
+  const patch = createLotModel(null, 'weedy', 5, 7.6, 9);
+  assert.equal(patch.userData.solids.length, 0, 'a gap between houses must stay rideable');
+  const size = new THREE.Box3().setFromObject(patch).getSize(new THREE.Vector3());
+  assert.ok(size.x <= 7.7 && size.z <= 9.1, `patch measures ${size.x} x ${size.z}`);
+  for (const kind of ['parking', 'fenced', 'weedy']) {
+    let lowestTop = Infinity;
+    createLotModel(null, kind, 2).traverse(o => {
+      const p = o.geometry?.parameters;
+      if (o.isMesh && p && p.width > 5 && p.depth > 5) lowestTop = Math.min(lowestTop, o.position.y + p.height / 2);
+    });
+    assert.ok(lowestTop > 0.07, `${kind} ground tops out at ${lowestTop}, under the 0.06 m block paving`);
+  }
+});

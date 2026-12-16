@@ -21,7 +21,7 @@ function mulberry(seed) {
 
 // lotPlots(roads) -> [{ x, z, yaw, kind, seed, minX, maxX, minZ, maxZ }]: candidate plots, LOT_W along
 // the road and LOT_D deep, their front edge just behind the pavement. yaw turns local +z to the road.
-export function lotPlots(roads, { seed = 1219 } = {}) {
+export function lotPlots(roads, { seed = 1219, w: LOT_W = 12.8, d: LOT_D = 11, kinds = KINDS } = {}) {
   const rnd = mulberry(seed), out = [];
   for (const road of roads) {
     if (!isOuterRoad(road)) continue;
@@ -35,7 +35,7 @@ export function lotPlots(roads, { seed = 1219 } = {}) {
           const hx = (vertical ? LOT_D : LOT_W) / 2, hz = (vertical ? LOT_W : LOT_D) / 2;
           out.push({
             x, z, yaw: vertical ? -side * Math.PI / 2 : (side > 0 ? Math.PI : 0),
-            kind: KINDS[Math.floor(rnd() * KINDS.length)], seed: 1 + Math.floor(rnd() * 1e6),
+            kind: kinds[Math.floor(rnd() * kinds.length)], w: LOT_W, d: LOT_D, seed: 1 + Math.floor(rnd() * 1e6),
             minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz
           });
         }
@@ -50,7 +50,7 @@ const flat = mesh => { mesh.castShadow = false; return mesh; };
 
 function car(parent, rnd, x, z, ry) {
   const g = new THREE.Group();
-  g.position.set(x, 0, z);
+  g.position.set(x, 0.1, z);
   g.rotation.y = ry;
   const body = paint(CAR_PAINT[Math.floor(rnd() * CAR_PAINT.length)], 0.35, 0.3), glass = paint(0x1d2730, 0.2, 0.4), tyre = paint(0x17181a, 0.9);
   const van = rnd() < 0.25;
@@ -66,14 +66,14 @@ function car(parent, rnd, x, z, ry) {
 }
 
 // Solid things are reported in the lot's own frame as { x, z, hx, hz }; lotColliders() turns them.
-function parkingLot(factory, rnd) {
+function parkingLot(factory, rnd, LOT_W, LOT_D) {
   const g = new THREE.Group(), solids = [];
   const tar = paint(0x45484c, 0.92), line = paint(0xe8e8e2, 0.7), steel = paint(0x8d9499, 0.5, 0.4);
-  flat(box(g, LOT_W, 0.04, LOT_D, tar, 0, 0.04, 0));
+  flat(box(g, LOT_W, 0.04, LOT_D, tar, 0, 0.085, 0)); // above the 0.06 m block paving
   // One row of bays along the back wall, noses out, with the aisle between them and the pavement.
   const pitch = 2.6, bays = Math.floor((LOT_W - 1.2) / pitch), x0 = -bays * pitch / 2, rowZ = -LOT_D / 2 + 2.9;
-  for (let i = 0; i <= bays; i++) flat(box(g, 0.1, 0.02, 5, line, x0 + i * pitch, 0.075, rowZ));
-  flat(box(g, bays * pitch, 0.02, 0.1, line, 0, 0.075, rowZ - 2.5));
+  for (let i = 0; i <= bays; i++) flat(box(g, 0.1, 0.02, 5, line, x0 + i * pitch, 0.115, rowZ));
+  flat(box(g, bays * pitch, 0.02, 0.1, line, 0, 0.115, rowZ - 2.5));
   for (let i = 0; i < bays; i++) {
     if (rnd() > 0.68) continue;
     solids.push(car(g, rnd, x0 + (i + 0.5) * pitch + (rnd() - 0.5) * 0.2, rowZ + (rnd() - 0.5) * 0.4, 0));
@@ -108,7 +108,7 @@ function tuft(parent, rnd, x, z, tall = 0.5) {
   return m;
 }
 
-function fencedLot(rnd) {
+function fencedLot(rnd, LOT_W, LOT_D) {
   const g = new THREE.Group();
   const sheet = paint([0x8fa9a3, 0xb9c0c2, 0x7f97b0, 0xa3a89a][Math.floor(rnd() * 4)], 0.55, 0.35), post = paint(0x5d646a, 0.6, 0.4);
   const h = 2.0;
@@ -120,8 +120,8 @@ function fencedLot(rnd) {
   flat(box(g, LOT_W, 0.08, 0.1, post, 0, h - 0.25, LOT_D / 2 + 0.05));
   flat(box(g, LOT_W, 0.08, 0.1, post, 0, 0.45, LOT_D / 2 + 0.05));
   // Padlocked gate and a red "for sale" banner.
-  flat(box(g, 3.2, h - 0.1, 0.06, paint(0x6b7278, 0.5, 0.5), LOT_W / 2 - 3, (h - 0.1) / 2, LOT_D / 2 + 0.03));
-  flat(box(g, 2.6, 0.9, 0.04, paint(0xc62828, 0.6), -LOT_W / 2 + 3.2 + rnd() * 4, 1.35, LOT_D / 2 + 0.07));
+  flat(box(g, 3.2, h - 0.1, 0.06, paint(0x6b7278, 0.5, 0.5), LOT_W / 2 - 2.2, (h - 0.1) / 2, LOT_D / 2 + 0.03));
+  flat(box(g, 2.6, 0.9, 0.04, paint(0xc62828, 0.6), -LOT_W / 2 + 1.8 + rnd() * Math.max(0.5, LOT_W - 8.5), 1.35, LOT_D / 2 + 0.07));
   // What shows over the top: a few scrubby trees and banana-like clumps.
   for (let i = 0; i < 3 + Math.floor(rnd() * 3); i++) {
     const x = (rnd() - 0.5) * (LOT_W - 3), z = (rnd() - 0.5) * (LOT_D - 3);
@@ -129,30 +129,31 @@ function fencedLot(rnd) {
     const crown = flat(part(g, new THREE.IcosahedronGeometry(0.9 + rnd() * 0.7, 0), paint(rnd() < 0.5 ? 0x4f7a3a : 0x66883f, 0.95), x, 2.6 + rnd() * 0.5, z));
     crown.scale.y = 0.8;
   }
-  flat(box(g, LOT_W - 0.3, 0.03, LOT_D - 0.3, paint(0x77705f, 0.98), 0, 0.03, 0));
+  flat(box(g, LOT_W - 0.3, 0.03, LOT_D - 0.3, paint(0x77705f, 0.98), 0, 0.08, 0));
   return { group: g, solids: [{ x: 0, z: 0, hx: LOT_W / 2, hz: LOT_D / 2, wall: true }] };
 }
 
-function weedyLot(rnd) {
+function weedyLot(rnd, LOT_W, LOT_D) {
   const g = new THREE.Group(), solids = [];
-  flat(box(g, LOT_W, 0.03, LOT_D, paint(0x7d7a5e, 0.98), 0, 0.03, 0));
+  flat(box(g, LOT_W, 0.03, LOT_D, paint(0x7d7a5e, 0.98), 0, 0.08, 0));
   for (let i = 0; i < 4; i++) {
-    flat(box(g, 2 + rnd() * 4, 0.035, 2 + rnd() * 3, paint(rnd() < 0.5 ? 0x6f8a48 : 0x86905a, 0.98), (rnd() - 0.5) * (LOT_W - 6), 0.04 + i * 0.004, (rnd() - 0.5) * (LOT_D - 5)));
+    flat(box(g, 2 + rnd() * 4, 0.035, 2 + rnd() * 3, paint(rnd() < 0.5 ? 0x6f8a48 : 0x86905a, 0.98), (rnd() - 0.5) * Math.max(1, LOT_W - 6), 0.095 + i * 0.004, (rnd() - 0.5) * Math.max(1, LOT_D - 5)));
   }
   for (let i = 0; i < 16; i++) tuft(g, rnd, (rnd() - 0.5) * (LOT_W - 1), (rnd() - 0.5) * (LOT_D - 1), 0.35);
   // A rubble heap, a dumped sofa-sized crate and a row of concrete blocks keeping cars out.
-  const rubble = flat(part(g, new THREE.IcosahedronGeometry(1.1, 0), paint(0x9a958a, 0.95), (rnd() - 0.5) * 8, 0.25, -2 + rnd() * 2));
+  const rubble = flat(part(g, new THREE.IcosahedronGeometry(1.1, 0), paint(0x9a958a, 0.95), (rnd() - 0.5) * Math.max(1, LOT_W - 5), 0.25, -2 + rnd() * 2));
   rubble.scale.set(1.4, 0.45, 1);
-  for (let x = -LOT_W / 2 + 1; x < LOT_W / 2; x += 2.4) {
+  // Narrow plots fill gaps that may be the way through a block, so they stay open to ride across.
+  for (let x = -LOT_W / 2 + 1; LOT_W >= 10 && x < LOT_W / 2; x += 2.4) {
     box(g, 1.1, 0.5, 0.5, paint(0xb5b1a8, 0.9), x, 0.25, LOT_D / 2 - 0.4);
     solids.push({ x, z: LOT_D / 2 - 0.4, hx: 0.55, hz: 0.25 });
   }
   return { group: g, solids };
 }
 
-export function createLotModel(factory, kind, seed = 1) {
+export function createLotModel(factory, kind, seed = 1, w = LOT_W, d = LOT_D) {
   const rnd = mulberry(seed);
-  const built = kind === 'parking' ? parkingLot(factory, rnd) : kind === 'fenced' ? fencedLot(rnd) : weedyLot(rnd);
+  const built = kind === 'parking' ? parkingLot(factory, rnd, w, d) : kind === 'fenced' ? fencedLot(rnd, w, d) : weedyLot(rnd, w, d);
   built.group.userData = { type: 'lot', kind, solids: built.solids };
   return built.group;
 }
