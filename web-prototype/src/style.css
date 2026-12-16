@@ -4484,9 +4484,16 @@ body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px
 
 /* Tablets (touch, taller than a phone): the speedometer sat under the brake/throttle pads and the
    cargo monitor under the steering pads; the keyboard hint line is useless on touch.
-   Same arrangement as phones: speed between the pads, cargo above the left pads. */
-@media (min-height: 501px) and (min-width: 900px) {
+   Same arrangement as phones: speed between the pads, cargo above the left pads.
+   700 px is the narrowest width where the 172 px speedometer fits between the 220 and 260 px pads. */
+@media (min-height: 501px) and (min-width: 700px) {
   body.touch-enabled .bottom-right { top: auto; bottom: 18px; right: auto; left: 50%; transform: translateX(-50%); width: auto; align-items: center; }
   body.touch-enabled .bottom-left { top: auto; bottom: 150px; left: 18px; }
   body.touch-enabled .minimal-hint { display: none !important; }
+  body.touch-enabled .tut-subtitle { bottom: 140px; }
+}
+/* Portrait tablets fall under the ≤1000px rule that hides the radar, one of the four always-on essentials. */
+@media (min-height: 501px) and (min-width: 700px) and (max-width: 1000px) {
+  body.touch-enabled .top-bar .radar-card { display: flex; padding: 4px; }
+  body.touch-enabled .radar-card canvas { width: 96px; height: 96px; }
 }
