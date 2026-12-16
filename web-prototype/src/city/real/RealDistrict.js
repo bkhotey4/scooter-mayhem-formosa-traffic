@@ -10,7 +10,7 @@ import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from './RealStory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase } from './RealMapData.js';
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, shrineSpots, pitstopSpot } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
 import { createTree } from '../../models/StreetsceneModels.js';
@@ -221,6 +221,15 @@ export class RealDistrictCity {
       this.keepClear.push({ x: e.x, z: e.z });
       if (e.solid) this.colliders.push({ minX: e.x - e.solid.hx, maxX: e.x + e.solid.hx, minZ: e.z - e.solid.hz, maxZ: e.z + e.solid.hz, type: 'box' });
     }
+    // Hidden shrines and the shop's tyre pump stand on the pavement; parked scooters keep clear.
+    const pavement = {
+      isRoad: (x, z) => !!grid.at(this.roadMask, x, z), isBuilding: (x, z) => !!grid.at(this.buildingIds, x, z),
+      blocked: (x, z) => this.treeSpots.some(t => Math.abs(t[0] - x) < 3 && Math.abs(t[1] - z) < 3), bounds: this.map.bounds
+    };
+    const busy = [start, ...destinations.map(d => d.pos), ...storyPoints, ...this.streetEvents];
+    this.pitstop = pitstopSpot(this.map.ground, { ...pavement, avoid: busy }, start);
+    this.shrines = shrineSpots(this.map.ground, { ...pavement, avoid: this.pitstop ? [...busy, this.pitstop] : busy });
+    for (const s of [...this.shrines, ...(this.pitstop ? [this.pitstop] : [])]) this.keepClear.push({ x: s.x, z: s.z });
     this.buildParkedScooters();
     const landmarks = this.pickLandmarks();
 
@@ -242,8 +251,8 @@ export class RealDistrictCity {
         minX: Math.min(...p.map(q => q[0])), maxX: Math.max(...p.map(q => q[0])),
         minZ: Math.min(...p.map(q => q[1])), maxZ: Math.max(...p.map(q => q[1]))
       })),
-      // Far outside the map: the tyre station does not exist here.
-      airCompressor: new THREE.Vector3(1e6, 0, 1e6),
+      shrines: this.shrines, pitstop: this.pitstop,
+      airCompressor: new THREE.Vector3(this.pitstop ? this.pitstop.x : 1e6, 0, this.pitstop ? this.pitstop.z : 1e6),
       sobrietyCheckpoint: (e => new THREE.Vector3(e ? e.x : 1e6, 0, e ? e.z : 1e6))(this.streetEvents.find(e => e.type === 'sobriety')),
       lanes: drivingLanes(map.ground),
       roadIndex: this.index,

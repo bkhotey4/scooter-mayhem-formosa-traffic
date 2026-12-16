@@ -1,6 +1,6 @@
 // NightLights.js - cheap after-dark street lighting: pools of light under the avenue's
 // street lamps, a halo at each lamp head, and the rider's headlight beam on the road.
-// Everything is an additive decal or billboard (six draw calls in total), not a real
+// Everything is an additive decal or billboard (seven draw calls in total), not a real
 // light, so no material pays a per-pixel cost for it.
 import * as THREE from 'three';
 
@@ -171,7 +171,16 @@ export class NightLights {
     this.spill.frustumCulled = false;
     this.spill.renderOrder = 2;
 
-    this.group.add(this.pools, this.halos, this.beam, this.trafficBeams, this.tailGlows, this.spill);
+    // Red paper lanterns over the avenue and on the temple gate glow after dark.
+    const lanterns = factory?.lanternHeads || [];
+    this.lanternHalos = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.6, 3.6),
+      glowMaterial(radialTexture([[0, 255], [0.14, 170], [0.45, 45], [1, 0]]), { billboard: true, color: new THREE.Color(0xff4a22).multiplyScalar(1.7) }), Math.max(1, lanterns.length));
+    lanterns.forEach((p, i) => this.lanternHalos.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
+    this.lanternHalos.count = lanterns.length;
+    this.lanternHalos.frustumCulled = false;
+    this.lanternHalos.renderOrder = 3;
+
+    this.group.add(this.pools, this.halos, this.beam, this.trafficBeams, this.tailGlows, this.spill, this.lanternHalos);
     this.group.visible = false;
     scene.add(this.group);
   }
@@ -185,6 +194,7 @@ export class NightLights {
       this.level = on;
       this.pools.material.opacity = 0.6 * on;   // two opposite lamps overlap on the road; more washes the tarmac out
       this.halos.material.opacity = on;
+      this.lanternHalos.material.opacity = on;
       this.spill.material.opacity = 1.0 * on;
       this.beam.material.opacity = Math.min(1, on * 1.5);
       this.trafficBeams.material.opacity = 0.7 * Math.min(1, on * 1.5);

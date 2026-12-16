@@ -22,6 +22,7 @@ import { createPotRowModel } from './models/SidewalkModels.js';
 import { parkedRows, streetTrees, pavementPots, pavementPeople } from './city/OuterParking.js';
 import { createBystandersModel } from './models/FestivalModels.js';
 import { lotPlots, createLotModel, lotColliders } from './city/LotLife.js';
+import { OuterSignals } from './city/OuterSignals.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
 import { TaiwanSandboxSystem } from './game/TaiwanSandboxSystem.js';
@@ -39,7 +40,7 @@ import { STATION, StationGate, buildStation, stationName, stationCollider, stati
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
-import { ShopVisit, counterMenu, clerkPose, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
+import { ShopVisit, counterMenu, clerkPose, shopHint, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
 import { footInput } from './game/TaiwanSandboxSystem.js';
 import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
@@ -66,6 +67,9 @@ import { nearbyVehicles, signalsForRider } from './audio/Ambience.js';
 import { drivenEngineId } from './audio/SoundManager.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
+import { initPwa } from './pwa/pwa.js';
+
+initPwa();
 
 const RIDE_WARMUP_METRES = 30;
 const RED_WAIT_RANGE = 30;
@@ -577,6 +581,12 @@ class GameApp {
       this.cityData.colliders.push(...lotColliders(site, lot.userData.solids));
       lots[site.kind]++;
     }
+    // Signals at the outer junctions (scenery only), skipping junctions a landmark stands on.
+    this.outerSignals = new OuterSignals(this.factory, ROADS, j => !this.cityData.colliders.some(c =>
+      c.type === 'wall' && c.maxX > j.x - j.halfMain && c.minX < j.x + j.halfMain && c.maxZ > j.z - j.halfCross && c.minZ < j.z + j.halfCross));
+    for (const group of this.outerSignals.groups) { this.scene.add(group); roots.push(group); }
+    for (const mesh of this.outerSignals.faces) this.scene.add(mesh);
+    this.outerDistrictStats.outerSignals = this.outerSignals.count;
     this.scene.add(greenery);
     roots.push(greenery);
     batchStaticStreet(this.scene, roots, Object.values(this.factory.materials));
@@ -827,10 +837,10 @@ class GameApp {
 
   // --- Walk-in convenience store (trial: one shop) ---
   // Returns true when the player went inside; false keeps the old pop-up
-  // (phones, other shops).
+  // (other shops). Phones walk in too, steering with the on-screen buttons.
   enterShop(store) {
     if (!store || store.id !== 'seven_eleven' || !this.running || this.paused) return false;
-    if (typeof document === 'undefined' || document.body.classList.contains('touch-enabled')) return false;
+    if (typeof document === 'undefined') return false;
     this.shopVisit ||= new ShopVisit();
     if (!this.shopVisit.start(store)) return false;
     this.shopRoom ||= buildShopInterior(this.scene);
@@ -896,14 +906,15 @@ class GameApp {
     if (!this.shopPanel || !visit?.active) return;
     const zone = visit.zone;
     const cash = this.gameMode?.totalEarnings || 0;
+    const touch = document.body.classList.contains('touch-enabled');
     let html = '';
     if (zone === 'counter') {
       html = `<div class="shop-counter-title">🧾 櫃台　現金 $${cash}</div>` + counterMenu(visit.store.items).map(m =>
         `<button data-key="${m.key}"><b>${m.key}</b> ${m.label} <span>$${m.price}</span><small>${m.note}</small></button>`).join('');
     } else if (zone === 'door') {
-      html = `<button data-leave="1">🚪 按 E 走出店門</button>`;
+      html = `<button data-leave="1">${shopHint('door', touch)}</button>`;
     } else {
-      html = `<div class="shop-counter-tip">W/A/S/D 走動 · 左手邊櫃台結帳 · Esc 離開</div>`;
+      html = `<div class="shop-counter-tip">${shopHint('floor', touch)}</div>`;
     }
     if (this.shopNote) html = `<div class="shop-counter-note">${this.shopNote}</div>` + html;
     this.shopPanel.innerHTML = html;
@@ -1054,7 +1065,7 @@ class GameApp {
     const county = this.countySystem?.currentCounty;
     const district = this.streetLife?.currentDistrict;
     const road = this.getCurrentRoadName(pos.x, pos.z).name;
-    if (this.cityData?.real) return { title: `台北市 · ${this.cityData.name}`, intro: [this.cityData.subtitle, road && `目前在${road}`].filter(Boolean).join('　'), shrines: '' };
+    if (this.cityData?.real) return { title: `台北市 · ${this.cityData.name}`, intro: [this.cityData.subtitle, road && `目前在${road}`].filter(Boolean).join('　'), shrines: this.shrineHunt ? `🙏 隱藏土地公廟 ${this.shrineHunt.count} / ${this.shrineHunt.total}` : '' };
     return {
       title: [countyPlaces(county?.id).region, district?.name].filter(Boolean).join(' · '),
       intro: [district?.sub, road && `目前在${road}`].filter(Boolean).join('　'),
@@ -1125,6 +1136,12 @@ class GameApp {
       // The street events that work anywhere (parked vans, potholes, stalls, the
       // snitch...) are placed along the real roads; the moving parades wait.
       this.traffic.spawnRealEvents(this.cityData.streetEvents.map(eventSegment).filter(Boolean));
+      // The district's own hidden shrines (saved apart from the original city's) and the tyre pump.
+      if (this.cityData.shrines?.length) {
+        this.shrineHunt = new ShrineHunt(globalThis.localStorage, { shrines: this.cityData.shrines, key: `formosa.shrines.v1.${this.cityData.id}` });
+        this.shrines = buildShrines(this.scene, this.shrineHunt);
+      }
+      if (this.cityData.pitstop) this.traffic.placeAirPitstop(this.cityData.pitstop.x, this.cityData.pitstop.z, this.cityData.pitstop.rot);
       // The moving ones are spawned at the start and put on their lanes once traffic exists.
       this.traffic.spawnSegmentEvents(movingActorSegments(this.cityData.bobaShop));
       this.flattenTrafficModels();
@@ -1149,7 +1166,7 @@ class GameApp {
     if (real) this.outerTraffic.guests = this.traffic.putOnRails(this.outerTraffic.lanes, advanceRail);
     this.outerTraffic.onCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     // Crossing rules on real districts: fined and wanted through the same channels as the original city's.
-    this.outerTraffic.onFine = (reason, amount, heat) => { this.traffic.onFineEvent?.(reason, amount); if (heat) this.traffic.addWantedHeat(heat); };
+    this.outerTraffic.onFine = (reason, amount, heat) => { this.sound?.soundFine?.(reason); this.traffic.onFineEvent?.(reason, amount); if (heat) this.traffic.addWantedHeat(heat); };
     const outerCombo = (title, pts) => { if (this.canScoreStunts()) this.gameMode.addCombo(title, pts); };
     // The ring challenge: the outer ring road, or a lap of the real district's wide streets.
     const realRing = real ? this.cityData.ringCheckpoints || [] : null;
@@ -1722,7 +1739,11 @@ class GameApp {
       const trigger = (e) => {
         if (e) e.preventDefault();
         button.classList.add('active');
-        if (act === 'horn') {
+        if (this.shopVisit?.active) {
+          // Inside the shop only two buttons mean anything: leave and the menu.
+          if (act === 'interact') this.leaveShop();
+          else if (act === 'pause') this.setPaused(true);
+        } else if (act === 'horn') {
           this.sound?.hornDown?.();
           this.controller.hornPressed = true;
           this.network?.broadcastHorn();
@@ -2017,7 +2038,7 @@ class GameApp {
   // The touch context button reads 下車 / 上車 / 對話 for what F or E would do here.
   updateTouchInteract() {
     this.touchInteractBtn ||= document.querySelector('.touch-interact');
-    const label = this.taiwanSandbox?.touchInteractLabel?.();
+    const label = this.shopVisit?.active ? '🚪 離開店裡' : this.taiwanSandbox?.touchInteractLabel?.();
     if (this.touchInteractBtn && label && this.touchInteractBtn.textContent !== label) this.touchInteractBtn.textContent = label;
   }
 
@@ -3433,7 +3454,7 @@ class GameApp {
       this.sound.setZones(this.cityData.landmarks, [
         { id: 'station', x: STATION.x, z: STATION.z, kind: 'station', radius: 60 },
         // Unfound shrines can be heard from a few metres away: a hint for the hunt.
-        ...SHRINES.filter(s => this.shrineHunt && !this.shrineHunt.found.has(s.id))
+        ...(this.shrineHunt?.shrines || []).filter(s => !this.shrineHunt.found.has(s.id))
           .map(s => ({ id: s.id, x: s.x, z: s.z, kind: 'shrine', radius: 26 }))
       ]);
       this.audioZonesSet = true;
@@ -3591,6 +3612,7 @@ class GameApp {
 
       // 4. Traffic System & AI (with Two-Stage Hook Turn Waiting Boxes)
       this.traffic.update(dt, this.controller, this.countySystem?.currentCounty?.id, this.cityData.hookTurnBoxes);
+      this.outerSignals?.update(dt);
 
       // Ambient cars and pedestrians on the outer roads.
       this.outerTraffic?.update(dt, isOnFoot

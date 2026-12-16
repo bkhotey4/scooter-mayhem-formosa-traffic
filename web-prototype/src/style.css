@@ -4523,3 +4523,21 @@ body:has(.fine-toast:not(.hidden)) :is(.radio-banner, .story-call) { top: 190px 
 /* The delivery clock is held while a taxi fare or an NPC errand runs: the same timer card, dimmed, with a pause mark. */
 .timer-card.timer-held .timer-display { opacity: 0.55; }
 .timer-card.timer-held .timer-display::before { content: '⏸'; font-size: 0.5em; margin-right: 0.25em; vertical-align: middle; }
+
+/* Phones inside the shop: keep the walking buttons, drop the riding-only ones, panel moves to the top */
+body.indoor-view.touch-enabled .touch-controls { visibility: visible; }
+body.indoor-view.touch-enabled .touch-horn, body.indoor-view.touch-enabled .touch-wheelie, body.indoor-view.touch-enabled .touch-vehicle, body.indoor-view.touch-enabled .touch-brake { visibility: hidden; }
+body.indoor-view.touch-enabled #shop-counter { bottom: auto; top: 8px; width: min(520px, 66vw); padding: 6px 8px; gap: 4px; font-size: 12px; }
+body.indoor-view.touch-enabled #shop-counter button { padding: 5px 8px; }
+body.indoor-view.touch-enabled #shop-counter button small { font-size: 11px; }
+
+/* Add-to-home-screen offer on the start screen (phones only, hidden once installed) */
+.install-app-row { margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.install-app-row:has(.btn-install-app[hidden]) { display: none; }
+.btn-install-app {
+  font: inherit; font-size: 13px; font-weight: 700; color: #ffd21f; background: #ffd21f14;
+  border: 1px solid #ffd21f80; border-radius: 999px; padding: 6px 14px; cursor: pointer;
+}
+.btn-install-app:active { background: #ffd21f33; }
+.install-app-hint { font-size: 12px; color: #f6e7cb; background: #0009; border-radius: 8px; padding: 6px 10px; max-width: 320px; text-align: center; line-height: 1.5; }
+.btn-install-app[hidden], .install-app-hint[hidden] { display: none; }

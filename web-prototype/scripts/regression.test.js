@@ -7672,3 +7672,85 @@ test('the rival gives a steady lawful rider room on the short opening legs', asy
   // and it is still a race: a rider who needs twice the route time loses
   assert.ok(rivalEta(0, 190) < 2 * 190 / 8);
 });
+
+test('outer junctions get scenery signals that share a handful of lamp-face meshes', async () => {
+  const { outerJunctions, signalPhase, OuterSignals, SIGNAL_CYCLE } = await import('../src/city/OuterSignals.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const junctions = outerJunctions(ROADS);
+  assert.ok(junctions.length > 60, `${junctions.length} junctions`);
+  assert.ok(junctions.every(j => Math.abs(j.x) >= 65), 'the avenue keeps its own enforced signals');
+  assert.equal(new Set(junctions.map(j => `${j.x},${j.z}`)).size, junctions.length, 'no junction twice');
+  // The cycle matches the avenue's: green 22 s, yellow 3.5 s, red 35 s.
+  assert.deepEqual(signalPhase(0), { state: 'GREEN', left: 22 });
+  assert.equal(signalPhase(23).state, 'YELLOW');
+  assert.equal(signalPhase(30).state, 'RED');
+  const total = SIGNAL_CYCLE.reduce((sum, [, len]) => sum + len, 0);
+  assert.equal(signalPhase(total + 1).state, 'GREEN');
+  const signals = new OuterSignals(new ModelFactory(), ROADS, j => !(j.x === 210 && j.z === 115));
+  assert.equal(signals.count, junctions.length - 1, 'a vetoed junction gets no signal');
+  assert.equal(signals.groups.length, signals.count);
+  assert.ok(signals.faces.length >= 2 && signals.faces.length <= 6, `${signals.faces.length} face meshes`);
+  assert.ok(signals.faces.every(m => m.userData.noBatch), 'lamp faces stay live');
+  assert.ok(signals.groups.every(g => g.children.length === 1 && !g.children[0].userData.noBatch && g.children[0].castShadow && g.children[0].receiveShadow), 'steel joins the street batches');
+  // Shared faces carry no street-name plates: 4 masts x (lamps + countdown + 2 pedestrian heads x 2 panels) quads each.
+  const quads = signals.faces.reduce((sum, m) => sum + m.geometry.index.count / 6, 0);
+  assert.equal(quads, signals.count * 4 * 6);
+  signals.update(30);
+});
+
+test('county quests add up: pause line count, Ming at halfway and at all eight, an achievement', async () => {
+  const { COUNTY_SPECIALS, localsReaction, LOCALS_ALL_REWARD, MING_REACTIONS } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  assert.equal(localsReaction(0, 8), null);
+  assert.equal(localsReaction(3, 8), null);
+  assert.equal(localsReaction(4, 8), 'locals_half');
+  assert.equal(localsReaction(8, 8), 'locals_all');
+  assert.equal(localsReaction(0, 0), null);
+  const lines = MING_REACTIONS(storyPlaces('YILAN'));
+  assert.match(lines.locals_all, new RegExp(`\\$${LOCALS_ALL_REWARD}`));
+  assert.ok(lines.locals_half);
+  assert.ok(ACHIEVEMENTS.STORY_LOCALS);
+
+  const ids = Object.keys(COUNTY_SPECIALS);
+  const special = { id: 'county_special', doneIn: {} };
+  const gm = { ordersCompleted: 0, state: 'IDLE', totalEarnings: 100 };
+  const story = new StoryDirector({ sandbox: { quests: [special] }, gameMode: gm, storage: null });
+  const earned = [];
+  story.onMilestone = id => earned.push(id);
+  story.watchMilestones();
+  assert.doesNotMatch(story.progressLine(), /在地任務/);
+  special.doneIn[ids[0]] = true;
+  assert.match(story.progressLine(), new RegExp(`在地任務 1/${ids.length}`));
+  story.watchLocals();
+  assert.deepEqual(story.pending || [], []);
+  for (const id of ids.slice(0, Math.ceil(ids.length / 2))) special.doneIn[id] = true;
+  story.watchLocals(); story.watchLocals();
+  assert.deepEqual(story.pending, ['locals_half'], 'once');
+  for (const id of ids) special.doneIn[id] = true;
+  story.watchLocals(); story.watchLocals(); story.watchMilestones();
+  assert.deepEqual(story.pending, ['locals_all'], 'the halfway line gives way');
+  assert.equal(gm.totalEarnings, 100 + LOCALS_ALL_REWARD, 'the red envelope, once');
+  assert.deepEqual(earned, ['STORY_LOCALS']);
+
+  // Jumping straight to all eight (a loaded save) skips the halfway remark.
+  const gm2 = { ordersCompleted: 0, state: 'IDLE', totalEarnings: 0 };
+  const story2 = new StoryDirector({ sandbox: { quests: [special] }, gameMode: gm2, storage: null });
+  story2.watchLocals();
+  assert.deepEqual(story2.pending, ['locals_all']);
+  assert.ok(story2.said.has('locals_half'));
+});
+
+// --- Shop on phones ---
+test('the shop explains itself with buttons on phones and keys on desktop', async () => {
+  const { shopHint } = await import('../src/game/ShopVisit.js');
+  for (const where of ['door', 'floor']) {
+    assert.ok(!/[A-Z]\/|Esc|按 E/.test(shopHint(where, true)), 'phone hints must not mention keys');
+    assert.notEqual(shopHint(where, true), shopHint(where, false));
+  }
+  assert.ok(shopHint('floor', false).includes('Esc'));
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('body.indoor-view.touch-enabled .touch-controls { visibility: visible; }'), 'walking buttons stay on screen inside the shop');
+});

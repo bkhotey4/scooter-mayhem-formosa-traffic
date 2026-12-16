@@ -239,6 +239,18 @@ export class TrafficSystem {
   // Street events for a real-street district: the same per-segment spawning,
   // one event per record, then turned to `face` where the record gives it
   // (the old city only ever faced things east or west).
+  // The cousin's tyre pump on a real district, on the pavement edge at (x, z).
+  placeAirPitstop(x, z, face = 0) {
+    const pump = this.factory.createAirCompressor?.();
+    if (!pump) return null;
+    pump.position.set(x, 0, z);
+    pump.rotation.y = face;
+    this.scene.add(pump);
+    this.airPitstopPos = new THREE.Vector3(x, 0, z);
+    this.airPitstopCooldown = 0;
+    return pump;
+  }
+
   // The breath-test station of a real district, in the kerb lane at (x, z)
   // and turned to its street. The rules and the lights are the old station's.
   placeSobrietyStation(x, z, face = 0) {
