@@ -488,8 +488,21 @@ export const BATTERED_SEAL_REVIEWS = [
   '茶是滿的啦，但封膜凹一個洞，我插吸管都會怕。'
 ];
 
+// Four-star reviews for cargo that arrived whole but late: they name what really cost the star.
+export const SOFT_NOODLE_REVIEWS = [
+  '湯都沒灑，讚啦，只是麵泡到有點軟了。',
+  '一滴湯都沒少，可是麵已經吸飽湯變胖了，下次騎快一點。',
+  '牛肉很嫩、湯也滿，就是麵糊掉了有點可惜。'
+];
+export const SOFT_BALL_REVIEWS = [
+  '顆顆都圓滾滾的，可惜放太久不脆了。',
+  '一顆都沒扁，但是皮軟掉了，地瓜球要趁熱啦。',
+  '沒壓到很厲害，只是送到已經不酥了，下次快一點。'
+];
+const REASON_REVIEWS = { seal: BATTERED_SEAL_REVIEWS, noodles: SOFT_NOODLE_REVIEWS, crisp: SOFT_BALL_REVIEWS };
+
 export function customerReview(cargoId, stars, rng = Math.random, why = null) {
-  if (why === 'seal') return pick(BATTERED_SEAL_REVIEWS, rng);
+  if (REASON_REVIEWS[why]) return pick(REASON_REVIEWS[why], rng);
   const tier = stars >= 5 ? 5 : stars >= 3 ? 4 : 1;
   const lines = CUSTOMER_REVIEWS[tier][cargoId];
   return lines ? pick(lines, rng) : CUSTOMER_REVIEWS.fallback[tier];

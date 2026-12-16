@@ -230,6 +230,7 @@ export class GameMode {
     this.timeRemaining = 65;
     this.ordersIssued = 0;
     if (mode !== 'practice') this.setupOrderType();
+    else if (this.boba) this.boba.decayScale = 1; // free riding has no stretched clock
     this.currentNote = customerNote(this.currentCargo?.id);
     this.navArrow.visible = this.state === 'DELIVERING';
     this.updateBeacons();

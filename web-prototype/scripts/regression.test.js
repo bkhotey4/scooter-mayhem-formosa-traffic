@@ -7202,6 +7202,35 @@ test('ring cheers fit the lap: the last-stop line is heard on a four-checkpoint 
   assert.match(STORY_CALLS.ch5_ring(real).call[1], /台北東區有一圈計時賽.*起點在忠孝東路四段/);
 });
 
+test('a four-star review names what really cost the star (soft noodles, soft taro balls)', async () => {
+  const { BobaPhysics } = await import('../src/cargo/BobaPhysics.js');
+  const { customerReview, SOFT_NOODLE_REVIEWS, SOFT_BALL_REVIEWS } = await import('../src/game/StoryScript.js');
+  const boba = new BobaPhysics();
+  boba.cargoType = 'beef_noodles'; boba.soupVolume = 100; boba.noodleTexture = 60;
+  const late = boba.getDeliveryResult();
+  assert.equal(late.stars, 4);
+  assert.equal(late.why, 'noodles');
+  assert.doesNotMatch(late.comment, /灑了/, 'a full bowl is not called spilled');
+  assert.ok(SOFT_NOODLE_REVIEWS.includes(customerReview('beef_noodles', 4, () => 0.5, late.why)));
+  boba.soupVolume = 70;
+  assert.equal(boba.getDeliveryResult().why, null, 'a spilled bowl keeps the usual review');
+  boba.soupVolume = 100; boba.noodleTexture = 90;
+  assert.equal(boba.getDeliveryResult().stars, 5);
+
+  boba.cargoType = 'sweet_potato_balls'; boba.ballsIntact = 12; boba.crispiness = 60;
+  const soft = boba.getDeliveryResult();
+  assert.equal(soft.stars, 4);
+  assert.equal(soft.why, 'crisp');
+  assert.doesNotMatch(soft.comment, /壓扁了/);
+  assert.ok(SOFT_BALL_REVIEWS.includes(customerReview('sweet_potato_balls', 4, () => 0.5, soft.why)));
+  boba.ballsIntact = 10;
+  assert.equal(boba.getDeliveryResult().why, null, 'crushed balls keep the usual review');
+  for (const line of [...SOFT_NOODLE_REVIEWS, ...SOFT_BALL_REVIEWS]) assert.doesNotMatch(line, /灑了|壓扁/);
+
+  const src = await (await import('node:fs/promises')).readFile(new URL('../src/game/GameMode.js', import.meta.url), 'utf8');
+  assert.match(src, /else if \(this\.boba\) this\.boba\.decayScale = 1/, 'practice rides reset the food decay stretch');
+});
+
 test('outer blocks get their own paving so empty lots stop reading as road', async () => {
   const { lotSlabs, createLotGround } = await import('../src/city/LotGround.js');
   const { ROADS } = await import('../src/city/ExplorationWorld.js');
