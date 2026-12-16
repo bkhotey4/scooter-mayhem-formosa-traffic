@@ -7730,3 +7730,15 @@ test('county quests add up: pause line count, Ming at halfway and at all eight, 
   assert.deepEqual(story2.pending, ['locals_all']);
   assert.ok(story2.said.has('locals_half'));
 });
+
+// --- Shop on phones ---
+test('the shop explains itself with buttons on phones and keys on desktop', async () => {
+  const { shopHint } = await import('../src/game/ShopVisit.js');
+  for (const where of ['door', 'floor']) {
+    assert.ok(!/[A-Z]\/|Esc|按 E/.test(shopHint(where, true)), 'phone hints must not mention keys');
+    assert.notEqual(shopHint(where, true), shopHint(where, false));
+  }
+  assert.ok(shopHint('floor', false).includes('Esc'));
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('body.indoor-view.touch-enabled .touch-controls { visibility: visible; }'), 'walking buttons stay on screen inside the shop');
+});

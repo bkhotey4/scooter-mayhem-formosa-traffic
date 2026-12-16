@@ -107,3 +107,9 @@ export function clerkPose(customer, bowLeft = 0) {
   const k = Math.max(0, Math.min(1, bowLeft / CLERK_BOW_SECONDS));
   return { yaw, bow: Math.sin(k * Math.PI) * 0.38 };
 }
+
+// The one line of help in the shop panel, worded for keys or for the on-screen buttons.
+export function shopHint(where, touch = false) {
+  if (where === 'door') return touch ? '🚪 點這裡走出店門' : '🚪 按 E 走出店門';
+  return touch ? '用螢幕按鈕走動 · 左手邊櫃台結帳 · 左下「離開店裡」' : 'W/A/S/D 走動 · 左手邊櫃台結帳 · Esc 離開';
+}

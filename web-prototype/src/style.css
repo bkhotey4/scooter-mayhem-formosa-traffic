@@ -4524,6 +4524,13 @@ body:has(.fine-toast:not(.hidden)) :is(.radio-banner, .story-call) { top: 190px 
 .timer-card.timer-held .timer-display { opacity: 0.55; }
 .timer-card.timer-held .timer-display::before { content: '⏸'; font-size: 0.5em; margin-right: 0.25em; vertical-align: middle; }
 
+/* Phones inside the shop: keep the walking buttons, drop the riding-only ones, panel moves to the top */
+body.indoor-view.touch-enabled .touch-controls { visibility: visible; }
+body.indoor-view.touch-enabled .touch-horn, body.indoor-view.touch-enabled .touch-wheelie, body.indoor-view.touch-enabled .touch-vehicle, body.indoor-view.touch-enabled .touch-brake { visibility: hidden; }
+body.indoor-view.touch-enabled #shop-counter { bottom: auto; top: 8px; width: min(520px, 66vw); padding: 6px 8px; gap: 4px; font-size: 12px; }
+body.indoor-view.touch-enabled #shop-counter button { padding: 5px 8px; }
+body.indoor-view.touch-enabled #shop-counter button small { font-size: 11px; }
+
 /* Add-to-home-screen offer on the start screen (phones only, hidden once installed) */
 .install-app-row { margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .install-app-row:has(.btn-install-app[hidden]) { display: none; }
