@@ -7660,3 +7660,15 @@ test('a taxi fare or an NPC errand holds the delivery clock, the rival and timed
   const css = await fs.readFile(new URL('../src/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.timer-card\.timer-held \.timer-display::before \{ content: '⏸'/, 'the existing timer shows the hold; no new HUD element');
 });
+
+// --- Shop on phones ---
+test('the shop explains itself with buttons on phones and keys on desktop', async () => {
+  const { shopHint } = await import('../src/game/ShopVisit.js');
+  for (const where of ['door', 'floor']) {
+    assert.ok(!/[A-Z]\/|Esc|按 E/.test(shopHint(where, true)), 'phone hints must not mention keys');
+    assert.notEqual(shopHint(where, true), shopHint(where, false));
+  }
+  assert.ok(shopHint('floor', false).includes('Esc'));
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('body.indoor-view.touch-enabled .touch-controls { visibility: visible; }'), 'walking buttons stay on screen inside the shop');
+});
