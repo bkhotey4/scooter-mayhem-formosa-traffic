@@ -3,7 +3,7 @@
 // Original design: generic teal and yellow shop, no real chain's colours or logo.
 import * as THREE from 'three';
 import { ColorParts } from './ColorMerge.js';
-import { SHOP_ROOM, SHOP_SOLIDS } from '../game/ShopVisit.js';
+import { SHOP_ROOM, SHOP_SOLIDS, SHOP_CLERK } from '../game/ShopVisit.js';
 
 export const SHOP_ORIGIN = { x: 0, y: -300, z: 0 };
 
@@ -74,19 +74,6 @@ export function shopInteriorGeometries() {
     for (let i = 0; i < 16; i++) body.box(0.15, 0.2 + rand() * 0.1, 0.16, GOODS[Math.floor(rand() * GOODS.length)], counter.x - 1.4 + i * 0.186, 1.44 + row * 0.42, -Z + 0.17);
   }
 
-  // Clerk: apron, cap, a small wave of the arm.
-  const cx = counter.x - 0.2, cz = -3.2;
-  body.box(0.42, 0.62, 0.24, 0xf5f0e6, cx, 1.22, cz);
-  body.box(0.44, 0.5, 0.02, 0x2f9c95, cx, 1.16, cz + 0.13);
-  body.box(0.3, 0.5, 0.2, 0x39424a, cx, 0.66, cz);
-  body.cyl(0.13, 0.12, 0.26, 0xe8b990, cx, 1.68, cz, 10);
-  body.cyl(0.14, 0.14, 0.07, 0x2f9c95, cx, 1.84, cz, 10);
-  body.box(0.2, 0.02, 0.12, 0x2f9c95, cx, 1.81, cz + 0.16);
-  body.box(0.03, 0.03, 0.02, 0x2b2b2b, cx - 0.05, 1.71, cz + 0.125);
-  body.box(0.03, 0.03, 0.02, 0x2b2b2b, cx + 0.05, 1.71, cz + 0.125);
-  body.box(0.1, 0.5, 0.1, 0xf5f0e6, cx - 0.27, 1.25, cz);
-  body.box(0.1, 0.46, 0.1, 0xf5f0e6, cx + 0.3, 1.5, cz + 0.05, 0, 0, -0.5);
-
   // Two gondola shelves full of goods on both sides.
   for (const id of ['shelfA', 'shelfB']) {
     const s = SHOP_SOLIDS.find(b => b.id === id);
@@ -134,6 +121,28 @@ export function shopInteriorGeometries() {
   return { body: bodyGeo, glow: glow.geometry() };
 }
 
+// The clerk is its own small mesh (feet at the origin, facing +Z) so it can
+// turn towards the customer and bow at the till.
+export function clerkGeometry() {
+  const p = new ColorParts();
+  p.box(0.42, 0.62, 0.24, 0xf5f0e6, 0, 1.22, 0);
+  p.box(0.44, 0.5, 0.02, 0x2f9c95, 0, 1.16, 0.13);
+  p.box(0.3, 0.9, 0.2, 0x39424a, 0, 0.46, 0);
+  p.cyl(0.13, 0.12, 0.26, 0xe8b990, 0, 1.68, 0, 10);
+  p.cyl(0.14, 0.14, 0.07, 0x2f9c95, 0, 1.84, 0, 10);
+  p.box(0.2, 0.02, 0.12, 0x2f9c95, 0, 1.81, 0.16);
+  p.box(0.03, 0.03, 0.02, 0x2b2b2b, -0.05, 1.71, 0.125);
+  p.box(0.03, 0.03, 0.02, 0x2b2b2b, 0.05, 1.71, 0.125);
+  p.box(0.08, 0.015, 0.02, 0x9c5a48, 0, 1.63, 0.125);
+  p.box(0.1, 0.5, 0.1, 0xf5f0e6, -0.27, 1.25, 0);
+  p.box(0.1, 0.5, 0.1, 0xf5f0e6, 0.27, 1.25, 0);
+  p.box(0.09, 0.09, 0.09, 0xe8b990, -0.27, 0.96, 0);
+  p.box(0.09, 0.09, 0.09, 0xe8b990, 0.27, 0.96, 0);
+  const geo = p.geometry();
+  bakeShade(geo);
+  return geo;
+}
+
 function signTexture(text) {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 96;
@@ -157,7 +166,11 @@ export function buildShopInterior(scene) {
   const glowMesh = new THREE.Mesh(glow, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }));
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.56), new THREE.MeshBasicMaterial({ map: signTexture('歡迎光臨 · 結帳櫃台'), fog: false }));
   sign.position.set(-2.8, 2.62, -SHOP_ROOM.halfZ + 0.02);
-  group.add(bodyMesh, glowMesh, sign);
+  const clerk = new THREE.Mesh(clerkGeometry(), bodyMesh.material);
+  clerk.name = 'shop-clerk';
+  clerk.position.set(SHOP_CLERK.x, 0, SHOP_CLERK.z);
+  group.add(bodyMesh, glowMesh, sign, clerk);
+  group.userData.clerk = clerk;
   // Never distance- or frustum-culled: it is either hidden or all around the camera.
   for (const m of group.children) { m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; }
   group.position.set(SHOP_ORIGIN.x, SHOP_ORIGIN.y, SHOP_ORIGIN.z);
