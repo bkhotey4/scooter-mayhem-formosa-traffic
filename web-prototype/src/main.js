@@ -66,6 +66,9 @@ import { nearbyVehicles, signalsForRider } from './audio/Ambience.js';
 import { drivenEngineId } from './audio/SoundManager.js';
 import { VOLUME_CHANNELS } from './audio/AudioSettings.js';
 import { RingRace, DistrictDiscovery, RING_CHECKPOINTS } from './game/OuterChallenges.js';
+import { initPwa } from './pwa/pwa.js';
+
+initPwa();
 
 const RIDE_WARMUP_METRES = 30;
 const RED_WAIT_RANGE = 30;
