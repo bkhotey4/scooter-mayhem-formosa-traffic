@@ -7459,3 +7459,11 @@ test('landscape phones: the shift strip starts right of the destination card', a
   assert.match(css, /body\.touch-enabled \.mission-card \{ max-width: 40vw; \}/);
   assert.match(css, /body\.touch-enabled \.order-card-popup \{[^}]*width: min\(320px, 44vw\); transform: scale\(0\.82\)/);
 });
+
+test('landscape phones: quest offer and store dialogs keep their buttons on screen', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const block = css.slice(css.lastIndexOf("the quest offer's accept/decline buttons"));
+  assert.match(block, /@media \(orientation: landscape\) and \(max-height: 500px\)/);
+  assert.match(block, /\.quest-box \.quest-actions \{ flex-direction: row;/, 'accept and decline sit side by side');
+  assert.match(block, /\.store-box \.store-items-list \{ display: grid; grid-template-columns: repeat\(2,/, 'store items in two columns');
+});

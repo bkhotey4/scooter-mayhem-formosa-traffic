@@ -4453,3 +4453,31 @@ body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch-enabled .shift-clock { left: calc(40vw + 16px); transform: none; max-width: calc(60vw - 104px); }
 }
+
+/* Landscape phones: the quest offer's accept/decline buttons and the store's leave button sat below
+   the 342 px screen (the box scrolls, but nothing showed that). Both dialogs fit now. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .modal-box.quest-box { padding: 10px 16px !important; max-width: 640px !important; }
+  .quest-box .quest-header { gap: 10px; margin-bottom: 6px; }
+  .quest-box .quest-avatar-badge { width: 38px; height: 38px; font-size: 20px; }
+  .quest-box .quest-giver-name { font-size: 16px; }
+  .quest-box .quest-giver-title { font-size: 11.5px; margin-top: 0; }
+  .quest-box .quest-dialogue-body { padding: 8px 12px; font-size: 13px; line-height: 1.5; margin-bottom: 6px; }
+  .quest-box .quest-reward-strip { padding: 5px 10px; font-size: 12px; margin-bottom: 8px; }
+  .quest-box .quest-actions { flex-direction: row; gap: 8px; }
+  .quest-box .quest-actions button { flex: 1 1 0; margin: 0 !important; padding-top: 8px; padding-bottom: 8px; font-size: 13.5px; }
+  .modal-box.store-box { padding: 10px 16px; max-width: 700px; width: 92vw; }
+  .store-box .store-header { gap: 10px; padding-bottom: 6px; margin-bottom: 8px; }
+  .store-box .store-avatar-badge { width: 36px; height: 36px; font-size: 20px; }
+  .store-box .store-name { font-size: 16px; }
+  .store-box .store-greeting { font-size: 11.5px; margin-top: 0; }
+  .store-box .store-items-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+  .store-box .store-item-card { padding: 6px 8px; gap: 6px; }
+  .store-box .store-item-left { gap: 6px; min-width: 0; }
+  .store-box .store-item-icon { font-size: 20px; }
+  .store-box .store-item-name { font-size: 12.5px; }
+  .store-box .store-item-buff { font-size: 10.5px; }
+  .store-box .btn-buy-item { font-size: 12px; padding: 6px 8px; white-space: nowrap; flex: none; }
+  .store-box .store-footer { padding-top: 6px; }
+  .store-box #btn-close-store { padding-top: 8px; padding-bottom: 8px; margin: 0 !important; }
+}
