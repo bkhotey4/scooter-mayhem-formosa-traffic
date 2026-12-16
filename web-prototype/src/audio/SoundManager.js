@@ -173,7 +173,8 @@ export function footstepBus(indoor, worldBus, sfxBus) {
 export const HEADS_UP_CUES = {
   camera: [[1568, 0, 0.05], [1568, 0.09, 0.05], [1568, 0.18, 0.05]], // radar-detector triple beep
   people: [[880, 0, 0.09], [660, 0.13, 0.14]],                        // falling two-tone
-  police: [[523.25, 0, 0.09], [783.99, 0.12, 0.16]]                   // rising two-tone
+  police: [[523.25, 0, 0.09], [783.99, 0.12, 0.16]],                  // rising two-tone
+  turn: [[987.77, 0, 0.06], [987.77, 0.16, 0.06]]                     // indicator-like double tick
 };
 export const HEADS_UP_REARM_SEC = 6;
 export function headsUpKind(guidance) {
@@ -181,6 +182,7 @@ export function headsUpKind(guidance) {
   if (text.startsWith('📸')) return 'camera';
   if (text.startsWith('🚸')) return 'people';
   if (text.startsWith('👮')) return 'police';
+  if (text.startsWith('↰')) return 'turn'; // two-stage left turn ahead
   return null;
 }
 // Which cue to sound now, if any: only when a warning appears, and not again for the
