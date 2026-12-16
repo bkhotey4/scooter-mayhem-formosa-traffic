@@ -19,6 +19,8 @@ export const SHOP_SOLIDS = [
 export const SHOP_DOOR = { x: 3, z: -3.3, r: 1.0 };
 export const SHOP_COUNTER = { x: -2.8, z: -1.2, r: 1.25 };
 export const SHOP_START = { x: 3, z: -3.1, heading: 0 };
+export const SHOP_CLERK = { x: -3.0, z: -3.2 };
+export const CLERK_BOW_SECONDS = 0.9;
 
 function pushOut(p, box) {
   const dx = p.x - box.x, dz = p.z - box.z;
@@ -93,4 +95,13 @@ export class ShopVisit {
       target: [this.x + Math.sin(this.heading), SHOP_EYE - 0.06, this.z + Math.cos(this.heading)]
     };
   }
+}
+
+// How the clerk stands: turned towards the customer (never past the shoulder),
+// with a short bow after a sale. `bowLeft` counts down from CLERK_BOW_SECONDS.
+export function clerkPose(customer, bowLeft = 0) {
+  const want = Math.atan2(customer.x - SHOP_CLERK.x, customer.z - SHOP_CLERK.z);
+  const yaw = Math.max(-1.25, Math.min(1.25, want));
+  const k = Math.max(0, Math.min(1, bowLeft / CLERK_BOW_SECONDS));
+  return { yaw, bow: Math.sin(k * Math.PI) * 0.38 };
 }

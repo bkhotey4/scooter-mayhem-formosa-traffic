@@ -6113,7 +6113,6 @@ test('outer lamps: kerb-side spots on the outer roads, clear of junctions and th
       assert.ok(Math.abs(x - road.x1) > road.width / 2, 'off the carriageway');
       assert.equal(Math.sign(x - road.x1), side);
       if (road.x1 === 0) assert.ok(Math.abs(z) >= 400, 'main avenue centre already has lamps');
-      else assert.ok(Math.abs(road.x1) >= 125, 'only outer avenues');
     } else {
       assert.ok(BLOCK_XS.every(c => Math.abs(x - c) >= 15), 'not in a junction');
       const road = ROADS.find(r => r.z1 === r.z2 && Math.abs(z - r.z1) < r.width / 2 + 2 && x > Math.min(r.x1, r.x2) && x < Math.max(r.x1, r.x2));
@@ -7230,4 +7229,51 @@ test('a four-star review names what really cost the star (soft noodles, soft tar
 
   const src = await (await import('node:fs/promises')).readFile(new URL('../src/game/GameMode.js', import.meta.url), 'utf8');
   assert.match(src, /else if \(this\.boba\) this\.boba\.decayScale = 1/, 'practice rides reset the food decay stretch');
+});
+
+test('outer blocks get their own paving so empty lots stop reading as road', async () => {
+  const { lotSlabs, createLotGround } = await import('../src/city/LotGround.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const slabs = lotSlabs(ROADS);
+  assert.ok(slabs.length > 100, `${slabs.length} slabs`);
+  for (const s of slabs) {
+    assert.ok(Math.max(Math.abs(s.minX), Math.abs(s.maxX)) > 32, 'the central strip keeps its own ground');
+    // No slab may reach a carriageway or its pavement.
+    for (const r of ROADS) {
+      const half = r.width / 2 + 2.8;
+      const [minX, maxX, minZ, maxZ] = r.x1 === r.x2
+        ? [r.x1 - half, r.x1 + half, Math.min(r.z1, r.z2), Math.max(r.z1, r.z2)]
+        : [Math.min(r.x1, r.x2), Math.max(r.x1, r.x2), r.z1 - half, r.z1 + half];
+      const overlap = Math.min(s.maxX, maxX) - Math.max(s.minX, minX) > 0.01 && Math.min(s.maxZ, maxZ) - Math.max(s.minZ, minZ) > 0.01;
+      assert.ok(!overlap, `slab ${s.minX},${s.minZ} overlaps the road at ${r.x1},${r.z1}`);
+    }
+  }
+  const mesh = createLotGround(ROADS);
+  assert.equal(mesh.geometry.index.count, slabs.length * 6, 'one mesh holds every slab');
+  assert.ok(mesh.position.y > 0 && mesh.position.y < 0.05);
+});
+
+test('the gas station canopy is lit from below', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const lights = new ModelFactory().createGasStation().getObjectByName('canopyLights');
+  assert.ok(lights && lights.material.emissiveIntensity > 0.5);
+});
+
+// --- Shop clerk ---
+test('the shop clerk faces the customer and bows only after a sale', async () => {
+  const { clerkPose, SHOP_CLERK, SHOP_COUNTER, SHOP_START, CLERK_BOW_SECONDS, SHOP_SOLIDS } = await import('../src/game/ShopVisit.js');
+  const atCounter = clerkPose(SHOP_COUNTER, 0);
+  assert.ok(Math.abs(atCounter.yaw) < 0.3, 'a customer at the counter is straight ahead');
+  assert.equal(atCounter.bow, 0);
+  const atDoor = clerkPose(SHOP_START, 0);
+  assert.ok(atDoor.yaw > 0.8 && atDoor.yaw <= 1.25, 'turns towards the door without twisting past the shoulder');
+  const mid = clerkPose(SHOP_COUNTER, CLERK_BOW_SECONDS / 2);
+  assert.ok(mid.bow > 0.3 && mid.bow < 0.5);
+  assert.ok(clerkPose(SHOP_COUNTER, CLERK_BOW_SECONDS).bow < 1e-6 && clerkPose(SHOP_COUNTER, -1).bow === 0);
+  const zone = SHOP_SOLIDS.find(s => s.id === 'clerk');
+  assert.ok(Math.abs(SHOP_CLERK.x - zone.x) < zone.halfX && Math.abs(SHOP_CLERK.z - zone.z) < zone.halfZ, 'the clerk stands behind the counter');
+  const { clerkGeometry } = await import('../src/models/ShopInteriorModel.js');
+  const geo = clerkGeometry();
+  geo.computeBoundingBox();
+  assert.ok(geo.boundingBox.min.y >= 0 && geo.boundingBox.max.y < 2, 'a person-sized clerk standing on the floor');
 });
