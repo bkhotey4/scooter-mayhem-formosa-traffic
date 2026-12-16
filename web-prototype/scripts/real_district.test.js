@@ -12,7 +12,7 @@ import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
 import { laneBlocks, linkLanes, advanceRail } from '../src/traffic/RealTraffic.js';
 import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from '../src/city/real/RealStory.js';
 import { storyPlaces } from '../src/game/CountyPlaces.js';
-import { QUEST_SCRIPT } from '../src/game/StoryScript.js';
+import { QUEST_SCRIPT, countySpecial } from '../src/game/StoryScript.js';
 import { pacerOnRoute } from '../src/game/RoutePlanner.js';
 import { buildDistrict, clipLine, simplify, simplifyRing, overpassQuery, DISTRICT } from './osm/build_district.mjs';
 
@@ -325,7 +325,7 @@ test('story: every quest, shop and fare gets a usable spot with real road names'
   const { isRoad, isBuilding } = districtMasks();
   const start = { x: -211, z: 12.5 };
   const layout = realStoryLayout(map.ground, TAIPEI_EAST_CAST, { isRoad, isBuilding, bounds: map.bounds, start });
-  assert.deepEqual(Object.keys(layout.quests).sort(), ['crew_convoy', 'guoshi_wolf', 'leopard_race', 'ming_tea', 'strong_race', 'xiaomei_betelnut']);
+  assert.deepEqual(Object.keys(layout.quests).sort(), ['county_special', 'crew_convoy', 'guoshi_wolf', 'leopard_race', 'ming_tea', 'strong_race', 'xiaomei_betelnut']);
   const index = new RoadIndex(map.ground);
   for (const [id, q] of Object.entries(layout.quests)) {
     for (const p of [q.pos, q.target]) {
@@ -371,7 +371,7 @@ test('story: the script speaks real road names through the same quest lines', ()
   const first = QUEST_SCRIPT.ming_tea(places);
   assert.equal(first.target, '忠孝東路四段 / 延吉街路口');
   for (const id of Object.keys(layout.quests)) {
-    const t = QUEST_SCRIPT[id](places);
+    const t = id === 'county_special' ? countySpecial({ ...places, id: 'TAIPEI' }) : QUEST_SCRIPT[id](places);
     assert.ok(t.npcName && t.dialogue && t.target);
     assert.ok(!/undefined/.test(JSON.stringify(t)), `${id} has a missing place name`);
     assert.ok(!/忠孝大道|南京西路|和平西路|北門圓環/.test(JSON.stringify(t)), `${id} still names the old city's roads`);
@@ -594,4 +594,21 @@ test('taxi fare clock: the original city keeps 55 s, a long real-street fare get
   assert.ok(taxiClock(545) > 80 && taxiClock(545) < 100);
   assert.ok(taxiClock(964) >= 964 / 9 + 20, 'the longest Taipei East fare is ridable below 35 km/h average');
   assert.ok(taxiClock(964) > taxiClock(676));
+});
+
+test('story: the county quest runs between two real junctions the script can name', () => {
+  const { isRoad, isBuilding } = districtMasks();
+  const layout = realStoryLayout(map.ground, TAIPEI_EAST_CAST, { isRoad, isBuilding, bounds: map.bounds, start: { x: -211, z: 12.5 } });
+  const q = layout.quests.county_special, R = TAIPEI_EAST_CAST.roads;
+  // The lines say "where the market street meets the cross street": both roads pass the target.
+  for (const name of [R.market, R.crossS]) {
+    const index = new RoadIndex(map.ground.filter(r => r.name === name));
+    assert.ok(index.nearest(q.target.x, q.target.z, 8), `${name} does not pass the quest's target`);
+  }
+  // Xiaomei's arc pairs the market street with the other cross street: they meet too.
+  const crossC = new RoadIndex(map.ground.filter(r => r.name === R.crossC));
+  assert.ok(crossC.nearest(layout.arc.market.x, layout.arc.market.z, 8));
+  const d = Math.hypot(q.pos.x - q.target.x, q.pos.z - q.target.z);
+  assert.ok(d > 150 && d < 450, `a ride of ${Math.round(d)} m`);
+  assert.ok(isRoad(q.pos.x, q.pos.z) && isRoad(q.target.x, q.target.z));
 });
