@@ -4519,3 +4519,7 @@ body:has(.fine-toast:not(.hidden)) :is(.radio-banner, .story-call) { top: 190px 
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch-enabled.order-popup-open .tut-subtitle { left: calc(36vw + 16px) !important; transform: none; max-width: calc(64vw - 32px) !important; }
 }
+
+/* The delivery clock is held while a taxi fare or an NPC errand runs: the same timer card, dimmed, with a pause mark. */
+.timer-card.timer-held .timer-display { opacity: 0.55; }
+.timer-card.timer-held .timer-display::before { content: '⏸'; font-size: 0.5em; margin-right: 0.25em; vertical-align: middle; }

@@ -317,8 +317,8 @@ export class GameMode {
   update(dt, playerPos, speed = 0) {
     if (this.state !== 'DELIVERING') return;
 
-    // 1. Countdown timer
-    this.timeRemaining -= dt;
+    // 1. Countdown timer (held while the rider is on a side job: a taxi fare or an NPC errand)
+    if (!this.clockHeld) this.timeRemaining -= dt;
 
     if (this.chainCount > 0) {
       this.chainTimer -= dt;
@@ -356,7 +356,7 @@ export class GameMode {
       if (this.rival.eta === null) {
         this.rival.eta = rivalEta(Math.hypot(playerPos.x - this.currentTarget.pos.x, playerPos.z - this.currentTarget.pos.z), this.orderMeters || 0);
       }
-      this.rival.elapsed += dt;
+      if (!this.clockHeld) this.rival.elapsed += dt;
       const taunt = RIVAL_TAUNTS[this.rival.taunted];
       if (taunt && this.rivalProgress >= taunt[0]) {
         this.rival.taunted++;

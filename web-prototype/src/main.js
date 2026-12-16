@@ -30,7 +30,7 @@ import { StoryDirector } from './game/StoryDirector.js';
 import { ShiftManager, challengeLabel } from './game/ShiftManager.js';
 import { Career, XP, unlockLevel } from './game/Career.js';
 import { PostFX, POSTFX_LEVELS, POSTFX_LABELS, defaultPostFxLevel } from './game/PostFX.js';
-import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES, failTip, toastLook, fineKind, beaconColumnVisible } from './game/RideFeedback.js';
+import { cameraProfile, isTypingTarget, comboBadgeText, MAX_COMBO_BADGES, failTip, toastLook, fineKind, beaconColumnVisible, sideJobActive } from './game/RideFeedback.js';
 import { DistanceCuller } from './game/DistanceCuller.js';
 import { HudFocus, NoticeLane } from './game/HudFocus.js';
 import { PoliceRadio } from './game/PoliceRadio.js';
@@ -3537,6 +3537,9 @@ class GameApp {
 
         // 2. Boba Liquid Sloshing Physics & 3D Rear Cargo Physical Sync
         if (this.gameMode.state === 'DELIVERING') {
+          // On a side job the order waits: food that spoils with time waits too (spills and bumps still count).
+          const decayScale = this.boba.decayScale;
+          if (this.gameMode.clockHeld) this.boba.decayScale = 0;
           this.boba.update(
             dt,
             this.controller.speed,
@@ -3546,6 +3549,7 @@ class GameApp {
             this.controller.position,
             this.controller.getForwardVector()
           );
+          this.boba.decayScale = decayScale;
           this.controller.mesh?.syncCargoCondition?.(
             this.boba,
             dt,
@@ -3614,6 +3618,10 @@ class GameApp {
       this.traffic.policeLenient = !this.tutorial?.completed.has('deliver');
       if (!this.taiwanSandbox?.prologueActive) {
         const missionPos = isOnFoot ? this.taiwanSandbox.footPos : this.controller.position;
+        // A taxi fare or an NPC errand has its own clock; the delivery order (and its rival) waits meanwhile,
+        // so taking a side job never times an order out.
+        this.gameMode.clockHeld = sideJobActive(this.taiwanSandbox);
+        this.ui.timerDisplay?.parentElement?.classList.toggle('timer-held', this.gameMode.clockHeld && this.gameMode.state === 'DELIVERING');
         this.gameMode.update(dt, missionPos, isOnFoot ? 0 : this.controller.speed);
         // Waiting at a red light does not eat the delivery clock, so obeying it is never the losing move.
         if (!isOnFoot && this.gameMode.state === 'DELIVERING' && this.controller.getSpeedKmH() <= 8
