@@ -7083,8 +7083,8 @@ test('the street route steers round a small solid prop standing in the road', as
 });
 
 test('the rival courier is timed over the street route, not the straight line', async () => {
-  const { rivalEta, RIVAL_SPEED } = await import('../src/game/OrderTypes.js');
-  assert.equal(rivalEta(140), 140 * 1.4 / RIVAL_SPEED + 4, 'no route known: the old estimate');
+  const { rivalEta, RIVAL_SPEED, RIVAL_HEAD_START } = await import('../src/game/OrderTypes.js');
+  assert.equal(rivalEta(140), 140 * 1.4 / RIVAL_SPEED + RIVAL_HEAD_START, 'no route known: the old estimate');
   const typical = rivalEta(200, 260); // a leg 1.3x its straight line
   assert.ok(Math.abs(typical - rivalEta(200)) < 0.01, 'same pace as before on a typical leg');
   const detour = rivalEta(141, 479); // the leg that doubles back round a block
@@ -7659,4 +7659,16 @@ test('a taxi fare or an NPC errand holds the delivery clock, the rival and timed
   assert.match(main, /if \(this\.gameMode\.clockHeld\) this\.boba\.decayScale = 0;[\s\S]{0,400}this\.boba\.decayScale = decayScale;/, 'timed decay pauses and is restored');
   const css = await fs.readFile(new URL('../src/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.timer-card\.timer-held \.timer-display::before \{ content: '⏸'/, 'the existing timer shows the hold; no new HUD element');
+});
+
+test('the rival gives a steady lawful rider room on the short opening legs', async () => {
+  const { rivalEta, RIVAL_HEAD_START } = await import('../src/game/OrderTypes.js');
+  assert.equal(RIVAL_HEAD_START, 10);
+  // Measured in the browser, lawful autopilot at 40 km/h, seconds of race time the rider needed:
+  // 190 m 24.7 s, 220 m 29.5 s, 268 m 31.0 s, 424 m 44.8 s. The rival must arrive later than that.
+  for (const [meters, needed] of [[190, 24.7], [220, 29.5], [268, 31.0], [424, 44.8]]) {
+    assert.ok(rivalEta(0, meters) > needed + 1, `${meters} m: rival ${rivalEta(0, meters).toFixed(1)} s vs rider ${needed} s`);
+  }
+  // and it is still a race: a rider who needs twice the route time loses
+  assert.ok(rivalEta(0, 190) < 2 * 190 / 8);
 });
