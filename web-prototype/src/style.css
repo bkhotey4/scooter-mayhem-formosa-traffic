@@ -4497,3 +4497,19 @@ body.indoor-view #shop-counter { display: flex; flex-direction: column; gap: 6px
   body.touch-enabled .top-bar .radar-card { display: flex; padding: 4px; }
   body.touch-enabled .radar-card canvas { width: 96px; height: 96px; }
 }
+
+/* A fine/reward toast (top 90px) and the incoming-call pill (top 124px) shared the same spot; the pill
+   drew on top and hid the toast's text. While a toast shows, the pill and radio banner sit below it. */
+body:has(.fine-toast:not(.hidden)) :is(.radio-banner, .story-call) { top: 190px !important; }
+
+/* Landscape phones: the call pill sat mid-screen on the trick notices, the notices ran under the
+   tip card, and an achievement toast opened behind the tip card (the tip now steps aside for the
+   few seconds the toast shows). */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled .story-call { top: 72px !important; left: calc(40vw + 16px); transform: none; padding: 4px 12px; gap: 6px; font-size: 12.5px; }
+  body.touch-enabled .story-call .story-call-icon { font-size: 15px; }
+  body.touch-enabled:has(.fine-toast:not(.hidden)) .story-call { opacity: 0; }
+  body.touch-enabled:has(.tut-tip:not(.hidden)) .combo-container { left: calc(50% - 52px); }
+  body.touch-enabled:has(.tut-tip:not(.hidden)) .radio-banner { opacity: 0; }
+  body.touch-enabled:has(.achievement-toast:not(.hidden)) .tut-tip { opacity: 0; }
+}
