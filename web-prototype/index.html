@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>違停大作戰：福爾摩沙機車狂潮 - Scooter Mayhem Formosa Traffic</title>
   <link rel="stylesheet" href="/src/style.css">
+  <meta name="theme-color" content="#141414">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="違停大作戰">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛵</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -428,6 +435,10 @@
             </div>
             <div id="daily-challenge-line" class="daily-challenge-line"></div>
           </div>
+        </div>
+        <div class="install-app-row">
+          <button id="btn-install-app" class="btn-install-app" type="button" hidden>📲 加到主畫面，全螢幕玩、沒網路也能玩</button>
+          <div id="install-app-hint" class="install-app-hint" role="status" hidden></div>
         </div>
         <div class="quick-start-or">或自訂出發 ↓</div>
       </div>
