@@ -7378,3 +7378,15 @@ test('the station clerk, the viewing deck and train arrivals speak for where the
   const page = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.ok(page.includes('station-greeting') && page.includes('deckThoughtDue') && page.includes('onArrival'));
 });
+
+test('landscape phones: the shift strip starts right of the destination card', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const rules = [...css.matchAll(/body\.touch-enabled \.shift-clock \{([^}]*)\}/g)];
+  const last = rules.at(-1)[1];
+  assert.match(last, /left: calc\(40vw \+ 16px\)/, 'clear of the 40vw destination card at left 8px');
+  assert.match(last, /transform: none/);
+  assert.match(last, /max-width: calc\(60vw - 104px\)/, 'stops before the radar');
+  // the cards it avoids: destination card 40vw, new-order card 44vw at 0.82 scale (= 36vw)
+  assert.match(css, /body\.touch-enabled \.mission-card \{ max-width: 40vw; \}/);
+  assert.match(css, /body\.touch-enabled \.order-card-popup \{[^}]*width: min\(320px, 44vw\); transform: scale\(0\.82\)/);
+});
