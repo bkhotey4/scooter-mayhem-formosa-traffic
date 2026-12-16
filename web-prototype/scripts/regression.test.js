@@ -7471,8 +7471,15 @@ test('landscape phones: quest offer and store dialogs keep their buttons on scre
 test('tablets: speedometer and cargo monitor stay clear of the touch pads', async () => {
   const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
   const block = css.slice(css.lastIndexOf('Tablets (touch, taller than a phone)'));
-  assert.match(block, /@media \(min-height: 501px\) and \(min-width: 900px\)/, 'does not touch the phone layout (under 500 px tall)');
+  assert.match(block, /@media \(min-height: 501px\) and \(min-width: 700px\)/, 'landscape and portrait tablets, not the phone layout (under 500 px tall)');
   assert.match(block, /body\.touch-enabled \.bottom-right \{[^}]*left: 50%; transform: translateX\(-50%\)/, 'speed sits between the pads');
   assert.match(block, /body\.touch-enabled \.bottom-left \{[^}]*bottom: 150px/, 'cargo sits above the 110 px steering pads');
   assert.match(block, /body\.touch-enabled \.minimal-hint \{ display: none !important; \}/, 'no keyboard hint on touch');
+});
+
+test('portrait tablets: radar shown, subtitles above the pads', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const block = css.slice(css.lastIndexOf('Tablets (touch, taller than a phone)'));
+  assert.match(block, /body\.touch-enabled \.tut-subtitle \{ bottom: 140px; \}/, 'pads are 128 px tall from the bottom edge');
+  assert.match(block, /@media \(min-height: 501px\) and \(min-width: 700px\) and \(max-width: 1000px\) \{\s*body\.touch-enabled \.top-bar \.radar-card \{ display: flex;/, 'the radar is back where the 1000px rule hid it');
 });
