@@ -1057,7 +1057,7 @@ class GameApp {
     const county = this.countySystem?.currentCounty;
     const district = this.streetLife?.currentDistrict;
     const road = this.getCurrentRoadName(pos.x, pos.z).name;
-    if (this.cityData?.real) return { title: `台北市 · ${this.cityData.name}`, intro: [this.cityData.subtitle, road && `目前在${road}`].filter(Boolean).join('　'), shrines: '' };
+    if (this.cityData?.real) return { title: `台北市 · ${this.cityData.name}`, intro: [this.cityData.subtitle, road && `目前在${road}`].filter(Boolean).join('　'), shrines: this.shrineHunt ? `🙏 隱藏土地公廟 ${this.shrineHunt.count} / ${this.shrineHunt.total}` : '' };
     return {
       title: [countyPlaces(county?.id).region, district?.name].filter(Boolean).join(' · '),
       intro: [district?.sub, road && `目前在${road}`].filter(Boolean).join('　'),
@@ -1128,6 +1128,12 @@ class GameApp {
       // The street events that work anywhere (parked vans, potholes, stalls, the
       // snitch...) are placed along the real roads; the moving parades wait.
       this.traffic.spawnRealEvents(this.cityData.streetEvents.map(eventSegment).filter(Boolean));
+      // The district's own hidden shrines (saved apart from the original city's) and the tyre pump.
+      if (this.cityData.shrines?.length) {
+        this.shrineHunt = new ShrineHunt(globalThis.localStorage, { shrines: this.cityData.shrines, key: `formosa.shrines.v1.${this.cityData.id}` });
+        this.shrines = buildShrines(this.scene, this.shrineHunt);
+      }
+      if (this.cityData.pitstop) this.traffic.placeAirPitstop(this.cityData.pitstop.x, this.cityData.pitstop.z, this.cityData.pitstop.rot);
       // The moving ones are spawned at the start and put on their lanes once traffic exists.
       this.traffic.spawnSegmentEvents(movingActorSegments(this.cityData.bobaShop));
       this.flattenTrafficModels();
@@ -3436,7 +3442,7 @@ class GameApp {
       this.sound.setZones(this.cityData.landmarks, [
         { id: 'station', x: STATION.x, z: STATION.z, kind: 'station', radius: 60 },
         // Unfound shrines can be heard from a few metres away: a hint for the hunt.
-        ...SHRINES.filter(s => this.shrineHunt && !this.shrineHunt.found.has(s.id))
+        ...(this.shrineHunt?.shrines || []).filter(s => !this.shrineHunt.found.has(s.id))
           .map(s => ({ id: s.id, x: s.x, z: s.z, kind: 'shrine', radius: 26 }))
       ]);
       this.audioZonesSet = true;

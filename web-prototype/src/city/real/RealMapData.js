@@ -425,6 +425,29 @@ export function placeStreetEvents(roads, { isRoad, isBuilding, avoid = [], block
   return placed;
 }
 
+// Hidden roadside shrines (game/HiddenShrines.js) for a real district: on the
+// pavement of the small streets, spread over the whole map, facing the road.
+// options as placeStreetEvents. Returns [{ id, x, z, dx, dz }] (dx, dz: towards the road).
+export const SHRINE_SPEC = { type: 'shrine', count: 12, where: 'pavement', out: 1.3, kinds: ['tertiary', 'residential', 'service', 'living_street'] };
+export function shrineSpots(roads, options = {}) {
+  return placeStreetEvents(roads, { ...options, spacing: 110, specs: [SHRINE_SPEC] })
+    .map((e, i) => ({ id: `r${String(i + 1).padStart(2, '0')}`, x: e.x, z: e.z, dx: Math.sin(e.rot), dz: Math.cos(e.rot) }));
+}
+
+// The tyre pump of the cousin's shop: on the pavement edge of a wide street,
+// the candidate nearest `near` that is at least `gap` metres from it (a rider
+// leaving the shop should not trip it). Returns { x, z, rot } or null.
+export const PITSTOP_SPEC = { type: 'pitstop', count: 40, where: 'pavement', out: 0.8, kinds: ['primary', 'secondary', 'tertiary'] };
+export function pitstopSpot(roads, options = {}, near = { x: 0, z: 0 }, gap = 30) {
+  const d = e => Math.hypot(e.x - near.x, e.z - near.z);
+  // A shop front behind it, so not the median of a divided avenue (which is "pavement" too).
+  const frontage = e => !options.isBuilding || [3, 5, 7, 9].some(k => options.isBuilding(e.x - Math.sin(e.rot) * k, e.z - Math.cos(e.rot) * k));
+  const spots = placeStreetEvents(roads, { ...options, spacing: 40, specs: [PITSTOP_SPEC] }).filter(e => d(e) >= gap && frontage(e));
+  if (!spots.length) return null;
+  const e = spots.reduce((a, b) => (d(b) < d(a) ? b : a));
+  return { x: e.x, z: e.z, rot: e.rot };
+}
+
 // The old city's street-segment record for one placed event, so the same
 // spawning code builds it (see TrafficSystem.spawnSegmentEvents).
 export function eventSegment(e) {
