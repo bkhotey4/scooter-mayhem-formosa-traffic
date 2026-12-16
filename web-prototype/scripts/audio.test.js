@@ -408,3 +408,43 @@ test('Audio pass 19: the walk-in store has a room tone and audible footsteps', a
   assert.match(main, /startShopRoom/);
   assert.match(main, /stopShopRoom/);
 });
+
+test('Audio pass 20: heads-up cues for warnings on the guidance line, refusal sound', async () => {
+  const { SoundManager, headsUpKind, headsUpDue, HEADS_UP_CUES, HEADS_UP_REARM_SEC } = await import('../src/audio/SoundManager.js');
+  const fs = await import('node:fs');
+  assert.equal(headsUpKind('📸 前方測速照相 · 限速 60'), 'camera');
+  assert.equal(headsUpKind('🚸 前方有行人過馬路 · 減速禮讓'), 'people');
+  assert.equal(headsUpKind('👮 前方臨檢 · 減速通過，停車受檢有獎金'), 'police');
+  assert.equal(headsUpKind('🔴 前方 40m 紅燈 · 停等線前停車'), null); // the crossing chirp covers red lights
+  assert.equal(headsUpKind('前方 120m 右轉'), null);
+  assert.equal(headsUpKind(''), null);
+  // Every warning the game shows has a cue; cues are short.
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  for (const line of main.match(/return '(📸|🚸|👮)[^']*'/gu) || []) assert.ok(headsUpKind(line.slice(8)), line);
+  assert.match(main, /updateHeadsUp/);
+  for (const cue of Object.values(HEADS_UP_CUES)) assert.ok(cue.every(([f, at, dur]) => f > 200 && at + dur < 0.4));
+  // Sounds when a warning appears, not while it stays, not again within the re-arm time.
+  assert.equal(headsUpDue('camera', null, undefined, 10), true);
+  assert.equal(headsUpDue('camera', 'camera', 10, 11), false);
+  assert.equal(headsUpDue('camera', null, 10, 10 + HEADS_UP_REARM_SEC - 1), false);
+  assert.equal(headsUpDue('camera', null, 10, 10 + HEADS_UP_REARM_SEC + 1), true);
+  assert.equal(headsUpDue('people', 'camera', undefined, 11), true);
+  assert.equal(headsUpDue(null, 'camera', 10, 30), false);
+
+  const s = new SoundManager();
+  assert.equal(s.updateHeadsUp('📸 前方測速照相'), null); // safe before audio starts
+  s.playDeny(); s.playHeadsUp('camera');
+  const played = [];
+  s.initialized = true; s.muted = false; s.ctx = { currentTime: 5 };
+  s.playHeadsUp = (kind) => played.push(kind);
+  s.headsUpPrev = null;
+  s.updateHeadsUp('📸 前方測速照相');
+  s.updateHeadsUp('📸 前方測速照相');
+  s.updateHeadsUp('前方 80m 直走');
+  s.ctx.currentTime = 6;
+  s.updateHeadsUp('📸 前方測速照相'); // flicker inside the re-arm time
+  s.updateHeadsUp('🚸 前方有行人過馬路');
+  assert.deepEqual(played, ['camera', 'people']);
+  const sandbox = fs.readFileSync(new URL('../src/game/TaiwanSandboxSystem.js', import.meta.url), 'utf8');
+  assert.match(sandbox, /playDeny/);
+});

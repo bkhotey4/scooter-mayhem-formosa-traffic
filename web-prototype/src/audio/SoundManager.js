@@ -168,6 +168,28 @@ export function footstepBus(indoor, worldBus, sfxBus) {
   return (indoor ? sfxBus : worldBus) || null;
 }
 
+// Heads-up cues: a short sound when the guidance line turns into a warning, so the
+// rider does not have to read it. The red light already has the crossing chirp.
+export const HEADS_UP_CUES = {
+  camera: [[1568, 0, 0.05], [1568, 0.09, 0.05], [1568, 0.18, 0.05]], // radar-detector triple beep
+  people: [[880, 0, 0.09], [660, 0.13, 0.14]],                        // falling two-tone
+  police: [[523.25, 0, 0.09], [783.99, 0.12, 0.16]]                   // rising two-tone
+};
+export const HEADS_UP_REARM_SEC = 6;
+export function headsUpKind(guidance) {
+  const text = String(guidance || '');
+  if (text.startsWith('📸')) return 'camera';
+  if (text.startsWith('🚸')) return 'people';
+  if (text.startsWith('👮')) return 'police';
+  return null;
+}
+// Which cue to sound now, if any: only when a warning appears, and not again for the
+// same kind within the re-arm time (lines flicker when the rider hovers at the edge of range).
+export function headsUpDue(kind, prevKind, lastAt, now, rearm = HEADS_UP_REARM_SEC) {
+  if (!kind || kind === prevKind) return false;
+  return !(now - (lastAt ?? -Infinity) < rearm);
+}
+
 // World bus level: silent under menus, a little lower while a voice line plays.
 export const SPEECH_WORLD_DUCK = 0.65;
 export function worldBusLevel(active, speechDucked) {
@@ -2608,6 +2630,57 @@ playGameOverSound() {
     v.out.gain.setTargetAtTime(0, now, 0.12);
     v.nodes.forEach(n => { try { n.stop(now + 0.7); } catch (_) { /* already ended */ } });
     if (!silent) this.playTone(783.99, 0.35, 'sine', 0.1);
+  }
+
+  // Called with the guidance line each HUD update (name must not start with "play").
+  updateHeadsUp(guidance) {
+    const kind = headsUpKind(guidance);
+    const prev = this.headsUpPrev ?? null;
+    this.headsUpPrev = kind;
+    if (!this.initialized || this.muted || !this.ctx) return null;
+    this.headsUpAt ||= {};
+    const now = this.ctx.currentTime;
+    if (!headsUpDue(kind, prev, this.headsUpAt[kind], now)) return null;
+    this.headsUpAt[kind] = now;
+    this.playHeadsUp(kind);
+    return kind;
+  }
+
+  playHeadsUp(kind) {
+    const cue = HEADS_UP_CUES[kind];
+    if (!cue || !this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    for (const [freq, at, dur] of cue) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = kind === 'camera' ? 'square' : 'triangle';
+      o.frequency.value = freq;
+      const peak = kind === 'camera' ? 0.045 : 0.09;
+      g.gain.setValueAtTime(0.0001, now + at);
+      g.gain.linearRampToValueAtTime(peak, now + at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, now + at + dur);
+      o.connect(g); g.connect(this.sfxBus || this.out); // dry, like a dashboard beeper
+      o.start(now + at); o.stop(now + at + dur + 0.02);
+    }
+  }
+
+  // A refused action (e.g. getting off while still rolling): two low, short notes.
+  playDeny() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    for (const [freq, at] of [[220, 0], [174.61, 0.1]]) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, now + at);
+      g.gain.linearRampToValueAtTime(0.1, now + at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, now + at + 0.09);
+      o.connect(g); g.connect(this.sfxBus || this.out);
+      o.start(now + at); o.stop(now + at + 0.11);
+    }
   }
 
   // Inside the walk-in store: fridge compressor hum and air-conditioning hiss.
