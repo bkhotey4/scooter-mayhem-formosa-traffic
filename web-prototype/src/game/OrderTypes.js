@@ -49,3 +49,12 @@ export const RIVAL_TAUNTS = [
   [0.5, RIVAL_LINES.early],
   [0.8, RIVAL_LINES.late]
 ];
+
+// Seconds a taxi fare allows for `meters` of street route. The original city's
+// fares (31-269 m) keep their 55 s; a real district's run to nearly a kilometre
+// with red lights on the way, which 55 s cannot cover.
+export const TAXI_BASE_SECONDS = 55;
+export const TAXI_PACE = 8; // m/s, waits at lights included
+export function taxiClock(meters = 0) {
+  return Math.max(TAXI_BASE_SECONDS, Math.round(20 + (meters > 0 ? meters : 0) / TAXI_PACE));
+}

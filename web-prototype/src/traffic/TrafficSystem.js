@@ -239,6 +239,19 @@ export class TrafficSystem {
   // Street events for a real-street district: the same per-segment spawning,
   // one event per record, then turned to `face` where the record gives it
   // (the old city only ever faced things east or west).
+  // The breath-test station of a real district, in the kerb lane at (x, z)
+  // and turned to its street. The rules and the lights are the old station's.
+  placeSobrietyStation(x, z, face = 0) {
+    const station = this.factory.createSobrietyCheckpoint?.();
+    if (!station) return null;
+    station.position.set(x, 0, z);
+    station.rotation.y = face + Math.PI; // the sign faces the riders coming up the lane
+    this.scene.add(station);
+    this.sobrietyStationPos = new THREE.Vector3(x, 0, z);
+    this.sobrietyStationChecked = false;
+    return station;
+  }
+
   spawnRealEvents(segments = []) {
     const lists = Object.values(this).filter(Array.isArray);
     for (const seg of segments) {
@@ -257,6 +270,7 @@ export class TrafficSystem {
       // The rush-hour scooter pack, when a record asks for it (real districts;
       // the original avenue places its own in spawnAvenueEvents).
       for (let c = 0; c < (seg.commuters || 0); c++) this.spawnCommuter(c, seg.commuterX, seg.commuterZ);
+      if (seg.hasSobrietyStation) this.placeSobrietyStation(seg.sobrietyX, seg.sobrietyZ, seg.sobrietyRot);
       // 1. Double-Parked Alphard / Van with dynamic opening doors
       if (seg.hasAlphard) {
         const van = this.factory.createAlphardVan();

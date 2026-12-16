@@ -573,3 +573,25 @@ test('two-stage left turn: cutting left across a box junction is caught, the law
   assert.equal(hookTurnBoxesNear([box()], 0, 10, 34, Math.PI / 2 + 0.2).length, 1);
   assert.equal(hookTurnBoxesNear([box()], 0, 10, 34, 0).length, 0);
 });
+
+test('breath-test station: one, in the kerb lane of the avenue, clear of the police checkpoint', () => {
+  const { isRoad, isBuilding } = districtMasks();
+  const events = placeStreetEvents(map.ground, { isRoad, isBuilding, avoid: [{ x: -211, z: 12 }], bounds: map.bounds });
+  const stations = events.filter(e => e.type === 'sobriety');
+  assert.equal(stations.length, 1);
+  const s = stations[0], rec = eventSegment(s);
+  assert.ok(s.solid && isRoad(s.x, s.z), 'solid and on the carriageway');
+  assert.deepEqual([rec.hasSobrietyStation, rec.sobrietyX, rec.sobrietyZ], [true, s.x, s.z]);
+  const cp = events.find(e => e.type === 'checkpoint');
+  assert.ok(Math.hypot(cp.x - s.x, cp.z - s.z) > 60, 'not next to the police checkpoint');
+  assert.ok(Math.hypot(s.x + 211, s.z - 12) > 60, 'not at the shift start');
+});
+
+test('taxi fare clock: the original city keeps 55 s, a long real-street fare gets time for the distance', async () => {
+  const { taxiClock, TAXI_BASE_SECONDS } = await import('../src/game/OrderTypes.js');
+  for (const m of [0, 31, 133, 269]) assert.equal(taxiClock(m), TAXI_BASE_SECONDS, `${m} m`);
+  assert.equal(taxiClock(), 55);
+  assert.ok(taxiClock(545) > 80 && taxiClock(545) < 100);
+  assert.ok(taxiClock(964) >= 964 / 9 + 20, 'the longest Taipei East fare is ridable below 35 km/h average');
+  assert.ok(taxiClock(964) > taxiClock(676));
+});

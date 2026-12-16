@@ -448,3 +448,18 @@ test('Audio pass 20: heads-up cues for warnings on the guidance line, refusal so
   const sandbox = fs.readFileSync(new URL('../src/game/TaiwanSandboxSystem.js', import.meta.url), 'utf8');
   assert.match(sandbox, /playDeny/);
 });
+
+test('Audio pass 21: two-stage left turn has a heads-up cue and the camera is heard', async () => {
+  const { headsUpKind, HEADS_UP_CUES } = await import('../src/audio/SoundManager.js');
+  const fs = await import('node:fs');
+  assert.equal(headsUpKind('↰ 前方 40m 要兩段式左轉 · 直走進待轉區停一下'), 'turn');
+  assert.ok(HEADS_UP_CUES.turn.length === 2);
+  // The four cues differ in pitch or rhythm so they can be told apart.
+  const shapes = Object.values(HEADS_UP_CUES).map(c => c.map(([f, at]) => `${Math.round(f)}@${at}`).join(','));
+  assert.equal(new Set(shapes).size, shapes.length);
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  // Every warning line that starts with a cue emoji is known to the sound manager.
+  for (const m of main.matchAll(/return [`'](📸|🚸|👮|↰)/gu)) assert.ok(headsUpKind(m[1]), m[1]);
+  const hook = main.slice(main.indexOf('checkHookTurn(dt, last) {'), main.indexOf('hookTurnAhead(range'));
+  assert.match(hook, /playCameraShutter/);
+});
