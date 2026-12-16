@@ -3352,6 +3352,14 @@ export class ModelFactory {
     canopy.position.set(0, 4.8, 0);
     canopy.castShadow = true;
     station.add(canopy);
+    // Lit ceiling panels under the canopy: a filling station is the brightest thing on its street at night.
+    const canopyLights = new THREE.Mesh(
+      new THREE.BoxGeometry(9.6, 0.06, 7.0),
+      new THREE.MeshStandardMaterial({ color: 0xf6f4ec, emissive: 0xfff1cf, emissiveIntensity: 0.9, roughness: 0.6 })
+    );
+    canopyLights.name = 'canopyLights';
+    canopyLights.position.set(0, 4.4, 0);
+    station.add(canopyLights);
 
     // Blue & Red Fascia trim on canopy edges
     const fasciaBlue = new THREE.Mesh(new THREE.BoxGeometry(11.3, 0.35, 8.9), cpcBlue);
