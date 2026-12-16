@@ -7325,3 +7325,47 @@ test('搶單 orders are against a named crew member who keeps score and has the 
   again.restart();
   assert.deepEqual(fresh.rivalTally, {});
 });
+
+test('the station clerk, the viewing deck and train arrivals speak for where the story stands', async () => {
+  const { deckThought, DECK_THOUGHTS, DECK_SPEAKER, stationGreeting, arrivalLine, ARRIVAL_LINES } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const all = { raceDone: true, convoyDone: true, leopardDone: true, shopOpen: true, rain: true, night: true };
+  for (const id of COUNTY_PLACE_IDS.filter(c => c !== 'TAIPEI')) {
+    const p = storyPlaces(id);
+    const text = JSON.stringify([DECK_THOUGHTS(p, '塔'), stationGreeting(p, all), stationGreeting(p, {}), ARRIVAL_LINES(p)]);
+    assert.doesNotMatch(text, /西門町|台北|重慶南路|北門圓環|延平北路|淡水河|undefined/, id);
+    for (const line of Object.values(DECK_THOUGHTS(p, '港都貨櫃塔')).flat()) assert.ok(line.length <= 34, line);
+  }
+  const p = storyPlaces('TAINAN'), t = DECK_THOUGHTS(p, '紅磚望樓');
+  assert.equal(deckThought(p, '紅磚望樓', {}, () => 0).who, DECK_SPEAKER);
+  assert.ok(t.base.includes(deckThought(p, '紅磚望樓', {}, () => 0.1).text), 'nothing special: a plain thought');
+  assert.ok(t.base.includes(deckThought(p, '紅磚望樓', all, () => 0.9).text));
+  assert.ok([...t.shopOpen, ...t.rain].includes(deckThought(p, '紅磚望樓', all, () => 0.1).text), 'the newest news or the sky');
+  assert.ok(t.night.includes(deckThought(p, '紅磚望樓', { night: true }, () => 0.1).text));
+  assert.match(stationGreeting(p, {}), /要去哪裡/);
+  assert.match(stationGreeting(p, { raceDone: true }), /贏阿強/);
+  assert.match(stationGreeting(p, all), /代表/);
+
+  // Arrivals: the newest friend first, each once per county, nothing before the race.
+  assert.equal(arrivalLine(p, {}), null);
+  const said = new Set();
+  const first = arrivalLine(p, all, said);
+  assert.match(first.who, /小美/);
+  said.add(first.key);
+  assert.match(arrivalLine(p, all, said).who, /小黑/);
+  assert.equal(arrivalLine(storyPlaces('HUALIEN'), all, said).key, 'arrive_shopOpen_HUALIEN');
+
+  const sandbox = { quests: [{ id: 'strong_race', completed: true }] };
+  const story = new StoryDirector({ sandbox, gameMode: { ordersCompleted: 0, state: 'IDLE' }, storage: null });
+  story.places = p;
+  story.weather = () => ({ night: true });
+  assert.equal(story.flags().night, true);
+  assert.match(story.stationGreeting(), /贏阿強/);
+  story.onArrival(); story.onArrival();
+  assert.equal(story.pending.length, 1, 'once per county');
+  assert.match(story.pending[0].who, /阿強/);
+  assert.ok(story.snapshot().said.includes('arrive_raceDone_TAINAN'), 'remembered in the save');
+  const page = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(page.includes('station-greeting') && page.includes('deckThoughtDue') && page.includes('onArrival'));
+});

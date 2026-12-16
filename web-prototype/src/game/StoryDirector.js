@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, crewResultLine, STORY_ACTS, storyAct } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, crewResultLine, deckThought, stationGreeting, arrivalLine, STORY_ACTS, storyAct } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -319,6 +319,26 @@ export class StoryDirector {
       if (done && !this.milestones[id]) this.onMilestone?.(id);
       this.milestones[id] = done;
     }
+  }
+
+  // Story flags for lines outside the quests (station, viewing deck, arrivals).
+  flags() {
+    const c = this.context(), mode = this.weather?.();
+    return {
+      raceDone: c.questDone('strong_race'), convoyDone: c.questDone('crew_convoy'), leopardDone: c.questDone('leopard_race'),
+      shopOpen: (this.sandbox?.quests?.find(q => q.id === 'xiaomei_betelnut')?.arcStep || 0) >= 3,
+      rain: !!mode?.rain, night: !!mode?.night
+    };
+  }
+  deckThought(tower) { return deckThought(this.places, tower, this.flags()); }
+  stationGreeting() { return stationGreeting(this.places, this.flags()); }
+  // The train has arrived in the county the story's places now name: queue a message from home.
+  onArrival() {
+    this.said ??= new Set();
+    const line = arrivalLine(this.places, this.flags(), this.said);
+    if (!line) return;
+    this.said.add(line.key);
+    (this.pending ??= []).push({ who: line.who, text: line.text });
   }
 
   // Where the story stands with Ah-Qiang's crew (for 搶單 lines).
