@@ -50,10 +50,11 @@ import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './gam
 import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic, advanceRail } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
-import { signalPhase, crossedStopLine, eventSegment, movingActorSegments, redStopAhead } from './city/real/RealMapData.js';
+import { signalPhase, crossedStopLine, eventSegment, movingActorSegments, redStopAhead, stepHookTurnWatch, hookTurnBoxesNear } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
+const HOOK_TURN_FINE = 300;
 import { RIVAL_SPEAKER, shiftRemark, startBlurb } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns, ROADS, CIYOU_TEMPLE } from './city/ExplorationWorld.js';
@@ -582,6 +583,7 @@ class GameApp {
     const p = this.controller.position, last = this.signalLastPos;
     this.signalLastPos = { x: p.x, z: p.z };
     this.redLightCooldown = Math.max(0, (this.redLightCooldown || 0) - dt);
+    if (!onFoot && this.gameMode.state === 'DELIVERING') this.checkHookTurn(dt, last);
     if (onFoot || !last || this.redLightCooldown > 0 || this.gameMode.state !== 'DELIVERING' || Math.abs(this.controller.getSpeedKmH()) < 8) return;
     for (const stop of this.cityData.signalStops) {
       if (Math.abs(stop.x - p.x) + Math.abs(stop.z - p.z) > 40) continue;
@@ -595,6 +597,34 @@ class GameApp {
       else { this.traffic.onFineEvent?.('【科技執法：闖紅燈】', RED_LIGHT_FINE); this.traffic.addWantedHeat(1); }
       break;
     }
+  }
+
+  // Real districts: the camera at a junction with waiting boxes catches a left
+  // turn made in one go (see stepHookTurnWatch). The first one each shift is a
+  // warning; Kaohsiung lets riders turn left directly.
+  checkHookTurn(dt, last) {
+    const c = this.controller;
+    const caught = stepHookTurnWatch(this.hookTurnWatch ||= {}, {
+      stops: this.cityData.signalStops || [], boxes: this.cityData.hookTurnBoxes || [],
+      last, pos: c.position, heading: c.heading, kmh: Math.abs(c.getSpeedKmH()), dt
+    });
+    if (!caught || c.isCrashed || this.countySystem?.currentCounty?.id === 'KAOHSIUNG') return;
+    if (c.isPlateHidden) { this.traffic.triggerCombo('【極限鬼切免待轉・翹孤輪遮牌】！', 1200); return; }
+    this.hookTurnsCut = (this.hookTurnsCut || 0) + 1;
+    if (this.hookTurnsCut === 1) { this.showOuterToast(`📸 這個路口要兩段式左轉！這次先警告，下次罰 $${HOOK_TURN_FINE}`); return; }
+    this.traffic.onScreenFlash?.();
+    this.traffic.onFineEvent?.('【科技執法：未依兩段式左轉】', HOOK_TURN_FINE);
+    this.traffic.addWantedHeat(1);
+  }
+
+  // Where the route's next turn is a left at a junction with waiting boxes:
+  // metres to it, else null.
+  hookTurnAhead(range = 70) {
+    const guide = this.routeGuide, turn = guide?.turn;
+    if (!this.cityData.real || !guide?.path || turn?.side !== 'left' || turn.dist > range) return null;
+    if (this.countySystem?.currentCounty?.id === 'KAOHSIUNG') return null;
+    const at = pointAt(guide.path, guide.s + turn.dist), after = pointAt(guide.path, guide.s + turn.dist + 12);
+    return hookTurnBoxesNear(this.cityData.hookTurnBoxes || [], at.x, at.z, 30, after.angle).length ? turn.dist : null;
   }
 
   // Police on real streets: riding against a one-way street draws their
@@ -2184,6 +2214,7 @@ class GameApp {
 
   // Where every shift begins: at the tea shop, facing +Z up the main avenue.
   shopStart() {
+    this.hookTurnsCut = 0;
     this.redLightsRun = 0; // a new shift starts with one red-light warning again
     this.signalLastPos = null;
     return { x: this.cityData.bobaShop.x, z: this.cityData.bobaShop.z, heading: this.cityData.startHeading || 0 };
@@ -3838,6 +3869,8 @@ class GameApp {
     if (red) return `🔴 紅燈 ${red.seconds} 秒 · 停等不扣時間`;
     // Real districts: people on a signalled crossing ahead (RealTraffic.crosserAhead).
     if (!onFoot && this.controller.getSpeedKmH() > 18 && this.outerTraffic?.crosserAhead?.(this.controller) != null) return '🚸 前方有行人過馬路 · 減速禮讓';
+    const hook = onFoot ? null : this.hookTurnAhead();
+    if (hook != null) return `↰ 前方 ${Math.max(10, Math.round(hook / 10) * 10)}m 要兩段式左轉 · 直走進待轉區停一下`;
     const rule = onFoot ? null : this.traffic.ruleAhead(this.controller);
     if (rule?.kind === 'crosswalk') return '🚸 前方有行人過馬路 · 減速禮讓';
     if (rule?.kind === 'checkpoint') return '👮 前方臨檢 · 減速通過，停車受檢有獎金';

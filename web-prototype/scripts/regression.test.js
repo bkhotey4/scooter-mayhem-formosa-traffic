@@ -7278,6 +7278,15 @@ test('the shop clerk faces the customer and bows only after a sale', async () =>
   assert.ok(geo.boundingBox.min.y >= 0 && geo.boundingBox.max.y < 2, 'a person-sized clerk standing on the floor');
 });
 
+test('landscape phones: the shop list and the pause menu fit the screen', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const block = css.slice(css.lastIndexOf('the shop\'s banner, title and savings'));
+  assert.match(block, /@media \(orientation: landscape\) and \(max-height: 500px\)/);
+  assert.match(block, /\.shop-box \.retro-badge \{ display: none; \}/);
+  assert.match(block, /\.shop-box \.shop-sections-container \{[^}]*max-height: none/, 'the item list takes the space the header gave up');
+  assert.match(block, /\.pause-box \.pause-col-main button \{[^}]*margin: 4px 0 0 !important/, 'five buttons fit in 342 px');
+});
+
 test('搶單 orders are against a named crew member who keeps score and has the last word', async () => {
   const { CREW_RIVALS, crewRival, crewTaunt, crewResultLine, RIVAL_TALK } = await import('../src/game/StoryScript.js');
   const { StoryDirector } = await import('../src/game/StoryDirector.js');
@@ -7437,4 +7446,16 @@ test('each county can have a quest of its own: its person, its lines, done per c
   sb2.resetQuests();
   sb2.setStoryPlaces(storyPlaces('TAIPEI'));
   assert.equal(q2.completed, false);
+});
+
+test('landscape phones: the shift strip starts right of the destination card', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const rules = [...css.matchAll(/body\.touch-enabled \.shift-clock \{([^}]*)\}/g)];
+  const last = rules.at(-1)[1];
+  assert.match(last, /left: calc\(40vw \+ 16px\)/, 'clear of the 40vw destination card at left 8px');
+  assert.match(last, /transform: none/);
+  assert.match(last, /max-width: calc\(60vw - 104px\)/, 'stops before the radar');
+  // the cards it avoids: destination card 40vw, new-order card 44vw at 0.82 scale (= 36vw)
+  assert.match(css, /body\.touch-enabled \.mission-card \{ max-width: 40vw; \}/);
+  assert.match(css, /body\.touch-enabled \.order-card-popup \{[^}]*width: min\(320px, 44vw\); transform: scale\(0\.82\)/);
 });
