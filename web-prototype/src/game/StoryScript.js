@@ -217,6 +217,64 @@ export const RIVAL_TALK = {
   }
 };
 
+// The crew has faces: each 搶單 order is against one named member, who has a
+// few lines of their own on top of the crew's shared ones, and remembers the
+// score against the player (GameMode.rivalTally, saved with the story).
+export const CREW_RIVALS = [
+  {
+    id: 'hei', name: '阿強車隊・小黑',
+    rival: { early: ['我是小黑，記住這個名字，等一下你會輸給它！'], late: ['我抄小巷的，你追不到啦！'] },
+    beaten: { early: ['老大的仇我小黑來報！'], late: ['拜託讓我贏一次，我回去才有臉見老大！'] },
+    allied: { early: ['便當的恩情歸恩情，搶單歸搶單喔！'], late: ['我車修好了，這次不會再犁田！'] },
+    won: ['……又輸。我是不是該換輪胎了。', '好啦你厲害，我回去練。'],
+    lost: ['贏了！我小黑終於贏一次了！我要截圖！', '哈哈，今天換我請自己喝飲料！']
+  },
+  {
+    id: 'fei', name: '阿強車隊・阿肥',
+    rival: { early: ['阿肥我車重，下坡沒人贏得了我！'], late: ['客人點的是雞排，我聞到味道了，快到了！'] },
+    beaten: { early: ['我不像老大那麼好講話喔！'], late: ['等一下，我喘一下……不對，我是騎車的！'] },
+    allied: { early: ['輸的請雞排，大塊的那種！'], late: ['我已經在想雞排要不要加辣了！'] },
+    won: ['算了，輸了也是要吃宵夜。', '你騎那麼快，都沒在吃飯齁。'],
+    lost: ['贏了！雞排我自己買，但面子是你給的！', '看到沒，體重就是慣性啦！']
+  },
+  {
+    id: 'glasses', name: '阿強車隊・眼鏡仔',
+    rival: { early: ['我算過了，這條路線我比你快 4.2 秒。'], late: ['依照目前車速，你追上我的機率低於一成。'] },
+    beaten: { early: ['老大輸在沒做功課，我有。'], late: ['誤差值比我預期的大……'] },
+    allied: { early: ['我更新了你的數據，這次模型很準。'], late: ['等等，你這段比上次快，我要重算！'] },
+    won: ['模型要重新訓練了。', '數據不會說謊，是我變數放太少。'],
+    lost: ['符合預測。……其實我也有點意外。', '這場的資料我要存起來，很珍貴。']
+  },
+  {
+    id: 'lajiao', name: '阿強車隊・小辣椒',
+    rival: { early: ['阿強是我表哥，但我比他快，你最好小心！'], late: ['欸前面的，後照鏡看一下，是我！'] },
+    beaten: { early: ['我哥輸你，我可沒有！'], late: ['不准放水，我要贏就要贏真的！'] },
+    allied: { early: ['我哥說你是自己人，自己人更要比！'], late: ['輸了不要跟我哥講喔！'] },
+    won: ['可惡！下次我換我哥那台來！', '好啦，你真的有兩下子。'],
+    lost: ['耶！回去跟我哥講，他一定氣死！', '看吧，車隊最快的其實是我。']
+  }
+];
+export function crewRival(rng = Math.random) {
+  return pick(CREW_RIVALS, rng);
+}
+// A taunt during the order: the member's own line about half the time.
+export function crewTaunt(member, stage, when, rng = Math.random) {
+  const shared = (RIVAL_TALK[stage] || RIVAL_TALK.rival)[when];
+  const own = member?.[stage]?.[when] || [];
+  return own.length && rng() < 0.5 ? pick(own, rng) : pick(shared, rng);
+}
+// What the member says once the order is settled. `tally` is the score after
+// it ({ won, lost } from the player's side); round numbers get a remark.
+export function crewResultLine(member, playerWon, tally = { won: 0, lost: 0 }, rng = Math.random) {
+  if (!member) return null;
+  const short = member.name.split('・').pop();
+  let text;
+  if (playerWon && tally.won > 0 && tally.won % 5 === 0) text = `第 ${tally.won} 次輸你了……我${short}記在帳上，總有一天討回來。`;
+  else if (!playerWon && tally.lost > 0 && tally.lost % 3 === 0) text = `第 ${tally.lost} 次贏你！現在是 ${tally.lost} 比 ${tally.won}，記清楚喔！`;
+  else text = pick(playerWon ? member.won : member.lost, rng);
+  return { who: member.name, text };
+}
+
 // The crew keeps Ah-Qiang's promise from the ending: once the crew quest is
 // done they stand at the ring checkpoints and cheer (subtitles only).
 export const RING_CHEERS = p => ({

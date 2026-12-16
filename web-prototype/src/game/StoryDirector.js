@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, STORY_ACTS, storyAct } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, crewResultLine, STORY_ACTS, storyAct } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -49,8 +49,10 @@ export class StoryDirector {
     for (const q of this.sandbox?.quests || []) if (q.completed) quests[q.id] = q.rematchRound || 0;
     const since = this.context().ordersSinceFinale;
     const arc = this.sandbox?.quests?.find(q => q.id === 'xiaomei_betelnut')?.arcStep || 0;
+    const rivals = this.gameMode?.rivalTally;
     return {
       ...(arc ? { arc } : {}),
+      ...(rivals && Object.keys(rivals).length ? { rivals } : {}),
       chapter: this.chapterIdx,
       next: STORY_CHAPTERS[this.chapterIdx]?.id || 'end',
       quests,
@@ -89,6 +91,7 @@ export class StoryDirector {
     const legacy = Math.min(4, Math.max(0, Number(data.chapter) || 0));
     this.chapterIdx = data.next && byId >= 0 ? byId : legacy;
     if (data.sinceFinale != null) this.ordersAtFinale = (this.gameMode.ordersCompleted || 0) - (Number(data.sinceFinale) || 0);
+    if (data.rivals && typeof data.rivals === 'object' && this.gameMode) this.gameMode.rivalTally = JSON.parse(JSON.stringify(data.rivals));
     this.said = new Set(Array.isArray(data.said) ? data.said : []);
     this.tippedCounties = new Set(Array.isArray(data.tipped) ? data.tipped : []);
     // The last call's objective is still open: show it again without replaying the call.
@@ -113,6 +116,7 @@ export class StoryDirector {
     this.activeObjective = null;
     this.said = new Set();
     this.tippedCounties = new Set();
+    if (this.gameMode) this.gameMode.rivalTally = {};
     this.pending = [];
     this.resumed = false;
     this.milestones = null;
@@ -234,7 +238,9 @@ export class StoryDirector {
       this.tutorial?.say('表哥阿明（訊息）', RESUME_LINE(obj ? this.script(obj).objective : ''), 4.5);
       this.callCooldown = 8;
     } else if (quiet && this.pending?.length) {
-      const line = MING_REACTIONS(this.places)[this.pending.shift()];
+      // A queued item is a key into Ming's reactions, or a ready { who, text } line.
+      const item = this.pending.shift();
+      const line = typeof item === 'object' ? item : MING_REACTIONS(this.places)[item];
       const text = line.text || line;
       this.tutorial?.say(line.who || '表哥阿明（訊息）', text, Math.max(4, text.length * 0.13));
       this.callCooldown = 8;
@@ -278,6 +284,14 @@ export class StoryDirector {
         allied: this.context().questDone('crew_convoy')
       }));
     }
+    // The crew member from a 搶單 order has the last word, after Ming.
+    const settle = () => {
+      if (!gm.lastRival || gm.lastRival === this.seenRival) return;
+      this.seenRival = gm.lastRival;
+      const line = crewResultLine(gm.lastRival.who, gm.lastRival.playerWon, gm.lastRival.tally);
+      if (line) (this.pending ??= []).push(line);
+    };
+    settle();
     if (gm.lastFail && gm.lastFail !== this.seenFail) {
       this.seenFail = gm.lastFail;
       this.fiveStarRun = 0;

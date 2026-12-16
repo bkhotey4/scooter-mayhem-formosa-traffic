@@ -7248,3 +7248,51 @@ test('the shop clerk faces the customer and bows only after a sale', async () =>
   geo.computeBoundingBox();
   assert.ok(geo.boundingBox.min.y >= 0 && geo.boundingBox.max.y < 2, 'a person-sized clerk standing on the floor');
 });
+
+test('搶單 orders are against a named crew member who keeps score and has the last word', async () => {
+  const { CREW_RIVALS, crewRival, crewTaunt, crewResultLine, RIVAL_TALK } = await import('../src/game/StoryScript.js');
+  const { StoryDirector } = await import('../src/game/StoryDirector.js');
+  assert.ok(CREW_RIVALS.length >= 4);
+  assert.equal(new Set(CREW_RIVALS.map(m => m.id)).size, CREW_RIVALS.length);
+  for (const m of CREW_RIVALS) {
+    assert.match(m.name, /^阿強車隊・/);
+    for (const stage of ['rival', 'beaten', 'allied']) for (const when of ['early', 'late']) {
+      assert.ok(m[stage][when].length >= 1, `${m.id} ${stage} ${when}`);
+      for (const line of m[stage][when]) assert.ok(line.length <= 30, line);
+    }
+    assert.ok(m.won.length >= 2 && m.lost.length >= 2);
+    assert.doesNotMatch(JSON.stringify(m), /西門町|台北|undefined/);
+  }
+  assert.equal(crewRival(() => 0).id, CREW_RIVALS[0].id);
+  const hei = CREW_RIVALS[0];
+  assert.ok(hei.allied.early.includes(crewTaunt(hei, 'allied', 'early', () => 0.1)), 'their own line');
+  assert.ok(RIVAL_TALK.allied.early.includes(crewTaunt(hei, 'allied', 'early', () => 0.9)), 'or the crew\'s');
+  assert.ok(RIVAL_TALK.rival.late.includes(crewTaunt(null, 'nope', 'late', () => 0.1)));
+  assert.equal(crewResultLine(null, true), null);
+  assert.ok(hei.won.includes(crewResultLine(hei, true, { won: 1, lost: 0 }).text));
+  assert.match(crewResultLine(hei, true, { won: 5, lost: 1 }).text, /第 5 次輸你了.*小黑/);
+  assert.match(crewResultLine(hei, false, { won: 2, lost: 3 }).text, /3 比 2/);
+  assert.equal(crewResultLine(hei, false, { won: 0, lost: 1 }).who, hei.name);
+
+  // In the game: the order names its rival, taunts come from them, the score is kept.
+  const gm = new GameMode(new THREE.Scene(), controller(), new BobaPhysics(), null);
+  gm.rng = () => 0;
+  gm.rival = { elapsed: 0, eta: null, taunted: 0, who: CREW_RIVALS[1] };
+  gm.settleRival(true); gm.settleRival(true); gm.settleRival(false);
+  assert.deepEqual(gm.rivalTally.fei, { won: 2, lost: 1 });
+  assert.equal(gm.lastRival.playerWon, false);
+  assert.deepEqual(gm.lastRival.tally, { won: 2, lost: 1 });
+
+  // The story lets Ming speak first, then the member; the score survives a reload.
+  const store = { v: null, getItem() { return this.v; }, setItem(k, v) { this.v = v; }, removeItem() { this.v = null; } };
+  const said = [];
+  const fake = { ordersCompleted: 2, state: 'DELIVERING', rivalTally: gm.rivalTally, lastRival: gm.lastRival, lastFail: null, lastOrder: null };
+  const story = new StoryDirector({ sandbox: { quests: [] }, gameMode: fake, tutorial: { say: (who, text) => said.push([who, text]), subtitleTimer: 0 }, storage: store });
+  assert.deepEqual(story.snapshot().rivals, { fei: { won: 2, lost: 1 } });
+  store.setItem('k', JSON.stringify(story.snapshot()));
+  const fresh = { ordersCompleted: 0, state: 'IDLE' };
+  const again = new StoryDirector({ sandbox: { quests: [] }, gameMode: fresh, storage: store });
+  assert.deepEqual(fresh.rivalTally, { fei: { won: 2, lost: 1 } });
+  again.restart();
+  assert.deepEqual(fresh.rivalTally, {});
+});
