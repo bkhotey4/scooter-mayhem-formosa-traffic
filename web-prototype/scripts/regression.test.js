@@ -7483,3 +7483,37 @@ test('portrait tablets: radar shown, subtitles above the pads', async () => {
   assert.match(block, /body\.touch-enabled \.tut-subtitle \{ bottom: 140px; \}/, 'pads are 128 px tall from the bottom edge');
   assert.match(block, /@media \(min-height: 501px\) and \(min-width: 700px\) and \(max-width: 1000px\) \{\s*body\.touch-enabled \.top-bar \.radar-card \{ display: flex;/, 'the radar is back where the 1000px rule hid it');
 });
+
+test('empty outer lots become car parks, hoarded plots or weedy land behind the pavement', async () => {
+  const { lotPlots, createLotModel, lotColliders, LOT_W, LOT_D } = await import('../src/city/LotLife.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const plots = lotPlots(ROADS);
+  assert.ok(plots.length > 500, `${plots.length} candidate plots`);
+  assert.deepEqual(lotPlots(ROADS), plots, 'placement must be repeatable');
+  // Every plot keeps clear of the carriageway, the pavement and the kerbside stalls of every road.
+  for (const p of plots) {
+    for (const r of ROADS) {
+      const half = r.width / 2 + 2.8;
+      const [minX, maxX, minZ, maxZ] = r.x1 === r.x2
+        ? [r.x1 - half, r.x1 + half, Math.min(r.z1, r.z2), Math.max(r.z1, r.z2)]
+        : [Math.min(r.x1, r.x2), Math.max(r.x1, r.x2), r.z1 - half, r.z1 + half];
+      const overlap = Math.min(p.maxX, maxX) - Math.max(p.minX, minX) > 0.01 && Math.min(p.maxZ, maxZ) - Math.max(p.minZ, minZ) > 0.01;
+      assert.ok(!overlap, `plot at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} reaches the road at ${r.x1},${r.z1}`);
+    }
+  }
+  const factory = new ModelFactory();
+  for (const kind of ['parking', 'fenced', 'weedy']) {
+    const lot = createLotModel(factory, kind, 11);
+    let tris = 0;
+    lot.traverse(o => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+    assert.ok(tris > 20 && tris < 2500, `${kind} lot costs ${tris} triangles`);
+    assert.ok(lot.userData.solids.length > 0, `${kind} lot has something solid`);
+  }
+  // A hoarded plot is one wall the size of the plot, whichever way it faces.
+  const east = plots.find(p => Math.abs(p.yaw + Math.PI / 2) < 0.01);
+  const [wall] = lotColliders(east, createLotModel(factory, 'fenced', 3).userData.solids);
+  assert.equal(wall.type, 'wall');
+  assert.ok(Math.abs(wall.maxX - wall.minX - LOT_D) < 0.01 && Math.abs(wall.maxZ - wall.minZ - LOT_W) < 0.01);
+  assert.ok(Math.abs(wall.minX - east.minX) < 0.01 && Math.abs(wall.minZ - east.minZ) < 0.01);
+});
