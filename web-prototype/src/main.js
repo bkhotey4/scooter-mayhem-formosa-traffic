@@ -1227,7 +1227,7 @@ class GameApp {
       this.showComboPopup(`📍 第 ${n} 站送達！前往第 ${n + 1} / ${total} 站`, 0);
       this.sound?.speak(`第 ${n} 站送達，下一站！`);
     };
-    this.gameMode.onRivalTaunt = (text) => this.tutorial?.say(RIVAL_SPEAKER, `「${text}」`, 3);
+    this.gameMode.onRivalTaunt = (text, who) => this.tutorial?.say(who || RIVAL_SPEAKER, `「${text}」`, 3);
     this.orderTypeEl = document.createElement('div');
     this.orderTypeEl.className = 'order-type-line hidden';
     this.orderTypeEl.innerHTML = '<span></span><div class="race-bars hidden"><div class="race-row"><span>你</span><div class="race-track"><div class="race-you"></div></div></div><div class="race-row"><span>對手</span><div class="race-track"><div class="race-rival"></div></div></div></div>';
@@ -2337,6 +2337,9 @@ class GameApp {
       const mine = Math.max(0, Math.min(1, 1 - dist / this.raceStartDist));
       race.querySelector('.race-you').style.width = `${mine * 100}%`;
       race.querySelector('.race-rival').style.width = `${gm.rivalProgress * 100}%`;
+      // The race bar names who it is against (same label, no new element).
+      const label = race.querySelectorAll('.race-row > span')[1], name = gm.rival?.who?.name.split('・').pop() || '對手';
+      if (label && label.textContent !== name) label.textContent = name;
     }
   }
 

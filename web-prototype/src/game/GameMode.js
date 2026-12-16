@@ -2,7 +2,7 @@
 import { isTrick } from './ComboRules.js';
 import * as THREE from 'three';
 import { ORDER_TYPES, rollOrderType, rivalEta, RIVAL_TAUNTS, orderClock } from './OrderTypes.js';
-import { RIVAL_LINES, RIVAL_TALK, pick, customerReview } from './StoryScript.js';
+import { RIVAL_LINES, RIVAL_TALK, pick, customerReview, crewRival, crewTaunt } from './StoryScript.js';
 
 export const CARGO_TYPES = [
   { id: 'boba', name: '黑糖珍珠鮮奶兩杯', icon: '🧋', prep: '現煮珍珠波濤洶湧，小心封膜！' },
@@ -361,11 +361,12 @@ export class GameMode {
       if (taunt && this.rivalProgress >= taunt[0]) {
         this.rival.taunted++;
         // The crew's tone follows the story (main.js sets rivalStage).
-        const talk = RIVAL_TALK[this.rivalStage?.()] || RIVAL_TALK.rival;
-        this.onRivalTaunt?.(pick(this.rival.taunted === 1 ? talk.early : talk.late));
+        const stage = RIVAL_TALK[this.rivalStage?.()] ? this.rivalStage() : 'rival';
+        this.onRivalTaunt?.(crewTaunt(this.rival.who, stage, this.rival.taunted === 1 ? 'early' : 'late'), this.rival.who?.name);
       }
       if (this.rivalProgress >= 1) {
         this.streak = 0;
+        this.settleRival(false);
         this.gameOver(RIVAL_LINES.lost);
         return;
       }
@@ -451,6 +452,7 @@ export class GameMode {
     // Generate personalized customer feedback review
     result.comment = getCustomerReview(this.currentCargo.id, result.stars, undefined, result.why);
     this.lastOrder = { stars: result.stars, orderType: this.orderType.id, at: this.ordersCompleted };
+    if (this.rival) this.settleRival(true);
 
     // Calculate delivery earnings
     const baseTip = result.stars * 85;
@@ -529,7 +531,8 @@ export class GameMode {
   setupOrderType() {
     const type = rollOrderType(this.ordersIssued++, this.rng);
     this.orderType = type;
-    this.rival = type.id === 'rival' ? { elapsed: 0, eta: null, taunted: 0, delaysUsed: 0 } : null;
+    // A 搶單 order is against one named member of the crew.
+    this.rival = type.id === 'rival' ? { elapsed: 0, eta: null, taunted: 0, delaysUsed: 0, who: crewRival(this.rng || Math.random) } : null;
     this.stops = [this.currentTarget];
     if (type.stops > 1 && this.orders.length > 1) {
       const next = this.orders[(this.currentOrderIdx + 1) % this.orders.length];
@@ -558,6 +561,16 @@ export class GameMode {
       this.rival.elapsed = Math.max(0, this.rival.elapsed - seconds);
     }
     return true;
+  }
+
+  // Keep the score against this crew member and note the result for the story.
+  settleRival(playerWon) {
+    const who = this.rival?.who;
+    if (!who) return;
+    this.rivalTally ??= {};
+    const t = this.rivalTally[who.id] ??= { won: 0, lost: 0 };
+    if (playerWon) t.won++; else t.lost++;
+    this.lastRival = { who, playerWon, tally: { ...t } };
   }
 
   get rivalProgress() {
