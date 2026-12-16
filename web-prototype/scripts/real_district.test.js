@@ -5,7 +5,7 @@ import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
   drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
   groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES,
-  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, redStopAhead
+  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, redStopAhead, shrineSpots, pitstopSpot
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
@@ -620,4 +620,43 @@ test("Xiaomei's story runs: the clock fits the run's own street distance", async
   const s = Math.round(75 * arcClockScale(324));
   assert.ok(s >= 85 && s <= 100, `324 m gets ${s} s`);
   assert.ok(75 * arcClockScale(900) >= 900 / 8.3 + 60, 'a long run leaves room for two red lights at 30 km/h');
+});
+
+test('hidden shrines: a dozen on the pavements of small streets, spread out, saved apart from the original city', async () => {
+  const { ShrineHunt, SHRINES } = await import('../src/game/HiddenShrines.js');
+  const { isRoad, isBuilding } = districtMasks();
+  const shrines = shrineSpots(map.ground, { isRoad, isBuilding, bounds: map.bounds, avoid: [{ x: -211, z: 12 }] });
+  assert.equal(shrines.length, 12);
+  assert.deepEqual(shrines, shrineSpots(map.ground, { isRoad, isBuilding, bounds: map.bounds, avoid: [{ x: -211, z: 12 }] }), 'same spots every time');
+  for (const s of shrines) {
+    assert.ok(!isRoad(s.x, s.z) && !isBuilding(s.x, s.z), `${s.id} stands on the pavement`);
+    assert.ok(isRoad(s.x + s.dx * 2.5, s.z + s.dz * 2.5), `${s.id} faces its street`);
+    assert.ok(Math.abs(Math.hypot(s.dx, s.dz) - 1) < 1e-6);
+  }
+  for (let i = 0; i < shrines.length; i++) for (let j = i + 1; j < shrines.length; j++) assert.ok(Math.hypot(shrines[i].x - shrines[j].x, shrines[i].z - shrines[j].z) >= 110);
+  // Both halves of the map have some.
+  assert.ok(shrines.some(s => s.x < 0) && shrines.some(s => s.x > 0) && shrines.some(s => s.z < 0) && shrines.some(s => s.z > 0));
+  const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const hunt = new ShrineHunt(storage, { shrines, key: 'formosa.shrines.v1.taipei-east' });
+  assert.equal(hunt.total, 12);
+  assert.equal(hunt.visit({ x: shrines[0].x + 2, z: shrines[0].z }).id, shrines[0].id);
+  assert.equal(hunt.visit({ x: shrines[0].x + 2, z: shrines[0].z }), null, 'once only');
+  assert.equal(new ShrineHunt(storage, { shrines, key: 'formosa.shrines.v1.taipei-east' }).count, 1, 'saved');
+  const classic = new ShrineHunt(storage);
+  assert.deepEqual([classic.total, classic.count], [SHRINES.length, 0], "the original city's hunt is untouched");
+});
+
+test('tyre pump: on the pavement edge of a wide street near the shop, reachable from the kerb', () => {
+  const { isRoad, isBuilding } = districtMasks();
+  const start = { x: -211, z: 12 };
+  const pump = pitstopSpot(map.ground, { isRoad, isBuilding, bounds: map.bounds, avoid: [start] }, start);
+  assert.ok(pump);
+  const d = Math.hypot(pump.x - start.x, pump.z - start.z);
+  assert.ok(d >= 30 && d < 160, `${Math.round(d)} m from the shop`);
+  assert.ok(!isRoad(pump.x, pump.z) && !isBuilding(pump.x, pump.z));
+  assert.ok([3, 5, 7, 9].some(k => isBuilding(pump.x - Math.sin(pump.rot) * k, pump.z - Math.cos(pump.rot) * k)), 'a shop front behind it, not a median');
+  // The trigger is 2.6 m: some carriageway lies within 2.2 m of it.
+  let reach = false;
+  for (let a = 0; a < 6.28; a += 0.2) if (isRoad(pump.x + Math.sin(a) * 2.2, pump.z + Math.cos(a) * 2.2)) reach = true;
+  assert.ok(reach);
 });
