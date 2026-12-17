@@ -1666,9 +1666,10 @@ export class TrafficSystem {
 
     // 69. YouBike 2.0 Smart Bicycle Rental Stations (YouBike 2.0 微笑單車站)
     const youbikeConfigs = [
-      { x: 0, z: -255, rotY: 0 },
-      { x: -195, z: 20, rotY: Math.PI / 2 },
-      { x: 295, z: -180, rotY: -Math.PI / 2 }
+      // The station stands at the kerb (x, z); the bonus is collected on the road beside it (at), from either direction.
+      { x: -6.4, z: -255, rotY: Math.PI / 2, at: [0, -255] },
+      { x: -201.5, z: 20, rotY: -Math.PI / 2, at: [-210, 20] },
+      { x: 301.5, z: -180, rotY: Math.PI / 2, at: [310, -180] }
     ];
     youbikeConfigs.forEach((cfg, idx) => {
       if (this.factory.createYoubikeStation) {
@@ -1679,7 +1680,8 @@ export class TrafficSystem {
         this.youbikeStations.push({
           id: `youbike_${idx}`,
           mesh: station,
-          pos: station.position,
+          pos: new THREE.Vector3(cfg.at[0], 0, cfg.at[1]),
+          clearHalf: [1.6, 5.4],
           bikes: station.userData?.bikes || [],
           cooldown: 0
         });

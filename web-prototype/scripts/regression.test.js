@@ -7809,3 +7809,31 @@ test('the crossing, its train, the toll gantry and the air station stay cheap an
   const ac = cost(air);
   assert.ok(ac.meshes <= 6 && ac.tris < 2200, `air station cost ${ac.meshes} meshes / ${ac.tris} tris`);
 });
+
+// --- Bike-share station ---
+test('the bike-share station is a few meshes and stands at the kerb, not across the road', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const station = new ModelFactory().createYoubikeStation();
+  assert.equal(station.name, 'youbikeStation');
+  assert.equal(station.userData.bikes.length, 5, 'five bikes docked, one dock free');
+  let meshes = 0, tris = 0;
+  station.traverse((o) => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  assert.ok(meshes <= 6 && tris < 5200, `station cost ${meshes} meshes / ${tris} tris`);
+  const size = new THREE.Box3().setFromObject(station).getSize(new THREE.Vector3());
+  assert.ok(size.z < 1.7, `slim enough for a 2.6 m pavement (${size.z.toFixed(2)} m deep)`);
+
+  // Placement: every station sits outside the travel lanes, and its bonus point is within reach of a lane.
+  const src = fs.readFileSync(new URL('../src/traffic/TrafficSystem.js', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('const youbikeConfigs = ['), src.indexOf('youbikeConfigs.forEach'));
+  const rows = [...block.matchAll(/\{ x: (-?[\d.]+), z: (-?[\d.]+), rotY: [^,]+, at: \[(-?[\d.]+), (-?[\d.]+)\] \}/g)].map(m => m.slice(1).map(Number));
+  assert.equal(rows.length, 3);
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  for (const [x, z, ax, az] of rows) {
+    assert.ok(Math.hypot(ax - x, az - z) < 9, 'the bonus point is beside its station');
+    if (Math.abs(x) < 32) { assert.ok(Math.abs(x) > 6.2, 'avenue station hugs the kerb'); continue; }
+    const road = ROADS.find(r => r.x1 === r.x2 && Math.abs(r.x1 - x) < 12 && z > Math.min(r.z1, r.z2) && z < Math.max(r.z1, r.z2));
+    assert.ok(road, `station at ${x},${z} is beside a road`);
+    const off = Math.abs(x - road.x1) - road.width / 2;
+    assert.ok(off > 0.9 && off < 2.6, `station stands on the pavement (${off.toFixed(2)} m behind the kerb line)`);
+  }
+});

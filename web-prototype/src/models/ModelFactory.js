@@ -10,6 +10,7 @@ import { createBlackDogModel, createBusStopShelterModel, createCitizenSnitchMode
 import { createBapuTricycleModel, createCardboardTricycleModel, createFaCaiTruckModel, createPinkSupercarMazuModel, createPolicePatrolCarModel, createGasCylinderScooterModel, createTaipowerBucketTruckModel } from './WorkVehicleModels.js';
 import { createBlueTruckModel, createGarbageTruckModel, createGrandmaScooterModel } from './TrafficModels.js';
 import { createExpressTrain as railCreateExpressTrain, createRailwayCrossing as railCreateRailwayCrossing, createEtagGantry as railCreateEtagGantry, createAirCompressor as railCreateAirCompressor } from './RailModels.js';
+import { createYoubikeStationModel } from './BikeShare.js';
 import { createSignalJunction } from './StreetsceneModels.js';
 import { installRides, LAMP_LENS } from './RideModels.js';
 import { createGuanJiangShouModel, createLionDanceTroupeModel, createTempleSedanChairModel } from './FestivalModels.js';
@@ -4397,101 +4398,7 @@ export class ModelFactory {
   }
 
   // 69. YouBike 2.0 Smart Bicycle Rental Dock Station (YouBike 2.0 微笑單車站與智慧車柱)
-  createYoubikeStation() {
-    const station = new THREE.Group();
-    station.name = 'youbikeStation';
-
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffd600, roughness: 0.3, metalness: 0.3 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.4 });
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.4, metalness: 0.6 });
-    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.9 });
-    const ledGreenMat = new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 2.2 });
-
-    // Solar Kiosk Terminal (太陽能智慧查詢機台)
-    const kiosk = new THREE.Group();
-    kiosk.position.set(-4.2, 0, 0);
-
-    const kBase = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.1, 0.6), pillarMat);
-    kBase.position.y = 1.05;
-    kiosk.add(kBase);
-
-    const kSolar = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 0.08, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x0d47a1, roughness: 0.2, metalness: 0.9 })
-    );
-    kSolar.position.set(0, 2.2, 0);
-    kSolar.rotation.x = 0.2;
-    kiosk.add(kSolar);
-
-    const kScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.5, 0.7),
-      new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 0.6 })
-    );
-    kScreen.position.set(0, 1.35, 0.31);
-    kiosk.add(kScreen);
-    station.add(kiosk);
-
-    // 6 Smart Docking Pillars & Docked Bicycles
-    const bikes = [];
-    for (let i = -2; i <= 3; i++) {
-      const dock = new THREE.Group();
-      dock.position.set(i * 1.3, 0, 0);
-
-      // Smart Lock Pillar with Green Status LED
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.95, 8), pillarMat);
-      pillar.position.y = 0.48;
-      dock.add(pillar);
-
-      const led = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), ledGreenMat);
-      led.position.set(0, 0.95, 0.07);
-      dock.add(led);
-
-      // Docked YouBike 2.0 (skip 1 for rental gap)
-      if (i !== 1) {
-        const bike = new THREE.Group();
-        bike.position.set(0, 0, 0.45);
-
-        // Frame: Yellow Step-Through Curve
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.45, 0.85), yellowMat);
-        frame.position.y = 0.45;
-        bike.add(frame);
-
-        // White Front Fork
-        const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 6), whiteMat);
-        fork.position.set(0, 0.42, 0.4);
-        bike.add(fork);
-
-        // Wheels
-        [-0.45, 0.45].forEach(wz => {
-          const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 8, 12), rubberMat);
-          wheel.rotation.y = Math.PI / 2;
-          wheel.position.set(0, 0.24, wz);
-          bike.add(wheel);
-        });
-
-        // Front Wire Basket
-        const basket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.24), whiteMat);
-        basket.position.set(0, 0.65, 0.45);
-        bike.add(basket);
-
-        dock.add(bike);
-        bikes.push(bike);
-      }
-      station.add(dock);
-    }
-    station.userData.bikes = bikes;
-
-    // Signboard: "YouBike 2.0 臺北公共自行車"
-    const signTex = this.createTextTexture('YouBike 2.0 微笑單車', '#ffffff', '#ffd600', 32, '綠能低碳・便利接駁・隨騎隨還');
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 0.55),
-      new THREE.MeshStandardMaterial({ map: signTex })
-    );
-    sign.position.set(0, 1.8, -0.45);
-    station.add(sign);
-
-    return station;
-  }
+  createYoubikeStation() { return createYoubikeStationModel(this); }
 
   // 70. 24-Hour Neon Claw Machine Arcade (24H 無人夾娃娃機旗艦店)
   createClawMachineArcade() {
