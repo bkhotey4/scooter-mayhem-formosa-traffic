@@ -7859,3 +7859,43 @@ test('the road-works zone keeps its moving parts and costs a fraction of the old
   zone.traverse((o) => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
   assert.ok(meshes <= 22 && tris < 3200, `zone cost ${meshes} meshes / ${tris} tris`);
 });
+
+// --- Street banquet and wheel-cake cart ---
+test('the street banquet and the wheel-cake cart keep their moving parts on far fewer draw calls', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const cost = (root) => {
+    let meshes = 0, tris = 0;
+    root.traverse((o) => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    return { meshes, tris };
+  };
+  const banquet = factory.createRoadsideBanquet();
+  assert.equal(banquet.name, 'roadsideBanquet');
+  const props = banquet.userData.dynamicProps;
+  assert.equal(props.filter(p => p.isTable).length, 2);
+  assert.equal(props.length, 12, 'two tables and ten stools can be sent flying');
+  const before = props.map(p => p.obj.position.clone());
+  banquet.userData.scatterProps();
+  assert.ok(props.every((p, i) => p.obj.position.distanceTo(before[i]) > 1), 'a crash scatters every table and stool');
+  assert.ok(props.every(p => p.obj.parent === banquet), 'scattered props are direct children, so they move in banquet space');
+  const bc = cost(banquet);
+  assert.ok(bc.meshes <= 26 && bc.tris < 10000, `banquet cost ${bc.meshes} meshes / ${bc.tris} tris`);
+
+  const cart = factory.createWheelCakeCart();
+  const { griddleLeft, griddleRight, heatLamp } = cart.userData;
+  assert.ok(griddleLeft.parent === cart && griddleRight.parent === cart && heatLamp.isMesh);
+  assert.ok(Math.abs(griddleLeft.position.x - griddleRight.position.x) > 0.55, 'the two griddles turn side by side without touching');
+  const cc = cost(cart);
+  assert.ok(cc.meshes <= 10 && cc.tris < 4200, `cart cost ${cc.meshes} meshes / ${cc.tris} tris`);
+
+  // Carts stand on the pavement of a 12 m street and their bonus point is in the lane beside them.
+  const src = fs.readFileSync(new URL('../src/traffic/TrafficSystem.js', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('const wheelCakeConfigs = ['), src.indexOf('wheelCakeConfigs.forEach'));
+  const rows = [...block.matchAll(/\{ x: (-?[\d.]+), z: (-?[\d.]+), rotY: [^,]+, at: \[(-?[\d.]+), (-?[\d.]+)\] \}/g)].map(m => m.slice(1).map(Number));
+  assert.equal(rows.length, 2);
+  for (const [x, z, ax, az] of rows) {
+    const off = Math.abs(x) - 65 - 6;
+    assert.ok(off > 0.9 && off < 2.6, `cart at ${x},${z} stands on the pavement`);
+    assert.ok(Math.abs(ax) - 65 < 6 && az === z && Math.hypot(ax - x, az - z) < 4.8, 'bonus point is in the kerb lane, within reach of the cart');
+  }
+});

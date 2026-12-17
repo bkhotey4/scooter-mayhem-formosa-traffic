@@ -1817,8 +1817,9 @@ export class TrafficSystem {
 
     // 76. Taiwan Traditional Wheel Cake Pushcart (萬丹紅豆餅 / 車輪餅雙旋轉銅烤盤攤車)
     const wheelCakeConfigs = [
-      { x: -75, z: -100, rotY: Math.PI / 2 },
-      { x: 95, z: -450, rotY: -Math.PI / 2 }
+      // Each cart stands on the pavement facing its road; the bonus is collected from the lane beside it (at).
+      { x: -72.6, z: -100, rotY: Math.PI / 2, at: [-68.2, -100] },
+      { x: 72.6, z: -450, rotY: -Math.PI / 2, at: [68.2, -450] }
     ];
     wheelCakeConfigs.forEach((cfg, idx) => {
       if (this.factory.createWheelCakeCart) {
@@ -1829,7 +1830,7 @@ export class TrafficSystem {
         this.wheelCakeCarts.push({
           id: `wheelcake_${idx}`,
           mesh: cart,
-          pos: cart.position,
+          pos: new THREE.Vector3(cfg.at[0], 0, cfg.at[1]),
           griddleLeft: cart.userData?.griddleLeft,
           griddleRight: cart.userData?.griddleRight,
           cooldown: 0
