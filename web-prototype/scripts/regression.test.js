@@ -7837,3 +7837,25 @@ test('the bike-share station is a few meshes and stands at the kerb, not across 
     assert.ok(off > 0.9 && off < 2.6, `station stands on the pavement (${off.toFixed(2)} m behind the kerb line)`);
   }
 });
+
+// --- Road works ---
+test('the road-works zone keeps its moving parts and costs a fraction of the old one', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const zone = new ModelFactory().createConstructionZone();
+  assert.equal(zone.name, 'constructionZone');
+  const { flaggerArm, arrowLeds, cones } = zone.userData;
+  assert.equal(flaggerArm.name, 'flaggerArm');
+  assert.equal(arrowLeds.length, 3, 'three chase groups: the traffic system lights group i % 3');
+  assert.deepEqual(cones.map(c => c.name), [0, 1, 2, 3, 4, 5].map(i => `slalomCone_${i}`));
+  cones.forEach((c, i) => {
+    assert.equal(c.position.x, i % 2 === 0 ? 0.35 : -0.35);
+    assert.equal(c.position.z, 5 + i * 3.8);
+    assert.equal(c.userData.knocked, false);
+  });
+  const geos = new Set();
+  cones.forEach(c => c.traverse(o => { if (o.isMesh) geos.add(o.geometry); }));
+  assert.ok(geos.size <= 2, 'all six cones share their geometry');
+  let meshes = 0, tris = 0;
+  zone.traverse((o) => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  assert.ok(meshes <= 22 && tris < 3200, `zone cost ${meshes} meshes / ${tris} tris`);
+});
