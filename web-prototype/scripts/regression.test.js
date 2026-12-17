@@ -7754,3 +7754,58 @@ test('the shop explains itself with buttons on phones and keys on desktop', asyn
   const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
   assert.ok(css.includes('body.indoor-view.touch-enabled .touch-controls { visibility: visible; }'), 'walking buttons stay on screen inside the shop');
 });
+
+// --- Level crossing, express train, toll gantry, free air ---
+test('the crossing, its train, the toll gantry and the air station stay cheap and keep what the traffic system drives', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const cost = (root) => {
+    let meshes = 0, tris = 0;
+    root.traverse((o) => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    return { meshes, tris };
+  };
+
+  const crossing = factory.createRailwayCrossing();
+  assert.equal(crossing.name, 'railwayCrossing');
+  const u = crossing.userData;
+  const lamps = [u.redLightL1, u.redLightL2, u.redLightR1, u.redLightR2];
+  assert.equal(new Set(lamps.map(l => l.material)).size, 4, 'each flasher lamp has its own material');
+  u.setBarrierProgress(0);
+  assert.equal(u.barrierPivotL.rotation.z, 0, 'arms lie flat when lowered');
+  u.setBarrierProgress(1);
+  assert.ok(Math.abs(u.barrierPivotL.rotation.z - Math.PI / 2) < 1e-9 && Math.abs(u.barrierPivotR.rotation.z + Math.PI / 2) < 1e-9, 'arms stand up when open');
+  u.updateFlashers(true, 0);
+  assert.ok(u.redLightL1.material.emissiveIntensity > 1 && u.redLightL2.material.emissiveIntensity === 0, 'the pair alternates');
+  u.updateFlashers(false, 0);
+  assert.ok(lamps.every(l => l.material.emissiveIntensity === 0), 'dark when no train is due');
+  // A lowered arm reaches the middle of the road from its own side.
+  crossing.updateMatrixWorld(true);
+  const reach = new THREE.Box3().setFromObject(u.barrierPivotL);
+  u.setBarrierProgress(0); crossing.updateMatrixWorld(true);
+  const down = new THREE.Box3().setFromObject(u.barrierPivotL);
+  assert.ok(down.max.x > -0.6 && down.min.x < -6, `lowered arm spans its half of the road (${down.min.x.toFixed(1)}..${down.max.x.toFixed(1)})`);
+  assert.ok(reach.max.y > 6, 'raised arm stands clear of traffic');
+  const cc = cost(crossing);
+  assert.ok(cc.meshes <= 16 && cc.tris < 4000, `crossing cost ${cc.meshes} meshes / ${cc.tris} tris`);
+
+  const train = factory.createExpressTrain();
+  assert.equal(train.name, 'expressTrain');
+  const tb = new THREE.Box3().setFromObject(train);
+  // The traffic system hits the rider within 13 m of the train centre and 1.8 m of the track.
+  assert.ok(tb.max.x <= 13.2 && tb.min.x >= -13.2 && tb.max.z <= 1.8 && tb.min.z >= -1.8, 'train fits its collision box');
+  assert.ok(tb.max.y < 5.7, 'pantograph runs under the contact wire');
+  const tc = cost(train);
+  assert.ok(tc.meshes <= 9 && tc.tris < 3500, `train cost ${tc.meshes} meshes / ${tc.tris} tris`);
+
+  const gantry = factory.createEtagGantry();
+  const gc = cost(gantry);
+  assert.ok(gc.meshes <= 14 && gc.tris < 3000, `gantry cost ${gc.meshes} meshes / ${gc.tris} tris`);
+  const laser = new THREE.Box3().setFromObject(gantry.userData.laserScanner);
+  assert.ok(laser.max.y < 0.2, 'the scan line lies on the road instead of walling off the lanes');
+
+  const air = factory.createAirCompressor();
+  assert.equal(air.name, 'airPitstop');
+  assert.ok(air.userData.auraRing?.material.transparent);
+  const ac = cost(air);
+  assert.ok(ac.meshes <= 6 && ac.tris < 2200, `air station cost ${ac.meshes} meshes / ${ac.tris} tris`);
+});
