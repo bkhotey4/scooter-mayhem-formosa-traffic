@@ -738,6 +738,59 @@ export function createShavedIceStallModel(factory) {
   return g;
 }
 
+// 萬丹紅豆餅 / 車輪餅: two round cast griddles of moulds that the vendor turns over the burners,
+// batter jug and filling tubs, and a glass warmer of finished cakes under a heat lamp.
+export function createWheelCakeCartModel(factory) {
+  const { g, top } = cart({ body: 0x9c3b2e, canopy: [0xc62828, 0xf6f1e4], sign: signMaterial(factory, 'wheelcake', '萬丹紅豆餅', '#fff3e0', '#b71c1c', 34, '紅豆・奶油・芋頭・菜脯 現烤') });
+  const iron = paint(0x2b2623, 0.55, 0.5), cake = paint(0xd9a25a, 0.75), batter = paint(0xf2dfa8, 0.6);
+  const fillings = [0x6b1f1f, 0xf3e3a1, 0xb79ad1, 0x6b1f1f, 0xf3e3a1];
+  const griddle = (x, name, spin) => {
+    box(g, 0.56, 0.07, 0.56, steel(), x, top + 0.035, -0.02);                       // burner housing
+    const plate = new THREE.Group();
+    plate.name = name;
+    plate.position.set(x, top + 0.07, -0.02);
+    plate.rotation.y = spin;
+    cyl(plate, iron, 0.27, 0.27, 0.05, 0, 0.025, 0, 16);
+    for (let i = 0; i < 7; i++) {
+      const a = i * Math.PI * 2 / 7, r = i ? 0.17 : 0, mx = Math.cos(a) * r, mz = Math.sin(a) * r;
+      cyl(plate, paint(0x1a1614, 0.6, 0.4), 0.062, 0.062, 0.012, mx, 0.052, mz, 10);            // mould
+      if (i % 3 !== 1) cyl(plate, i % 2 ? cake : batter, 0.052, 0.052, 0.026, mx, 0.064, mz, 10);
+      if (i % 3 === 2) cyl(plate, paint(fillings[i % 5], 0.7), 0.03, 0.03, 0.012, mx, 0.08, mz, 8);
+    }
+    g.add(plate);
+    bakePlain(plate);
+    return plate;
+  };
+  const griddleLeft = griddle(-0.52, 'wheelCakeGriddleLeft', 0), griddleRight = griddle(0.08, 'wheelCakeGriddleRight', 0.4);
+  // Glass warmer with rows of finished cakes.
+  const wx = 0.62;
+  box(g, 0.42, 0.03, 0.5, steel(), wx, top + 0.015, -0.02);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.015, 0.34, 0.015, steel(), wx + sx * 0.2, top + 0.2, -0.02 + sz * 0.24);
+  box(g, 0.42, 0.02, 0.5, steel(), wx, top + 0.37, -0.02);
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) for (let h = 0; h < 2 - r; h++) cyl(g, cake, 0.052, 0.052, 0.045, wx - 0.1 + r * 0.2, top + 0.055 + h * 0.047, -0.2 + c * 0.12, 10);
+  // Batter jug, filling tubs with spoons, paper bags, oil brush.
+  cyl(g, steel(), 0.07, 0.06, 0.2, -0.22, top + 0.1, 0.3, 10);
+  rod(g, [-0.22, top + 0.18, 0.3], [-0.1, top + 0.26, 0.34], 0.012, steel());
+  fillings.slice(0, 3).forEach((c, i) => {
+    box(g, 0.16, 0.09, 0.14, steel(), -0.7 + i * 0.18, top + 0.045, 0.31);
+    box(g, 0.13, 0.02, 0.11, paint(c, 0.7), -0.7 + i * 0.18, top + 0.09, 0.31);
+  });
+  for (let i = 0; i < 3; i++) box(g, 0.16, 0.006, 0.22, paint(0xf2ede0, 0.8), 0.2 + i * 0.01, top + 0.008 + i * 0.007, 0.3);
+  stool(g, -1.3, -0.5);
+  bakePlain(g, [griddleLeft, griddleRight]);
+  // Warm lamp inside the case, and the price card on the glass.
+  const heatLamp = part(g, new THREE.SphereGeometry(0.05, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xffd180, emissive: 0xffa040, emissiveIntensity: 2.4, roughness: 0.4 }), wx, top + 0.31, -0.02);
+  heatLamp.name = 'wheelCakeHeatLamp';
+  heatLamp.castShadow = false;
+  const pane = part(g, new THREE.BoxGeometry(0.42, 0.34, 0.5),
+    new THREE.MeshStandardMaterial({ color: 0xd9f0f4, transparent: true, opacity: 0.22, roughness: 0.1, depthWrite: false }), wx, top + 0.2, -0.02);
+  pane.castShadow = false;
+  g.userData = { type: 'wheelCake', griddleLeft, griddleRight, heatLamp };
+  g.name = 'wheelCakeCart';
+  return g;
+}
+
 // 石頭炭烤玉米: charcoal trough with turning corn, sauce tins and brush, raw cobs in a basket.
 export function createBbqCornStallModel(factory) {
   const { g, top } = cart({ body: 0xb23b2a, canopy: [0xc62828, 0xf6f1e4], sign: signMaterial(factory, 'corn', '石頭炭烤玉米', '#ffffff', '#b71c1c', 32, '現烤珍珠玉米 獨門沙茶醬 素食可') });
