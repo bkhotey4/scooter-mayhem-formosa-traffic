@@ -762,3 +762,57 @@ export function redStopAhead(stops, pos, heading, range = 60, minLeft = 5) {
   }
   return best;
 }
+
+// Street lamps. Wide streets get tall posts on the pavement, alternating sides
+// (the median of a divided avenue counts as a side, as in Taipei); named lanes
+// get a short post on the right-hand edge. No two lamps stand within `gap`
+// metres, so parallel carriageways and split road pieces do not double up.
+// options: { isRoad, isBuilding, blocked, avoid }. Returns
+// [{ x, z, ax, az, tall, head: { x, y, z } }]; (ax, az) is the way the arm reaches.
+export const LAMP_ARM = 2.22, LAMP_HEAD_Y = 8.34, LAMP_LANE_SCALE = 0.62;
+const LAMP_WIDE = ['trunk', 'primary', 'secondary', 'tertiary'];
+export function streetLampSpots(roads, { isRoad = () => false, isBuilding = () => false, blocked = null, avoid = [], gap = 26 } = {}) {
+  const out = [], cells = new Map(), cellOf = v => Math.floor(v / gap);
+  const crowded = (x, z) => {
+    for (let i = cellOf(x) - 1; i <= cellOf(x) + 1; i++) for (let k = cellOf(z) - 1; k <= cellOf(z) + 1; k++) {
+      for (const l of cells.get(`${i},${k}`) || []) if (Math.hypot(l.x - x, l.z - z) < gap) return true;
+    }
+    return avoid.some(a => Math.hypot(a.x - x, a.z - z) < 2.5);
+  };
+  const add = (x, z, ax, az, tall) => {
+    const scale = tall ? 1 : LAMP_LANE_SCALE;
+    const lamp = { x, z, ax, az, tall, head: { x: x + ax * LAMP_ARM * scale, y: LAMP_HEAD_Y * scale, z: z + az * LAMP_ARM * scale } };
+    out.push(lamp);
+    const k = `${cellOf(x)},${cellOf(z)}`;
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(lamp);
+  };
+  const wide = roads.filter(r => LAMP_WIDE.includes(r.kind)).sort((a, b) => b.w - a.w || a.id - b.id);
+  for (const r of wide) {
+    let n = 0;
+    for (let s = Math.min(15, r.len / 2); s < r.len - 4; s += 30) {
+      const p = pointAt(r, s), first = n++ % 2 ? 1 : -1;
+      for (const side of [first, -first]) {
+        const off = side * (r.w / 2 + 0.9), x = p.x - p.dz * off, z = p.z + p.dx * off;
+        const ax = p.dz * side, az = -p.dx * side;
+        if (isRoad(x, z) || isBuilding(x, z) || blocked?.(x, z) || crowded(x, z)) continue;
+        if (!isRoad(x + ax * 2.6, z + az * 2.6)) continue; // the arm has to hang over a carriageway
+        add(x, z, ax, az, true);
+        break;
+      }
+    }
+  }
+  for (const r of roads) {
+    if (LAMP_WIDE.includes(r.kind) || r.kind === 'link' || !r.name || r.len < 24) continue;
+    for (let s = 14; s < r.len - 8; s += 38) {
+      const p = pointAt(r, s);
+      for (const side of [1, -1]) {
+        const off = side * (r.w / 2 + 0.15), x = p.x - p.dz * off, z = p.z + p.dx * off;
+        if (isBuilding(x, z) || blocked?.(x, z) || crowded(x, z)) continue;
+        add(x, z, p.dz * side, -p.dx * side, false);
+        break;
+      }
+    }
+  }
+  return out;
+}
