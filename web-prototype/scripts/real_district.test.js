@@ -5,7 +5,7 @@ import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
   drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
   groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES,
-  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, redStopAhead, shrineSpots, pitstopSpot
+  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, redStopAhead, shrineSpots, pitstopSpot, districtZones, zoneAt, deckSite
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
@@ -659,4 +659,65 @@ test('tyre pump: on the pavement edge of a wide street near the shop, reachable 
   let reach = false;
   for (let a = 0; a < 6.28; a += 0.2) if (isRoad(pump.x + Math.sin(a) * 2.2, pump.z + Math.cos(a) * 2.2)) reach = true;
   assert.ok(reach);
+});
+
+test('neighbourhoods: the map is cut into blocks named after their own lanes, each found once', async () => {
+  const { DistrictDiscovery } = await import('../src/game/OuterChallenges.js');
+  const zones = districtZones(map.ground, map.bounds);
+  assert.equal(zones.length, 6);
+  assert.equal(new Set(zones.map(z => z.name)).size, 6, 'no two share a name');
+  const names = new Set(map.ground.map(r => r.name));
+  for (const z of zones) {
+    assert.match(z.name, /一帶$/);
+    assert.ok(names.has(z.name.replace(/一帶$/, '')), `${z.name} is named after a real road`);
+    assert.ok(z.sub);
+  }
+  // Every point of the map is in exactly one.
+  for (let x = map.bounds.minX + 5; x < map.bounds.maxX; x += 97) for (let z = map.bounds.minZ + 5; z < map.bounds.maxZ; z += 83) assert.ok(zoneAt(zones, x, z));
+  assert.equal(zoneAt(zones, map.bounds.maxX + 50, 0), null);
+  const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const home = zoneAt(zones, -211, 12);
+  const make = () => new DistrictDiscovery(storage, { districts: zones, at: (x, z) => zoneAt(zones, x, z), key: 'formosa.districts.v1.taipei-east', home: home.key, allTitle: '巷弄全制霸', allText: '街區全部走過' });
+  const d = make(); const said = []; d.onMessage = t => said.push(t); d.region = '台北東區';
+  assert.equal(d.update({ x: -211, z: 12 }), null, 'the neighbourhood the shift starts in is known');
+  const other = zones.find(z => z !== home);
+  assert.equal(d.update({ x: (other.minX + other.maxX) / 2, z: (other.minZ + other.maxZ) / 2 }), other);
+  assert.match(said[0], /發現新街區：.*（2\/6）/);
+  for (const z of zones) d.update({ x: (z.minX + z.maxX) / 2, z: (z.minZ + z.maxZ) / 2 });
+  assert.match(said.at(-1), /街區全部走過！台北東區街區通/);
+  assert.equal(make().found.size, 6, 'saved under the district key');
+  const classic = new DistrictDiscovery(storage);
+  assert.deepEqual([classic.total, classic.found.size], [7, 0], "the original city's seven are untouched");
+});
+
+test('viewing deck: the tallest building inside the map, with the lift ring on the kerb of its street', async () => {
+  const { ObservationDeck, deckCaption } = await import('../src/game/ObservationDeck.js');
+  const { isRoad } = districtMasks();
+  const index = new RoadIndex(map.ground);
+  const site = deckSite(map.buildings, map.bounds, (x, z, max) => index.nearest(x, z, max));
+  assert.ok(site && site.deckY >= 40);
+  const B = map.bounds;
+  assert.ok(site.x > B.minX + 150 && site.x < B.maxX - 150 && site.z > B.minZ + 150 && site.z < B.maxZ - 150);
+  // Reachable from the carriageway: road within the ring.
+  let reach = false;
+  for (let a = 0; a < 6.28; a += 0.3) if (isRoad(site.lift.x + Math.sin(a) * 1.5, site.lift.z + Math.cos(a) * 1.5)) reach = true;
+  assert.ok(reach, 'carriageway inside the lift ring');
+  assert.ok(Math.hypot(site.lift.x - site.x, site.lift.z - site.z) < 90);
+  const deck = new ObservationDeck();
+  deck.start('TAIPEI', { ...site, name: '安和路一段高樓' });
+  deck.update(5);
+  const pose = deck.pose();
+  assert.ok(Math.abs(pose.position[1] - (site.deckY + 3)) < 0.5, 'the camera is at the roof');
+  assert.ok(Math.abs(Math.hypot(pose.position[0] - site.x, pose.position[2] - site.z) - site.orbit) < 1, 'circling this building');
+  assert.match(deckCaption('TAIPEI', { ...site, name: '安和路一段高樓' }), /安和路一段高樓觀景台 · 離地 \d+ 公尺/);
+  const classic = new ObservationDeck(); classic.start('TAIPEI'); classic.update(5);
+  assert.ok(Math.abs(classic.pose().position[0] - 167.5) < 25, "the county tower's deck is where it was");
+});
+
+test('viewing deck: the lift ring keeps clear of what it is told to avoid', () => {
+  const index = new RoadIndex(map.ground), near = (x, z, max) => index.nearest(x, z, max);
+  const free = deckSite(map.buildings, map.bounds, near);
+  const moved = deckSite(map.buildings, map.bounds, near, { avoid: [{ x: free.lift.x + 2, z: free.lift.z }] });
+  assert.ok(moved && Math.hypot(moved.lift.x - free.lift.x - 2, moved.lift.z - free.lift.z) >= 12);
+  assert.deepEqual([moved.x, moved.z, moved.deckY], [free.x, free.z, free.deckY], 'same building');
 });

@@ -52,7 +52,7 @@ import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './gam
 import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic, advanceRail } from './traffic/RealTraffic.js';
 import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
-import { signalPhase, crossedStopLine, eventSegment, movingActorSegments, redStopAhead, stepHookTurnWatch, hookTurnBoxesNear } from './city/real/RealMapData.js';
+import { signalPhase, crossedStopLine, eventSegment, movingActorSegments, redStopAhead, stepHookTurnWatch, hookTurnBoxesNear, zoneAt } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
@@ -724,6 +724,11 @@ class GameApp {
       muted: !!this.story?.calling
     });
 
+    // Real district: one pointer the first time the rider comes near the lift ring.
+    if (this.deckSite && !this.deckHintShown && Math.hypot(pos.x - this.deckSite.lift.x, pos.z - this.deckSite.lift.z) < 40) {
+      this.deckHintShown = true;
+      this.showOuterToast(`🏙️ ${this.deckSite.name}。停在藍色圓圈可以上觀景台`);
+    }
     const hello = this.landmark?.update(dt, pos);
     if (hello) this.showOuterToast(`${hello}。停在藍色圓圈可以上觀景台`);
     // One-time pointer the first time the rider comes near the station.
@@ -757,6 +762,7 @@ class GameApp {
 
   // Places worth finding, for the world map (not the riding HUD).
   mapPois() {
+    if (this.deckSite) return [{ x: this.deckSite.lift.x, z: this.deckSite.lift.z, icon: '🏙️', label: `${this.deckSite.name}觀景台` }];
     if (!this.station || !this.landmark) return [];
     const county = this.countySystem?.currentCounty?.id;
     return [
@@ -785,10 +791,29 @@ class GameApp {
     set('current-county', `📍 ${COUNTIES[cid].name}`);
   }
 
+  // Real districts: the viewing deck is the roof of the tallest building. A
+  // blue ring on the kerb beside it is the lift (same look as the county tower's).
+  buildRealDeck(site) {
+    this.deckSite = site;
+    this.deck = new ObservationDeck();
+    this.liftGate = new DwellGate(site.lift);
+    const ring = new THREE.Group();
+    ring.name = 'real-deck-lift';
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(site.lift.r, 28), new THREE.MeshBasicMaterial({ color: 0x39c6ff, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    disc.rotation.x = -Math.PI / 2;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(site.lift.r - 0.2, 0.12, 4, 36), new THREE.MeshBasicMaterial({ color: 0x39c6ff, toneMapped: false }));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.12;
+    disc.position.y = 0.04;
+    ring.add(disc, rim);
+    ring.position.set(site.lift.x, 0, site.lift.z);
+    this.scene.add(ring);
+  }
+
   // Landmark lift: the ride freezes and the camera goes up to the viewing deck.
   openDeck() {
     if (this.deck.active || !this.running || this.paused || this.stationOpen || this.trainRide?.active || this.shopVisit?.active) return;
-    this.deck.start(this.countySystem?.currentCounty?.id);
+    this.deck.start(this.countySystem?.currentCounty?.id, this.deckSite || null);
     this.controller.keys = {};
     this.controller.speed = 0;
     this.sound?.updateEngine(0, false);
@@ -803,7 +828,7 @@ class GameApp {
       this.deckCaptionEl.addEventListener('click', leave);
       document.body.append(this.deckCaptionEl);
     }
-    if (this.deckCaptionEl) this.deckCaptionEl.textContent = `${deckCaption(this.deck.countyId)}　←→ 轉頭 · 按 Esc 或點這裡下樓`;
+    if (this.deckCaptionEl) this.deckCaptionEl.textContent = `${deckCaption(this.deck.countyId, this.deck.site)}　←→ 轉頭 · 按 Esc 或點這裡下樓`;
     this.deckThoughtDue = true;
   }
 
@@ -826,7 +851,7 @@ class GameApp {
     // Once the lift is up, one thought about the view (subtitle).
     if (this.deckThoughtDue && this.deck.t > DECK_RISE_SECONDS + 1) {
       this.deckThoughtDue = false;
-      const line = this.story?.deckThought?.(COUNTY_TOWERS[this.deck.countyId]?.name || '觀景台');
+      const line = this.story?.deckThought?.(this.deck.site?.name || COUNTY_TOWERS[this.deck.countyId]?.name || '觀景台');
       if (line) this.tutorial?.say(line.who, line.text, 5);
     }
     const pose = this.deck.pose();
@@ -1179,11 +1204,21 @@ class GameApp {
       this.ringRace.onCombo = outerCombo;
       this.ringRace.onMessage = (text) => this.showOuterToast(text);
     }
-    if (!real) {
-      this.districtDiscovery = new DistrictDiscovery();
+    if (!real || this.cityData.zones?.length > 1) {
+      // A real district has its own neighbourhoods and save; the one the shift starts in is known.
+      const zones = real ? this.cityData.zones : null;
+      this.districtDiscovery = zones
+        ? new DistrictDiscovery(undefined, {
+            districts: zones, at: (x, z) => zoneAt(zones, x, z), key: `formosa.districts.v1.${this.cityData.id}`,
+            home: zoneAt(zones, this.cityData.bobaShop.x, this.cityData.bobaShop.z)?.key,
+            allTitle: '巷弄全制霸', allText: `${this.cityData.name}的街區全部走過`
+          })
+        : new DistrictDiscovery();
+      if (zones) this.districtDiscovery.region = this.cityData.name;
       this.districtDiscovery.onCombo = outerCombo;
       this.districtDiscovery.onMessage = (text) => this.showOuterToast(text);
     }
+    if (real && this.cityData.deckSite) this.buildRealDeck(this.cityData.deckSite);
 
     // Connect combo callbacks
     this.traffic.onComboEvent = (title, pts) => {

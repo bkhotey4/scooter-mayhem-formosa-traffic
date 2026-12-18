@@ -425,6 +425,72 @@ export function placeStreetEvents(roads, { isRoad, isBuilding, avoid = [], block
   return placed;
 }
 
+// Neighbourhoods to discover on a real district: the map cut into `cols` x 2
+// blocks, each named after the lane that runs longest inside it ("…一帶").
+// roads: prepared ground roads. Returns [{ key, name, sub, minX, maxX, minZ, maxZ }].
+export function districtZones(roads, bounds, { cols = 3, major = ['primary', 'secondary'] } = {}) {
+  const w = (bounds.maxX - bounds.minX) / cols, midZ = (bounds.minZ + bounds.maxZ) / 2;
+  const zones = [], used = new Set();
+  for (let row = 0; row < 2; row++) for (let c = 0; c < cols; c++) {
+    const z = { key: `zone${row}${c}`, minX: bounds.minX + c * w, maxX: bounds.minX + (c + 1) * w, minZ: row ? midZ : bounds.minZ, maxZ: row ? bounds.maxZ : midZ };
+    const lanes = new Map(), big = new Map();
+    for (const r of roads) {
+      if (!r.name || r.elevated) continue;
+      let inside = 0;
+      for (let s = 0; s <= r.len; s += 6) { const p = pointAt(r, s); if (p.x >= z.minX && p.x < z.maxX && p.z >= z.minZ && p.z < z.maxZ) inside += 6; }
+      if (!inside) continue;
+      const into = major.includes(r.kind) ? big : lanes;
+      into.set(r.name, (into.get(r.name) || 0) + inside);
+    }
+    const best = m => [...m.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(e => e[0]);
+    // A numbered lane says most about a block; then a street, then whatever is left.
+    const free = best(lanes).filter(n => !used.has(n));
+    const lane = free.find(n => /巷/.test(n)) || free.find(n => /街/.test(n)) || free[0] || best(big).find(n => !used.has(n));
+    if (!lane) continue;
+    used.add(lane);
+    const avenue = best(big)[0];
+    zones.push({ ...z, name: `${lane}一帶`, sub: avenue ? `${avenue}旁的巷弄` : '巷弄裡的日常' });
+  }
+  return zones;
+}
+
+export function zoneAt(zones, x, z) {
+  return zones.find(q => x >= q.minX && x < q.maxX && z >= q.minZ && z < q.maxZ) || null;
+}
+
+// Where the district's viewing deck is: the tallest building well inside the
+// map, with the lift ring on the kerb line of the nearest street so a rider
+// reaches it without leaving the carriageway. buildings: [{ h, pts: [[x, z], ...] }] (prepared);
+// nearestRoad(x, z, max) -> { road, s, dist } (RoadIndex.nearest). Returns
+// { x, z, deckY, orbit, lift: { x, z, r }, road } or null.
+export function deckSite(buildings, bounds, nearestRoad, { margin = 150, minHeight = 40, avoid = [], clear = 12 } = {}) {
+  let best = null;
+  for (const b of buildings) {
+    if (!(b.h >= minHeight)) continue;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [px, pz] of b.pts) { minX = Math.min(minX, px); maxX = Math.max(maxX, px); minZ = Math.min(minZ, pz); maxZ = Math.max(maxZ, pz); }
+    const x = (minX + maxX) / 2, z = (minZ + maxZ) / 2;
+    if (x < bounds.minX + margin || x > bounds.maxX - margin || z < bounds.minZ + margin || z > bounds.maxZ - margin) continue;
+    const hit = nearestRoad(x, z, 60);
+    if (!hit || hit.road.elevated) continue;
+    if (!best || b.h > best.h) best = { h: b.h, x, z, hit, radius: Math.hypot(maxX - minX, maxZ - minZ) / 2 };
+  }
+  if (!best) return null;
+  const { road, s } = best.hit, round = v => Math.round(v * 10) / 10;
+  // The ring slides along the kerb until it is clear of drop-offs and the like (`avoid`).
+  for (const step of [0, 6, -6, 12, -12, 18, -18, 24, -24, 30, -30, 36, -36]) {
+    if (s + step < 4 || s + step > road.len - 4) continue;
+    const p = pointAt(road, s + step);
+    // Which side of the road the building is on (right of travel is (-dz, dx)).
+    const side = (best.x - p.x) * -p.dz + (best.z - p.z) * p.dx >= 0 ? 1 : -1;
+    const off = side * (road.w / 2 - 0.4);
+    const lift = { x: round(p.x - p.dz * off), z: round(p.z + p.dx * off), r: 2.8 };
+    if (avoid.some(a => Math.hypot(a.x - lift.x, a.z - lift.z) < clear)) continue;
+    return { x: round(best.x), z: round(best.z), deckY: Math.round(best.h), orbit: Math.round(best.radius + 8), road: road.name || '', lift };
+  }
+  return null;
+}
+
 // Hidden roadside shrines (game/HiddenShrines.js) for a real district: on the
 // pavement of the small streets, spread over the whole map, facing the road.
 // options as placeStreetEvents. Returns [{ id, x, z, dx, dz }] (dx, dz: towards the road).
