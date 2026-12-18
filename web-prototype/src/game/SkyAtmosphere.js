@@ -262,12 +262,13 @@ void main() {
     vec2 uv = d.xz / (up + 0.12);
     float far = smoothstep(0.0, 0.16, d.y);
 
-    // High, thin streaks.
+    // High, thin wisps: fine streaks, gathered into patches so they never read as one long band.
     if (cirrus > 0.01) {
-      vec2 hu = vec2(uv.x * 0.83 + uv.y * 0.56, uv.y * 0.83 - uv.x * 0.56) * vec2(0.022, 0.07) + driftHigh;
-      float hn = texture2D(noise, hu).g * 0.7 + texture2D(noise, hu * 2.9).r * 0.3;
-      float ha = smoothstep(0.5, 0.86, hn) * cirrus * far;
-      col = mix(col, mix(cloudDark, cloudLit, 0.8) + glow * glowAmt * pow(sd, 6.0) * 0.3, ha * 0.55);
+      vec2 hu = vec2(uv.x * 0.83 + uv.y * 0.56, uv.y * 0.83 - uv.x * 0.56) * vec2(0.05, 0.21) + driftHigh;
+      float hn = texture2D(noise, hu).g * 0.6 + texture2D(noise, hu * vec2(2.3, 3.1)).r * 0.4;
+      float patches = smoothstep(0.38, 0.7, texture2D(noise, uv * 0.021 + driftHigh * 0.5 + 0.37).r);
+      float ha = smoothstep(0.5, 0.82, hn) * patches * cirrus * far;
+      col = mix(col, mix(cloudDark, cloudLit, 0.8) + glow * glowAmt * pow(sd, 6.0) * 0.3, ha * 0.42);
     }
 
     // Low cumulus deck.
