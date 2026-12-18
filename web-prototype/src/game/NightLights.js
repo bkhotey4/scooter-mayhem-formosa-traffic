@@ -188,7 +188,8 @@ export class NightLights {
 
   // `night` is the sky palette's cityGlow: 0 by day, 1 after dark, a little in a storm.
   // `rider` is the scooter controller (position + heading); the beam only shows while riding.
-  update(night, rider, riding = true, traffic = null) {
+  // `ambient`: more headlight carriers as [{ v: { x, z, heading }, width, nose }] (real-district traffic).
+  update(night, rider, riding = true, traffic = null, ambient = null) {
     const on = THREE.MathUtils.clamp(night, 0, 1);
     this.group.visible = on > 0.02;
     if (this.level !== on) {
@@ -205,7 +206,7 @@ export class NightLights {
       if (warm) warm.emissiveIntensity = 0.3 + 0.9 * on;
     }
     if (!this.group.visible) return;
-    this.placeTrafficBeams(traffic, riding ? rider : null, rider);
+    this.placeTrafficBeams(traffic, riding ? rider : null, rider, ambient);
     this.beam.visible = !!(riding && rider);
     if (this.beam.visible) {
       this.beam.position.set(rider.position.x, BEAM_HEIGHT, rider.position.z);
@@ -215,7 +216,7 @@ export class NightLights {
 
   // Lay a beam in front of each moving vehicle near the rider (nearest first, capped).
   // `ridden` is the rider when on the scooter (it gets a tail glow too), `rider` the range centre.
-  placeTrafficBeams(traffic, ridden, rider = ridden) {
+  placeTrafficBeams(traffic, ridden, rider = ridden, ambient = null) {
     let n = 0, t = 0;
     const tailAt = (x, z, yaw, width, back) => {
       _pos.set(x - Math.sin(yaw) * back, BEAM_HEIGHT + 0.02, z - Math.cos(yaw) * back);
@@ -239,6 +240,20 @@ export class NightLights {
           this.trafficBeams.setMatrixAt(n++, _mat.compose(_pos, _quat, _scale));
           tailAt(mesh.position.x, mesh.position.z, yaw, width, nose + 1.2);
         }
+      }
+    }
+    if (ambient && rider) {
+      const px = rider.position.x, pz = rider.position.z;
+      for (const { v, width, nose } of ambient) {
+        if (n >= MAX_TRAFFIC_BEAMS) break;
+        const dx = v.x - px, dz = v.z - pz;
+        if (dx * dx + dz * dz > TRAFFIC_BEAM_RANGE * TRAFFIC_BEAM_RANGE) continue;
+        const yaw = v.heading;
+        _pos.set(v.x + Math.sin(yaw) * nose, BEAM_HEIGHT + 0.01, v.z + Math.cos(yaw) * nose);
+        _quat.setFromAxisAngle(_up, yaw);
+        _scale.set(width, 1, 0.8);
+        this.trafficBeams.setMatrixAt(n++, _mat.compose(_pos, _quat, _scale));
+        tailAt(v.x, v.z, yaw, width, nose + 1.2);
       }
     }
     if (t || this.tailGlows.count) {

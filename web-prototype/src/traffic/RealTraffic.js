@@ -114,6 +114,8 @@ export class RealTraffic {
     const scooterMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
     this.kinds.push(this.makeKind(scooterGeometry(), scooterMat, scooters, { speed: [7, 11], radius: 0.6, length: 1, tinted: SCOOTER_COLORS, slim: true }));
     for (const kind of this.kinds) for (const v of kind.items) this.spawn(v, kind, null);
+    // Headlight carriers for the night lights (game/NightLights.js): every vehicle and scooter.
+    this.lit = this.kinds.flatMap(kind => kind.items.map(v => ({ v, width: kind.spec.slim ? 0.65 : 1.2, nose: kind.spec.length || 1 })));
 
     // Pedestrians walk the pavements of the wider streets, there and back.
     this.paths = [];
