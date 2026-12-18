@@ -7899,3 +7899,11 @@ test('the street banquet and the wheel-cake cart keep their moving parts on far 
     assert.ok(Math.abs(ax) - 65 < 6 && az === z && Math.hypot(ax - x, az - z) < 4.8, 'bonus point is in the kerb lane, within reach of the cart');
   }
 });
+
+test('landscape phones: the cargo monitor waits while the new-order card is up', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const block = css.slice(css.lastIndexOf("new-order card is tall enough to cover the top of the"));
+  assert.match(block, /@media \(orientation: landscape\) and \(max-height: 500px\)/);
+  assert.match(block, /body\.touch-enabled\.order-popup-open \.bottom-left \{ visibility: hidden; \}/);
+  assert.match(block, /body\.touch-enabled\.order-popup-open \.combo-container \{ left: calc\(50% \+ 40px\); \}/);
+});

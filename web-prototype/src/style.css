@@ -4541,3 +4541,11 @@ body.indoor-view.touch-enabled #shop-counter button small { font-size: 11px; }
 .btn-install-app:active { background: #ffd21f33; }
 .install-app-hint { font-size: 12px; color: #f6e7cb; background: #0009; border-radius: 8px; padding: 6px 10px; max-width: 320px; text-align: center; line-height: 1.5; }
 .btn-install-app[hidden], .install-app-hint[hidden] { display: none; }
+
+/* Landscape phones: a rush or rival order's new-order card is tall enough to cover the top of the
+   cargo monitor (151 x 32 px) and the left end of a trick notice. For the few seconds the card is up
+   the monitor waits (like the left column lines) and notices sit 40 px to the right. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-enabled.order-popup-open .bottom-left { visibility: hidden; }
+  body.touch-enabled.order-popup-open .combo-container { left: calc(50% + 40px); }
+}
