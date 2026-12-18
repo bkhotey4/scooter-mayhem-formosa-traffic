@@ -52,8 +52,8 @@ import { Occupancy, buildOuterDistricts, reserveGameplaySpots, OUTER_DISTRICTS }
 import { applyCountyPlaces, countyPlaces, countyRoads, storyPlaces } from './game/CountyPlaces.js';
 import { RealDistrictCity } from './city/real/RealDistrict.js';
 import { RealTraffic, advanceRail } from './traffic/RealTraffic.js';
-import { realMapChoice, loadRealMap, setupRealMapEntry } from './city/real/RealMapMode.js';
-import { signalPhase, crossedStopLine, eventSegment, movingActorSegments, redStopAhead, stepHookTurnWatch, hookTurnBoxesNear } from './city/real/RealMapData.js';
+import { realMapChoice, loadRealMap, setupRealMapEntry, realMapList, leaveByTrain, takeArrival } from './city/real/RealMapMode.js';
+import { signalPhase, crossedStopLine, eventSegment, movingActorSegments, redStopAhead, stepHookTurnWatch, hookTurnBoxesNear, zoneAt } from './city/real/RealMapData.js';
 import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
@@ -725,9 +725,18 @@ class GameApp {
       muted: !!this.story?.calling
     });
 
+    // Real district: one pointer the first time the rider comes near the lift ring.
+    if (this.deckSite && !this.deckHintShown && Math.hypot(pos.x - this.deckSite.lift.x, pos.z - this.deckSite.lift.z) < 40) {
+      this.deckHintShown = true;
+      this.showOuterToast(`🏙️ ${this.deckSite.name}。停在藍色圓圈可以上觀景台`);
+    }
     const hello = this.landmark?.update(dt, pos);
     if (hello) this.showOuterToast(`${hello}。停在藍色圓圈可以上觀景台`);
     // One-time pointer the first time the rider comes near the station.
+    if (this.realStation && !this.stationHintShown && Math.hypot(pos.x - this.realStation.board.x, pos.z - this.realStation.board.z) < 40) {
+      this.stationHintShown = true;
+      this.showOuterToast(`🚉 ${this.cityData.name}車站：停在黃色圓圈上，可以搭車去原本城市的各縣市`);
+    }
     if (this.station && !this.stationHintShown && Math.hypot(pos.x - STATION.board.x, pos.z - STATION.board.z) < 45) {
       this.stationHintShown = true;
       let seen = false;
@@ -758,6 +767,10 @@ class GameApp {
 
   // Places worth finding, for the world map (not the riding HUD).
   mapPois() {
+    if (this.cityData?.real) return [
+      ...(this.realStation ? [{ x: this.realStation.x, z: this.realStation.z, icon: '🚉', label: `${this.cityData.name}車站` }] : []),
+      ...(this.deckSite ? [{ x: this.deckSite.lift.x, z: this.deckSite.lift.z, icon: '🏙️', label: `${this.deckSite.name}觀景台` }] : [])
+    ];
     if (!this.station || !this.landmark) return [];
     const county = this.countySystem?.currentCounty?.id;
     return [
@@ -786,10 +799,62 @@ class GameApp {
     set('current-county', `📍 ${COUNTIES[cid].name}`);
   }
 
+  // Real districts: a small station entrance on the pavement and the yellow
+  // boarding ring on the kerb. Its trains go to the original city's counties.
+  buildRealStation(spot) {
+    this.realStation = spot;
+    this.stationGate = new DwellGate(spot.board);
+    const g = new THREE.Group();
+    g.name = 'real-station';
+    const steel = new THREE.MeshStandardMaterial({ color: 0x5d6b73, roughness: 0.6, metalness: 0.3 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x9fd3e6, roughness: 0.2, transparent: true, opacity: 0.45 });
+    const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = mat !== glass; g.add(m); return m; };
+    for (const sx of [-1.5, 1.5]) for (const sz of [-0.7, 0.7]) box(0.12, 2.6, 0.12, steel, sx, 1.3, sz);
+    box(3.4, 0.12, 1.9, steel, 0, 2.66, 0);                 // canopy
+    box(3.1, 1.5, 0.05, glass, 0, 1.35, -0.72);             // back pane
+    for (const sx of [-1.5, 1.5]) box(0.05, 1.5, 1.3, glass, sx, 1.35, 0);
+    box(2.6, 0.5, 0.5, new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.9 }), 0, 0.25, -0.35); // stair wall
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.75), new THREE.MeshStandardMaterial({ map: this.factory.createTextTexture(`${this.cityData.name}車站`, '#1d4f8a', '#ffffff', 44, 'TRAIN STATION'), roughness: 0.6 }));
+    sign.position.set(0, 3.12, 0.96);
+    box(3.3, 0.85, 0.08, steel, 0, 3.12, 0.9);
+    g.add(sign);
+    g.position.set(spot.x, 0, spot.z);
+    g.rotation.y = spot.rot; // the open side and the sign face the street
+    this.scene.add(g);
+    const ring = new THREE.Group();
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(spot.board.r, 28), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    disc.rotation.x = -Math.PI / 2; disc.position.y = 0.04;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(spot.board.r - 0.2, 0.12, 4, 36), new THREE.MeshBasicMaterial({ color: 0xffd23f, toneMapped: false }));
+    rim.rotation.x = Math.PI / 2; rim.position.y = 0.12;
+    ring.add(disc, rim);
+    ring.position.set(spot.board.x, 0, spot.board.z);
+    this.scene.add(ring);
+    this.cityData.colliders.push({ minX: spot.x - 1.2, maxX: spot.x + 1.2, minZ: spot.z - 1.2, maxZ: spot.z + 1.2, type: 'box' });
+  }
+
+  // Real districts: the viewing deck is the roof of the tallest building. A
+  // blue ring on the kerb beside it is the lift (same look as the county tower's).
+  buildRealDeck(site) {
+    this.deckSite = site;
+    this.deck = new ObservationDeck();
+    this.liftGate = new DwellGate(site.lift);
+    const ring = new THREE.Group();
+    ring.name = 'real-deck-lift';
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(site.lift.r, 28), new THREE.MeshBasicMaterial({ color: 0x39c6ff, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    disc.rotation.x = -Math.PI / 2;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(site.lift.r - 0.2, 0.12, 4, 36), new THREE.MeshBasicMaterial({ color: 0x39c6ff, toneMapped: false }));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.12;
+    disc.position.y = 0.04;
+    ring.add(disc, rim);
+    ring.position.set(site.lift.x, 0, site.lift.z);
+    this.scene.add(ring);
+  }
+
   // Landmark lift: the ride freezes and the camera goes up to the viewing deck.
   openDeck() {
     if (this.deck.active || !this.running || this.paused || this.stationOpen || this.trainRide?.active || this.shopVisit?.active) return;
-    this.deck.start(this.countySystem?.currentCounty?.id);
+    this.deck.start(this.countySystem?.currentCounty?.id, this.deckSite || null);
     this.controller.keys = {};
     this.controller.speed = 0;
     this.sound?.updateEngine(0, false);
@@ -804,7 +869,7 @@ class GameApp {
       this.deckCaptionEl.addEventListener('click', leave);
       document.body.append(this.deckCaptionEl);
     }
-    if (this.deckCaptionEl) this.deckCaptionEl.textContent = `${deckCaption(this.deck.countyId)}　←→ 轉頭 · 按 Esc 或點這裡下樓`;
+    if (this.deckCaptionEl) this.deckCaptionEl.textContent = `${deckCaption(this.deck.countyId, this.deck.site)}　←→ 轉頭 · 按 Esc 或點這裡下樓`;
     this.deckThoughtDue = true;
   }
 
@@ -827,7 +892,7 @@ class GameApp {
     // Once the lift is up, one thought about the view (subtitle).
     if (this.deckThoughtDue && this.deck.t > DECK_RISE_SECONDS + 1) {
       this.deckThoughtDue = false;
-      const line = this.story?.deckThought?.(COUNTY_TOWERS[this.deck.countyId]?.name || '觀景台');
+      const line = this.story?.deckThought?.(this.deck.site?.name || COUNTY_TOWERS[this.deck.countyId]?.name || '觀景台');
       if (line) this.tutorial?.say(line.who, line.text, 5);
     }
     const pose = this.deck.pose();
@@ -1100,10 +1165,29 @@ class GameApp {
       b.textContent = c.name;
       grid.append(b);
     }
+    // Real-street districts are other maps: the train loads them (and from one, loads the original city).
+    const real = !!this.cityData?.real;
+    for (const m of real ? [] : realMapList()) {
+      const b = document.createElement('button');
+      b.className = 'pause-quick-btn station-dest station-far';
+      b.dataset.map = m.id;
+      b.textContent = `${m.title}（實景街區）`;
+      grid.append(b);
+    }
+    // From a district nothing rides along to the same map: drop the line that says so.
+    if (real) modal.querySelector('.station-greeting')?.nextElementSibling?.remove();
+    const note = document.createElement('p');
+    note.className = 'station-far-note';
+    note.textContent = real
+      ? '這裡的車都開往原本的城市：會換一張地圖，這一班到此結束，存下來的進度都還在。'
+      : '去實景街區會換一張地圖，這一班到此結束，存下來的進度都還在。';
+    grid.insertAdjacentElement('afterend', note);
     modal.addEventListener('click', (e) => {
       const btn = e.target?.closest?.('button');
       if (!btn) return;
-      if (btn.dataset.county) this.rideTrainTo(btn.dataset.county);
+      if (btn.dataset.map) this.rideTrainAway(btn.dataset.map, null, btn.textContent);
+      else if (btn.dataset.county && real) this.rideTrainAway(null, btn.dataset.county, COUNTIES[btn.dataset.county].name);
+      else if (btn.dataset.county) this.rideTrainTo(btn.dataset.county);
       this.closeStationDialog();
     });
     document.body.append(modal);
@@ -1123,8 +1207,8 @@ class GameApp {
   openStationDialog() {
     if (!this.stationModal || this.stationOpen || this.trainRide?.active || !this.running || this.paused) return;
     this.sound?.playStationChime?.();
-    const here = this.countySystem?.currentCounty?.id;
-    this.stationModal.querySelectorAll('.station-dest').forEach(b => {
+    const here = this.cityData?.real ? null : this.countySystem?.currentCounty?.id; // from a district every county is a ride away
+    this.stationModal.querySelectorAll('.station-dest[data-county]').forEach(b => {
       const current = b.dataset.county === here;
       b.disabled = current;
       b.textContent = current ? `${COUNTIES[b.dataset.county].name}（目前所在）` : COUNTIES[b.dataset.county].name;
@@ -1162,11 +1246,48 @@ class GameApp {
     el.classList.remove('hidden');
   }
 
+  // A ride to another map: the same curtain, then the other map is loaded.
+  // mapId: a real district, or null for the original city (then `county` is where to get off).
+  rideTrainAway(mapId, county, label) {
+    const fromName = this.cityData?.real ? this.cityData.name : countyPlaces(this.countySystem?.currentCounty?.id).city;
+    if (!this.trainRide.start(county || mapId || 'away')) return;
+    this.trainAway = { mapId, arrival: { county, from: fromName } };
+    this.controller.keys = {};
+    this.controller.speed = 0;
+    this.sound?.updateEngine(0, false);
+    if (this.sound?.playTrainRide) this.sound.playTrainRide(TRAIN_RIDE_SECONDS);
+    else this.sound?.playStationChime?.();
+    const el = this.trainRideEl;
+    el.querySelector('.train-ride-route').textContent = rideCaption(`${fromName}車站`, label);
+    el.querySelector('.train-ride-next').textContent = `下一站　${label}`;
+    el.style.opacity = '0';
+    el.classList.remove('hidden');
+  }
+
+  // The player came by train from another map (see rideTrainAway): get off in the
+  // county they bought a ticket for, and say so once the shift starts.
+  welcomeArrival() {
+    const note = takeArrival();
+    if (!note) return;
+    if (!this.cityData?.real && note.county && COUNTIES[note.county]) this.chooseCounty(note.county);
+    const here = this.cityData?.real ? this.cityData.name : COUNTIES[this.countySystem?.currentCounty?.id]?.name;
+    this.arrivalToast = `🚉 從${note.from || '外地'}搭車抵達${here || ''} · 新的一班從這裡開始`;
+  }
+
   // Runs every frame, also while the game itself is held still by the ride.
   updateTrainRide(dt) {
     const ride = this.trainRide;
     if (!ride?.active || this.paused) return;
     const { swap, done } = ride.update(dt);
+    if (swap && this.trainAway) {
+      // The curtain is closed: load the other map. It stays closed until the page changes.
+      const away = this.trainAway;
+      this.trainAway = null;
+      ride.active = false;
+      this.trainRideEl.style.opacity = '1';
+      leaveByTrain(away.mapId, away.arrival);
+      return;
+    }
     if (swap) this.chooseCounty(swap);
     this.trainRideEl.style.opacity = String(ride.cover);
     if (done) {
@@ -1298,11 +1419,21 @@ class GameApp {
       this.ringRace.onCombo = outerCombo;
       this.ringRace.onMessage = (text) => this.showOuterToast(text);
     }
-    if (!real) {
-      this.districtDiscovery = new DistrictDiscovery();
+    if (!real || this.cityData.zones?.length > 1) {
+      // A real district has its own neighbourhoods and save; the one the shift starts in is known.
+      const zones = real ? this.cityData.zones : null;
+      this.districtDiscovery = zones
+        ? new DistrictDiscovery(undefined, {
+            districts: zones, at: (x, z) => zoneAt(zones, x, z), key: `formosa.districts.v1.${this.cityData.id}`,
+            home: zoneAt(zones, this.cityData.bobaShop.x, this.cityData.bobaShop.z)?.key,
+            allTitle: '巷弄全制霸', allText: `${this.cityData.name}的街區全部走過`
+          })
+        : new DistrictDiscovery();
+      if (zones) this.districtDiscovery.region = this.cityData.name;
       this.districtDiscovery.onCombo = outerCombo;
       this.districtDiscovery.onMessage = (text) => this.showOuterToast(text);
     }
+    if (real && this.cityData.deckSite) this.buildRealDeck(this.cityData.deckSite);
 
     // Connect combo callbacks
     this.traffic.onComboEvent = (title, pts) => {
@@ -1647,6 +1778,8 @@ class GameApp {
     this.policeRadio = new PoliceRadio({ say: (who, text, sec) => { this.sound?.playRadioSquelch?.(); return this.tutorial?.say(who, text, sec); } });
     this.streetChatter = new StreetChatter({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
     this.buildStationDialog();
+    if (this.cityData?.real && this.cityData.station) this.buildRealStation(this.cityData.station);
+    this.welcomeArrival();
     this.story = new StoryDirector({ sandbox: this.taiwanSandbox, gameMode: this.gameMode, tutorial: this.tutorial, sound: this.sound, isHeld: () => !!this.menuUp });
     // The story objective is one more line of the order card, not a separate panel.
     if (this.story.dom?.objective) (document.querySelector('.mission-card') || this.leftStack)?.append(this.story.dom.objective);
@@ -1883,6 +2016,7 @@ class GameApp {
       button.addEventListener('contextmenu', (e) => e.preventDefault());
     });
     this.ui.btnStart.addEventListener('click', () => {
+      if (this.arrivalToast) { const text = this.arrivalToast; this.arrivalToast = null; setTimeout(() => this.showOuterToast(text), 1200); }
       this.sound.init();
       this.sound.startBGM();
       this.ui.startModal.classList.add('hidden');
@@ -2558,7 +2692,7 @@ class GameApp {
     const type = gm.orderType;
     const show = gm.state === 'DELIVERING' && type && type.id !== 'normal';
     el.classList.toggle('hidden', !show);
-    if (!show) return;
+    if (!show) { this.sound?.updateRace?.(null); return; }
     let text = `${type.badge} ${type.label}`;
     if (type.id === 'multi') text += ` · 第 ${gm.stopIdx + 1} / ${gm.stops.length} 站`;
     if (type.id === 'rush') text += ' · 小費 ×2';
@@ -2572,10 +2706,11 @@ class GameApp {
       const mine = Math.max(0, Math.min(1, 1 - dist / this.raceStartDist));
       race.querySelector('.race-you').style.width = `${mine * 100}%`;
       race.querySelector('.race-rival').style.width = `${gm.rivalProgress * 100}%`;
+      this.sound?.updateRace?.(mine, gm.rivalProgress);
       // The race bar names who it is against (same label, no new element).
       const label = race.querySelectorAll('.race-row > span')[1], name = gm.rival?.who?.name.split('・').pop() || '對手';
       if (label && label.textContent !== name) label.textContent = name;
-    }
+    } else this.sound?.updateRace?.(null);
   }
 
   updateChainMeter() {
@@ -3570,7 +3705,8 @@ class GameApp {
     if (this.traffic?.pursuitActive) return 3;
     const gm = this.gameMode;
     if (gm?.state !== 'DELIVERING') return 0;
-    return gm.timeRemaining < 15 ? 2 : 1;
+    // Trailing the rival courier sounds as urgent as the last seconds of the clock.
+    return gm.timeRemaining < 15 || (gm.rival && this.sound?.raceLead === 'rival') ? 2 : 1;
   }
 
   // Street ambience, passing traffic and menu ducking follow the rider every frame;
@@ -3655,7 +3791,7 @@ class GameApp {
       this.wetRoad.update(dt, !!this.timeWeather.currentMode?.rain, this.timeWeather.sky.cityGlow);
     }
     if (this.timeWeather && this.scooter) {
-      this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads);
+      this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads, { shopSpill: !this.cityData?.real }); // the shop-light strips follow the original avenue
       this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running, this.traffic);
     }
     if (!this.paused) this.city?.dressing?.update(dt);

@@ -111,7 +111,7 @@ export function glowMaterial(map, { billboard = false, color = LAMP_COLOUR } = {
 
 export class NightLights {
   // lampHeads: world positions of the street-lamp lenses (factory.lampHeads).
-  constructor(scene, factory, lampHeads = []) {
+  constructor(scene, factory, lampHeads = [], { shopSpill = true } = {}) {
     this.factory = factory;
     this.level = -1;
     this.group = new THREE.Group();
@@ -156,8 +156,9 @@ export class NightLights {
     // Shop-front light on the avenue's arcade pavements: one strip per block and side.
     const strip = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
     const blocks = [];
-    for (let i = 0; i < SPILL_CROSS.length - 1; i++) blocks.push([SPILL_CROSS[i] + 9, SPILL_CROSS[i + 1] - 9]);
-    this.spill = new THREE.InstancedMesh(strip, glowMaterial(spillTexture(), { color: new THREE.Color(0xffc27a).multiplyScalar(1.6) }), blocks.length * 2);
+    if (shopSpill) for (let i = 0; i < SPILL_CROSS.length - 1; i++) blocks.push([SPILL_CROSS[i] + 9, SPILL_CROSS[i + 1] - 9]);
+    this.spill = new THREE.InstancedMesh(strip, glowMaterial(spillTexture(), { color: new THREE.Color(0xffc27a).multiplyScalar(1.6) }), Math.max(1, blocks.length * 2));
+    this.spill.count = blocks.length * 2;
     const q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     blocks.forEach(([z0, z1], i) => {
       for (const side of [-1, 1]) {
