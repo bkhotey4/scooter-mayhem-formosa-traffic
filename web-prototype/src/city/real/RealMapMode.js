@@ -21,7 +21,31 @@ export async function loadRealMap(id) {
   }
 }
 
-function mapUrl(id) {
+// The districts a train can go to: [{ id, title }].
+export function realMapList() {
+  return Object.entries(MAPS).map(([id, m]) => ({ id, title: m.title }));
+}
+
+// Taking the train to another map means loading it. What the traveller should
+// find on arrival ({ county, from }) is left in the session for the next page.
+const ARRIVAL_KEY = 'formosa.arrival';
+export function leaveByTrain(mapId, arrival = {}, { storage = globalThis.sessionStorage, go = url => location.assign(url) } = {}) {
+  try { storage?.setItem(ARRIVAL_KEY, JSON.stringify({ ...arrival, map: mapId || null })); } catch { /* arrives without a welcome */ }
+  go(mapUrl(mapId));
+}
+
+// The arrival note left by leaveByTrain, read once. Null unless it is for this map.
+export function takeArrival(currentMap = realMapChoice(), storage = globalThis.sessionStorage) {
+  try {
+    const raw = storage?.getItem(ARRIVAL_KEY);
+    if (!raw) return null;
+    storage.removeItem(ARRIVAL_KEY);
+    const note = JSON.parse(raw);
+    return note && typeof note === 'object' && (note.map || null) === (currentMap || null) ? note : null;
+  } catch { return null; }
+}
+
+export function mapUrl(id) {
   const url = new URL(location.href);
   if (id) url.searchParams.set('map', id); else url.searchParams.delete('map');
   return url.pathname + url.search;
