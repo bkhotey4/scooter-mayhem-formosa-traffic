@@ -420,14 +420,14 @@ export const LATER_CHATTER = {
     leopardDone: [`阿豹那天走的時候臉超臭，整個${p.town}都在笑。`, '現在連阿強都來車行泡茶了，你說誇不誇張。']
   }),
   xiaomei_betelnut: p => ({
-    raceDone: ['聽說你贏了阿強？他昨天來買檳榔都不講話耶～', '現在客人都問我認不認識那個很快的外送員～'],
+    raceDone: ['聽說你贏了阿強？他昨天經過我這邊都不講話耶～', '現在客人都問我認不認識那個很快的外送員～'],
     shopOpen: ['今天賣了八十杯！我以前一天檳榔都沒賣這麼多～', '阿強車隊現在都來我這買飲料，還會排隊耶～', '你的終身半價我有記在牆上喔，不要客氣～'],
     convoyDone: ['阿強車隊的人最近變好客氣，還會說謝謝，好不習慣～', '廟會那天的便當是你送的喔？難怪沒有遲到～'],
     leopardDone: [`外地那群走了以後，${p.roads.crossC}安靜多了，謝謝你喔～`, '阿強說要請你吃飯，叫我一起去，你說我要不要去～']
   }),
   strong_race: p => ({
     convoyDone: ['便當那次……算我欠你的。再戰照樣不會放水喔。', '小黑說你騎得比他穩。我說廢話，他贏過我耶。'],
-    leopardDone: [`阿豹走了。${p.town}這條街，現在是我們的。……好啦，是你的。`, '下次外地的再來，我跟你一起上。']
+    leopardDone: [`阿豹車隊撤了，他自己還常來。${p.town}這條街是我們的。……好啦，你的。`, '下次外地的再來，我跟你一起上。']
   }),
   guoshi_wolf: () => ({
     convoyDone: ['阿強的人最近都牽車來我這修，你介紹的喔？', '野狼發得動了，等你有空來試。'],
@@ -437,6 +437,16 @@ export const LATER_CHATTER = {
     leopardDone: ['你跑贏阿豹那天，我們整隊在路邊看，喊到沒聲音。', '老大說以後車隊的貼紙也給你一張。']
   })
 };
+
+// Pause-menu line once every chapter has played: the next thing still open,
+// so "main story done" never reads as "nothing left to do".
+export function endgameHint(p, { arcStep = 0, localOpen = false } = {}) {
+  if (arcStep <= 0) return '小美有事想拜託你，去攤子找她';
+  if (arcStep < XIAOMEI_ARC_STEPS) return `小美的開店計畫還差 ${XIAOMEI_ARC_STEPS - arcStep} 趟`;
+  const local = localOpen && countySpecial(p);
+  if (local) return `${local.npcName}有一趟${p.city}的在地急件`;
+  return '找阿強、阿豹再戰，或幫「小美的店」跑外送';
+}
 
 // The lines an NPC cycles through when passed, for where the story stands.
 export function afterChatLines(questId, places, { raceDone = false, convoyDone = false, leopardDone = false, shopOpen = false } = {}) {
@@ -758,7 +768,7 @@ export const RUN_CHATTER = {
     again: {
       mid: '袋子不要晃太大力喔～',
       near: '快到了齁？幫我跟車行的人說聲辛苦了～',
-      hurry: '再不到冰塊都要融光了啦～'
+      hurry: '再不到我要被客訴了啦～'
     },
     arc: [
       { mid: '杯子要放平喔，那是我試了四十幾次才調出來的～', near: '看到雞排攤了嗎？阿姨很兇，但人很好～', hurry: '冰塊要融了啦～融了阿姨會說太淡！' },
