@@ -4549,3 +4549,12 @@ body.indoor-view.touch-enabled #shop-counter button small { font-size: 11px; }
   body.touch-enabled.order-popup-open .bottom-left { visibility: hidden; }
   body.touch-enabled.order-popup-open .combo-container { left: calc(50% + 40px); }
 }
+
+/* Photo mode: nothing on screen but the picture and one small bar */
+body.photo-view #hud-container, body.photo-view .tut-tip, body.photo-view .tut-subtitle, body.photo-view .touch-controls, body.photo-view #exploration-toast, body.photo-view .vehicle-interact-prompt { visibility: hidden; }
+body.photo-view canvas { cursor: grab; touch-action: none; }
+#photo-bar { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 60; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 999px; background: rgba(10, 22, 26, 0.72); color: #f6e7cb; font-size: 13px; white-space: nowrap; opacity: 0.9; }
+body.photo-view #photo-bar { display: flex; }
+#photo-bar button { font: inherit; font-weight: 700; color: inherit; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(246, 231, 203, 0.4); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+#photo-bar .photo-shoot { background: #f2c14e; color: #1b1b1b; border-color: #f2c14e; }
+@media (max-width: 760px) { #photo-bar { font-size: 12px; gap: 5px; bottom: 8px; } }
