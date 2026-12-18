@@ -131,27 +131,32 @@ export class RingRace {
 
 // First visit to each outer neighbourhood earns a small stamp, saved locally.
 export class DistrictDiscovery {
-  constructor(storage = store()) {
+  // A real district brings its own neighbourhoods: `districts` [{ key, name, sub }],
+  // `at(x, z)` -> one of them, its own save `key`, and `home`, the neighbourhood
+  // the shift starts in (known from the start, so it is not "discovered").
+  constructor(storage = store(), { districts = OUTER_DISTRICTS, at = outerDistrictAt, key = DISTRICT_KEY, home = null, allTitle = '七區全制霸', allText = '外圍七區全部發現' } = {}) {
     this.storage = storage;
+    Object.assign(this, { districts, at, key, allTitle, allText });
     try {
-      const saved = JSON.parse(storage?.getItem(DISTRICT_KEY) || '[]');
+      const saved = JSON.parse(storage?.getItem(key) || '[]');
       // Older saves stored the Taipei district names; keep them by key.
-      const keys = (Array.isArray(saved) ? saved : []).map(k => OUTER_DISTRICTS.find(d => d.key === k || (d.baseName ?? d.name) === k)?.key).filter(Boolean);
+      const keys = (Array.isArray(saved) ? saved : []).map(k => districts.find(d => d.key === k || (d.baseName ?? d.name) === k)?.key).filter(Boolean);
       this.found = new Set(keys);
     } catch { this.found = new Set(); }
+    if (home) this.found.add(home);
     this.region = '大台北';
     this.onCombo = null;
     this.onMessage = null;
   }
-  get total() { return OUTER_DISTRICTS.length; }
+  get total() { return this.districts.length; }
   update(pos) {
-    const d = outerDistrictAt(pos.x, pos.z);
+    const d = this.at(pos.x, pos.z);
     if (!d || this.found.has(d.key)) return null;
     this.found.add(d.key);
-    try { this.storage?.setItem(DISTRICT_KEY, JSON.stringify([...this.found])); } catch { /* session only */ }
+    try { this.storage?.setItem(this.key, JSON.stringify([...this.found])); } catch { /* session only */ }
     const all = this.found.size === this.total;
-    this.onCombo?.(all ? `【${this.region}街區通・七區全制霸】` : `發現新街區・${d.name}`, all ? 1500 : 300);
-    this.onMessage?.(all ? `🎉 外圍七區全部發現！${this.region}街區通` : `發現新街區：${d.name}（${this.found.size}/${this.total}）・${d.sub}`);
+    this.onCombo?.(all ? `【${this.region}街區通・${this.allTitle}】` : `發現新街區・${d.name}`, all ? 1500 : 300);
+    this.onMessage?.(all ? `🎉 ${this.allText}！${this.region}街區通` : `發現新街區：${d.name}（${this.found.size}/${this.total}）・${d.sub}`);
     return d;
   }
 }
