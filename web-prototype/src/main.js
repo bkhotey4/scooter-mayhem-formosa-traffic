@@ -39,7 +39,7 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { PhotoMode, photoFileName } from './game/PhotoMode.js';
+import { PhotoMode, photoFileName, photoMarkerTargets } from './game/PhotoMode.js';
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { ShopVisit, counterMenu, clerkPose, shopHint, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
@@ -965,6 +965,7 @@ class GameApp {
     if (this.photo.active) return false;
     if (this.paused) this.setPaused(false);
     this.photo.start(this.controller.heading);
+    this.setPhotoMarkersHidden(true);
     this.controller.keys = {};
     this.sound?.updateEngine(0, false);
     document.body.classList.add('photo-view');
@@ -1004,9 +1005,31 @@ class GameApp {
     return true;
   }
 
+  // Guidance drawn in the world (route arrows, delivery and shop rings and light
+  // columns) has no place in a photo: hide it while framing, put it back after.
+  setPhotoMarkersHidden(hidden) {
+    if (!hidden) {
+      for (const [obj, was] of this.photoHidden || []) obj.visible = was;
+      this.photoHidden = null;
+      return;
+    }
+    if (this.photoHidden) return;
+    const groups = [
+      this.cityData?.pickupBeacon,
+      ...(this.cityData?.destinations || []).map(d => d.beaconMesh),
+      ...(this.taiwanSandbox?.beaconMeshes || []).map(b => b.group),
+      ...(this.taiwanSandbox?.storeBeacons || []).map(b => b.group)
+    ].filter(Boolean);
+    const targets = photoMarkerTargets(groups);
+    if (this.routeChevronsGroup) targets.push(this.routeChevronsGroup);
+    this.photoHidden = targets.map(obj => [obj, obj.visible]);
+    for (const obj of targets) obj.visible = false;
+  }
+
   closePhotoMode() {
     if (!this.photo?.active) return;
     this.photo.stop();
+    this.setPhotoMarkersHidden(false);
     this.photoWanted = false;
     this.controller.keys = {};
     document.body.classList.remove('photo-view');

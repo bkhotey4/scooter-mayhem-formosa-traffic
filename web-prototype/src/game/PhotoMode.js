@@ -54,3 +54,16 @@ export class PhotoMode {
     };
   }
 }
+
+// The see-through, unlit parts of the guidance beacons (rings, light columns,
+// progress discs). Solid parts such as the waiting customer stay in the picture.
+export function photoMarkerTargets(groups = []) {
+  const out = [];
+  for (const group of groups) {
+    group?.traverse?.((obj) => {
+      const m = obj.material;
+      if (obj.isMesh && m && !Array.isArray(m) && m.isMeshBasicMaterial && m.transparent) out.push(obj);
+    });
+  }
+  return out;
+}

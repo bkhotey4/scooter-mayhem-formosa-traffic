@@ -7931,3 +7931,20 @@ test('photo mode circles the rider within sane limits and names files by time', 
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(html.includes('id="btn-photo-mode"'), 'the pause menu offers photo mode');
 });
+
+// --- Photo mode hides guidance markers ---
+test('photo mode picks only the see-through guidance parts of a beacon', async () => {
+  const THREE = await import('three');
+  const { photoMarkerTargets } = await import('../src/game/PhotoMode.js');
+  const group = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1, 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7 }));
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.1 }));
+  const customer = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  customer.add(body, sign);
+  group.add(ring, column, customer);
+  const targets = photoMarkerTargets([group, null, undefined]);
+  assert.deepEqual(new Set(targets), new Set([ring, column]));
+  assert.deepEqual(photoMarkerTargets(), []);
+});
