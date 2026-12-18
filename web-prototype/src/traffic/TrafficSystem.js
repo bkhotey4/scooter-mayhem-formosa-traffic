@@ -1114,7 +1114,7 @@ export class TrafficSystem {
         id: `cpc_${idx}`,
         mesh: station,
         pos: station.position,
-        clearHalf: [6, 7.5],
+        clearHalf: [7, 7.5],
         cooldown: 0
       });
     });
