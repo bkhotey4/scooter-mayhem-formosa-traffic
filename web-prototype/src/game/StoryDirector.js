@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, crewResultLine, deckThought, stationGreeting, arrivalLine, COUNTY_SPECIALS, localsReaction, LOCALS_ALL_REWARD, STORY_ACTS, storyAct } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, crewResultLine, deckThought, stationGreeting, arrivalLine, COUNTY_SPECIALS, localsReaction, LOCALS_ALL_REWARD, STORY_ACTS, storyAct, endgameHint } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -314,10 +314,19 @@ export class StoryDirector {
     // The chapter that last rang decides the act while its objective is open.
     const open = this.activeObjective;
     const act = storyAct(open ? open.id : id);
-    const todo = open ? this.script(open).objective : id === 'end' ? '可以找阿強再戰、幫小美跑腿' : id === 'ch6_legend' ? '跑完一圈外環挑戰' : '再送幾單，等表哥來電';
+    const todo = open ? this.script(open).objective : id === 'end' ? this.endgameHint() : id === 'ch6_legend' ? '跑完一圈外環挑戰' : '再送幾單，等表哥來電';
     // Once one county's own quest is done, the count rides along (pause menu only).
     const { done, total } = this.localProgress();
     return `📖 ${STORY_ACTS[act]}：${todo}${done ? ` · 在地任務 ${done}/${total}` : ''}`;
+  }
+
+  endgameHint() {
+    const quest = id => this.sandbox?.quests?.find(q => q.id === id);
+    const local = quest('county_special');
+    return endgameHint(this.places, {
+      arcStep: quest('xiaomei_betelnut')?.arcStep || 0,
+      localOpen: !!local && !local.unavailable && !local.doneIn?.[this.places.id]
+    });
   }
 
   // How many counties' own quests are done, of how many are written.
