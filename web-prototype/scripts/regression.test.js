@@ -7899,3 +7899,35 @@ test('the street banquet and the wheel-cake cart keep their moving parts on far 
     assert.ok(Math.abs(ax) - 65 < 6 && az === z && Math.hypot(ax - x, az - z) < 4.8, 'bonus point is in the kerb lane, within reach of the cart');
   }
 });
+
+// --- Photo mode ---
+test('photo mode circles the rider within sane limits and names files by time', async () => {
+  const { PhotoMode, PHOTO_LIMITS, photoFileName } = await import('../src/game/PhotoMode.js');
+  const photo = new PhotoMode();
+  photo.update(1, { turn: 1 });
+  assert.equal(photo.active, false);
+  photo.start(0);
+  const subject = { x: 10, y: 0, z: -20 };
+  const dist = () => { const p = photo.pose(subject); return Math.hypot(p.position[0] - p.target[0], p.position[1] - p.target[1], p.position[2] - p.target[2]); };
+  const first = photo.pose(subject);
+  assert.ok(first.position[2] > subject.z, 'starts in front of a rider heading +Z');
+  assert.deepEqual(first.target, [10, 1, -20]);
+  // Hammer every control: the camera stays above ground and within range.
+  for (let i = 0; i < 2000; i++) {
+    photo.update(1 / 30, { turn: i % 7 < 4 ? 1 : -1, tilt: i < 1000 ? -1 : 1, zoom: i % 900 < 450 ? -1 : 1 });
+    const p = photo.pose(subject);
+    assert.ok(p.position[1] >= PHOTO_LIMITS.minHeight - 1e-9, 'camera went underground');
+    assert.ok(dist() <= PHOTO_LIMITS.maxDist + 1e-6);
+  }
+  photo.orbit(0, 99, 99);
+  assert.ok(Math.abs(dist() - PHOTO_LIMITS.maxDist) < 1e-6 && photo.pitch === PHOTO_LIMITS.maxPitch);
+  photo.orbit(0, -99, -99);
+  assert.ok(photo.dist === PHOTO_LIMITS.minDist && photo.pitch === PHOTO_LIMITS.minPitch);
+  const yaw = photo.yaw;
+  photo.stop();
+  photo.orbit(1, 1, 1);
+  assert.equal(photo.yaw, yaw, 'no movement after leaving');
+  assert.equal(photoFileName(new Date(2026, 11, 18, 9, 5, 7)), 'formosa-20261218-090507.png');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="btn-photo-mode"'), 'the pause menu offers photo mode');
+});
