@@ -201,6 +201,18 @@ export function fineCue(reason) {
   return null;
 }
 
+// Rival orders: who leads the race to the customer, with a margin so the cue does
+// not flip back and forth while the two are level. Progress values are 0..1.
+export const RACE_MARGIN = 0.04;
+export const RACE_CUE_GAP_SEC = 3;
+export function raceLeader(mine, rival, prev = null, margin = RACE_MARGIN) {
+  if (!(mine >= 0) || !(rival >= 0)) return null;
+  const diff = mine - rival;
+  if (prev === null) return diff >= 0 ? 'you' : 'rival';
+  if (prev === 'you') return diff < -margin ? 'rival' : 'you';
+  return diff > margin ? 'you' : 'rival';
+}
+
 // World bus level: silent under menus, a little lower while a voice line plays.
 export const SPEECH_WORLD_DUCK = 0.65;
 export function worldBusLevel(active, speechDucked) {
@@ -2641,6 +2653,40 @@ playGameOverSound() {
     v.out.gain.setTargetAtTime(0, now, 0.12);
     v.nodes.forEach(n => { try { n.stop(now + 0.7); } catch (_) { /* already ended */ } });
     if (!silent) this.playTone(783.99, 0.35, 'sine', 0.1);
+  }
+
+  // Called while a rival order runs with both progress values (null when there is no race).
+  // Sounds a cue when the lead changes hands, so the race bars need not be watched.
+  updateRace(mine = null, rival = null) {
+    const prev = this.raceLead ?? null;
+    const lead = mine === null ? null : raceLeader(mine, rival, prev);
+    this.raceLead = lead;
+    if (!lead || !prev || lead === prev) return null;
+    if (!this.initialized || this.muted || !this.ctx) return null;
+    const now = this.ctx.currentTime;
+    if (now - (this.raceCueAt ?? -Infinity) < RACE_CUE_GAP_SEC) return null;
+    this.raceCueAt = now;
+    this.raceCue(lead);
+    return lead;
+  }
+
+  // Rising three notes when the rider takes the lead, falling when the rival does.
+  raceCue(lead) {
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const notes = lead === 'you' ? [523.25, 659.25, 783.99] : [466.16, 392.0, 311.13];
+    notes.forEach((freq, i) => {
+      const at = now + i * 0.085;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = lead === 'you' ? 'triangle' : 'sawtooth';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(lead === 'you' ? 0.09 : 0.05, at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, at + 0.16);
+      o.connect(g); g.connect(this.out);
+      o.start(at); o.stop(at + 0.18);
+    });
   }
 
   // Whistle and voice for a fine that arrives as text only (name must not start with "play").
