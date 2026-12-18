@@ -1022,6 +1022,8 @@ class GameApp {
     ].filter(Boolean);
     const targets = photoMarkerTargets(groups);
     if (this.routeChevronsGroup) targets.push(this.routeChevronsGroup);
+    if (this.gameMode?.navArrow) targets.push(this.gameMode.navArrow);
+    if (this.taiwanSandbox?.navArrow) targets.push(this.taiwanSandbox.navArrow);
     this.photoHidden = targets.map(obj => [obj, obj.visible]);
     for (const obj of targets) obj.visible = false;
   }
@@ -1048,6 +1050,8 @@ class GameApp {
     const pose = this.photo.pose({ x: pos.x, y: 0, z: pos.z });
     this.camera.position.set(...pose.position);
     this.camera.lookAt(...pose.target);
+    // Other per-frame code may switch a marker back on; the photo wins while framing.
+    for (const [obj] of this.photoHidden || []) obj.visible = false;
   }
 
   // Called straight after the frame is drawn, while the canvas still holds it.
