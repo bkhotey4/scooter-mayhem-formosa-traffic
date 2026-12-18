@@ -7935,3 +7935,52 @@ test('the Earth God shrine fits its pavement and stays a handful of meshes', asy
   assert.ok(b.max.z < 1.58, `front of the shrine stays on the pavement (${b.max.z.toFixed(2)} m)`);
   assert.ok(b.min.z > -1.1, 'the back clears the building behind');
 });
+
+// --- Photo mode ---
+test('photo mode circles the rider within sane limits and names files by time', async () => {
+  const { PhotoMode, PHOTO_LIMITS, photoFileName } = await import('../src/game/PhotoMode.js');
+  const photo = new PhotoMode();
+  photo.update(1, { turn: 1 });
+  assert.equal(photo.active, false);
+  photo.start(0);
+  const subject = { x: 10, y: 0, z: -20 };
+  const dist = () => { const p = photo.pose(subject); return Math.hypot(p.position[0] - p.target[0], p.position[1] - p.target[1], p.position[2] - p.target[2]); };
+  const first = photo.pose(subject);
+  assert.ok(first.position[2] > subject.z, 'starts in front of a rider heading +Z');
+  assert.deepEqual(first.target, [10, 1, -20]);
+  // Hammer every control: the camera stays above ground and within range.
+  for (let i = 0; i < 2000; i++) {
+    photo.update(1 / 30, { turn: i % 7 < 4 ? 1 : -1, tilt: i < 1000 ? -1 : 1, zoom: i % 900 < 450 ? -1 : 1 });
+    const p = photo.pose(subject);
+    assert.ok(p.position[1] >= PHOTO_LIMITS.minHeight - 1e-9, 'camera went underground');
+    assert.ok(dist() <= PHOTO_LIMITS.maxDist + 1e-6);
+  }
+  photo.orbit(0, 99, 99);
+  assert.ok(Math.abs(dist() - PHOTO_LIMITS.maxDist) < 1e-6 && photo.pitch === PHOTO_LIMITS.maxPitch);
+  photo.orbit(0, -99, -99);
+  assert.ok(photo.dist === PHOTO_LIMITS.minDist && photo.pitch === PHOTO_LIMITS.minPitch);
+  const yaw = photo.yaw;
+  photo.stop();
+  photo.orbit(1, 1, 1);
+  assert.equal(photo.yaw, yaw, 'no movement after leaving');
+  assert.equal(photoFileName(new Date(2026, 11, 18, 9, 5, 7)), 'formosa-20261218-090507.png');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="btn-photo-mode"'), 'the pause menu offers photo mode');
+});
+
+// --- Photo mode hides guidance markers ---
+test('photo mode picks only the see-through guidance parts of a beacon', async () => {
+  const THREE = await import('three');
+  const { photoMarkerTargets } = await import('../src/game/PhotoMode.js');
+  const group = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1, 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7 }));
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.1 }));
+  const customer = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  customer.add(body, sign);
+  group.add(ring, column, customer);
+  const targets = photoMarkerTargets([group, null, undefined]);
+  assert.deepEqual(new Set(targets), new Set([ring, column]));
+  assert.deepEqual(photoMarkerTargets(), []);
+});

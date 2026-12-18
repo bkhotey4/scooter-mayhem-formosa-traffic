@@ -39,6 +39,7 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
+import { PhotoMode, photoFileName, photoMarkerTargets } from './game/PhotoMode.js';
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { ShopVisit, counterMenu, clerkPose, shopHint, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
@@ -956,6 +957,120 @@ class GameApp {
     }
   }
 
+  // --- Photo mode: the world stands still, the camera circles the rider, Enter saves a PNG ---
+  openPhotoMode() {
+    if (!this.running || this.deck?.active || this.shopVisit?.active || this.stationOpen || this.trainRide?.active || this.mapOpen) return false;
+    if (this.gameMode?.state === 'GAME_OVER' || this.gameMode?.state === 'SUMMARY') return false;
+    this.photo ||= new PhotoMode();
+    if (this.photo.active) return false;
+    if (this.paused) this.setPaused(false);
+    this.photo.start(this.controller.heading);
+    this.setPhotoMarkersHidden(true);
+    this.controller.keys = {};
+    this.sound?.updateEngine(0, false);
+    document.body.classList.add('photo-view');
+    if (!this.photoBar && document.body?.append) {
+      const bar = document.createElement('div');
+      bar.id = 'photo-bar';
+      bar.setAttribute('role', 'toolbar');
+      bar.setAttribute('aria-label', '拍照模式');
+      bar.innerHTML = `<span class="photo-bar-tip"></span>
+        <button data-photo="out" aria-label="拉遠">－</button><button data-photo="in" aria-label="拉近">＋</button>
+        <button data-photo="shoot" class="photo-shoot">📸 存圖</button><button data-photo="close">返回</button>`;
+      bar.addEventListener('click', (e) => {
+        const act = e.target?.closest?.('button')?.dataset.photo;
+        if (act === 'shoot') this.photoWanted = true;
+        else if (act === 'close') this.closePhotoMode();
+        else if (act === 'in') this.photo.orbit(0, 0, -1.2);
+        else if (act === 'out') this.photo.orbit(0, 0, 1.2);
+      });
+      document.body.append(bar);
+      this.photoBar = bar;
+      // Drag to look around, wheel to zoom: works with a mouse and with a finger.
+      const canvas = this.renderer.domElement;
+      let last = null;
+      canvas.addEventListener('pointerdown', (e) => { if (this.photo.active) { last = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch (_) {} } });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!this.photo.active || !last) return;
+        this.photo.orbit(-(e.clientX - last[0]) * 0.006, (e.clientY - last[1]) * 0.005, 0);
+        last = [e.clientX, e.clientY];
+      });
+      const end = () => { last = null; };
+      canvas.addEventListener('pointerup', end);
+      canvas.addEventListener('pointercancel', end);
+      canvas.addEventListener('wheel', (e) => { if (this.photo.active) { e.preventDefault(); this.photo.orbit(0, 0, Math.sign(e.deltaY) * 0.8); } }, { passive: false });
+    }
+    const touch = document.body.classList.contains('touch-enabled');
+    if (this.photoBar) this.photoBar.querySelector('.photo-bar-tip').textContent = touch ? '拖曳畫面轉鏡頭' : '拖曳或 A/D W/S 轉鏡頭 · Q/E 遠近 · Enter 存圖 · Esc 返回';
+    return true;
+  }
+
+  // Guidance drawn in the world (route arrows, delivery and shop rings and light
+  // columns) has no place in a photo: hide it while framing, put it back after.
+  setPhotoMarkersHidden(hidden) {
+    if (!hidden) {
+      for (const [obj, was] of this.photoHidden || []) obj.visible = was;
+      this.photoHidden = null;
+      return;
+    }
+    if (this.photoHidden) return;
+    const groups = [
+      this.cityData?.pickupBeacon,
+      ...(this.cityData?.destinations || []).map(d => d.beaconMesh),
+      ...(this.taiwanSandbox?.beaconMeshes || []).map(b => b.group),
+      ...(this.taiwanSandbox?.storeBeacons || []).map(b => b.group)
+    ].filter(Boolean);
+    const targets = photoMarkerTargets(groups);
+    if (this.routeChevronsGroup) targets.push(this.routeChevronsGroup);
+    this.photoHidden = targets.map(obj => [obj, obj.visible]);
+    for (const obj of targets) obj.visible = false;
+  }
+
+  closePhotoMode() {
+    if (!this.photo?.active) return;
+    this.photo.stop();
+    this.setPhotoMarkersHidden(false);
+    this.photoWanted = false;
+    this.controller.keys = {};
+    document.body.classList.remove('photo-view');
+    this.cameraHeading = this.controller.heading;
+    this.updateCamera(1);
+  }
+
+  // Every frame while framing a shot: held keys move the camera round the rider.
+  updatePhotoView(dt) {
+    if (!this.photo?.active) return;
+    const k = this.controller.keys || {};
+    const axis = (plus, minus) => (plus.some(x => k[x]) ? 1 : 0) - (minus.some(x => k[x]) ? 1 : 0);
+    this.photo.update(dt, { turn: axis(['d', 'arrowright'], ['a', 'arrowleft']), tilt: axis(['w', 'arrowup'], ['s', 'arrowdown']), zoom: axis(['q'], ['e']) });
+    const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
+    const pos = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
+    const pose = this.photo.pose({ x: pos.x, y: 0, z: pos.z });
+    this.camera.position.set(...pose.position);
+    this.camera.lookAt(...pose.target);
+  }
+
+  // Called straight after the frame is drawn, while the canvas still holds it.
+  savePhoto() {
+    this.photoWanted = false;
+    const canvas = this.renderer.domElement;
+    const name = photoFileName();
+    this.sound?.playCameraShutter?.();
+    this.triggerScreenFlash?.();
+    canvas.toBlob?.((blob) => {
+      if (!blob) return;
+      this.lastPhoto = { name, bytes: blob.size };
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }, 'image/png');
+  }
+
   // Ticket board of the train station: pick a county and arrive there.
   buildStationDialog() {
     if (typeof document === 'undefined' || !document.body?.append || document.getElementById('station-modal')) return;
@@ -1577,6 +1692,7 @@ class GameApp {
         this.refreshPauseQuickButtons();
       });
     });
+    document.getElementById('btn-photo-mode')?.addEventListener('click', () => this.openPhotoMode());
     document.getElementById('btn-autores')?.addEventListener('click', () => {
       const on = !this.adaptiveRes.enabled;
       this.applyPixelRatio(this.adaptiveRes.setEnabled(on));
@@ -1911,6 +2027,13 @@ class GameApp {
         if (key === 'escape') { e.preventDefault(); this.leaveShop(); return; }
         if (key === 'e' || key === 'enter') { e.preventDefault(); if (this.shopVisit.zone === 'door') this.leaveShop(); return; }
         if (/^[1-9]$/.test(key)) { e.preventDefault(); this.buyAtCounter(key); }
+        return;
+      }
+      if (this.photo?.active) {
+        const key = e.key.toLowerCase();
+        if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) { e.preventDefault(); this.controller.keys[key] = true; return; }
+        if (key === 'enter' || key === ' ') { e.preventDefault(); this.photoWanted = true; return; }
+        if (key === 'escape' || key === 'p') { e.preventDefault(); this.closePhotoMode(); }
         return;
       }
       if (this.deck?.active) {
@@ -3508,7 +3631,7 @@ class GameApp {
       dt *= 0.35;
     }
     this.lastFrameTime = now;
-    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.trainRide?.active && !this.deck?.active && !this.shopVisit?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
+    const active = this.running && ['DELIVERING', 'EXPLORING'].includes(this.gameMode.state) && !this.paused && !this.mapOpen && !this.stationOpen && !this.trainRide?.active && !this.deck?.active && !this.shopVisit?.active && !this.photo?.active && this.ui.shopModal.classList.contains('hidden') && !document.hidden;
     this.updateAudioListener(dt, active);
     // Tips, subtitles and phone calls stay out of the way of menus and result dialogs.
     const menuUp = this.running && !active;
@@ -3707,6 +3830,7 @@ class GameApp {
     }
 
     this.updateDeckView(dt);
+    this.updatePhotoView(dt);
     this.updateShopVisit(dt);
     this.updateTrainRide(dt);
     // Pick up objects spawned after load (remote riders, events) every ~2 s.
@@ -3716,6 +3840,7 @@ class GameApp {
       this.culler.update();
     }
     this.postFx.render();
+    if (this.photoWanted && this.photo?.active) this.savePhoto();
   }
 
   setupMultiplayerUIEvents() {
