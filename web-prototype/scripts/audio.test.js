@@ -485,3 +485,41 @@ test('Audio pass 22: real-district pedestrian fines are heard', async () => {
   const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(main, /outerTraffic\.onFine = [^\n]*soundFine/);
 });
+
+test('Audio pass 23: rival orders sound a cue when the lead changes hands', async () => {
+  const { SoundManager, raceLeader, RACE_MARGIN, RACE_CUE_GAP_SEC } = await import('../src/audio/SoundManager.js');
+  const fs = await import('node:fs');
+  assert.equal(raceLeader(0.2, 0.1), 'you');
+  assert.equal(raceLeader(0.1, 0.2), 'rival');
+  assert.equal(raceLeader(0, 0), 'you');
+  // Level pegging does not flip the lead: it takes more than the margin.
+  assert.equal(raceLeader(0.5, 0.5 + RACE_MARGIN / 2, 'you'), 'you');
+  assert.equal(raceLeader(0.5, 0.5 + RACE_MARGIN * 2, 'you'), 'rival');
+  assert.equal(raceLeader(0.5 + RACE_MARGIN / 2, 0.5, 'rival'), 'rival');
+  assert.equal(raceLeader(0.5 + RACE_MARGIN * 2, 0.5, 'rival'), 'you');
+  assert.equal(raceLeader(NaN, 0.2), null);
+
+  const s = new SoundManager();
+  assert.equal(s.updateRace(0.1, 0.3), null); // safe before audio starts, still tracks the lead
+  assert.equal(s.raceLead, 'rival');
+  const cues = [];
+  s.initialized = true; s.muted = false; s.ctx = { currentTime: 10 };
+  s.raceCue = (lead) => cues.push(lead);
+  s.updateRace(null);
+  s.updateRace(0.0, 0.0);              // race starts: no cue
+  s.updateRace(0.1, 0.3);              // rival pulls ahead
+  s.ctx.currentTime = 10.5;
+  s.updateRace(0.5, 0.3);              // back in front, but too soon after the last cue
+  s.ctx.currentTime = 10.5 + RACE_CUE_GAP_SEC + 1;
+  s.updateRace(0.5, 0.9);
+  s.ctx.currentTime += RACE_CUE_GAP_SEC + 1;
+  s.updateRace(0.95, 0.9);
+  s.updateRace(null);                  // order over
+  assert.deepEqual(cues, ['rival', 'rival', 'you']);
+  assert.equal(s.raceLead, null);
+
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /updateRace\?\.\(mine, gm\.rivalProgress\)/);
+  assert.match(main, /updateRace\?\.\(null\)/);
+  assert.match(main, /raceLead === 'rival'/);
+});

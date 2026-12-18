@@ -2554,7 +2554,7 @@ class GameApp {
     const type = gm.orderType;
     const show = gm.state === 'DELIVERING' && type && type.id !== 'normal';
     el.classList.toggle('hidden', !show);
-    if (!show) return;
+    if (!show) { this.sound?.updateRace?.(null); return; }
     let text = `${type.badge} ${type.label}`;
     if (type.id === 'multi') text += ` · 第 ${gm.stopIdx + 1} / ${gm.stops.length} 站`;
     if (type.id === 'rush') text += ' · 小費 ×2';
@@ -2568,10 +2568,11 @@ class GameApp {
       const mine = Math.max(0, Math.min(1, 1 - dist / this.raceStartDist));
       race.querySelector('.race-you').style.width = `${mine * 100}%`;
       race.querySelector('.race-rival').style.width = `${gm.rivalProgress * 100}%`;
+      this.sound?.updateRace?.(mine, gm.rivalProgress);
       // The race bar names who it is against (same label, no new element).
       const label = race.querySelectorAll('.race-row > span')[1], name = gm.rival?.who?.name.split('・').pop() || '對手';
       if (label && label.textContent !== name) label.textContent = name;
-    }
+    } else this.sound?.updateRace?.(null);
   }
 
   updateChainMeter() {
@@ -3566,7 +3567,8 @@ class GameApp {
     if (this.traffic?.pursuitActive) return 3;
     const gm = this.gameMode;
     if (gm?.state !== 'DELIVERING') return 0;
-    return gm.timeRemaining < 15 ? 2 : 1;
+    // Trailing the rival courier sounds as urgent as the last seconds of the clock.
+    return gm.timeRemaining < 15 || (gm.rival && this.sound?.raceLead === 'rival') ? 2 : 1;
   }
 
   // Street ambience, passing traffic and menu ducking follow the rider every frame;
