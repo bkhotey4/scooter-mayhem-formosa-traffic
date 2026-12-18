@@ -757,3 +757,28 @@ test('train between maps: the ticket is left for the next page and read once, by
     assert.match(mapUrl('taipei-east'), /^\/game\/\?/);
   } finally { delete globalThis.location; }
 });
+
+test('street lamps line the wide streets and the lanes without crowding', async () => {
+  const { streetLampSpots, LAMP_ARM } = await import('../src/city/real/RealMapData.js');
+  const grid = new Grid(map.bounds, 1, map.margin || 0);
+  const roadMask = rasterRoads(map.ground, grid, 0.4), ids = rasterPolygons(map.buildings.map(b => b.pts), grid, true);
+  const isRoad = (x, z) => !!grid.at(roadMask, x, z), isBuilding = (x, z) => !!grid.at(ids, x, z);
+  const lamps = streetLampSpots(map.ground, { isRoad, isBuilding, avoid: [{ x: -211, z: 12 }] });
+  assert.deepEqual(lamps, streetLampSpots(map.ground, { isRoad, isBuilding, avoid: [{ x: -211, z: 12 }] }), 'same spots every time');
+  const tall = lamps.filter(l => l.tall), short = lamps.filter(l => !l.tall);
+  assert.ok(tall.length >= 60 && short.length >= 60, `${tall.length} tall, ${short.length} short`);
+  assert.ok(lamps.length <= 720, `${lamps.length} lamps keeps the night pools cheap`);
+  for (const l of tall) {
+    assert.ok(!isRoad(l.x, l.z) && !isBuilding(l.x, l.z), 'a tall post stands on the pavement');
+    assert.ok(isRoad(l.x + l.ax * 2.6, l.z + l.az * 2.6), 'its arm hangs over the road');
+    assert.ok(Math.abs(Math.hypot(l.head.x - l.x, l.head.z - l.z) - LAMP_ARM) < 1e-6);
+  }
+  for (const l of short) assert.ok(!isBuilding(l.x, l.z) && l.head.y < 6);
+  for (let i = 0; i < lamps.length; i++) for (let k = i + 1; k < lamps.length; k++) {
+    assert.ok(Math.hypot(lamps[i].x - lamps[k].x, lamps[i].z - lamps[k].z) >= 20, 'no two lamps side by side');
+  }
+  assert.ok(lamps.every(l => Math.hypot(l.x + 211, l.z - 12) >= 2.5));
+  // The avenue itself is lit along its length.
+  const spine = lamps.filter(l => l.tall && Math.abs(l.z) < 30);
+  assert.ok(spine.length >= 12, `${spine.length} lamps along the avenue`);
+});

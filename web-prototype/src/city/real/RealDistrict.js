@@ -10,10 +10,10 @@ import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from './RealStory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, shrineSpots, pitstopSpot, districtZones, deckSite, stationSpot } from './RealMapData.js';
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, shrineSpots, pitstopSpot, districtZones, deckSite, stationSpot, streetLampSpots, LAMP_LANE_SCALE } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
-import { createTree } from '../../models/StreetsceneModels.js';
+import { createTree, createStreetLamp } from '../../models/StreetsceneModels.js';
 import { scooterGeometry, SCOOTER_COLORS } from '../CityDressing.js';
 import { bakeGeometry, isMergeableMesh } from '../../models/Flatten.js';
 
@@ -239,6 +239,7 @@ export class RealDistrictCity {
     const site = deckSite(this.map.buildings, this.map.bounds, (x, z, max) => this.index.nearest(x, z, max), { avoid: [...busy, ...this.shrines, ...(this.pitstop ? [this.pitstop] : [])] });
     this.deckSite = site && { ...site, name: `${site.road || this.map.name}高樓` };
     if (site) for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) this.keepClear.push({ x: site.lift.x + dx, z: site.lift.z + dz });
+    this.buildStreetLamps([...busy, ...this.shrines, ...(this.pitstop ? [this.pitstop] : []), ...(site ? [site.lift] : [])]);
     this.buildParkedScooters();
     const landmarks = this.pickLandmarks();
 
@@ -752,6 +753,46 @@ export class RealDistrictCity {
     this.treeCount = spots.length;
   }
 
+  // Street lamps: tall posts along the wide streets, short ones down the lanes. Two
+  // instanced meshes (posts, lenses); the lens positions go to factory.lampHeads so
+  // NightLights gives each a pool of light and a halo after dark.
+  buildStreetLamps(avoid = []) {
+    const grid = this.grid;
+    const lamps = this.lamps = streetLampSpots(this.map.ground, {
+      isRoad: (x, z) => !!grid.at(this.roadMask, x, z), isBuilding: (x, z) => !!grid.at(this.buildingIds, x, z),
+      blocked: (x, z) => this.treeSpots.some(t => Math.abs(t[0] - x) < 1.6 && Math.abs(t[1] - z) < 1.6), avoid
+    });
+    if (!lamps.length) return;
+    const model = createStreetLamp(this.factory, 1);
+    const lens = this.factory.materials.windowWarm;
+    const parts = { post: [], lens: [] };
+    model.updateMatrixWorld(true);
+    model.traverse(m => {
+      if (!m.isMesh) return;
+      const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
+      for (const name of Object.keys(g.attributes)) if (!['position', 'normal'].includes(name)) g.deleteAttribute(name);
+      parts[m.material === lens ? 'lens' : 'post'].push(g.index ? g.toNonIndexed() : g);
+    });
+    const o = new THREE.Object3D();
+    const steel = new THREE.MeshStandardMaterial({ color: 0x8d9698, metalness: 0.5, roughness: 0.55 });
+    for (const [name, mat] of [['post', steel], ['lens', lens]]) {
+      const inst = new THREE.InstancedMesh(mergeGeometries(parts[name]), mat, lamps.length);
+      lamps.forEach((l, i) => {
+        o.position.set(l.x, 0, l.z); o.rotation.set(0, Math.atan2(-l.az, l.ax), 0); o.scale.setScalar(l.tall ? 1 : LAMP_LANE_SCALE);
+        o.updateMatrix(); inst.setMatrixAt(i, o.matrix);
+      });
+      inst.frustumCulled = false; inst.castShadow = name === 'post';
+      this.add(inst, name === 'post' ? 'realLampPosts' : 'realLampLenses');
+    }
+    const heads = (this.factory.lampHeads ||= []);
+    for (const l of lamps) {
+      heads.push(new THREE.Vector3(l.head.x, l.head.y, l.head.z));
+      // Only the tall posts on the pavement are solid; lane posts hug the wall line.
+      if (l.tall) this.colliders.push({ minX: l.x - 0.2, maxX: l.x + 0.2, minZ: l.z - 0.2, maxZ: l.z + 0.2, type: 'box' });
+    }
+    this.lampCount = lamps.length;
+  }
+
   // Scooters parked nose-in along the lanes, the way every Taipei alley looks.
   // They are solid, so they narrow the lane a little.
   buildParkedScooters() {
@@ -763,7 +804,8 @@ export class RealDistrictCity {
       this.colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, type: 'box' });
     };
     const nearJunction = (x, z) => this.junctions.some(j => Math.hypot(j.x - x, j.z - z) < j.reach + 4)
-      || this.keepClear.some(p => Math.hypot(p.x - x, p.z - z) < 5);
+      || this.keepClear.some(p => Math.hypot(p.x - x, p.z - z) < 5)
+      || (this.lamps || []).some(l => Math.abs(l.x - x) < 0.8 && Math.abs(l.z - z) < 0.8); // a lamp post takes one scooter's space
     for (const r of this.map.ground) {
       const avenue = r.kind === 'primary' || r.kind === 'secondary';
       if (r.kind === 'link' || r.kind === 'trunk' || r.w < 5 || r.len < 30) continue;
