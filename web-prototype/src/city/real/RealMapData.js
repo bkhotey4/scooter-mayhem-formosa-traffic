@@ -514,6 +514,21 @@ export function pitstopSpot(roads, options = {}, near = { x: 0, z: 0 }, gap = 30
   return { x: e.x, z: e.z, rot: e.rot };
 }
 
+// The district's station entrance: on a shop-front pavement of the avenue, the
+// candidate nearest `near` that is at least `gap` metres away. `board` is the
+// ring on the kerb line where the rider stops to buy a ticket.
+// Returns { x, z, rot, board: { x, z, r } } or null.
+export const STATION_SPEC = { type: 'station', count: 40, where: 'pavement', out: 2.2, kinds: ['primary'] };
+export function stationSpot(roads, options = {}, near = { x: 0, z: 0 }, gap = 60) {
+  const d = e => Math.hypot(e.x - near.x, e.z - near.z);
+  const frontage = e => !options.isBuilding || [4, 6, 8, 10].some(k => options.isBuilding(e.x - Math.sin(e.rot) * k, e.z - Math.cos(e.rot) * k));
+  const spots = placeStreetEvents(roads, { ...options, spacing: 40, specs: [STATION_SPEC] }).filter(e => d(e) >= gap && frontage(e));
+  if (!spots.length) return null;
+  const e = spots.reduce((a, b) => (d(b) < d(a) ? b : a)), reach = STATION_SPEC.out + 0.4;
+  const round = v => Math.round(v * 10) / 10;
+  return { x: e.x, z: e.z, rot: e.rot, board: { x: round(e.x + Math.sin(e.rot) * reach), z: round(e.z + Math.cos(e.rot) * reach), r: 2.8 } };
+}
+
 // The old city's street-segment record for one placed event, so the same
 // spawning code builds it (see TrafficSystem.spawnSegmentEvents).
 export function eventSegment(e) {

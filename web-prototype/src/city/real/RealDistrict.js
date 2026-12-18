@@ -10,7 +10,7 @@ import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from './RealStory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, shrineSpots, pitstopSpot, districtZones, deckSite } from './RealMapData.js';
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, shrineSpots, pitstopSpot, districtZones, deckSite, stationSpot } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
 import { createTree } from '../../models/StreetsceneModels.js';
@@ -229,7 +229,12 @@ export class RealDistrictCity {
     const busy = [start, ...destinations.map(d => d.pos), ...storyPoints, ...this.streetEvents];
     this.pitstop = pitstopSpot(this.map.ground, { ...pavement, avoid: busy }, start);
     this.shrines = shrineSpots(this.map.ground, { ...pavement, avoid: this.pitstop ? [...busy, this.pitstop] : busy });
+    // The station entrance, where the train to the original city's counties leaves
+    // (placed after the shrines so theirs, which players have saved, stay put).
+    this.station = stationSpot(this.map.ground, { ...pavement, avoid: [...busy, ...this.shrines, ...(this.pitstop ? [this.pitstop] : [])] }, start);
+    if (this.station) busy.push(this.station, this.station.board);
     for (const s of [...this.shrines, ...(this.pitstop ? [this.pitstop] : [])]) this.keepClear.push({ x: s.x, z: s.z });
+    if (this.station) for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) this.keepClear.push({ x: this.station.board.x + dx, z: this.station.board.z + dz }, { x: this.station.x + dx, z: this.station.z + dz });
     // The viewing deck's lift ring on the kerb: clear of all of the above, and no scooters parked in it.
     const site = deckSite(this.map.buildings, this.map.bounds, (x, z, max) => this.index.nearest(x, z, max), { avoid: [...busy, ...this.shrines, ...(this.pitstop ? [this.pitstop] : [])] });
     this.deckSite = site && { ...site, name: `${site.road || this.map.name}高樓` };
@@ -257,7 +262,7 @@ export class RealDistrictCity {
       })),
       shrines: this.shrines, pitstop: this.pitstop,
       zones: districtZones(map.ground, B),
-      deckSite: this.deckSite,
+      deckSite: this.deckSite, station: this.station,
       airCompressor: new THREE.Vector3(this.pitstop ? this.pitstop.x : 1e6, 0, this.pitstop ? this.pitstop.z : 1e6),
       sobrietyCheckpoint: (e => new THREE.Vector3(e ? e.x : 1e6, 0, e ? e.z : 1e6))(this.streetEvents.find(e => e.type === 'sobriety')),
       lanes: drivingLanes(map.ground),

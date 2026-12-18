@@ -5,7 +5,7 @@ import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
   drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt,
   groupSignals, signalPhase, crossedStopLine, SIGNAL_CYCLE, SIGNAL_TIMES,
-  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, redStopAhead, shrineSpots, pitstopSpot, districtZones, zoneAt, deckSite
+  placeStreetEvents, eventSegment, STREET_EVENTS, movingActorSegments, MOVING_ACTORS, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, redStopAhead, shrineSpots, pitstopSpot, districtZones, zoneAt, deckSite, stationSpot
 } from '../src/city/real/RealMapData.js';
 import { realMapChoice } from '../src/city/real/RealMapMode.js';
 import { RealChase, ridingWrongWay } from '../src/traffic/RealChase.js';
@@ -720,4 +720,40 @@ test('viewing deck: the lift ring keeps clear of what it is told to avoid', () =
   const moved = deckSite(map.buildings, map.bounds, near, { avoid: [{ x: free.lift.x + 2, z: free.lift.z }] });
   assert.ok(moved && Math.hypot(moved.lift.x - free.lift.x - 2, moved.lift.z - free.lift.z) >= 12);
   assert.deepEqual([moved.x, moved.z, moved.deckY], [free.x, free.z, free.deckY], 'same building');
+});
+
+test('station: an entrance on a shop-front pavement of the avenue with its boarding ring on the kerb', () => {
+  const { isRoad, isBuilding } = districtMasks();
+  const start = { x: -211, z: 12 };
+  const st = stationSpot(map.ground, { isRoad, isBuilding, bounds: map.bounds, avoid: [start] }, start);
+  assert.ok(st);
+  assert.ok(!isRoad(st.x, st.z) && !isBuilding(st.x, st.z), 'the entrance stands on the pavement');
+  assert.ok([4, 6, 8, 10].some(k => isBuilding(st.x - Math.sin(st.rot) * k, st.z - Math.cos(st.rot) * k)), 'a building behind it, not a median');
+  const d = Math.hypot(st.x - start.x, st.z - start.z);
+  assert.ok(d >= 60 && d < 320, `${Math.round(d)} m from the shop`);
+  assert.equal(new RoadIndex(map.ground).nearest(st.board.x, st.board.z, 20).road.kind, 'primary');
+  let reach = false;
+  for (let a = 0; a < 6.28; a += 0.3) if (isRoad(st.board.x + Math.sin(a) * 1.5, st.board.z + Math.cos(a) * 1.5)) reach = true;
+  assert.ok(reach, 'carriageway inside the boarding ring');
+});
+
+test('train between maps: the ticket is left for the next page and read once, by the right map only', async () => {
+  const { leaveByTrain, takeArrival, realMapList, mapUrl } = await import('../src/city/real/RealMapMode.js');
+  assert.deepEqual(realMapList().map(m => m.id), ['taipei-east']);
+  const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
+  globalThis.location = { href: 'https://example.test/game/?map=taipei-east&x=1', search: '?map=taipei-east&x=1' };
+  try {
+    let went = null;
+    leaveByTrain(null, { county: 'TAINAN', from: '台北東區' }, { storage, go: u => { went = u; } });
+    assert.equal(went, '/game/?x=1', 'back to the original city, other parameters kept');
+    assert.equal(takeArrival('taipei-east', storage), null, 'not for a district');
+    assert.equal(store.size, 0, 'a note for another map is dropped, not kept for later');
+    leaveByTrain(null, { county: 'TAINAN', from: '台北東區' }, { storage, go: () => {} });
+    assert.deepEqual(takeArrival(null, storage), { county: 'TAINAN', from: '台北東區', map: null });
+    assert.equal(takeArrival(null, storage), null, 'once only');
+    leaveByTrain('taipei-east', { from: '台北' }, { storage, go: u => { went = u; } });
+    assert.match(went, /map=taipei-east/);
+    assert.equal(takeArrival('taipei-east', storage).from, '台北');
+    assert.match(mapUrl('taipei-east'), /^\/game\/\?/);
+  } finally { delete globalThis.location; }
 });
