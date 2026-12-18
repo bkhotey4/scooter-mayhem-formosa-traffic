@@ -7914,3 +7914,20 @@ test('the Earth God shrine fits its pavement and stays a handful of meshes', asy
   assert.ok(b.max.z < 1.58, `front of the shrine stays on the pavement (${b.max.z.toFixed(2)} m)`);
   assert.ok(b.min.z > -1.1, 'the back clears the building behind');
 });
+
+// --- Gas station ---
+test('the gas station opens to the road and is baked to a few meshes', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const station = new ModelFactory().createGasStation();
+  let meshes = 0, tris = 0;
+  station.traverse((o) => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  assert.ok(meshes <= 13 && tris < 6500, `station cost ${meshes} meshes / ${tris} tris`);
+  for (const name of ['cpcLogo', 'priceTotem', 'pumpUnit_0', 'pumpUnit_1', 'pumpLight_0', 'squeegeeBucket_0', 'cashierBooth', 'canopyLights']) assert.ok(station.getObjectByName(name), name);
+  // Road side is -z: the price pylon stands there and the pay booth is behind the canopy, so the
+  // lane between the islands is open all the way in.
+  assert.ok(station.getObjectByName('priceTotem').position.z < -4);
+  assert.ok(station.getObjectByName('cashierBooth').position.z > 4);
+  const b = new THREE.Box3().setFromObject(station);
+  assert.ok(b.min.z > -5.2, 'nothing reaches past the pavement towards the carriageway');
+  assert.ok(Math.max(-b.min.x, b.max.x) < 7.5 && b.max.z < 7.5, 'stays inside the area pavement dressing keeps clear');
+});
