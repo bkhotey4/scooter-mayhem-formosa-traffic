@@ -7899,3 +7899,96 @@ test('the street banquet and the wheel-cake cart keep their moving parts on far 
     assert.ok(Math.abs(ax) - 65 < 6 && az === z && Math.hypot(ax - x, az - z) < 4.8, 'bonus point is in the kerb lane, within reach of the cart');
   }
 });
+
+test('landscape phones: the cargo monitor waits while the new-order card is up', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const block = css.slice(css.lastIndexOf("new-order card is tall enough to cover the top of the"));
+  assert.match(block, /@media \(orientation: landscape\) and \(max-height: 500px\)/);
+  assert.match(block, /body\.touch-enabled\.order-popup-open \.bottom-left \{ visibility: hidden; \}/);
+  assert.match(block, /body\.touch-enabled\.order-popup-open \.combo-container \{ left: calc\(50% \+ 40px\); \}/);
+});
+
+test('after the main story the pause line names what is still open, and late lines fit the story', async () => {
+  const { endgameHint, afterChatLines, runChatterLine, COUNTY_SPECIALS } = await import('../src/game/StoryScript.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  for (const id of Object.keys(COUNTY_SPECIALS)) {
+    const p = storyPlaces(id);
+    assert.match(endgameHint(p, { arcStep: 0 }), /小美有事/);
+    assert.match(endgameHint(p, { arcStep: 1 }), /還差 2 趟/);
+    assert.match(endgameHint(p, { arcStep: 3, localOpen: true }), new RegExp(p.city));
+    assert.match(endgameHint(p, { arcStep: 3 }), /阿豹再戰.*小美的店/);
+    // Once her shop is open nobody is still buying betel nut from her.
+    const lines = afterChatLines('xiaomei_betelnut', p, { raceDone: true, convoyDone: true, leopardDone: true, shopOpen: true });
+    assert.ok(!lines.some(l => /買檳榔/.test(l)), 'no betel-nut customers at the drink shop');
+    // A-Bao keeps coming back for rematches, so nobody says he is gone.
+    const qiang = afterChatLines('strong_race', p, { raceDone: true, convoyDone: true, leopardDone: true });
+    assert.ok(!qiang.some(l => /阿豹走了/.test(l)));
+  }
+  // Her repeat runs carry fried chicken as well as drinks.
+  const again = runChatterLine({ id: 'xiaomei_betelnut', rematchRound: 2 }, storyPlaces('TAIPEI'), 'hurry');
+  assert.doesNotMatch(again.text, /冰塊/);
+});
+
+// --- Earth God shrine ---
+test('the Earth God shrine fits its pavement and stays a handful of meshes', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const shrine = new ModelFactory().createEarthGodShrine();
+  assert.equal(shrine.userData.shrineIncenseUrn.name, 'shrineIncenseUrn');
+  assert.equal(shrine.userData.goldFurnace.name, 'goldFurnace');
+  let meshes = 0, tris = 0;
+  shrine.traverse((o) => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  assert.ok(meshes <= 10 && tris < 3400, `shrine cost ${meshes} meshes / ${tris} tris`);
+  const b = new THREE.Box3().setFromObject(shrine);
+  // It stands 1.8 m behind the kerb line of the x=210 road, facing it: nothing may reach the carriageway.
+  assert.ok(b.max.z < 1.58, `front of the shrine stays on the pavement (${b.max.z.toFixed(2)} m)`);
+  assert.ok(b.min.z > -1.1, 'the back clears the building behind');
+});
+
+// --- Photo mode ---
+test('photo mode circles the rider within sane limits and names files by time', async () => {
+  const { PhotoMode, PHOTO_LIMITS, photoFileName } = await import('../src/game/PhotoMode.js');
+  const photo = new PhotoMode();
+  photo.update(1, { turn: 1 });
+  assert.equal(photo.active, false);
+  photo.start(0);
+  const subject = { x: 10, y: 0, z: -20 };
+  const dist = () => { const p = photo.pose(subject); return Math.hypot(p.position[0] - p.target[0], p.position[1] - p.target[1], p.position[2] - p.target[2]); };
+  const first = photo.pose(subject);
+  assert.ok(first.position[2] > subject.z, 'starts in front of a rider heading +Z');
+  assert.deepEqual(first.target, [10, 1, -20]);
+  // Hammer every control: the camera stays above ground and within range.
+  for (let i = 0; i < 2000; i++) {
+    photo.update(1 / 30, { turn: i % 7 < 4 ? 1 : -1, tilt: i < 1000 ? -1 : 1, zoom: i % 900 < 450 ? -1 : 1 });
+    const p = photo.pose(subject);
+    assert.ok(p.position[1] >= PHOTO_LIMITS.minHeight - 1e-9, 'camera went underground');
+    assert.ok(dist() <= PHOTO_LIMITS.maxDist + 1e-6);
+  }
+  photo.orbit(0, 99, 99);
+  assert.ok(Math.abs(dist() - PHOTO_LIMITS.maxDist) < 1e-6 && photo.pitch === PHOTO_LIMITS.maxPitch);
+  photo.orbit(0, -99, -99);
+  assert.ok(photo.dist === PHOTO_LIMITS.minDist && photo.pitch === PHOTO_LIMITS.minPitch);
+  const yaw = photo.yaw;
+  photo.stop();
+  photo.orbit(1, 1, 1);
+  assert.equal(photo.yaw, yaw, 'no movement after leaving');
+  assert.equal(photoFileName(new Date(2026, 11, 18, 9, 5, 7)), 'formosa-20261218-090507.png');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="btn-photo-mode"'), 'the pause menu offers photo mode');
+});
+
+// --- Photo mode hides guidance markers ---
+test('photo mode picks only the see-through guidance parts of a beacon', async () => {
+  const THREE = await import('three');
+  const { photoMarkerTargets } = await import('../src/game/PhotoMode.js');
+  const group = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1, 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7 }));
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.1 }));
+  const customer = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  customer.add(body, sign);
+  group.add(ring, column, customer);
+  const targets = photoMarkerTargets([group, null, undefined]);
+  assert.deepEqual(new Set(targets), new Set([ring, column]));
+  assert.deepEqual(photoMarkerTargets(), []);
+});

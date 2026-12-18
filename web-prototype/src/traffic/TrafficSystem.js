@@ -1219,7 +1219,7 @@ export class TrafficSystem {
     // 46. Street Corner Earth God Shrine (街角福德正神土地公廟與金爐)
     const shrineConfigs = [
       // On the east pavement of the x=210 road, facing it (it used to stand on the centre line).
-      { x: 218.8, z: -180, rotY: -Math.PI / 2 }
+      { x: 218.8, z: -177.4, rotY: -Math.PI / 2 }
     ];
     shrineConfigs.forEach((cfg, idx) => {
       const shrine = this.factory.createEarthGodShrine();

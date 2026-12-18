@@ -14,6 +14,7 @@ import { createYoubikeStationModel } from './BikeShare.js';
 import { createConstructionZoneModel } from './RoadWorks.js';
 import { createRoadsideBanquetModel } from './BanquetModels.js';
 import { createWheelCakeCartModel } from './ShopModels.js';
+import { createEarthGodShrineModel } from './ShrineModels.js';
 import { createSignalJunction } from './StreetsceneModels.js';
 import { installRides, LAMP_LENS } from './RideModels.js';
 import { createGuanJiangShouModel, createLionDanceTroupeModel, createTempleSedanChairModel } from './FestivalModels.js';
@@ -2879,89 +2880,7 @@ export class ModelFactory {
   }
 
   // 46. Street Corner Tu-Di-Gong Earth God Shrine (街角福德正神土地公廟與祈福金爐)
-  createEarthGodShrine() {
-    const shrine = new THREE.Group();
-    shrine.name = 'earthGodShrine';
-    shrine.userData = { type: 'earthGodShrine' };
-
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.75 });
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.4 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, metalness: 0.6, roughness: 0.3 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xffb300, metalness: 0.8, roughness: 0.2 });
-
-    // 1. Miniature Stone Shrine Structure (石造燕尾翹脊土地公廟身)
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 1.6), stoneMat);
-    base.position.y = 0.15;
-    shrine.add(base);
-
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.2), redMat);
-    body.position.set(0, 1.0, 0);
-    shrine.add(body);
-
-    // Ornate Swallowtail Ridge Roof (閩南傳統燕尾翹脊金瓦頂)
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.35, 1.5), goldMat);
-    roof.position.set(0, 1.85, 0);
-    shrine.add(roof);
-
-    // Front Swallowtail Horns
-    [-0.95, 0.95].forEach(rx => {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.45, 4), goldMat);
-      horn.position.set(rx, 2.1, 0);
-      horn.rotation.z = rx > 0 ? -0.45 : 0.45;
-      shrine.add(horn);
-    });
-
-    // Golden Plaque: "福德正神"
-    const plaqueTex = this.createTextTexture('福德正神', '#b71c1c', '#ffd54f', 36, '保佑平安 一路發財');
-    const plaque = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.9, 0.4),
-      new THREE.MeshStandardMaterial({ map: plaqueTex })
-    );
-    plaque.position.set(0, 1.4, 0.61);
-    shrine.add(plaque);
-
-    // Golden Incense Urn (銅香爐與三炷清香)
-    const urn = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 0.14, 12), brassMat);
-    urn.position.set(0, 0.45, 0.55);
-    urn.name = 'shrineIncenseUrn';
-    shrine.add(urn);
-    shrine.userData.shrineIncenseUrn = urn;
-
-    // Burning Joss Sticks with Glowing Tips
-    [-0.03, 0, 0.03].forEach(jx => {
-      const stick = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.005, 0.005, 0.22, 4),
-        new THREE.MeshStandardMaterial({ color: 0xd32f2f, emissive: 0xff3d00, emissiveIntensity: 1.8 })
-      );
-      stick.position.set(jx, 0.58, 0.55);
-      shrine.add(stick);
-    });
-
-    // 2. Hexagonal Joss Paper Gold Furnace (八卦六角金爐)
-    const furnaceGroup = new THREE.Group();
-    furnaceGroup.name = 'goldFurnace';
-    furnaceGroup.position.set(1.5, 0, 0.3);
-
-    const furnaceBody = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.95, 6), redMat);
-    furnaceBody.position.y = 0.48;
-    furnaceGroup.add(furnaceBody);
-
-    const furnaceRoof = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.45, 6), goldMat);
-    furnaceRoof.position.y = 1.15;
-    furnaceGroup.add(furnaceRoof);
-
-    // Glowing Ember Port in front
-    const ember = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.18, 0.05),
-      new THREE.MeshStandardMaterial({ color: 0xff6d00, emissive: 0xff3d00, emissiveIntensity: 2.2 })
-    );
-    ember.position.set(0, 0.38, 0.33);
-    furnaceGroup.add(ember);
-
-    shrine.add(furnaceGroup);
-    shrine.userData.goldFurnace = furnaceGroup;
-    return shrine;
-  }
+  createEarthGodShrine() { return createEarthGodShrineModel(this); }
 
   // 47. Uncle Sausage's Charcoal Grill Cart & Raw Garlic (香腸伯炭烤香腸與生大蒜發財車)
   createSausageCart() {
