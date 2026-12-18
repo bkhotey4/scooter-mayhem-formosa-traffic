@@ -7907,3 +7907,18 @@ test('landscape phones: the cargo monitor waits while the new-order card is up',
   assert.match(block, /body\.touch-enabled\.order-popup-open \.bottom-left \{ visibility: hidden; \}/);
   assert.match(block, /body\.touch-enabled\.order-popup-open \.combo-container \{ left: calc\(50% \+ 40px\); \}/);
 });
+
+// --- Earth God shrine ---
+test('the Earth God shrine fits its pavement and stays a handful of meshes', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const shrine = new ModelFactory().createEarthGodShrine();
+  assert.equal(shrine.userData.shrineIncenseUrn.name, 'shrineIncenseUrn');
+  assert.equal(shrine.userData.goldFurnace.name, 'goldFurnace');
+  let meshes = 0, tris = 0;
+  shrine.traverse((o) => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  assert.ok(meshes <= 10 && tris < 3400, `shrine cost ${meshes} meshes / ${tris} tris`);
+  const b = new THREE.Box3().setFromObject(shrine);
+  // It stands 1.8 m behind the kerb line of the x=210 road, facing it: nothing may reach the carriageway.
+  assert.ok(b.max.z < 1.58, `front of the shrine stays on the pavement (${b.max.z.toFixed(2)} m)`);
+  assert.ok(b.min.z > -1.1, 'the back clears the building behind');
+});
