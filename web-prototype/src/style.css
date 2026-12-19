@@ -4569,3 +4569,6 @@ body.photo-view #photo-bar { display: flex; }
   body.hud-minimal:has(.shift-clock.hud-show:not(.hidden)):has(.fine-toast:not(.hidden)) :is(.radio-banner, .story-call),
   body:not(.hud-minimal):has(.shift-clock:not(.hidden)):has(.fine-toast:not(.hidden)) :is(.radio-banner, .story-call) { top: 220px !important; }
 }
+
+/* Photo bar on narrow screens: drop the hint so every button fits */
+@media (max-width: 760px) { #photo-bar .photo-bar-tip { display: none; } #photo-bar button { padding: 5px 9px; } }

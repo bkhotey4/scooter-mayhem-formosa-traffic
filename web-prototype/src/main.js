@@ -39,7 +39,7 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { PhotoMode, photoFileName, photoMarkerTargets } from './game/PhotoMode.js';
+import { PhotoMode, photoFileName, photoMarkerTargets, lensName } from './game/PhotoMode.js';
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { ShopVisit, counterMenu, clerkPose, shopHint, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
@@ -58,7 +58,7 @@ import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
 const HOOK_TURN_FINE = 300;
-import { RIVAL_SPEAKER, shiftRemark, startBlurb } from './game/StoryScript.js';
+import { RIVAL_SPEAKER, shiftRemark, startBlurb, shopLine } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns, ROADS, CIYOU_TEMPLE } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
@@ -934,14 +934,27 @@ class GameApp {
       this.shopPanel = panel;
     }
     this.shopZoneShown = undefined;
-    this.shopNote = '店員：「歡迎光臨！」';
+    this.shopBought = false;
+    this.shopIdleSaid = 0;
+    this.shopIdle = 0;
+    this.shopNote = this.shopSay('greet') || '店員：「歡迎光臨！」';
     this.renderShopPanel();
     return true;
   }
 
+  // What the clerk says in the walk-in shop, for where the story and the weather stand.
+  shopSay(kind) {
+    const store = this.shopVisit?.store, sandbox = this.taiwanSandbox;
+    if (!store || !sandbox?.storyPlaces) return '';
+    return shopLine(store.id, sandbox.storyPlaces, sandbox.storeFlags?.() || {}, kind, { bought: this.shopBought })?.line || '';
+  }
+
   leaveShop() {
     if (!this.shopVisit?.active) return;
+    const bye = shopLine(this.shopVisit.store?.id, this.taiwanSandbox?.storyPlaces, this.taiwanSandbox?.storeFlags?.() || {}, 'bye', { bought: this.shopBought });
     this.shopVisit.stop();
+    // Back on the street the usual subtitle line carries the goodbye.
+    if (bye) this.tutorial?.say?.(bye.who, bye.text.replace(/^「|」$/g, ''), 3);
     if (this.shopRoom) this.shopRoom.visible = false;
     this.flashShopDoor();
     const rider = this.taiwanSandbox?.footRider;
@@ -996,7 +1009,10 @@ class GameApp {
     this.taiwanSandbox?.buyStoreItem(item.type, item.price, item.id, visit.store);
     const paid = (this.gameMode?.totalEarnings || 0) < before || item.price === 0;
     if (paid) this.shopBow = CLERK_BOW_SECONDS;
-    this.shopNote = paid ? `✅ 買了 ${item.label}：${item.note}` : `⚠️ 現金不足，${item.label} 要 $${item.price}`;
+    if (paid) this.shopBought = true;
+    this.shopIdle = 0;
+    const said = this.shopSay(paid ? 'thanks' : 'broke');
+    this.shopNote = (paid ? `✅ 買了 ${item.label}：${item.note}` : `⚠️ 現金不足，${item.label} 要 $${item.price}`) + (said ? `<br>${said}` : '');
     this.saveCareer?.();
     this.renderShopPanel();
   }
@@ -1015,6 +1031,14 @@ class GameApp {
       const pose = clerkPose(visit, this.shopBow);
       this.shopClerkYaw += (pose.yaw - this.shopClerkYaw) * Math.min(1, dt * 5);
       clerk.rotation.set(pose.bow, this.shopClerkYaw, 0, 'YXZ');
+    }
+    // Wandering the aisles for a while gets a remark from the till, twice a visit at most.
+    if (!visit.zone) {
+      this.shopIdle = (this.shopIdle || 0) + dt;
+      if (this.shopIdle > 9 && (this.shopIdleSaid || 0) < 2) {
+        const said = this.shopSay('idle');
+        if (said && said !== this.shopNote) { this.shopNote = said; this.shopIdleSaid = (this.shopIdleSaid || 0) + 1; this.shopIdle = 0; this.renderShopPanel(); }
+      }
     }
     if (visit.zone !== this.shopZoneShown) {
       if (visit.zone !== 'counter' && this.shopZoneShown === 'counter') this.shopNote = '';
@@ -1041,6 +1065,7 @@ class GameApp {
       bar.setAttribute('aria-label', '拍照模式');
       bar.innerHTML = `<span class="photo-bar-tip"></span>
         <button data-photo="out" aria-label="拉遠">－</button><button data-photo="in" aria-label="拉近">＋</button>
+        <button data-photo="lens" class="photo-lens">鏡頭：標準</button><button data-photo="sky" aria-label="切換時段與天氣">🌤 時段</button>
         <button data-photo="shoot" class="photo-shoot">📸 存圖</button><button data-photo="close">返回</button>`;
       bar.addEventListener('click', (e) => {
         const act = e.target?.closest?.('button')?.dataset.photo;
@@ -1048,6 +1073,8 @@ class GameApp {
         else if (act === 'close') this.closePhotoMode();
         else if (act === 'in') this.photo.orbit(0, 0, -1.2);
         else if (act === 'out') this.photo.orbit(0, 0, 1.2);
+        else if (act === 'lens') this.cyclePhotoLens();
+        else if (act === 'sky') this.timeWeather?.nextMode();
       });
       document.body.append(bar);
       this.photoBar = bar;
@@ -1066,7 +1093,7 @@ class GameApp {
       canvas.addEventListener('wheel', (e) => { if (this.photo.active) { e.preventDefault(); this.photo.orbit(0, 0, Math.sign(e.deltaY) * 0.8); } }, { passive: false });
     }
     const touch = document.body.classList.contains('touch-enabled');
-    if (this.photoBar) this.photoBar.querySelector('.photo-bar-tip').textContent = touch ? '拖曳畫面轉鏡頭' : '拖曳或 A/D W/S 轉鏡頭 · Q/E 遠近 · Enter 存圖 · Esc 返回';
+    if (this.photoBar) this.photoBar.querySelector('.photo-bar-tip').textContent = touch ? '拖曳畫面轉鏡頭' : '拖曳或 A/D W/S 轉鏡頭 · Q/E 遠近 · Z/X 鏡頭 · T 時段 · Enter 存圖';
     return true;
   }
 
@@ -1093,6 +1120,12 @@ class GameApp {
     for (const obj of targets) obj.visible = false;
   }
 
+  // The lens button steps through telephoto, standard and wide.
+  cyclePhotoLens() {
+    const next = { 望遠: 50, 標準: 78, 廣角: 28 }[lensName(this.photo.fov)];
+    this.photo.lens(next - this.photo.fov);
+  }
+
   closePhotoMode() {
     if (!this.photo?.active) return;
     this.photo.stop();
@@ -1109,12 +1142,18 @@ class GameApp {
     if (!this.photo?.active) return;
     const k = this.controller.keys || {};
     const axis = (plus, minus) => (plus.some(x => k[x]) ? 1 : 0) - (minus.some(x => k[x]) ? 1 : 0);
-    this.photo.update(dt, { turn: axis(['d', 'arrowright'], ['a', 'arrowleft']), tilt: axis(['w', 'arrowup'], ['s', 'arrowdown']), zoom: axis(['q'], ['e']) });
+    this.photo.update(dt, { turn: axis(['d', 'arrowright'], ['a', 'arrowleft']), tilt: axis(['w', 'arrowup'], ['s', 'arrowdown']), zoom: axis(['q'], ['e']), lens: axis(['x'], ['z']) });
     const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
     const pos = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
     const pose = this.photo.pose({ x: pos.x, y: 0, z: pos.z });
     this.camera.position.set(...pose.position);
     this.camera.lookAt(...pose.target);
+    if (Math.abs(this.camera.fov - this.photo.fov) > 0.01) {
+      this.camera.fov = this.photo.fov;
+      this.camera.updateProjectionMatrix();
+      const lensBtn = this.photoBar?.querySelector('.photo-lens');
+      if (lensBtn) lensBtn.textContent = `鏡頭：${lensName(this.photo.fov)}`;
+    }
     // Other per-frame code may switch a marker back on; the photo wins while framing.
     for (const [obj] of this.photoHidden || []) obj.visible = false;
   }
@@ -1122,6 +1161,7 @@ class GameApp {
   // Called straight after the frame is drawn, while the canvas still holds it.
   savePhoto() {
     this.photoWanted = false;
+    this.sound?.playCameraShutter?.();
     const canvas = this.renderer.domElement;
     const name = photoFileName();
     this.sound?.playCameraShutter?.();
@@ -1431,7 +1471,7 @@ class GameApp {
         : new DistrictDiscovery();
       if (zones) this.districtDiscovery.region = this.cityData.name;
       this.districtDiscovery.onCombo = outerCombo;
-      this.districtDiscovery.onMessage = (text) => this.showOuterToast(text);
+      this.districtDiscovery.onMessage = (text) => { this.sound?.playDistrictFound?.(text.startsWith('🎉')); this.showOuterToast(text); };
     }
     if (real && this.cityData.deckSite) this.buildRealDeck(this.cityData.deckSite);
 
@@ -2169,7 +2209,8 @@ class GameApp {
       }
       if (this.photo?.active) {
         const key = e.key.toLowerCase();
-        if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) { e.preventDefault(); this.controller.keys[key] = true; return; }
+        if (['w', 'a', 's', 'd', 'q', 'e', 'z', 'x', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) { e.preventDefault(); this.controller.keys[key] = true; return; }
+        if (key === 't') { e.preventDefault(); this.timeWeather?.nextMode(); return; }
         if (key === 'enter' || key === ' ') { e.preventDefault(); this.photoWanted = true; return; }
         if (key === 'escape' || key === 'p') { e.preventDefault(); this.closePhotoMode(); }
         return;
@@ -3791,8 +3832,8 @@ class GameApp {
       this.wetRoad.update(dt, !!this.timeWeather.currentMode?.rain, this.timeWeather.sky.cityGlow);
     }
     if (this.timeWeather && this.scooter) {
-      this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads, { shopSpill: !this.cityData?.real }); // the shop-light strips follow the original avenue
-      this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running, this.traffic, this.outerTraffic?.lit || null);
+      this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads, { shopSpill: !this.cityData?.real, spillStrips: this.city?.shopFronts || [] }); // the shop-light strips follow the original avenue
+      this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running, this.traffic, this.outerTraffic?.lit || null, this.wetRoad?.wetness || 0);
     }
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);

@@ -8017,3 +8017,45 @@ test('desktop: a toast opens below the shift strip when the strip is showing', a
   assert.match(block, /body\.hud-minimal:has\(\.shift-clock\.hud-show:not\(\.hidden\)\) \.fine-toast,\s*body:not\(\.hud-minimal\):has\(\.shift-clock:not\(\.hidden\)\) \.fine-toast \{ top: 120px; \}/);
   assert.match(block, /:is\(\.radio-banner, \.story-call\) \{ top: 220px !important; \}/, 'the call pill stays below the lowered toast');
 });
+
+test('the walk-in shop clerk greets, thanks, chats and says goodbye in step with the story', async () => {
+  const { shopLine, storeTalk } = await import('../src/game/StoryScript.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const first = () => 0;
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = storyPlaces(id), t = storeTalk('seven_eleven', p);
+    for (const kind of ['greet', 'thanks', 'broke', 'idle', 'bye']) {
+      const l = shopLine('seven_eleven', p, {}, kind);
+      assert.ok(l && l.who === t.clerk && l.line.startsWith(`${t.clerk}：「`) && l.line.endsWith('」'), `${id} ${kind}`);
+    }
+    const all = JSON.stringify([t.idle, t.idleRain, t.idleNight, t.idleFamous, t.byeBought, t.byeEmpty]);
+    if (id !== 'TAIPEI') assert.doesNotMatch(all, /西門町|台北|undefined/, id);
+    assert.equal(shopLine('seven_eleven', p, { rain: true }, 'idle', {}, first).text, `「${t.idleRain[0].replace(/^「|」$/g, '')}」`);
+    assert.ok(t.byeBought.includes(shopLine('seven_eleven', p, {}, 'bye', { bought: true }, first).text));
+    assert.ok(t.byeEmpty.includes(shopLine('seven_eleven', p, {}, 'bye', { bought: false }, first).text));
+    assert.ok(!t.idle.includes(shopLine('seven_eleven', p, { raceDone: true }, 'idle', {}, first).text), 'fame comes first once the race is won');
+  }
+  assert.equal(shopLine('no_such_store', storyPlaces('TAIPEI')), null);
+  // Shops without door or aisle lines simply stay quiet there.
+  assert.equal(shopLine('yonghe_breakfast', storyPlaces('TAIPEI'), {}, 'idle'), null);
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /this\.shopNote = this\.shopSay\('greet'\)/);
+});
+// --- Photo lens ---
+test('the photo lens stays between telephoto and wide and is named sensibly', async () => {
+  const { PhotoMode, PHOTO_LIMITS, PHOTO_FOV, lensName } = await import('../src/game/PhotoMode.js');
+  const photo = new PhotoMode();
+  assert.equal(photo.lens(-10), PHOTO_FOV, 'no lens change before photo mode starts');
+  photo.start(0);
+  assert.equal(lensName(photo.fov), '標準');
+  for (let i = 0; i < 200; i++) photo.update(1 / 30, { lens: -1 });
+  assert.equal(photo.fov, PHOTO_LIMITS.minFov);
+  assert.equal(lensName(photo.fov), '望遠');
+  for (let i = 0; i < 400; i++) photo.update(1 / 30, { lens: 1 });
+  assert.equal(photo.fov, PHOTO_LIMITS.maxFov);
+  assert.equal(lensName(photo.fov), '廣角');
+  photo.stop();
+  photo.start(1);
+  assert.equal(photo.fov, PHOTO_FOV, 'each session starts on the standard lens');
+});
