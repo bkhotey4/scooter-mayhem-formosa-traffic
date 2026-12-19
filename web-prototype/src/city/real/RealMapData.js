@@ -843,3 +843,12 @@ export function utilityPoleRuns(roads, { isRoad = () => false, isBuilding = () =
   }
   return runs;
 }
+
+// Kerb spots where a street errand can start or end (game/StreetErrands.js):
+// spread over the whole district and mostly down the smaller streets, so
+// errands take the rider off the avenues. options as placeStreetEvents.
+// Returns [{ x, z }].
+export const ERRAND_SPEC = { type: 'errand', count: 18, where: 'kerb', inset: 0.9, kinds: ['secondary', 'tertiary', 'residential', 'service', 'living_street'], minWidth: 5 };
+export function errandSpots(roads, options = {}) {
+  return placeStreetEvents(roads.filter(r => r.name), { ...options, spacing: 95, specs: [ERRAND_SPEC] }).map(e => ({ x: e.x, z: e.z }));
+}
