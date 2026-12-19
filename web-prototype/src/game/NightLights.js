@@ -111,7 +111,9 @@ export function glowMaterial(map, { billboard = false, color = LAMP_COLOUR } = {
 
 export class NightLights {
   // lampHeads: world positions of the street-lamp lenses (factory.lampHeads).
-  constructor(scene, factory, lampHeads = [], { shopSpill = true } = {}) {
+  // spillStrips: shop-front walls as [{ x, z, nx, nz, len }] (midpoint, outward normal) for a
+  // district without the original avenue; shopSpill false leaves the avenue's own strips out.
+  constructor(scene, factory, lampHeads = [], { shopSpill = true, spillStrips = [] } = {}) {
     this.factory = factory;
     this.level = -1;
     this.group = new THREE.Group();
@@ -157,8 +159,8 @@ export class NightLights {
     const strip = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
     const blocks = [];
     if (shopSpill) for (let i = 0; i < SPILL_CROSS.length - 1; i++) blocks.push([SPILL_CROSS[i] + 9, SPILL_CROSS[i + 1] - 9]);
-    this.spill = new THREE.InstancedMesh(strip, glowMaterial(spillTexture(), { color: new THREE.Color(0xffc27a).multiplyScalar(1.6) }), Math.max(1, blocks.length * 2));
-    this.spill.count = blocks.length * 2;
+    this.spill = new THREE.InstancedMesh(strip, glowMaterial(spillTexture(), { color: new THREE.Color(0xffc27a).multiplyScalar(1.6) }), Math.max(1, blocks.length * 2 + spillStrips.length));
+    this.spill.count = blocks.length * 2 + spillStrips.length;
     const q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     blocks.forEach(([z0, z1], i) => {
       for (const side of [-1, 1]) {
@@ -168,6 +170,13 @@ export class NightLights {
         sc.set(SPILL_REACH, 1, z1 - z0);
         this.spill.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), m.compose(p, q, sc));
       }
+    });
+    spillStrips.forEach((w, i) => {
+      // Local +x from the wall towards the street, local z along the wall.
+      q.setFromAxisAngle(up, Math.atan2(-w.nz, w.nx));
+      p.set(w.x, POOL_HEIGHT - 0.01, w.z);
+      sc.set(SPILL_REACH, 1, w.len);
+      this.spill.setMatrixAt(blocks.length * 2 + i, m.compose(p, q, sc));
     });
     this.spill.frustumCulled = false;
     this.spill.renderOrder = 2;
