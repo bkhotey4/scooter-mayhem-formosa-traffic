@@ -782,3 +782,26 @@ test('street lamps line the wide streets and the lanes without crowding', async 
   const spine = lamps.filter(l => l.tall && Math.abs(l.z) < 30);
   assert.ok(spine.length >= 12, `${spine.length} lamps along the avenue`);
 });
+
+test('utility poles run down the named lanes, clear of buildings and lamps', async () => {
+  const { utilityPoleRuns, streetLampSpots } = await import('../src/city/real/RealMapData.js');
+  const grid = new Grid(map.bounds, 1, map.margin || 0);
+  const roadMask = rasterRoads(map.ground, grid, 0.4), ids = rasterPolygons(map.buildings.map(b => b.pts), grid, true);
+  const isRoad = (x, z) => !!grid.at(roadMask, x, z), isBuilding = (x, z) => !!grid.at(ids, x, z);
+  const lamps = streetLampSpots(map.ground, { isRoad, isBuilding });
+  const runs = utilityPoleRuns(map.ground, { isRoad, isBuilding, avoid: lamps });
+  assert.deepEqual(runs, utilityPoleRuns(map.ground, { isRoad, isBuilding, avoid: lamps }), 'same poles every time');
+  const poles = runs.flat();
+  assert.ok(poles.length >= 80 && poles.length <= 500, `${poles.length} poles`);
+  assert.ok(runs.every(r => r.length >= 2), 'every run can carry a wire');
+  for (const p of poles) {
+    assert.ok(!isBuilding(p.x, p.z), 'not inside a building');
+    assert.ok(lamps.every(l => Math.hypot(l.x - p.x, l.z - p.z) >= 3), 'not on top of a lamp');
+    assert.ok(Math.abs(Math.hypot(p.dx, p.dz) - 1) < 1e-6);
+  }
+  // None on the avenue: its cables are underground.
+  const spine = map.ground.filter(r => r.name === DISTRICT.spine);
+  for (const p of poles) for (const r of spine) for (let s = 0; s < r.len; s += 10) { const q = pointAt(r, s); assert.ok(Math.hypot(q.x - p.x, q.z - p.z) > r.w / 2); }
+  const share = poles.filter(p => p.transformer).length / poles.length;
+  assert.ok(share > 0.25 && share < 0.42, 'a transformer on about every third pole');
+});
