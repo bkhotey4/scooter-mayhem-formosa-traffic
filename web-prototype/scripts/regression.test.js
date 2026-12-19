@@ -8009,3 +8009,21 @@ test('photo mode picks only the see-through guidance parts of a beacon', async (
   assert.deepEqual(new Set(targets), new Set([ring, column]));
   assert.deepEqual(photoMarkerTargets(), []);
 });
+
+// --- Photo lens ---
+test('the photo lens stays between telephoto and wide and is named sensibly', async () => {
+  const { PhotoMode, PHOTO_LIMITS, PHOTO_FOV, lensName } = await import('../src/game/PhotoMode.js');
+  const photo = new PhotoMode();
+  assert.equal(photo.lens(-10), PHOTO_FOV, 'no lens change before photo mode starts');
+  photo.start(0);
+  assert.equal(lensName(photo.fov), '標準');
+  for (let i = 0; i < 200; i++) photo.update(1 / 30, { lens: -1 });
+  assert.equal(photo.fov, PHOTO_LIMITS.minFov);
+  assert.equal(lensName(photo.fov), '望遠');
+  for (let i = 0; i < 400; i++) photo.update(1 / 30, { lens: 1 });
+  assert.equal(photo.fov, PHOTO_LIMITS.maxFov);
+  assert.equal(lensName(photo.fov), '廣角');
+  photo.stop();
+  photo.start(1);
+  assert.equal(photo.fov, PHOTO_FOV, 'each session starts on the standard lens');
+});

@@ -39,7 +39,7 @@ import { StreetChatter } from './game/StreetChatter.js';
 import { STATION, StationGate, buildStation, stationName, stationCollider, stationPlot, yardCollider } from './game/TrainStation.js';
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
-import { PhotoMode, photoFileName, photoMarkerTargets } from './game/PhotoMode.js';
+import { PhotoMode, photoFileName, photoMarkerTargets, lensName } from './game/PhotoMode.js';
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { ShopVisit, counterMenu, clerkPose, shopHint, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
@@ -1041,6 +1041,7 @@ class GameApp {
       bar.setAttribute('aria-label', '拍照模式');
       bar.innerHTML = `<span class="photo-bar-tip"></span>
         <button data-photo="out" aria-label="拉遠">－</button><button data-photo="in" aria-label="拉近">＋</button>
+        <button data-photo="lens" class="photo-lens">鏡頭：標準</button><button data-photo="sky" aria-label="切換時段與天氣">🌤 時段</button>
         <button data-photo="shoot" class="photo-shoot">📸 存圖</button><button data-photo="close">返回</button>`;
       bar.addEventListener('click', (e) => {
         const act = e.target?.closest?.('button')?.dataset.photo;
@@ -1048,6 +1049,8 @@ class GameApp {
         else if (act === 'close') this.closePhotoMode();
         else if (act === 'in') this.photo.orbit(0, 0, -1.2);
         else if (act === 'out') this.photo.orbit(0, 0, 1.2);
+        else if (act === 'lens') this.cyclePhotoLens();
+        else if (act === 'sky') this.timeWeather?.nextMode();
       });
       document.body.append(bar);
       this.photoBar = bar;
@@ -1066,7 +1069,7 @@ class GameApp {
       canvas.addEventListener('wheel', (e) => { if (this.photo.active) { e.preventDefault(); this.photo.orbit(0, 0, Math.sign(e.deltaY) * 0.8); } }, { passive: false });
     }
     const touch = document.body.classList.contains('touch-enabled');
-    if (this.photoBar) this.photoBar.querySelector('.photo-bar-tip').textContent = touch ? '拖曳畫面轉鏡頭' : '拖曳或 A/D W/S 轉鏡頭 · Q/E 遠近 · Enter 存圖 · Esc 返回';
+    if (this.photoBar) this.photoBar.querySelector('.photo-bar-tip').textContent = touch ? '拖曳畫面轉鏡頭' : '拖曳或 A/D W/S 轉鏡頭 · Q/E 遠近 · Z/X 鏡頭 · T 時段 · Enter 存圖';
     return true;
   }
 
@@ -1093,6 +1096,12 @@ class GameApp {
     for (const obj of targets) obj.visible = false;
   }
 
+  // The lens button steps through telephoto, standard and wide.
+  cyclePhotoLens() {
+    const next = { 望遠: 50, 標準: 78, 廣角: 28 }[lensName(this.photo.fov)];
+    this.photo.lens(next - this.photo.fov);
+  }
+
   closePhotoMode() {
     if (!this.photo?.active) return;
     this.photo.stop();
@@ -1109,12 +1118,18 @@ class GameApp {
     if (!this.photo?.active) return;
     const k = this.controller.keys || {};
     const axis = (plus, minus) => (plus.some(x => k[x]) ? 1 : 0) - (minus.some(x => k[x]) ? 1 : 0);
-    this.photo.update(dt, { turn: axis(['d', 'arrowright'], ['a', 'arrowleft']), tilt: axis(['w', 'arrowup'], ['s', 'arrowdown']), zoom: axis(['q'], ['e']) });
+    this.photo.update(dt, { turn: axis(['d', 'arrowright'], ['a', 'arrowleft']), tilt: axis(['w', 'arrowup'], ['s', 'arrowdown']), zoom: axis(['q'], ['e']), lens: axis(['x'], ['z']) });
     const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
     const pos = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
     const pose = this.photo.pose({ x: pos.x, y: 0, z: pos.z });
     this.camera.position.set(...pose.position);
     this.camera.lookAt(...pose.target);
+    if (Math.abs(this.camera.fov - this.photo.fov) > 0.01) {
+      this.camera.fov = this.photo.fov;
+      this.camera.updateProjectionMatrix();
+      const lensBtn = this.photoBar?.querySelector('.photo-lens');
+      if (lensBtn) lensBtn.textContent = `鏡頭：${lensName(this.photo.fov)}`;
+    }
     // Other per-frame code may switch a marker back on; the photo wins while framing.
     for (const [obj] of this.photoHidden || []) obj.visible = false;
   }
@@ -2169,7 +2184,8 @@ class GameApp {
       }
       if (this.photo?.active) {
         const key = e.key.toLowerCase();
-        if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) { e.preventDefault(); this.controller.keys[key] = true; return; }
+        if (['w', 'a', 's', 'd', 'q', 'e', 'z', 'x', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) { e.preventDefault(); this.controller.keys[key] = true; return; }
+        if (key === 't') { e.preventDefault(); this.timeWeather?.nextMode(); return; }
         if (key === 'enter' || key === ' ') { e.preventDefault(); this.photoWanted = true; return; }
         if (key === 'escape' || key === 'p') { e.preventDefault(); this.closePhotoMode(); }
         return;

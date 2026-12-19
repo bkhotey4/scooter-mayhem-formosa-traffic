@@ -1,6 +1,12 @@
 // Photo mode: the game stands still while the camera circles the rider.
 // Pure maths; main.js feeds it input and places the camera from pose().
-export const PHOTO_LIMITS = { minDist: 2.2, maxDist: 16, minPitch: 0.03, maxPitch: 1.25, minHeight: 0.35 };
+export const PHOTO_LIMITS = { minDist: 2.2, maxDist: 16, minPitch: 0.03, maxPitch: 1.25, minHeight: 0.35, minFov: 22, maxFov: 85 };
+export const PHOTO_FOV = 50;
+
+// What a photographer would call the lens at this field of view.
+export function lensName(fov) {
+  return fov <= 32 ? '望遠' : fov >= 68 ? '廣角' : '標準';
+}
 const TURN_RATE = 1.5, TILT_RATE = 0.9, ZOOM_RATE = 5;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -17,6 +23,7 @@ export class PhotoMode {
     this.yaw = 0;
     this.pitch = 0.28;
     this.dist = 6;
+    this.fov = PHOTO_FOV;
   }
 
   // Starts three-quarters in front of the rider, the flattering side.
@@ -25,14 +32,16 @@ export class PhotoMode {
     this.yaw = heading + 0.6;
     this.pitch = 0.22;
     this.dist = 5.5;
+    this.fov = PHOTO_FOV;
   }
 
   stop() { this.active = false; }
 
   // turn/tilt/zoom are -1..1 from held keys; drag adds radians and metres directly.
-  update(dt, { turn = 0, tilt = 0, zoom = 0 } = {}) {
+  update(dt, { turn = 0, tilt = 0, zoom = 0, lens = 0 } = {}) {
     if (!this.active) return;
     const step = clamp(dt, 0, 0.1);
+    if (lens) this.lens(lens * 30 * step);
     this.orbit(turn * TURN_RATE * step, tilt * TILT_RATE * step, zoom * ZOOM_RATE * step);
   }
 
@@ -41,6 +50,13 @@ export class PhotoMode {
     this.yaw += dYaw;
     this.pitch = clamp(this.pitch + dPitch, PHOTO_LIMITS.minPitch, PHOTO_LIMITS.maxPitch);
     this.dist = clamp(this.dist + dDist, PHOTO_LIMITS.minDist, PHOTO_LIMITS.maxDist);
+  }
+
+  // Narrower is a longer lens (flatter, closer); wider takes in more street.
+  lens(dFov) {
+    if (!this.active) return this.fov;
+    this.fov = clamp(this.fov + dFov, PHOTO_LIMITS.minFov, PHOTO_LIMITS.maxFov);
+    return this.fov;
   }
 
   // Camera position and look target for a subject standing at {x, y, z} (feet).
