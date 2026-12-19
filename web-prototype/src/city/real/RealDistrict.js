@@ -477,6 +477,7 @@ export class RealDistrictCity {
     const plain = cellUV(0, ROW.misc, 24);
     const color = new THREE.Color(), shade = new THREE.Color();
     const towers = [], sheds = [];
+    this.shopFronts = [];
 
     buildings.forEach((bld, bi) => {
       const tile = tileOf(bld.cx, bld.cz), b = tile.b, ox = tile.ox, oz = tile.oz;
@@ -510,6 +511,8 @@ export class RealDistrictCity {
         const street = !!near && near.dist < near.road.w / 2 + 11 && (near.x - mx) * nx + (near.z - mz) * nz > 0;
         if (len < 1.7) { wall(0, len, 0, h, plain, color); continue; }
         const bays = Math.max(1, Math.round(len / BAY)), bw = len / bays;
+        // Lit shop fronts throw light on the pavement at night (game/NightLights.js).
+        if (street && !civic && len >= 3) this.shopFronts.push({ x: mx, z: mz, nx, nz, len });
         for (let k = 0; k < bays; k++) {
           const t0 = k * bw, t1 = t0 + bw;
           const seed = hash2(mx + k * 7.3, mz - k * 3.1, i);

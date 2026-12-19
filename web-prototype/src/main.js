@@ -3832,7 +3832,7 @@ class GameApp {
       this.wetRoad.update(dt, !!this.timeWeather.currentMode?.rain, this.timeWeather.sky.cityGlow);
     }
     if (this.timeWeather && this.scooter) {
-      this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads, { shopSpill: !this.cityData?.real }); // the shop-light strips follow the original avenue
+      this.nightLights ||= new NightLights(this.scene, this.factory, this.factory.lampHeads, { shopSpill: !this.cityData?.real, spillStrips: this.city?.shopFronts || [] }); // the shop-light strips follow the original avenue
       this.nightLights.update(this.timeWeather.sky.cityGlow, { position: this.scooter.position, heading: this.scooter.rotation.y }, this.running, this.traffic, this.outerTraffic?.lit || null, this.wetRoad?.wetness || 0);
     }
     if (!this.paused) this.city?.dressing?.update(dt);
