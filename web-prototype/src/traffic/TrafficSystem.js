@@ -1654,8 +1654,10 @@ export class TrafficSystem {
     // 68. Taiwan High-Speed Rail 700T Viaduct & Bullet Train (台灣高鐵高架橋與700T子彈列車)
     if (this.factory.createThsrViaductSystem) {
       const viaduct = this.factory.createThsrViaductSystem();
-      viaduct.position.set(0, 0, 575);
+      // A full line across the south edge of the city, in its own corridor behind the last street.
+      viaduct.position.set(0, 0, 573);
       this.scene.add(viaduct);
+      const wrapX = viaduct.userData?.wrapX || 360;
       this.thsrViaducts.push({
         id: 'thsr_0',
         mesh: viaduct,
@@ -1663,8 +1665,8 @@ export class TrafficSystem {
         train: viaduct.userData?.thsrTrain,
         trainDir: 1,
         trainSpeed: 45.0,
-        minX: -360,
-        maxX: 360,
+        minX: -wrapX,
+        maxX: wrapX,
         cooldown: 0
       });
     }

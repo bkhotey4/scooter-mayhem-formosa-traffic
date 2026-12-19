@@ -23,6 +23,7 @@ import { parkedRows, streetTrees, pavementPots, pavementPeople } from './city/Ou
 import { createBystandersModel } from './models/FestivalModels.js';
 import { lotPlots, createLotModel, lotColliders } from './city/LotLife.js';
 import { MRT_PIERS } from './models/MrtViaduct.js';
+import { THSR_END, THSR_HALF_WIDTH, thsrPiers } from './models/ThsrViaduct.js';
 import { OuterSignals } from './city/OuterSignals.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
@@ -500,6 +501,11 @@ class GameApp {
     const plot = stationPlot();
     occupancy.mark(plot.minX, plot.maxX, plot.minZ, plot.maxZ);
     const outerLamps = placeOuterLamps(this.scene, this.factory, occupancy);
+    // The high-speed line keeps its own corridor: no house is built under the deck, and the piers are solid.
+    for (const v of this.traffic?.thsrViaducts || []) {
+      occupancy.mark(-THSR_END, THSR_END, v.pos.z - THSR_HALF_WIDTH - 0.6, v.pos.z + THSR_HALF_WIDTH + 0.6);
+      for (const px of thsrPiers()) this.cityData.colliders.push({ minX: v.pos.x + px - 1.25, maxX: v.pos.x + px + 1.25, minZ: v.pos.z - 1.7, maxZ: v.pos.z + 1.7, type: 'box' });
+    }
     const { roots, buildings, parks } = buildOuterDistricts(this.scene, this.factory, this.cityData.colliders, occupancy);
     roots.push(outerLamps);
     this.outerDistrictStats = { buildings, parks: parks.length };

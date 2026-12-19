@@ -8149,3 +8149,34 @@ test('the night market gateway stands on the pavements and spans the street', as
     assert.ok(String(title?.title ?? title).includes('士林豪大大香酥雞排'), `fires from the lane at ${lane}`);
   }
 });
+
+// --- High-speed rail viaduct is one full line ---
+test('the high-speed line crosses the whole city and its train never leaves the deck in sight', async () => {
+  const { ROADS, WORLD_BOUNDS } = await import('../src/city/ExplorationWorld.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { THSR_END, THSR_HALF_WIDTH, thsrPiers } = await import('../src/models/ThsrViaduct.js');
+  const factory = new ModelFactory();
+  const model = factory.createThsrViaductSystem();
+  let meshes = 0, tris = 0;
+  model.traverse(o => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  assert.ok(meshes <= 10, `viaduct and train stay merged (${meshes} meshes)`);
+  assert.ok(tris < 16000, `viaduct triangle budget (${tris})`);
+  assert.ok(THSR_END > WORLD_BOUNDS.maxX + 20, 'the deck runs on past the edge of the city');
+  const train = model.userData.thsrTrain;
+  assert.ok(Math.abs(train.position.z) + 1.5 < THSR_HALF_WIDTH, 'the train runs on one of the two tracks, inside the parapets');
+  assert.ok(train.userData.length > 60, 'a full set, not three boxes');
+
+  const traffic = new TrafficSystem(new THREE.Scene(), factory, null);
+  traffic.spawnTrafficGrid([]);
+  const line = traffic.thsrViaducts[0];
+  assert.ok(line.maxX - train.userData.length / 2 >= THSR_END && line.minX + train.userData.length / 2 <= -THSR_END, 'the train only wraps once it is past the end of the deck');
+  // Piers stand clear of every road that reaches the line, and the line is south of the last cross street.
+  for (const r of ROADS) {
+    if (r.x1 !== r.x2) { assert.ok(Math.abs(r.z1 - line.pos.z) > r.width / 2 + THSR_HALF_WIDTH + 10, 'no street runs along under the deck'); continue; }
+    if (Math.max(r.z1, r.z2) < line.pos.z - 3) continue;
+    for (const px of thsrPiers()) assert.ok(Math.abs(px - r.x1) > r.width / 2 + 2.8 + 2.2, `pier at x=${px} is clear of the road at x=${r.x1}`);
+  }
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(/thsrViaducts[\s\S]{0,200}occupancy\.mark\(/.test(main), 'no house is built in the rail corridor');
+});
