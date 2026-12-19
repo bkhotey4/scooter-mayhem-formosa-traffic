@@ -1414,7 +1414,7 @@ export function createPoliceCheckpointModel(factory) {
   return g;
 }
 
-export { cyl as shopCyl, ball as shopBall, board as shopBoard, signMaterial as shopSign, steel, dark, white, wood };
+export { cart as shopCart, cyl as shopCyl, ball as shopBall, board as shopBoard, signMaterial as shopSign, steel, dark, white, wood };
 
 // 路口酒測站: a small roadside breath-test point. Board on a folding stand
 // with two beacon lamps, an officer, a table with the tester and cones.

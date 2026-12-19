@@ -17,6 +17,7 @@ import { createWheelCakeCartModel } from './ShopModels.js';
 import { createEarthGodShrineModel } from './ShrineModels.js';
 import { createGasStationModel } from './GasStationModel.js';
 import { createMrtViaductModel } from './MrtViaduct.js';
+import { createNightMarketArchwayModel } from './NightMarketArch.js';
 import { createSignalJunction } from './StreetsceneModels.js';
 import { installRides, LAMP_LENS } from './RideModels.js';
 import { createGuanJiangShouModel, createLionDanceTroupeModel, createTempleSedanChairModel } from './FestivalModels.js';
@@ -2862,104 +2863,7 @@ export class ModelFactory {
   }
 
   // 58. Shilin Night Market Grand Neon Archway & Fried Chicken Stall (士林夜市觀光老街霓虹牌樓與大雞排攤)
-  createShilinNightMarketArchway() {
-    const archway = new THREE.Group();
-    archway.name = 'shilinNightMarketArchway';
-
-    const redPillarMat = new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.5, metalness: 0.2 });
-    const goldRoofMat = new THREE.MeshStandardMaterial({ color: 0xffb300, roughness: 0.35, metalness: 0.6 });
-    const stainlessMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, roughness: 0.2, metalness: 0.8 });
-    const chickenCrispMat = new THREE.MeshStandardMaterial({ color: 0xd87d27, roughness: 0.9, metalness: 0.1 });
-
-    // Twin Grand Entry Columns (Span 11m across avenue)
-    [-5.2, 5.2].forEach(colX => {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.2, 0.9), redPillarMat);
-      col.position.set(colX, 3.1, 0);
-      archway.add(col);
-
-      // Gold base plinth
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 1.2), goldRoofMat);
-      plinth.position.set(colX, 0.25, 0);
-      archway.add(plinth);
-
-      // Hanging Red Celebration Lantern
-      const lantern = new THREE.Mesh(
-        new THREE.SphereGeometry(0.48, 10, 10),
-        new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 1.4 })
-      );
-      lantern.position.set(colX * 0.75, 4.8, 0);
-      archway.add(lantern);
-    });
-
-    // Traditional Eaves & Palace Tiled Roof Span
-    const crossbeam = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.65, 1.1), redPillarMat);
-    crossbeam.position.set(0, 5.8, 0);
-    archway.add(crossbeam);
-
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.4, 1.8), goldRoofMat);
-    roof.position.set(0, 6.3, 0);
-    archway.add(roof);
-
-    // Glowing Neon Signboard: "士林夜市觀光老街"
-    const signTex = this.createTextTexture('士林觀光夜市', '#ffeb3b', '#b71c1c', 38, '臺灣觀光夜市・豪大大雞排・珍珠奶茶・生煎包');
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.4, 1.1),
-      new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffeb3b, emissiveIntensity: 0.35 })
-    );
-    sign.position.set(0, 5.0, 0.56);
-    archway.add(sign);
-
-    const backSign = sign.clone();
-    backSign.position.set(0, 5.0, -0.56);
-    backSign.rotation.y = Math.PI;
-    archway.add(backSign);
-
-    // Sizzling Giant Fried Chicken Cutlet Stand (豪大大香酥雞排攤)
-    const chickenStall = new THREE.Group();
-    chickenStall.name = 'shilinChickenStall';
-    chickenStall.position.set(5.8, 0, 1.2);
-
-    // Stainless Steel Deep Fryer Cart
-    const fryerBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 1.1), stainlessMat);
-    fryerBody.position.y = 0.45;
-    chickenStall.add(fryerBody);
-
-    // Deep Fryer Tank & Boiling Golden Oil
-    const oilTank = new THREE.Mesh(
-      new THREE.BoxGeometry(0.75, 0.1, 0.65),
-      new THREE.MeshStandardMaterial({ color: 0xffa000, emissive: 0xff8f00, emissiveIntensity: 0.6 })
-    );
-    oilTank.position.set(-0.35, 0.92, 0);
-    chickenStall.add(oilTank);
-
-    // Stainless Wire Rack with Fresh Fried Chicken Cutlets
-    const cutletRack = new THREE.Group();
-    cutletRack.name = 'cutletRack';
-    cutletRack.position.set(0.35, 1.0, 0);
-
-    [-0.15, 0.02, 0.18].forEach((cz, idx) => {
-      const cutlet = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.28), chickenCrispMat);
-      cutlet.position.set(0, idx * 0.05, cz);
-      cutlet.rotation.z = 0.15;
-      cutletRack.add(cutlet);
-    });
-    chickenStall.add(cutletRack);
-    chickenStall.userData.cutletRack = cutletRack;
-
-    // Stall Banner
-    const bannerTex = this.createTextTexture('豪大大香酥雞排', '#ffffff', '#e65100', 30, '外酥內嫩 特調胡椒鹽 現炸噴香');
-    const banner = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.6, 0.4),
-      new THREE.MeshStandardMaterial({ map: bannerTex })
-    );
-    banner.position.set(0, 0.5, 0.56);
-    chickenStall.add(banner);
-
-    archway.add(chickenStall);
-    archway.userData.chickenStall = chickenStall;
-
-    return archway;
-  }
+  createShilinNightMarketArchway() { return createNightMarketArchwayModel(this); }
 
   // 59. Maokong Gondola Teahouse & Cable Car Pylon (木柵貓空鐵觀音觀景茶坊與高空纜車)
   createMaokongGondolaTeaHouse() {

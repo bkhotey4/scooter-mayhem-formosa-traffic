@@ -8105,3 +8105,47 @@ test('the photo lens stays between telephoto and wide and is named sensibly', as
   photo.start(1);
   assert.equal(photo.fov, PHOTO_FOV, 'each session starts on the standard lens');
 });
+
+// --- Night market gateway spans its street ---
+test('the night market gateway stands on the pavements and spans the street', async () => {
+  const { ROADS, SHILIN_ARCH, expandWorld } = await import('../src/city/ExplorationWorld.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { ARCH_HALF_SPAN } = await import('../src/models/NightMarketArch.js');
+  const factory = new ModelFactory();
+  const arch = factory.createShilinNightMarketArchway();
+  let meshes = 0, tris = 0;
+  arch.traverse(o => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  assert.ok(meshes <= 14, `gateway stays merged (${meshes} meshes)`);
+  assert.ok(tris < 18000, `gateway triangle budget (${tris})`);
+  assert.ok(arch.userData.clearance >= 5, 'lorries pass under the lanterns');
+  assert.equal(arch.userData.chickenStall.userData.cutletRack.name, 'cutletRack');
+  assert.equal(SHILIN_ARCH.halfSpan, ARCH_HALF_SPAN);
+
+  const street = ROADS.find(r => r.z1 === SHILIN_ARCH.z && r.z2 === SHILIN_ARCH.z);
+  assert.ok(street, 'the gateway sits on an east-west street');
+  assert.ok(ARCH_HALF_SPAN - 0.75 > street.width / 2 + 0.22, 'column footings are behind the kerb');
+  assert.ok(ARCH_HALF_SPAN + 0.75 < street.width / 2 + 2.82, 'column footings are on the pavement');
+
+  const scene = new THREE.Scene(), colliders = [];
+  expandWorld(scene, factory, colliders);
+  const placed = scene.getObjectByName('shilinNightMarketArchway');
+  assert.ok(Math.abs(placed.rotation.y - Math.PI / 2) < 1e-9, 'turned to span the street');
+  const near = colliders.filter(c => c.maxX > SHILIN_ARCH.x - 6 && c.minX < SHILIN_ARCH.x + 6 && c.maxZ > SHILIN_ARCH.z - 9 && c.minZ < SHILIN_ARCH.z + 9);
+  assert.ok(near.length >= 3, 'columns and cart are solid');
+  for (const c of near) assert.ok(c.minZ > SHILIN_ARCH.z + street.width / 2 || c.maxZ < SHILIN_ARCH.z - street.width / 2, 'nothing solid on the carriageway');
+
+  // Riding through in either lane picks up the fried-chicken dash.
+  const traffic = new TrafficSystem(scene, factory, null);
+  traffic.spawnTrafficGrid([]);
+  const item = traffic.shilinArchways[0];
+  assert.ok(item.mesh === placed, 'traffic reuses the placed gateway');
+  for (const lane of [-3, 3]) {
+    item.cooldown = 0;
+    let title = null;
+    traffic.onComboEvent = t => { title = t; };
+    const rider = { position: new THREE.Vector3(SHILIN_ARCH.x, 0, SHILIN_ARCH.z + lane), getSpeedKmH: () => 40, speed: 11, isCrashed: false };
+    traffic.update(0.016, rider);
+    assert.ok(String(title?.title ?? title).includes('士林豪大大香酥雞排'), `fires from the lane at ${lane}`);
+  }
+});
