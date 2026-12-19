@@ -8056,6 +8056,14 @@ test('the metro viaduct is one full line whose piers stand clear of every road',
   assert.ok(turned >= 2, 'the train turns back at both ends');
 });
 
+test('desktop: a toast opens below the shift strip when the strip is showing', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const block = css.slice(css.lastIndexOf('opened on top of the shift strip'));
+  assert.match(block, /@media \(min-height: 501px\) \{/, 'phones keep their own toast position');
+  assert.match(block, /body\.hud-minimal:has\(\.shift-clock\.hud-show:not\(\.hidden\)\) \.fine-toast,\s*body:not\(\.hud-minimal\):has\(\.shift-clock:not\(\.hidden\)\) \.fine-toast \{ top: 120px; \}/);
+  assert.match(block, /:is\(\.radio-banner, \.story-call\) \{ top: 220px !important; \}/, 'the call pill stays below the lowered toast');
+});
+
 test('the walk-in shop clerk greets, thanks, chats and says goodbye in step with the story', async () => {
   const { shopLine, storeTalk } = await import('../src/game/StoryScript.js');
   const { storyPlaces } = await import('../src/game/CountyPlaces.js');
