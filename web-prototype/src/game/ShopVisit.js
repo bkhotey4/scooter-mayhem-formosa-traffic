@@ -23,6 +23,9 @@ export const SHOP_COUNTER = { x: -2.8, z: -1.2, r: 1.25 };
 export const SHOP_START = { x: 3, z: -3.1, heading: 0 };
 export const SHOP_CLERK = { x: -3.0, z: -3.2 };
 export const CLERK_BOW_SECONDS = 0.9;
+// The convenience store as a room layout. Other walk-in places pass their own to start():
+// { halfX, halfZ, solids, door: {x,z,r}, spots: [{id,x,z,r}], start: {x,z,heading} }.
+export const SHOP_LAYOUT = { kind: 'shop', halfX: SHOP_ROOM.halfX, halfZ: SHOP_ROOM.halfZ, solids: SHOP_SOLIDS, door: SHOP_DOOR, spots: [{ id: 'counter', ...SHOP_COUNTER }], start: SHOP_START };
 
 function pushOut(p, box) {
   const dx = p.x - box.x, dz = p.z - box.z;
@@ -41,19 +44,21 @@ export class ShopVisit {
   constructor() {
     this.active = false;
     this.store = null;
+    this.room = SHOP_LAYOUT;
     this.x = SHOP_START.x;
     this.z = SHOP_START.z;
     this.heading = SHOP_START.heading;
     this.walked = 0;
   }
 
-  start(store) {
+  start(store, room = SHOP_LAYOUT) {
     if (this.active || !store) return false;
     this.active = true;
     this.store = store;
-    this.x = SHOP_START.x;
-    this.z = SHOP_START.z;
-    this.heading = SHOP_START.heading;
+    this.room = room;
+    this.x = room.start.x;
+    this.z = room.start.z;
+    this.heading = room.start.heading;
     this.walked = 0;
     return true;
   }
@@ -72,8 +77,8 @@ export class ShopVisit {
     const before = { x: this.x, z: this.z };
     this.x += Math.sin(this.heading) * dist;
     this.z += Math.cos(this.heading) * dist;
-    for (const box of SHOP_SOLIDS) pushOut(this, box);
-    const limX = SHOP_ROOM.halfX - BODY, limZ = SHOP_ROOM.halfZ - BODY;
+    for (const box of this.room.solids) pushOut(this, box);
+    const limX = this.room.halfX - BODY, limZ = this.room.halfZ - BODY;
     this.x = Math.min(limX, Math.max(-limX, this.x));
     this.z = Math.min(limZ, Math.max(-limZ, this.z));
     const stepsBefore = Math.floor(this.walked / 0.7);
@@ -81,12 +86,13 @@ export class ShopVisit {
     return Math.floor(this.walked / 0.7) !== stepsBefore;
   }
 
-  // 'counter', 'door' or null. Leaving needs a step away from the door first,
+  // A spot's id ('counter' in the shop), 'door' or null. Leaving needs a step away from the door first,
   // so the player is not asked to leave the moment they come in.
   get zone() {
     if (!this.active) return null;
-    if (Math.hypot(this.x - SHOP_COUNTER.x, this.z - SHOP_COUNTER.z) < SHOP_COUNTER.r) return 'counter';
-    if (Math.hypot(this.x - SHOP_DOOR.x, this.z - SHOP_DOOR.z) < SHOP_DOOR.r) return 'door';
+    for (const spot of this.room.spots) if (Math.hypot(this.x - spot.x, this.z - spot.z) < spot.r) return spot.id;
+    const door = this.room.door;
+    if (Math.hypot(this.x - door.x, this.z - door.z) < door.r) return 'door';
     return null;
   }
 

@@ -47,6 +47,8 @@ import { PhotoAlbum, albumSpots, spotFramed, bestFramed, albumCaption, albumToas
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { pickErrand, errandQuestFields } from './game/StreetErrands.js';
 import { ShopVisit, counterMenu, clerkPose, shopHint, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
+import { TEMPLE_LAYOUT, TEMPLE_GATE, drawFortune, fortuneWait, templeHint } from './game/TempleVisit.js';
+import { buildTempleInterior, TEMPLE_ORIGIN } from './models/TempleInteriorModel.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
 import { footInput } from './game/TaiwanSandboxSystem.js';
 import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
@@ -496,6 +498,13 @@ class GameApp {
     this.stationGate = new StationGate();
     this.liftGate = new DwellGate(LIFT_ZONE);
     this.deck = new ObservationDeck();
+    // The Mazu temple's hall can be walked into: stop on the ring in front of its doors.
+    this.templeGate = new DwellGate(TEMPLE_GATE);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(TEMPLE_GATE.r - 0.28, TEMPLE_GATE.r, 40), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.85, depthWrite: false }));
+    ring.name = 'temple-gate-ring';
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(TEMPLE_GATE.x, 0.33, TEMPLE_GATE.z);
+    this.scene.add(ring);
     occupancy.mark(LIFT_ZONE.x - LIFT_ZONE.r - 1, LIFT_ZONE.x + LIFT_ZONE.r + 6, LIFT_ZONE.z - LIFT_ZONE.r - 1, LIFT_ZONE.z + LIFT_ZONE.r + 1);
     for (const c of [this.landmark.collider, stationCollider(), yardCollider()]) {
       this.cityData.colliders.push(c);
@@ -766,6 +775,13 @@ class GameApp {
     const prologue = !!this.taiwanSandbox?.prologueActive;
     if (!prologue && this.stationGate?.update(dt, pos, speedKmh)) this.openStationDialog();
     if (!prologue && this.liftGate?.update(dt, pos, speedKmh)) this.openDeck();
+    if (!prologue && this.templeGate?.update(dt, pos, speedKmh)) this.enterTemple();
+    if (this.templeGate && !this.templeHintShown && Math.hypot(pos.x - TEMPLE_GATE.x, pos.z - TEMPLE_GATE.z) < 26) {
+      this.templeHintShown = true;
+      let seen = false;
+      try { seen = localStorage.getItem('formosa.hint.temple') === '1'; localStorage.setItem('formosa.hint.temple', '1'); } catch (_) {}
+      if (!seen) this.showOuterToast('🛕 慈祐宮：停在廟門前的黃色圓圈上，可以走進去拜拜、求籤');
+    }
 
     if (speedKmh <= this.streetChatter.maxSpeedKmh) {
       const people = (t?.pedestrians || []).map(p => p.pos);
@@ -960,18 +976,7 @@ class GameApp {
     this.shopRiderWasVisible = rider?.visible;
     if (rider) rider.visible = false;
     document.body.classList.add('indoor-view');
-    if (!this.shopPanel) {
-      const panel = document.createElement('div');
-      panel.id = 'shop-counter';
-      panel.setAttribute('role', 'status');
-      panel.addEventListener('click', (e) => {
-        const btn = e.target?.closest?.('button');
-        if (btn?.dataset.key) this.buyAtCounter(btn.dataset.key);
-        else if (btn?.dataset.leave) this.leaveShop();
-      });
-      document.body.append(panel);
-      this.shopPanel = panel;
-    }
+    this.ensureShopPanel();
     this.shopZoneShown = undefined;
     this.shopBought = false;
     this.shopIdleSaid = 0;
@@ -979,6 +984,98 @@ class GameApp {
     this.shopNote = this.shopSay('greet') || '店員：「歡迎光臨！」';
     this.renderShopPanel();
     return true;
+  }
+
+  // --- Walk-in temple hall: pray for the charm, draw a fortune stick ---
+  enterTemple() {
+    if (!this.running || this.paused || this.cityData?.real || typeof document === 'undefined') return false;
+    if (this.shopVisit?.active || this.deck?.active || this.stationOpen || this.trainRide?.active || this.photo?.active) return false;
+    this.shopVisit ||= new ShopVisit();
+    if (!this.shopVisit.start({ id: 'ciyou_temple', name: '慈祐宮' }, TEMPLE_LAYOUT)) return false;
+    this.templeRoom ||= buildTempleInterior(this.scene);
+    this.templeRoom.visible = true;
+    this.flashShopDoor();
+    this.controller.keys = {};
+    this.controller.speed = 0;
+    this.sound?.playTempleGong?.();
+    this.sound?.startRoom?.('temple');
+    const rider = this.taiwanSandbox?.footRider;
+    this.shopRiderWasVisible = rider?.visible;
+    if (rider) rider.visible = false;
+    document.body.classList.add('indoor-view');
+    this.ensureShopPanel();
+    this.shopZoneShown = undefined;
+    this.templePrayed = false;
+    this.shopNote = '🛕 殿內香煙裊裊，媽祖端坐正中。';
+    this.renderShopPanel();
+    return true;
+  }
+
+  leaveTemple() {
+    this.shopVisit.stop();
+    if (this.templeRoom) this.templeRoom.visible = false;
+    this.flashShopDoor();
+    const rider = this.taiwanSandbox?.footRider;
+    if (rider && this.shopRiderWasVisible !== undefined) rider.visible = this.shopRiderWasVisible;
+    this.controller.keys = {};
+    document.body.classList.remove('indoor-view');
+    this.sound?.stopRoom?.();
+    this.cameraHeading = this.controller.heading;
+    this.updateCamera(1);
+  }
+
+  renderTemplePanel() {
+    const visit = this.shopVisit, zone = visit.zone;
+    const touch = document.body.classList.contains('touch-enabled');
+    let html = '';
+    if (zone === 'pray') {
+      html = `<div class="shop-counter-title">🙏 拜墊</div><button data-key="1"><b>1</b> 合掌拜拜 <span>免費</span><small>求一張過爐平安符，摔車時擋一次</small></button>`;
+    } else if (zone === 'fortune') {
+      const wait = fortuneWait(this.templeFortuneAt, performance.now() / 1000);
+      html = `<div class="shop-counter-title">🎋 求籤處</div><button data-key="1"><b>1</b> 搖籤筒求一支籤 <span>${wait ? `再等 ${wait} 秒` : '免費'}</span><small>上籤有信徒添的紅包，下籤提醒你慢慢騎</small></button>`;
+    } else if (zone === 'door') {
+      html = `<button data-leave="1">${templeHint('door', touch)}</button>`;
+    } else {
+      html = `<div class="shop-counter-tip">${templeHint('floor', touch)}</div>`;
+    }
+    if (this.shopNote) html = `<div class="shop-counter-note">${this.shopNote}</div>` + html;
+    this.shopPanel.innerHTML = html;
+    this.shopZoneShown = zone;
+  }
+
+  templeAct(key) {
+    const visit = this.shopVisit;
+    if (key !== '1') return;
+    if (visit.zone === 'pray') {
+      const had = this.controller.hasMazuShield;
+      this.controller.hasMazuShield = true;
+      this.templePrayed = true;
+      this.sound?.playTempleGong?.();
+      this.shopNote = had ? '🙏 平安符還在身上，媽祖保佑你一路順風。' : '✅ 拿到過爐平安符：下次摔車時替你擋一次。';
+    } else if (visit.zone === 'fortune') {
+      const now = performance.now() / 1000, wait = fortuneWait(this.templeFortuneAt, now);
+      if (wait) { this.shopNote = `⏳ 一次只求一支籤，再等 ${wait} 秒。`; this.renderShopPanel(); return; }
+      const f = drawFortune();
+      this.templeFortuneAt = now;
+      if (f.cash) { this.gameMode.totalEarnings += f.cash; this.saveCareer?.(); }
+      this.sound?.playTempleGong?.();
+      this.shopNote = `🎋 ${f.grade}${f.cash ? `（紅包 +$${f.cash}）` : ''}<br>「${f.verse}」<br>解曰：${f.read}`;
+    } else return;
+    this.renderShopPanel();
+  }
+
+  ensureShopPanel() {
+    if (this.shopPanel) return;
+    const panel = document.createElement('div');
+    panel.id = 'shop-counter';
+    panel.setAttribute('role', 'status');
+    panel.addEventListener('click', (e) => {
+      const btn = e.target?.closest?.('button');
+      if (btn?.dataset.key) this.buyAtCounter(btn.dataset.key);
+      else if (btn?.dataset.leave) this.leaveShop();
+    });
+    document.body.append(panel);
+    this.shopPanel = panel;
   }
 
   // What the clerk says in the walk-in shop, for where the story and the weather stand.
@@ -990,6 +1087,7 @@ class GameApp {
 
   leaveShop() {
     if (!this.shopVisit?.active) return;
+    if (this.shopVisit.room?.kind === 'temple') return this.leaveTemple();
     const bye = shopLine(this.shopVisit.store?.id, this.taiwanSandbox?.storyPlaces, this.taiwanSandbox?.storeFlags?.() || {}, 'bye', { bought: this.shopBought });
     this.shopVisit.stop();
     // Back on the street the usual subtitle line carries the goodbye.
@@ -1022,6 +1120,7 @@ class GameApp {
   renderShopPanel() {
     const visit = this.shopVisit;
     if (!this.shopPanel || !visit?.active) return;
+    if (visit.room?.kind === 'temple') return this.renderTemplePanel();
     const zone = visit.zone;
     const cash = this.gameMode?.totalEarnings || 0;
     const touch = document.body.classList.contains('touch-enabled');
@@ -1041,6 +1140,7 @@ class GameApp {
 
   buyAtCounter(key) {
     const visit = this.shopVisit;
+    if (visit?.active && visit.room?.kind === 'temple') return this.templeAct(key);
     if (!visit?.active || visit.zone !== 'counter') return;
     const item = counterMenu(visit.store.items).find(m => m.key === key);
     if (!item) return;
@@ -1062,8 +1162,13 @@ class GameApp {
     if (!visit?.active || this.paused) return;
     if (visit.update(dt, footInput(this.controller.keys || {}))) this.sound?.playFootstep?.(false);
     const pose = visit.pose();
-    this.camera.position.set(SHOP_ORIGIN.x + pose.position[0], SHOP_ORIGIN.y + pose.position[1], SHOP_ORIGIN.z + pose.position[2]);
-    this.camera.lookAt(SHOP_ORIGIN.x + pose.target[0], SHOP_ORIGIN.y + pose.target[1], SHOP_ORIGIN.z + pose.target[2]);
+    const temple = visit.room?.kind === 'temple', O = temple ? TEMPLE_ORIGIN : SHOP_ORIGIN;
+    this.camera.position.set(O.x + pose.position[0], O.y + pose.position[1], O.z + pose.position[2]);
+    this.camera.lookAt(O.x + pose.target[0], O.y + pose.target[1], O.z + pose.target[2]);
+    if (temple) {
+      if (visit.zone !== this.shopZoneShown) { this.shopNote = ''; this.renderShopPanel(); }
+      return;
+    }
     const clerk = this.shopRoom?.userData.clerk;
     if (clerk) {
       this.shopBow = Math.max(0, (this.shopBow || 0) - dt);
@@ -2361,6 +2466,7 @@ class GameApp {
         const onFoot = this.taiwanSandbox?.playerMode === 'on_foot';
         const here = onFoot ? this.taiwanSandbox.footPos : this.controller.position;
         if (this.running && !this.taiwanSandbox?.prologueActive && this.stationGate?.inZone(here)) this.openStationDialog();
+        else if (this.running && !this.taiwanSandbox?.prologueActive && this.templeGate?.inZone(here)) this.enterTemple();
         else this.taiwanSandbox?.handleInteractKey();
       }
     });
@@ -2430,7 +2536,7 @@ class GameApp {
   // The touch context button reads 下車 / 上車 / 對話 for what F or E would do here.
   updateTouchInteract() {
     this.touchInteractBtn ||= document.querySelector('.touch-interact');
-    const label = this.shopVisit?.active ? '🚪 離開店裡' : this.taiwanSandbox?.touchInteractLabel?.();
+    const label = this.shopVisit?.active ? (this.shopVisit.room?.kind === 'temple' ? '🚪 走出廟門' : '🚪 離開店裡') : this.taiwanSandbox?.touchInteractLabel?.();
     if (this.touchInteractBtn && label && this.touchInteractBtn.textContent !== label) this.touchInteractBtn.textContent = label;
   }
 
