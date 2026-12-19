@@ -43,6 +43,7 @@ import { STATION, StationGate, buildStation, stationName, stationCollider, stati
 import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './models/CountyLandmarks.js';
 import { DwellGate } from './game/DwellGate.js';
 import { PhotoMode, photoFileName, photoMarkerTargets, lensName } from './game/PhotoMode.js';
+import { PhotoAlbum, albumSpots, spotFramed, bestFramed, albumCaption, albumToast, ALBUM_REWARD, ALBUM_FULL_BONUS } from './game/PhotoAlbum.js';
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { ShopVisit, counterMenu, clerkPose, shopHint, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
@@ -1079,7 +1080,7 @@ class GameApp {
       bar.id = 'photo-bar';
       bar.setAttribute('role', 'toolbar');
       bar.setAttribute('aria-label', '拍照模式');
-      bar.innerHTML = `<span class="photo-bar-tip"></span>
+      bar.innerHTML = `<span class="photo-spot" role="status"></span><span class="photo-bar-tip"></span>
         <button data-photo="out" aria-label="拉遠">－</button><button data-photo="in" aria-label="拉近">＋</button>
         <button data-photo="lens" class="photo-lens">鏡頭：標準</button><button data-photo="sky" aria-label="切換時段與天氣">🌤 時段</button>
         <button data-photo="shoot" class="photo-shoot">📸 存圖</button><button data-photo="close">返回</button>`;
@@ -1136,6 +1137,39 @@ class GameApp {
     for (const obj of targets) obj.visible = false;
   }
 
+  albumLine() {
+    const { count, total } = this.albumState();
+    return total ? `📸 街頭相簿 ${count} / ${total}` : '';
+  }
+
+  // --- Street album: places photographed in photo mode ---
+  albumState() {
+    this.album ||= new PhotoAlbum(globalThis.localStorage, { key: this.cityData?.real ? `formosa.album.v1.${this.cityData.id}` : 'formosa.album.v1' });
+    const spots = albumSpots(this.cityData?.landmarks || [], this.mapPois());
+    return { album: this.album, spots, count: this.album.count(spots), total: spots.length };
+  }
+
+  // Places inside the frame right now, nearest the middle first.
+  framedAlbumSpots(spots) {
+    this.albumProbe ||= new THREE.Vector3();
+    this.camera.updateMatrixWorld();
+    const out = [];
+    for (const spot of spots) {
+      const ndc = this.albumProbe.set(spot.x, spot.y, spot.z).project(this.camera);
+      const distance = Math.hypot(spot.x - this.camera.position.x, spot.z - this.camera.position.z);
+      if (spotFramed(ndc, distance)) out.push({ spot, ndc: { x: ndc.x, y: ndc.y } });
+    }
+    return out;
+  }
+
+  setAlbumCaption(text, hold = 0) {
+    const el = this.photoBar?.querySelector('.photo-spot');
+    if (!el) return;
+    if (hold) this.albumHold = hold;
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle('show', !!text);
+  }
+
   // The lens button steps through telephoto, standard and wide.
   cyclePhotoLens() {
     const next = { 望遠: 50, 標準: 78, 廣角: 28 }[lensName(this.photo.fov)];
@@ -1172,6 +1206,13 @@ class GameApp {
     }
     // Other per-frame code may switch a marker back on; the photo wins while framing.
     for (const [obj] of this.photoHidden || []) obj.visible = false;
+    // Say which album place is in frame (a result message stays up for a moment first).
+    this.albumHold = Math.max(0, (this.albumHold || 0) - dt);
+    if (!this.albumHold) {
+      const { album, spots, count, total } = this.albumState();
+      const best = bestFramed(this.framedAlbumSpots(spots))?.spot;
+      this.setAlbumCaption(albumCaption(best, best && album.has(best.id), count, total));
+    }
   }
 
   // Called straight after the frame is drawn, while the canvas still holds it.
@@ -1182,6 +1223,15 @@ class GameApp {
     const name = photoFileName();
     this.sound?.playCameraShutter?.();
     this.triggerScreenFlash?.();
+    const { album, spots, total } = this.albumState();
+    const fresh = album.capture(this.framedAlbumSpots(spots).map(f => f.spot));
+    if (fresh.length) {
+      const complete = album.complete(spots);
+      if (this.gameMode) this.gameMode.totalEarnings += fresh.length * ALBUM_REWARD + (complete ? ALBUM_FULL_BONUS : 0);
+      this.setAlbumCaption(albumToast(fresh, album.count(spots), total, complete), 3.5);
+      this.sound?.playCoinPickup?.();
+      this.saveCareer?.();
+    }
     canvas.toBlob?.((blob) => {
       if (!blob) return;
       this.lastPhoto = { name, bytes: blob.size };
@@ -1361,11 +1411,11 @@ class GameApp {
     const county = this.countySystem?.currentCounty;
     const district = this.streetLife?.currentDistrict;
     const road = this.getCurrentRoadName(pos.x, pos.z).name;
-    if (this.cityData?.real) return { title: `台北市 · ${this.cityData.name}`, intro: [this.cityData.subtitle, road && `目前在${road}`].filter(Boolean).join('　'), shrines: this.shrineHunt ? `🙏 隱藏土地公廟 ${this.shrineHunt.count} / ${this.shrineHunt.total}` : '' };
+    if (this.cityData?.real) return { title: `台北市 · ${this.cityData.name}`, intro: [this.cityData.subtitle, road && `目前在${road}`].filter(Boolean).join('　'), shrines: [this.shrineHunt && `🙏 隱藏土地公廟 ${this.shrineHunt.count} / ${this.shrineHunt.total}`, this.albumLine()].filter(Boolean).join('　') };
     return {
       title: [countyPlaces(county?.id).region, district?.name].filter(Boolean).join(' · '),
       intro: [district?.sub, road && `目前在${road}`].filter(Boolean).join('　'),
-      shrines: this.shrineHunt ? `🙏 隱藏土地公廟 ${this.shrineHunt.count} / ${this.shrineHunt.total}` : ''
+      shrines: [this.shrineHunt && `🙏 隱藏土地公廟 ${this.shrineHunt.count} / ${this.shrineHunt.total}`, this.albumLine()].filter(Boolean).join('　')
     };
   }
 
