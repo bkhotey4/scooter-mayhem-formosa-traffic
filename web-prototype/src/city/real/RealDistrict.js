@@ -10,7 +10,7 @@ import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from './RealStory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, shrineSpots, pitstopSpot, districtZones, deckSite, stationSpot, streetLampSpots, LAMP_LANE_SCALE } from './RealMapData.js';
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, shrineSpots, pitstopSpot, districtZones, deckSite, stationSpot, streetLampSpots, LAMP_LANE_SCALE, utilityPoleRuns } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
 import { createTree, createStreetLamp } from '../../models/StreetsceneModels.js';
@@ -240,6 +240,7 @@ export class RealDistrictCity {
     this.deckSite = site && { ...site, name: `${site.road || this.map.name}高樓` };
     if (site) for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) this.keepClear.push({ x: site.lift.x + dx, z: site.lift.z + dz });
     this.buildStreetLamps([...busy, ...this.shrines, ...(this.pitstop ? [this.pitstop] : []), ...(site ? [site.lift] : [])]);
+    this.buildUtilityPoles([...busy, ...this.shrines, ...(this.pitstop ? [this.pitstop] : []), ...(site ? [site.lift] : []), ...(this.lamps || [])]);
     this.buildParkedScooters();
     const landmarks = this.pickLandmarks();
 
@@ -793,6 +794,72 @@ export class RealDistrictCity {
     this.lampCount = lamps.length;
   }
 
+  // Concrete utility poles along the lanes with a cross-arm, a transformer on every
+  // third one and sagging lines between neighbours: two instanced meshes and one
+  // merged mesh of wires. They stand on the lane's edge and are not solid.
+  buildUtilityPoles(avoid = []) {
+    const grid = this.grid;
+    const runs = utilityPoleRuns(this.map.ground, {
+      isRoad: (x, z) => !!grid.at(this.roadMask, x, z),
+      isBuilding: (x, z) => !!grid.at(this.buildingIds, x, z),
+      blocked: (x, z) => this.treeSpots.some(t => Math.abs(t[0] - x) < 1.4 && Math.abs(t[1] - z) < 1.4), avoid
+    });
+    const poles = this.poles = runs.flat();
+    if (!poles.length) return;
+    const tinted = (geo, hex) => {
+      const g = geo.index ? geo.toNonIndexed() : geo, c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv');
+      return g;
+    };
+    // Local frame: the lane runs along z, the cross-arm along x.
+    const poleGeo = mergeGeometries([
+      tinted(new THREE.CylinderGeometry(0.11, 0.16, 9, 7).translate(0, 4.5, 0), 0x9d9a91),
+      tinted(new THREE.CylinderGeometry(0.168, 0.172, 0.7, 7, 1, true).translate(0, 1.2, 0), 0xf2c21a),
+      tinted(new THREE.BoxGeometry(1.7, 0.1, 0.1).translate(0, 8.6, 0), 0x4a4f4c),
+      tinted(new THREE.BoxGeometry(0.3, 0.22, 0.44).translate(0.05, 5.9, 0), 0x1b1b1b)
+    ]);
+    const canGeo = mergeGeometries([
+      tinted(new THREE.CylinderGeometry(0.33, 0.33, 0.9, 8).translate(0.48, 6.6, 0), 0x7e8f86),
+      tinted(new THREE.BoxGeometry(0.5, 0.08, 0.08).translate(0.25, 6.3, 0), 0x4a4f4c)
+    ]);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    const o = new THREE.Object3D(), cans = poles.filter(p => p.transformer);
+    const place = (inst, list) => list.forEach((p, i) => {
+      o.position.set(p.x, 0, p.z); o.rotation.set(0, Math.atan2(p.dx, p.dz), 0); o.scale.setScalar(1); o.updateMatrix(); inst.setMatrixAt(i, o.matrix);
+    });
+    const posts = new THREE.InstancedMesh(poleGeo, mat, poles.length);
+    place(posts, poles); posts.frustumCulled = false; posts.castShadow = true;
+    this.add(posts, 'realUtilityPoles');
+    if (cans.length) {
+      const inst = new THREE.InstancedMesh(canGeo, mat, cans.length);
+      place(inst, cans); inst.frustumCulled = false;
+      this.add(inst, 'realPoleTransformers');
+    }
+    // Lines between neighbours: three on the cross-arm, a low-voltage one and the telecom bundle.
+    const wires = [];
+    const at = (p, across, y) => new THREE.Vector3(p.x + p.dz * across, y, p.z - p.dx * across);
+    const line = (a, b, across, y, sag, radius) => {
+      const A = at(a, across, y), B = at(b, across, y);
+      const mid = A.clone().add(B).multiplyScalar(0.5); mid.y -= sag * 2;
+      const g = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(A, mid, B), 4, radius, 3, false).toNonIndexed();
+      g.deleteAttribute('uv'); wires.push(g);
+    };
+    for (const run of runs) for (let i = 1; i < run.length; i++) {
+      const a = run[i - 1], b = run[i];
+      if (Math.hypot(a.x - b.x, a.z - b.z) > 48 || a.dx * b.dx + a.dz * b.dz < 0.5) continue;
+      for (const across of [-0.75, 0, 0.75]) line(a, b, across, 8.72, 0.5, 0.016);
+      line(a, b, 0, 7.7, 0.6, 0.016);
+      line(a, b, 0.05, 5.9, 0.7, 0.035);
+    }
+    if (wires.length) {
+      const mesh = new THREE.Mesh(mergeGeometries(wires), new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.8 }));
+      mesh.frustumCulled = false;
+      this.add(mesh, 'realPoleWires');
+    }
+    this.poleCount = poles.length;
+  }
+
   // Scooters parked nose-in along the lanes, the way every Taipei alley looks.
   // They are solid, so they narrow the lane a little.
   buildParkedScooters() {
@@ -805,7 +872,7 @@ export class RealDistrictCity {
     };
     const nearJunction = (x, z) => this.junctions.some(j => Math.hypot(j.x - x, j.z - z) < j.reach + 4)
       || this.keepClear.some(p => Math.hypot(p.x - x, p.z - z) < 5)
-      || (this.lamps || []).some(l => Math.abs(l.x - x) < 0.8 && Math.abs(l.z - z) < 0.8); // a lamp post takes one scooter's space
+      || [...(this.lamps || []), ...(this.poles || [])].some(l => Math.abs(l.x - x) < 0.8 && Math.abs(l.z - z) < 0.8); // a lamp post or pole takes one scooter's space
     for (const r of this.map.ground) {
       const avenue = r.kind === 'primary' || r.kind === 'secondary';
       if (r.kind === 'link' || r.kind === 'trunk' || r.w < 5 || r.len < 30) continue;
