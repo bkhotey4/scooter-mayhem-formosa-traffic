@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { createPacer, stepPacer } from './RacePacer.js';
-import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, LEOPARD_REMATCH, LEOPARD_REMATCH_REWARD, XIAOMEI_RUN, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, compassWord, countySpecial, COUNTY_SPECIAL_REWARD, storeTalk, storeGreeting, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
+import { PROLOGUE, QUEST_SCRIPT, radioAlerts, TAXI_DESTINATIONS, TAXI_PASSENGERS, TAXI_LINES, afterChatLines, REMATCH, REMATCH_REWARD, LEOPARD_REMATCH, LEOPARD_REMATCH_REWARD, XIAOMEI_RUN, STREET_FAVOR_SPOTS, STREET_FAVOR_REWARD, favorRoute, favorClock, streetFavor, XIAOMEI_RUN_REWARD, XIAOMEI_ARC, XIAOMEI_ARC_STEPS, xiaomeiIdentity, compassWord, countySpecial, COUNTY_SPECIAL_REWARD, storeTalk, storeGreeting, runChatterStage, runChatterLine, racePacerPos, questHint, pick } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 import { pacerOnRoute } from './RoutePlanner.js';
 import { createDetailedRider } from '../models/VehicleModels.js';
@@ -186,6 +186,22 @@ export class TaiwanSandboxSystem {
         symbol: '在',
         requires: 'ming_tea',
         doneIn: {},
+        completed: false
+      },
+      // Neighbours with a small errand; a new one at another corner after each (STREET_FAVORS).
+      {
+        id: 'street_favor',
+        avatar: '🙋',
+        pos: new THREE.Vector3(STREET_FAVOR_SPOTS[0].x, 0, STREET_FAVOR_SPOTS[0].z),
+        rewardText: `現金 $${STREET_FAVOR_REWARD} ＋ 街坊的人情`,
+        rewardMoney: STREET_FAVOR_REWARD,
+        timeLimit: 45,
+        targetPos: new THREE.Vector3(STREET_FAVOR_SPOTS[3].x, 0, STREET_FAVOR_SPOTS[3].z),
+        color: 0xffb74d,
+        symbol: '託',
+        requires: 'ming_tea',
+        favorIdx: 0,
+        repeatable: true,
         completed: false
       }
     ];
@@ -730,12 +746,56 @@ export class TaiwanSandboxSystem {
         if (sp) Object.assign(q, { avatar: sp.avatar, npcName: sp.npcName, npcTitle: sp.npcTitle, dialogue: sp.dialogue, cargo: sp.cargo, voice: sp.voice, winLine: sp.win, failLine: sp.fail, targetName: q.realTargetName || sp.target, chatter: sp.chatter, afterLines: sp.after, mingLine: sp.ming });
         continue;
       }
+      if (q.id === 'street_favor') { this.applyFavor(q); continue; }
       const t = QUEST_SCRIPT[q.id]?.(places);
       if (!t) continue;
       Object.assign(q, { npcName: t.npcName, npcTitle: t.npcTitle, dialogue: t.dialogue, cargo: t.cargo, voice: t.voice, winLine: t.win, failLine: t.fail, targetName: q.realTargetName || t.target });
       if (q.rematchRound) this.applyRematch(q);
     }
     this.nameStores();
+  }
+
+  // Put the next neighbour's errand on the favour quest: who, where from, where to.
+  applyFavor(q) {
+    const n = q.favorIdx || 0, r = favorRoute(n);
+    const at = i => STREET_FAVOR_SPOTS[i];
+    const meters = Math.abs(at(r.from).x - at(r.to).x) + Math.abs(at(r.from).z - at(r.to).z);
+    const secs = favorClock(meters);
+    const f = streetFavor(this.storyPlaces, n, secs);
+    q.pos.set(at(r.from).x, 0, at(r.from).z);
+    q.targetPos.set(at(r.to).x, 0, at(r.to).z);
+    Object.assign(q, {
+      avatar: f.avatar, npcName: f.npcName, npcTitle: f.npcTitle, dialogue: f.dialogue, cargo: f.cargo, voice: f.voice,
+      winLine: f.win, failLine: f.fail, targetName: f.target, chatter: f.chatter, twist: f.twist, altTargetName: f.altTarget,
+      altPos: new THREE.Vector3(at(r.alt).x, 0, at(r.alt).z),
+      timeLimit: secs, rewardMoney: STREET_FAVOR_REWARD, rewardText: `現金 $${STREET_FAVOR_REWARD} ＋ 街坊的人情`,
+      repeatable: true, completed: false
+    });
+    const beacon = this.beaconMeshes?.find(b => b.quest === q);
+    if (beacon) { beacon.group.position.set(q.pos.x, beacon.group.position.y, q.pos.z); beacon.inRange = false; }
+  }
+
+  // Partway through a favour the phone rings and something changes.
+  favorTwist() {
+    const q = this.activeQuest, t = q?.twist;
+    if (!t || this.questTwisted || this.questTimer > q.timeLimit * 0.62) return;
+    this.questTwisted = true;
+    const who = q.chatter?.speaker || q.npcName;
+    let note = '';
+    if (t.kind === 'time') { this.questTimer += t.seconds; note = `⏱️ 多了 ${t.seconds} 秒`; }
+    else if (t.kind === 'rush') { this.questTimer = Math.max(8, this.questTimer - t.seconds); note = `⏱️ 少了 ${t.seconds} 秒，快！`; }
+    else if (t.kind === 'bonus') { this.questBonus = t.money; note = `💰 送到再加 $${t.money}`; }
+    else if (t.kind === 'reroute') {
+      q.targetPos.copy(q.altPos);
+      q.targetName = q.altTargetName;
+      this.questTimer += t.seconds || 0;
+      note = `📍 改送【${q.altTargetName}】`;
+      if (this.gameMode?.activeDelivery) this.gameMode.activeDelivery.destination = { x: q.altPos.x, z: q.altPos.z };
+    }
+    this.sound?.playPhoneRing?.();
+    this.onSubtitle?.(who, t.text, 4.5);
+    this.showActionToast(`📞 狀況有變！${note}`);
+    this.onFavorTwist?.(q, t);
   }
 
   // Store names follow the county (and Xiaomei's stand becomes her shop).
@@ -812,7 +872,7 @@ export class TaiwanSandboxSystem {
   // Start the story's quests over (the pause menu's "restart story").
   resetQuests() {
     for (const q of this.quests) {
-      Object.assign(q, q.base, { completed: false, rematchRound: 0, arcStep: 0, arcRun: false, repeatable: false, chatIdx: undefined });
+      Object.assign(q, q.base, { completed: false, rematchRound: 0, arcStep: 0, arcRun: false, repeatable: false, chatIdx: undefined, ...(q.id === 'street_favor' ? { favorIdx: 0 } : {}) });
       if (q.doneIn) q.doneIn = {};
     }
     this.activeQuest = null;
@@ -1229,6 +1289,8 @@ export class TaiwanSandboxSystem {
     }
 
     this.activeQuest = quest;
+    this.questTwisted = false;
+    this.questBonus = 0;
     this.questTimer = quest.timeLimit;
     this.questStartDist = null;
     this.questSaid = new Set();
@@ -1711,6 +1773,7 @@ export class TaiwanSandboxSystem {
     // 3. Update Active Quest Timer & Destination
     if (this.activeQuest) {
       this.questTimer -= dt;
+      this.favorTwist();
       const distToDest = playerPos.distanceTo(this.activeQuest.targetPos);
 
       this.questChatter(distToDest);
@@ -1728,6 +1791,9 @@ export class TaiwanSandboxSystem {
         const hint = questHint(failed.id, this.storyPlaces, failed.fails, failed);
         if (hint) setTimeout(() => { if (!this.activeQuest) this.onSubtitle?.('表哥阿明（訊息）', hint, 5); }, 4300);
         this.activeQuest = null;
+        this.questBonus = 0;
+        // A changed address goes back to the first one for the next try.
+        if (failed.id === 'street_favor') this.applyFavor(failed);
       }
     }
 
@@ -1819,13 +1885,21 @@ export class TaiwanSandboxSystem {
   completeQuest(quest) {
     this.sound?.playCelebrationChime();
     this.gameMode?.addCombo(`【${quest.npcName}】委託圓滿達成！`, 2000);
-    if (this.gameMode) this.gameMode.totalEarnings += quest.rewardMoney;
+    const paid = quest.rewardMoney + (this.questBonus || 0);
+    this.questBonus = 0;
+    if (this.gameMode) this.gameMode.totalEarnings += paid;
 
-    this.showActionToast(`🎉 任務完成！獲得小費 +$${quest.rewardMoney}！`);
+    this.showActionToast(`🎉 任務完成！獲得小費 +$${paid}！`);
     if (quest.winLine) this.onSubtitle?.(quest.npcName, quest.winLine, 4);
     this.speakVoice('讚啦！任務完成了！');
     quest.completed = true;
     this.activeQuest = null;
+    if (quest.id === 'street_favor') {
+      // The next neighbour waits at another corner.
+      quest.favorIdx = (quest.favorIdx || 0) + 1;
+      this.applyFavor(quest);
+      this.onStreetFavor?.(quest.favorIdx);
+    }
     if (quest.id === 'county_special') {
       // Done in this county only; the next county has its own.
       (quest.doneIn ??= {})[this.storyPlaces.id] = true;

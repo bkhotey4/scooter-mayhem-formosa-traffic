@@ -164,6 +164,29 @@ export function crashImpact(impact) {
 
 // Fridge compressor inside the store: mains hum (60 Hz in Taiwan) and two harmonics.
 export const SHOP_ROOM_HUM = [[60, 0.02], [120, 0.014], [180, 0.006]];
+// Room tones by kind of place. hum: [Hz, level] partials; air: filtered noise bed;
+// event: an occasional small sound of the place (notes: [Hz, delay s]; pick = one at random).
+export const ROOM_TONES = {
+  store: { hum: SHOP_ROOM_HUM, air: { lp: 1400, hp: 250, level: 0.012 } },
+  temple: { hum: [[98, 0.006]], air: { lp: 700, hp: 120, level: 0.006 },
+    event: { every: [7, 13], notes: [[430, 0], [1142, 0]], level: 0.03, decay: 2.6, detune: 0.01 } },      // singing bowl
+  arcade: { hum: [[60, 0.012], [120, 0.01]], air: { lp: 3200, hp: 500, level: 0.014 },
+    event: { every: [1.5, 4], notes: [[1318.5, 0], [1568, 0.07], [2093, 0.14]], level: 0.018, decay: 0.12, type: 'square' } }, // cabinet jingle
+  teahouse: { hum: [[120, 0.005]], air: { lp: 1100, hp: 300, level: 0.02 },
+    event: { every: [2.5, 6], notes: [[2637, 0], [3136, 0], [2349, 0]], pick: true, level: 0.02, decay: 0.18, detune: 0.04 } }, // cup on saucer
+  garage: { hum: [[50, 0.014], [100, 0.016], [200, 0.006]], air: { lp: 2200, hp: 180, level: 0.016 },
+    event: { every: [3, 8], notes: [[1800, 0], [1800, 0.06], [1800, 0.12], [1800, 0.18]], level: 0.02, decay: 0.03, type: 'square' } }, // ratchet
+  station: { hum: [[60, 0.008]], air: { lp: 900, hp: 150, level: 0.026 } }                                  // big hall murmur
+};
+export function roomTone(kind) {
+  const def = ROOM_TONES[kind] || ROOM_TONES.store;
+  return { kind: ROOM_TONES[kind] ? kind : 'store', ...def };
+}
+export const EVENT_CUES = {
+  start: { type: 'triangle', level: 0.08, notes: [[659.25, 0, 0.1], [987.77, 0.12, 0.22]] },
+  success: { type: 'triangle', level: 0.09, notes: [[523.25, 0, 0.12], [659.25, 0.1, 0.12], [783.99, 0.2, 0.12], [1046.5, 0.3, 0.4]] },
+  fail: { type: 'sawtooth', level: 0.045, notes: [[311.13, 0, 0.18], [233.08, 0.16, 0.4]] }
+};
 export function footstepBus(indoor, worldBus, sfxBus) {
   return (indoor ? sfxBus : worldBus) || null;
 }
@@ -833,6 +856,7 @@ export class SoundManager {
     if (Number.isFinite(listener.musicIntensity)) this.bgm?.setIntensity(listener.musicIntensity);
     this.updateRideState(!!listener.onFoot, listener.engineId || null, listener.active !== false);
     this.updateCountdown(listener.timeLeft, listener.active !== false);
+    this.updateRoom(dt);
     this.nearby = listener.active !== false ? (listener.nearby || []) : [];
     this.updateCrossing(dt, listener.active !== false ? listener.signals : null);
     this.setWorldActive(listener.active !== false);
@@ -2776,16 +2800,24 @@ playGameOverSound() {
 
   // Inside the walk-in store: fridge compressor hum and air-conditioning hiss.
   // Goes to the effects bus because the world bus is faded out indoors.
-  startShopRoom() {
-    if (!this.initialized || this.muted || !this.ctx || this.shopRoomVoice) return;
+  startShopRoom() { this.startRoom('store'); }
+  stopShopRoom() { this.stopRoom(); }
+
+  // Room tone for any place the player walks into (see ROOM_TONES for the kinds).
+  // Call startRoom(kind) on entering and stopRoom() on leaving; footsteps switch to
+  // the effects bus by themselves while a room is on.
+  startRoom(kind = 'store') {
+    const def = roomTone(kind);
+    if (!this.initialized || this.muted || !this.ctx) return;
+    if (this.shopRoomVoice) { if (this.shopRoomVoice.kind === def.kind) return; this.stopRoom(); }
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const out = ctx.createGain();
     out.gain.setValueAtTime(0.0001, now);
-    out.gain.setTargetAtTime(1, now + 0.25, 0.3); // after the door chime
+    out.gain.setTargetAtTime(1, now + 0.25, 0.3); // after the door sound
     out.connect(this.sfxBus || this.out);
     const nodes = [];
-    for (const [freq, level] of SHOP_ROOM_HUM) {
+    for (const [freq, level] of def.hum) {
       const o = ctx.createOscillator();
       o.type = 'sine';
       o.frequency.value = freq;
@@ -2800,19 +2832,19 @@ playGameOverSound() {
     air.loop = true;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 1400;
+    lp.frequency.value = def.air.lp;
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 250;
+    hp.frequency.value = def.air.hp;
     const ag = ctx.createGain();
-    ag.gain.value = 0.012;
+    ag.gain.value = def.air.level;
     air.connect(lp); lp.connect(hp); hp.connect(ag); ag.connect(out);
     air.start(now, Math.random());
     nodes.push(air);
-    this.shopRoomVoice = { out, nodes };
+    this.shopRoomVoice = { out, nodes, kind: def.kind, def, next: def.event ? def.event.every[0] : Infinity };
   }
 
-  stopShopRoom() {
+  stopRoom() {
     const v = this.shopRoomVoice;
     if (!v) return;
     this.shopRoomVoice = null;
@@ -2821,6 +2853,52 @@ playGameOverSound() {
     v.out.gain.cancelScheduledValues(now);
     v.out.gain.setTargetAtTime(0, now, 0.1);
     v.nodes.forEach(n => { try { n.stop(now + 0.6); } catch (_) { /* already ended */ } });
+  }
+
+  // The room's own small sounds (a bowl in the temple, cups in the tea house...),
+  // stepped from tick. They go through the room voice, so they fade with it.
+  updateRoom(dt) {
+    const v = this.shopRoomVoice;
+    const ev = v?.def?.event;
+    if (!ev || !this.ctx) return false;
+    v.next -= dt;
+    if (v.next > 0) return false;
+    v.next = ev.every[0] + Math.random() * (ev.every[1] - ev.every[0]);
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const notes = ev.pick ? [ev.notes[Math.floor(Math.random() * ev.notes.length)]] : ev.notes;
+    notes.forEach(([freq, at]) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = ev.type || 'sine';
+      o.frequency.value = freq * (1 + (Math.random() - 0.5) * (ev.detune || 0));
+      g.gain.setValueAtTime(0.0001, now + at);
+      g.gain.linearRampToValueAtTime(ev.level, now + at + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + at + ev.decay);
+      o.connect(g); g.connect(v.out);
+      o.start(now + at); o.stop(now + at + ev.decay + 0.05);
+    });
+    return true;
+  }
+
+  // Generic stingers for new activities: 'start' (something begins nearby or a job is
+  // taken), 'success', 'fail'. Dry, on the effects bus, so they also work indoors.
+  playEventCue(kind = 'start') {
+    const cue = EVENT_CUES[kind];
+    if (!cue || !this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    for (const [freq, at, dur] of cue.notes) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = cue.type;
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, now + at);
+      g.gain.linearRampToValueAtTime(cue.level, now + at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, now + at + dur);
+      o.connect(g); g.connect(this.sfxBus || this.out);
+      o.start(now + at); o.stop(now + at + dur + 0.03);
+    }
   }
 
   // Police radio keying up: a click, a burst of static, a click. Dry, like a handset speaker.

@@ -546,6 +546,8 @@ export const MING_REACTIONS = p => ({
   orders_10: `十單了！今天油錢穩了，收工來${p.town}車行吃宵夜。`,
   orders_25: `二十五單？！${p.town}的阿伯阿姨都認得你的車了。`,
   // The counties' own quests: halfway round the island, then all of them.
+  favor_first: '聽說你開始幫街坊跑腿了？很好。在這裡混，人情比小費值錢。',
+  favor_all: `${p.town}的街坊你都幫過一輪了。以後你車拋錨在路邊，會有十個人出來幫你推。`,
   locals_half: '四個縣市的在地人都認識你了？表哥我活到現在也才認識兩個。繼續跑，把全台跑完！',
   locals_all: `八個縣市的在地任務全跑完了！我在車行牆上掛了一張全台地圖，每個縣市都插了你的旗。這 $${LOCALS_ALL_REWARD} 是表哥包的紅包。`,
   // Xiaomei's side story: Ming is the last to know.
@@ -1171,3 +1173,121 @@ export function startBlurb({ firstTime = false, storyLine = '', city = '' } = {}
   if (firstTime) return `第一次玩從這裡開始：剛到${city || '這裡'}，表哥阿明把車留給你了`;
   return '直接上車接單，地圖與造型可在下方自訂';
 }
+
+// --- Street favours ---
+// Neighbours on the pavement with a small errand (quest id `street_favor`).
+// One stands out at a time; when it is done the next neighbour waits at
+// another corner. Each run has a `twist`: partway there the phone rings and
+// something changes: more time ('time'), less ('rush'), a bigger tip
+// ('bonus') or a new address ('reroute').
+export const STREET_FAVOR_REWARD = 700;
+// Pavement corners the favours run between; `role` is the avenue it stands on.
+export const STREET_FAVOR_SPOTS = [
+  { x: -7.5, z: 70, role: 'main', part: '南段' },
+  { x: 7.5, z: -70, role: 'main', part: '北段' },
+  { x: 72, z: 40, role: 'finance', part: '南段' },
+  { x: -72, z: -50, role: 'oldStreet', part: '北段' },
+  { x: 118, z: -50, role: 'market', part: '北段' },
+  { x: -118, z: 50, role: 'riverside', part: '南段' }
+];
+export const favorSpotName = (p, i) => {
+  const s = STREET_FAVOR_SPOTS[i % STREET_FAVOR_SPOTS.length];
+  return `${p.roads[s.role]}${s.part}`;
+};
+// Where favour n starts, goes, and gets sent instead when the address changes.
+export const favorRoute = n => {
+  const k = STREET_FAVOR_SPOTS.length, from = ((n % k) + k) % k;
+  return { from, to: (from + 3) % k, alt: (from + 5) % k };
+};
+export const favorClock = meters => Math.max(40, Math.min(90, Math.round(meters / 4)));
+
+export const STREET_FAVORS = (p, to, alt, secs) => [
+  {
+    key: 'bento', avatar: '👵', npcName: '買菜的阿嬤', npcTitle: `${p.town}老住戶・孫子的便當`,
+    cargo: '還溫的排骨便當',
+    dialogue: `「少年仔等一下！我孫子便當忘了帶，他在${to}等。阿嬤腳不好走不快，你幫我送，${secs} 秒內啦，他下課只有十分鐘。」`,
+    voice: '少年仔！幫阿嬤送個便當！',
+    win: '他有吃到齁？好好好，阿嬤下次煮多一點，你也來吃。',
+    fail: '下課鐘打完了啦……沒關係，阿嬤自己慢慢走過去。',
+    chatter: { speaker: '買菜的阿嬤（電話）', mid: '便當不要倒過來喔，滷汁會流出來。', near: '穿制服、書包很大那個就是我孫子。', hurry: '快打鐘了啦少年仔！' },
+    twist: { kind: 'bonus', money: 200, text: '阿嬤想一想，再包兩百給你買涼的，天氣這麼熱。' }
+  },
+  {
+    key: 'ring', avatar: '🤵', npcName: '滿頭大汗的伴郎', npcTitle: '今天的婚禮・出包中',
+    cargo: '新郎忘在家的婚戒',
+    dialogue: `「大哥救命！戒指在我這，新郎已經在${to}的會場了，我的車被擋住出不來。${secs} 秒內送到，不然我會被新娘那邊的人追殺！」`,
+    voice: '大哥救命！戒指幫我送一下！',
+    win: '趕上了！新郎哭了，不知道是感動還是嚇的。紅包拿去！',
+    fail: '司儀已經在拖時間講冷笑話了……我自己用跑的！',
+    chatter: { speaker: '滿頭大汗的伴郎（電話）', mid: '盒子不要打開看！掉了我賠不起！', near: '門口有粉紅色拱門的就是，直接衝進去！', hurry: '新娘要進場了啦！！' },
+    twist: { kind: 'rush', seconds: 8, text: '完了完了，新娘車提早到了！再快一點，拜託！' }
+  },
+  {
+    key: 'temple', avatar: '🧓', npcName: '廟公阿水伯', npcTitle: `${p.town}土地公廟・管香火的`,
+    cargo: '一箱要過爐的平安符',
+    dialogue: `「年輕人，這箱平安符要送去${to}，那邊的爐主等著發給信徒。${secs} 秒內到，吉時不等人。路上不要罵髒話，神明在聽。」`,
+    voice: '年輕人，幫神明跑一趟。',
+    win: '吉時剛好。來，這個平安符給你掛車上，保你不被開單。',
+    fail: '吉時過了……沒關係，神明說下一個時辰也可以。',
+    chatter: { speaker: '廟公阿水伯（電話）', mid: '騎穩一點，那箱比你的車還值錢。', near: '看到紅燈籠就是了，從側門進去。', hurry: '吉時要過了，催下去！神明准的！' },
+    twist: { kind: 'time', seconds: 12, text: '我剛剛擲筊問過，連三個聖筊：神明說你可以多十二秒。' }
+  },
+  {
+    key: 'guitar', avatar: '🧑‍🎓', npcName: '熱音社學生', npcTitle: '成果發表・今晚上台',
+    cargo: '主唱的電吉他',
+    dialogue: `「學長！不是，大哥！我們團今晚成發，吉他手把琴忘在我這，他人在${to}。${secs} 秒內送到好不好？我還要回去搬音箱。」`,
+    voice: '大哥！幫我送吉他！',
+    win: '收到了！他說要把第一首歌獻給外送大哥，雖然是翻唱的。',
+    fail: '他們先用空氣吉他彩排了……好丟臉。',
+    chatter: { speaker: '熱音社學生（電話）', mid: '琴背在背上就好，不要用腳夾！', near: '門口有人在發傳單的那邊！', hurry: '要試音了啦！快！' },
+    twist: { kind: 'reroute', text: `大哥對不起！場地臨時換了，改到${alt}！多給你一點時間！`, seconds: 20 }
+  },
+  {
+    key: 'gas', avatar: '🧑‍🍳', npcName: '鹹酥雞老闆', npcTitle: `${p.town}夜市・炸了二十年`,
+    cargo: '一桶借來的瓦斯',
+    dialogue: `「帥哥！這桶瓦斯是跟${to}的蔥油餅借的，他要開攤了在催。我油鍋離不開人，你幫我載回去，${secs} 秒。瓦斯桶放腳踏板，大家都這樣載。」`,
+    voice: '帥哥！瓦斯桶幫我載一下！',
+    win: '他開攤了。來，這包鹹酥雞給你，九層塔加倍。',
+    fail: '他已經跟別攤借了……算了，雞排切一切給你吃。',
+    chatter: { speaker: '鹹酥雞老闆（電話）', mid: '桶子要立著放，不要讓它滾！', near: '有排隊的那攤就是蔥油餅。', hurry: '他客人都跑光了啦，快！' },
+    twist: { kind: 'bonus', money: 300, text: '載瓦斯桶沒被警察攔下來？厲害，加你三百。' }
+  },
+  {
+    key: 'dog', avatar: '🐕', npcName: '柴犬的主人', npcTitle: '牠叫麻糬・今天洗澡',
+    cargo: '麻糬的過敏藥',
+    dialogue: `「不好意思～麻糬在${to}的寵物美容洗澡，我忘了把牠的藥帶去，洗完要馬上擦。可以幫我 ${secs} 秒內送到嗎？牠會很感謝你，雖然牠不會講。」`,
+    voice: '可以幫我送麻糬的藥嗎？',
+    win: '擦到了！麻糬對著你的方向搖尾巴耶，我拍給你看。',
+    fail: '美容師說牠已經在抓了……我現在衝過去。',
+    chatter: { speaker: '柴犬的主人（LINE）', mid: '藥要避光喔，放口袋就好～', near: '門口有一隻很大的貴賓狗招牌～', hurry: '牠洗好了在等了啦～' },
+    twist: { kind: 'reroute', text: `啊牠洗好了！我媽把牠牽去${alt}等你了，改送那邊喔～`, seconds: 20 }
+  },
+  {
+    key: 'chief', avatar: '🧑‍💼', npcName: '里長伯', npcTitle: `${p.town}里辦公處・連任五屆`,
+    cargo: '里民烤肉的木炭',
+    dialogue: `「少年欸，里民烤肉在${to}，肉都醃好了才發現沒有木炭。${secs} 秒內送到，全里的中秋節就靠你了。里長不會忘記你的。」`,
+    voice: '少年欸！木炭幫里長送一下！',
+    win: '火升起來了！來來來，吐司夾肉片，你是今天的榮譽里民。',
+    fail: '他們已經在用瓦斯爐煎了……里長我臉都丟光了。',
+    chatter: { speaker: '里長伯（電話）', mid: '里民都在問炭到了沒，我說快了快了。', near: '看到紅色帆布棚就是！', hurry: '肉要臭酸了啦少年欸！' },
+    twist: { kind: 'time', seconds: 10, text: '我用里辦公處的廣播幫你喊了「外送借過」，多十秒，慢慢騎。' }
+  },
+  {
+    key: 'stream', avatar: '🤳', npcName: '開箱直播主', npcTitle: '粉絲三千・今晚衝四千',
+    cargo: '直播用的補光燈',
+    dialogue: `「哈囉外送大大！我搭檔在${to}準備開播，補光燈在我這。${secs} 秒內送到的話，我在直播上幫你打廣告，三千粉絲喔。」`,
+    voice: '外送大大！幫我送補光燈！',
+    win: '開播了！聊天室都在刷「外送大大好帥」，有三個人啦。',
+    fail: '他用手機手電筒開播了，畫面像鬼片……下次再麻煩你。',
+    chatter: { speaker: '開箱直播主（訊息）', mid: '燈罩是玻璃的，過坑洞輕一點！', near: '門口架腳架的那個是我搭檔！', hurry: '聊天室在問怎麼還不開始了啦！' },
+    twist: { kind: 'rush', seconds: 6, text: '粉絲在洗版了！提早六秒開播，拜託快！' }
+  }
+];
+export const STREET_FAVOR_COUNT = 8;
+export function streetFavor(p, n, secs = 45) {
+  const r = favorRoute(n);
+  const list = STREET_FAVORS(p, favorSpotName(p, r.to), favorSpotName(p, r.alt), secs);
+  return { ...list[((n % list.length) + list.length) % list.length], ...r, target: favorSpotName(p, r.to), altTarget: favorSpotName(p, r.alt) };
+}
+// Ming's message after the first favour and after every neighbour has been helped once.
+export const favorReaction = done => (done === 1 ? 'favor_first' : done === STREET_FAVOR_COUNT ? 'favor_all' : null);
