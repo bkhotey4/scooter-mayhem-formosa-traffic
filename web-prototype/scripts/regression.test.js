@@ -8180,3 +8180,25 @@ test('the high-speed line crosses the whole city and its train never leaves the 
   const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.ok(/thsrViaducts[\s\S]{0,200}occupancy\.mark\(/.test(main), 'no house is built in the rail corridor');
 });
+
+// --- Roast-chicken sound truck ---
+test('the sound truck carries kilns under a tarp and keeps its sound-wave ring', async () => {
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const factory = new ModelFactory();
+  const truck = factory.createSoundTruck();
+  assert.equal(truck.userData.type, 'soundTruck');
+  const ring = truck.getObjectByName('soundWaveRing');
+  assert.ok(ring?.material.transparent, 'the pulsing ring is still there for the traffic system to animate');
+  const size = new THREE.Box3().setFromObject(truck).getSize(new THREE.Vector3());
+  assert.ok(size.x < 2.4 && size.z < 4.5 && size.y > 2.6 && size.y < 3.2, `fits a lane (${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)})`);
+  let tris = 0, named = 0, banners = 0;
+  truck.traverse(o => {
+    if (o.isMesh) { tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; if (o.material.map) banners++; }
+    if (o !== ring && o.name && o.isGroup) named++;
+  });
+  assert.ok(tris < 12000, `triangle budget (${tris})`);
+  assert.ok(banners >= 3, 'banners on both sides and the back');
+  // Only the ring is named: everything else can be merged when the game flattens traffic props.
+  assert.equal(named, 0);
+  assert.equal(factory.createSoundTruck().getObjectByName('soundWaveRing').material === ring.material, false, 'each truck fades its own ring');
+});
