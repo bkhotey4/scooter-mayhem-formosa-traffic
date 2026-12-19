@@ -1,6 +1,6 @@
 // NightLights.js - cheap after-dark street lighting: pools of light under the avenue's
 // street lamps, a halo at each lamp head, and the rider's headlight beam on the road.
-// Everything is an additive decal or billboard (seven draw calls in total), not a real
+// Everything is an additive decal or billboard (eight draw calls in total), not a real
 // light, so no material pays a per-pixel cost for it.
 import * as THREE from 'three';
 
@@ -113,7 +113,8 @@ export class NightLights {
   // lampHeads: world positions of the street-lamp lenses (factory.lampHeads).
   // spillStrips: shop-front walls as [{ x, z, nx, nz, len }] (midpoint, outward normal) for a
   // district without the original avenue; shopSpill false leaves the avenue's own strips out.
-  constructor(scene, factory, lampHeads = [], { shopSpill = true, spillStrips = [] } = {}) {
+  // placeLights: spots from game/PlaceLights.js ([] where those places do not exist).
+  constructor(scene, factory, lampHeads = [], { shopSpill = true, spillStrips = [], placeLights = [] } = {}) {
     this.factory = factory;
     this.level = -1;
     this.group = new THREE.Group();
@@ -181,6 +182,20 @@ export class NightLights {
     this.spill.frustumCulled = false;
     this.spill.renderOrder = 2;
 
+    // Light around the city's places (game/PlaceLights.js): one tinted pool each.
+    this.placePools = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+      glowMaterial(radialTexture([[0, 255], [0.3, 150], [0.65, 40], [1, 0]]), { color: 0xffffff }), Math.max(1, placeLights.length));
+    const tint = new THREE.Color(), unit = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3();
+    placeLights.forEach((s, i) => {
+      at.set(s.x, POOL_HEIGHT + 0.01, s.z);
+      size.set(s.radius, 1, s.radius);
+      this.placePools.setMatrixAt(i, m.compose(at, unit, size));
+      this.placePools.setColorAt(i, tint.setHex(s.color).multiplyScalar(s.level ?? 1));
+    });
+    this.placePools.count = placeLights.length;
+    this.placePools.frustumCulled = false;
+    this.placePools.renderOrder = 2;
+
     // Red paper lanterns over the avenue and on the temple gate glow after dark.
     const lanterns = factory?.lanternHeads || [];
     this.lanternHalos = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.6, 3.6),
@@ -190,7 +205,7 @@ export class NightLights {
     this.lanternHalos.frustumCulled = false;
     this.lanternHalos.renderOrder = 3;
 
-    this.group.add(this.pools, this.halos, this.beam, this.trafficBeams, this.tailGlows, this.spill, this.lanternHalos);
+    this.group.add(this.pools, this.halos, this.beam, this.trafficBeams, this.tailGlows, this.spill, this.lanternHalos, this.placePools);
     this.group.visible = false;
     scene.add(this.group);
   }
@@ -208,6 +223,7 @@ export class NightLights {
     if (this.level !== on) {
       this.level = on;
       this.halos.material.opacity = on;
+      this.placePools.material.opacity = 0.8 * on;
       this.lanternHalos.material.opacity = on;
       this.spill.material.opacity = 1.0 * on;
       this.beam.material.opacity = Math.min(1, on * 1.5);
