@@ -8286,3 +8286,77 @@ test('roadside events: an optional kerb-side call, one at a time, never during a
   assert.match(main, /clockHeld = sideJobActive\(this\.taiwanSandbox\) \|\| !!this\.roadside\?\.holding/);
   assert.match(main, /targets\.push\(this\.roadsideView\.marker\)/, 'photo mode hides the marker');
 });
+
+test('street favours: eight neighbours, a twist on every run, and the next one waits at another corner', async () => {
+  const S = await import('../src/game/StoryScript.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  assert.equal(S.STREET_FAVORS(storyPlaces('TAIPEI'), 'A', 'B', 45).length, S.STREET_FAVOR_COUNT);
+  const kinds = new Set();
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = storyPlaces(id);
+    for (let n = 0; n < S.STREET_FAVOR_COUNT; n++) {
+      const f = S.streetFavor(p, n, 52);
+      assert.ok(f.npcName && f.cargo && f.win && f.fail && f.chatter.mid && f.chatter.near && f.chatter.hurry, `${id} ${n}`);
+      assert.ok(f.dialogue.includes(f.target) && f.dialogue.includes('52 秒'), 'the ask names the place and the clock');
+      assert.ok(['time', 'rush', 'bonus', 'reroute'].includes(f.twist.kind));
+      if (f.twist.kind === 'reroute') assert.ok(f.twist.text.includes(f.altTarget), 'a new address is named');
+      kinds.add(f.twist.kind);
+      assert.ok(f.from !== f.to && f.to !== f.alt && f.from !== f.alt);
+      if (id !== 'TAIPEI') assert.doesNotMatch(JSON.stringify(f), /西門町|台北|重慶南路|undefined/, id);
+    }
+  }
+  assert.equal(kinds.size, 4);
+  assert.equal(S.favorClock(100), 40);
+  assert.equal(S.favorClock(200), 50);
+  assert.equal(S.favorReaction(1), 'favor_first');
+  assert.equal(S.favorReaction(S.STREET_FAVOR_COUNT), 'favor_all');
+  assert.equal(S.favorReaction(3), null);
+  const ming = S.MING_REACTIONS(storyPlaces('TAINAN'));
+  assert.ok(ming.favor_first && ming.favor_all);
+  // Every corner is on a pavement, clear of the carriageway (avenues are 12 m wide).
+  for (const s of S.STREET_FAVOR_SPOTS) {
+    const centre = { main: 0, finance: 65, oldStreet: -65, market: 125, riverside: -125 }[s.role];
+    const off = Math.abs(s.x - centre);
+    assert.ok(off >= 6.5 && off <= 8, `${s.role} ${s.x}`);
+  }
+});
+
+test('place lights: every classic place has a sane night light spot', async () => {
+  const { classicPlaceLights } = await import('../src/game/PlaceLights.js');
+  const { SHRINES } = await import('../src/game/HiddenShrines.js');
+  const spots = classicPlaceLights();
+  assert.equal(spots.length, 5 + SHRINES.length);
+  for (const s of spots) {
+    assert.ok(Number.isFinite(s.x) && Number.isFinite(s.z), 'has a position');
+    assert.ok(s.radius >= 2 && s.radius <= 15, 'pool stays local');
+    assert.ok(s.level > 0 && s.level <= 1.5 && s.color > 0, 'visible but not blinding');
+  }
+  assert.ok(spots.some(s => s.x === 138.8 && s.z === -160), 'gas station is lit');
+});
+// --- Street album ---
+test('the street album only counts places that are in frame, in front and near, once each', async () => {
+  const { PhotoAlbum, albumSpots, spotFramed, bestFramed, albumCaption, albumToast, ALBUM_RANGE, ALBUM_REWARD, ALBUM_FULL_BONUS } = await import('../src/game/PhotoAlbum.js');
+  const spots = albumSpots([{ id: 'north', name: '北門', x: 0, z: -230 }, { id: 'market', name: '夜市', x: 125, z: 115 }, { name: 'no id', x: 0, z: 0 }], [{ x: 151, z: -85, icon: '🚉', label: '車站' }, { x: 167, z: 382, icon: '🏙️', label: '觀景台' }]);
+  assert.equal(spots.length, 4, 'entries without an id are dropped');
+  assert.ok(spots[3].y > spots[2].y, 'the tower is aimed at higher up than the station');
+  assert.equal(spotFramed({ x: 0.2, y: 0.1, z: 0.9 }, 30), true);
+  assert.equal(spotFramed({ x: 0.2, y: 0.1, z: 1.2 }, 30), false, 'behind the camera');
+  assert.equal(spotFramed({ x: 0.9, y: 0.1, z: 0.9 }, 30), false, 'at the very edge');
+  assert.equal(spotFramed({ x: 0, y: 0, z: 0.9 }, ALBUM_RANGE + 1), false, 'too far away');
+  assert.equal(bestFramed([{ spot: spots[0], ndc: { x: 0.5, y: 0 } }, { spot: spots[1], ndc: { x: 0.1, y: 0.1 } }]).spot.id, 'market');
+  assert.equal(bestFramed([]), null);
+  const store = { data: {}, getItem(k) { return this.data[k] || null; }, setItem(k, v) { this.data[k] = v; } };
+  const album = new PhotoAlbum(store);
+  assert.deepEqual(album.capture([spots[0]]).map(s => s.id), ['north']);
+  assert.deepEqual(album.capture([spots[0]]), [], 'the same place pays once');
+  assert.equal(new PhotoAlbum(store).count(spots), 1, 'progress is saved');
+  assert.match(albumCaption(spots[1], false, 1, 4), /取景中：夜市.*1 \/ 4/);
+  assert.match(albumCaption(spots[0], true, 1, 4), /已收進相簿/);
+  assert.equal(albumCaption(null, false, 1, 4), '');
+  const rest = album.capture(spots);
+  assert.equal(rest.length, 3);
+  assert.equal(album.complete(spots), true);
+  assert.ok(albumToast(rest, 4, 4, true).includes(String(3 * ALBUM_REWARD + ALBUM_FULL_BONUS)));
+  assert.match(albumToast([spots[1]], 2, 4, false), /夜市（2 \/ 4）\+\$150/);
+  assert.equal(new PhotoAlbum({ getItem() { return '{bad'; } }).count(spots), 0, 'a broken save starts empty');
+});

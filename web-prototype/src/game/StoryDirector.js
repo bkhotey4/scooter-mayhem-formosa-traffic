@@ -47,12 +47,14 @@ export class StoryDirector {
   snapshot() {
     const quests = {};
     for (const q of this.sandbox?.quests || []) if (q.completed && q.id !== 'county_special') quests[q.id] = q.rematchRound || 0;
+    const favors = this.sandbox?.quests?.find(q => q.id === 'street_favor')?.favorIdx || 0;
     const local = Object.keys(this.sandbox?.quests?.find(q => q.id === 'county_special')?.doneIn || {});
     const since = this.context().ordersSinceFinale;
     const arc = this.sandbox?.quests?.find(q => q.id === 'xiaomei_betelnut')?.arcStep || 0;
     const rivals = this.gameMode?.rivalTally;
     return {
       ...(arc ? { arc } : {}),
+      ...(favors ? { favors } : {}),
       ...(local.length ? { local } : {}),
       ...(rivals && Object.keys(rivals).length ? { rivals } : {}),
       chapter: this.chapterIdx,
@@ -80,6 +82,11 @@ export class StoryDirector {
     // Quests in order, so Xiaomei's offer is worked out after the race's result is known.
     const order = [...(this.sandbox?.quests || [])].sort((a, b) => (a.id === 'xiaomei_betelnut') - (b.id === 'xiaomei_betelnut'));
     for (const q of order) {
+      if (q.id === 'street_favor') {
+        q.favorIdx = Math.max(0, Math.floor(Number(data.favors) || 0));
+        this.sandbox.applyFavor?.(q);
+        continue;
+      }
       if (q.id === 'county_special') {
         // The counties whose own quest is done; `completed` is for the county being ridden.
         q.doneIn = Object.fromEntries((Array.isArray(data.local) ? data.local : []).map(id => [id, true]));
