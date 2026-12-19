@@ -47,6 +47,7 @@ import { ShopVisit, counterMenu, clerkPose, shopHint, CLERK_BOW_SECONDS } from '
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
 import { footInput } from './game/TaiwanSandboxSystem.js';
 import { ObservationDeck, DECK_FOG_DENSITY, DECK_RISE_SECONDS, deckCaption } from './game/ObservationDeck.js';
+import { RoadsideEvents, RoadsideView, roadsideToast } from './game/RoadsideEvents.js';
 import { SHRINES, SHRINE_TIP, SHRINE_FULL_BONUS, ShrineHunt, buildShrines, shrineToast } from './game/HiddenShrines.js';
 import { AdaptiveResolution } from './game/AdaptiveResolution.js';
 import { flattenRigid } from './models/Flatten.js';
@@ -780,6 +781,37 @@ class GameApp {
     }
   }
 
+  // Someone waving from the kerb: optional, and never while another job has the rider's attention.
+  updateRoadside(dt) {
+    if (!this.roadside) return;
+    const sb = this.taiwanSandbox, onFoot = sb?.playerMode === 'on_foot';
+    const pos = onFoot ? sb.footPos : this.controller.position;
+    const type = this.gameMode.orderType?.id;
+    const busy = !!sb?.prologueActive || sideJobActive(sb) || !!this.traffic?.pursuitActive || !!this.ringRace?.active
+      || !!this.story?.calling || !!this.gameMode.rival || type === 'rush' || !this.tutorial?.completed.has('deliver');
+    this.roadside.update(dt, {
+      pos, heading: onFoot ? sb.footHeading : this.controller.heading,
+      speedKmh: onFoot ? 0 : Math.abs(this.controller.getSpeedKmH()), busy
+    });
+    this.roadsideView.update(dt, this.roadside.event);
+  }
+
+  onRoadsideEvent(type, e) {
+    const k = e.kind, v = this.roadsideView;
+    if (type === 'spawn') v.show(e);
+    else if (type === 'hail') this.tutorial?.say(k.who, k.hail, 4);
+    else if (type === 'bolt') this.showOuterToast('🐔 追上那隻雞！騎到牠旁邊就抓到了');
+    else {
+      v.hide();
+      if (type === 'done') {
+        this.gameMode.totalEarnings += k.reward;
+        this.sound?.playAppNotification?.();
+        this.tutorial?.say(k.who, k.thanks, 3.5);
+        this.showFineToast(roadsideToast(k, this.roadside.helped), 'reward');
+      } else if (type === 'lost') this.tutorial?.say(k.who, k.lost, 3.5);
+    }
+  }
+
   // Places worth finding, for the world map (not the riding HUD).
   mapPois() {
     if (this.cityData?.real) return [
@@ -1131,6 +1163,7 @@ class GameApp {
     if (this.routeChevronsGroup) targets.push(this.routeChevronsGroup);
     if (this.gameMode?.navArrow) targets.push(this.gameMode.navArrow);
     if (this.taiwanSandbox?.navArrow) targets.push(this.taiwanSandbox.navArrow);
+    if (this.roadsideView) targets.push(this.roadsideView.marker);
     this.photoHidden = targets.map(obj => [obj, obj.visible]);
     for (const obj of targets) obj.visible = false;
   }
@@ -1832,6 +1865,13 @@ class GameApp {
     this.hudFocus = new HudFocus();
     this.policeRadio = new PoliceRadio({ say: (who, text, sec) => { this.sound?.playRadioSquelch?.(); return this.tutorial?.say(who, text, sec); } });
     this.streetChatter = new StreetChatter({ say: (who, text, sec) => this.tutorial?.say(who, text, sec) });
+    this.roadsideView = new RoadsideView(this.scene);
+    this.roadside = new RoadsideEvents({
+      roads: this.cityData.roads,
+      isBlocked: (x, z) => !!this.cityData.isBuilding?.(x, z)
+        || (this.cityData.colliders || []).some(c => x > c.minX - 0.6 && x < c.maxX + 0.6 && z > c.minZ - 0.6 && z < c.maxZ + 0.6),
+      on: (type, e) => this.onRoadsideEvent(type, e)
+    });
     this.buildStationDialog();
     if (this.cityData?.real && this.cityData.station) this.buildRealStation(this.cityData.station);
     this.welcomeArrival();
@@ -3518,6 +3558,19 @@ class GameApp {
       });
     }
 
+    // 4.55 Someone at the kerb needs a hand (amber dot; follows the hen once it runs)
+    const rs = this.roadside?.event;
+    if (rs) {
+      const at = rs.state === 'chase' ? rs.hen : rs;
+      const r = worldToRadar(at.x, at.z);
+      if (Math.hypot(r.x - cx, r.y - cy) < 55) {
+        ctx.fillStyle = '#ffd54f';
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     // 4.6 Draw Uncle Ming's Tire Pressure Pitstop (Green pump marker)
     if (this.cityData?.airCompressor) {
       const airR = worldToRadar(this.cityData.airCompressor.x, this.cityData.airCompressor.z);
@@ -3853,6 +3906,7 @@ class GameApp {
     if (!this.paused) this.city?.dressing?.update(dt);
     this.streetLife.update(dt, this.controller, active);
     if (active) this.updateShrinesAndRadio(dt);
+    if (active) this.updateRoadside(dt);
     if (active && this.cityData.real) { this.updateRealSignals(dt); this.updateRealPolice(dt); }
     this.worldMap.update(active);
     // Keep the high-resolution shadow area around the player, not the whole map.
@@ -3961,7 +4015,7 @@ class GameApp {
         const missionPos = isOnFoot ? this.taiwanSandbox.footPos : this.controller.position;
         // A taxi fare or an NPC errand has its own clock; the delivery order (and its rival) waits meanwhile,
         // so taking a side job never times an order out.
-        this.gameMode.clockHeld = sideJobActive(this.taiwanSandbox);
+        this.gameMode.clockHeld = sideJobActive(this.taiwanSandbox) || !!this.roadside?.holding;
         this.ui.timerDisplay?.parentElement?.classList.toggle('timer-held', this.gameMode.clockHeld && this.gameMode.state === 'DELIVERING');
         this.gameMode.update(dt, missionPos, isOnFoot ? 0 : this.controller.speed);
         // Waiting at a red light does not eat the delivery clock, so obeying it is never the losing move.

@@ -7655,7 +7655,7 @@ test('a taxi fare or an NPC errand holds the delivery clock, the rival and timed
 
   const fs = await import('node:fs/promises');
   const main = await fs.readFile(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(main, /this\.gameMode\.clockHeld = sideJobActive\(this\.taiwanSandbox\);\s*\n[^\n]*timer-held[^\n]*\n\s*this\.gameMode\.update\(/, 'the hold is set before the clock ticks');
+  assert.match(main, /this\.gameMode\.clockHeld = sideJobActive\(this\.taiwanSandbox\)[^;\n]*;\s*\n[^\n]*timer-held[^\n]*\n\s*this\.gameMode\.update\(/, 'the hold is set before the clock ticks');
   assert.match(main, /if \(this\.gameMode\.clockHeld\) this\.boba\.decayScale = 0;[\s\S]{0,400}this\.boba\.decayScale = decayScale;/, 'timed decay pauses and is restored');
   const css = await fs.readFile(new URL('../src/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.timer-card\.timer-held \.timer-display::before \{ content: '⏸'/, 'the existing timer shows the hold; no new HUD element');
@@ -8201,4 +8201,88 @@ test('the sound truck carries kilns under a tarp and keeps its sound-wave ring',
   // Only the ring is named: everything else can be merged when the game flattens traffic props.
   assert.equal(named, 0);
   assert.equal(factory.createSoundTruck().getObjectByName('soundWaveRing').material === ring.material, false, 'each truck fades its own ring');
+});
+
+test('roadside events: an optional kerb-side call, one at a time, never during another job', async () => {
+  const R = await import('../src/game/RoadsideEvents.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  let seed = 7;
+  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pos = { x: 0, z: -138 };
+
+  // Spots sit at the kerb, off every carriageway, 60-130 m away.
+  for (let i = 0; i < 60; i++) {
+    const s = R.pickSpot(ROADS, pos, 0, rng);
+    assert.ok(s, 'a spot near the spawn');
+    const d = Math.hypot(s.x - pos.x, s.z - pos.z);
+    assert.ok(d >= R.SPOT_MIN && d <= R.SPOT_MAX, `distance ${d.toFixed(0)}`);
+    assert.equal(R.onCarriageway(ROADS, s.x, s.z), false, 'not on a road or in a junction');
+    assert.equal(R.onCarriageway(ROADS, s.x + s.nx * 1.5, s.z + s.nz * 1.5), true, 'nx/nz point at the road');
+  }
+  assert.equal(R.pickSpot(ROADS, pos, 0, rng, { isBlocked: () => true }), null);
+
+  const log = [];
+  const ev = new R.RoadsideEvents({ roads: ROADS, rng, on: (type, e) => log.push([type, e.kind.id]) });
+  // Busy (side job, chase, rush order...): the wait does not even count down.
+  for (let t = 0; t < 300; t += 0.5) ev.update(0.5, { pos, busy: true });
+  assert.equal(ev.event, null);
+  for (let t = 0; t < R.FIRST_DELAY + 1; t += 0.5) ev.update(0.5, { pos });
+  assert.ok(ev.event && ev.event.state === 'waiting');
+  assert.equal(log.length, 1);
+
+  // Riding past costs nothing: it just leaves after a while, and the next one takes its time.
+  for (let t = 0; t < R.WAIT_SECONDS + 1; t += 0.5) ev.update(0.5, { pos });
+  assert.deepEqual(log.at(-1)[0], 'gone');
+  assert.ok(ev.cooldown >= R.GAP_MIN && ev.cooldown <= R.GAP_MAX);
+  assert.equal(ev.helped, 0);
+
+  // Stop kind: hailed once when close, done after standing still beside them. Riding by at speed does nothing.
+  let e = ev.spawn(pos, 0, 'breakdown');
+  const beside = { x: e.x + e.nx * 2, z: e.z + e.nz * 2 };
+  ev.update(0.5, { pos: beside, speedKmh: 40 });
+  ev.update(0.5, { pos: beside, speedKmh: 40 });
+  assert.equal(log.filter(l => l[0] === 'hail').length, 1);
+  assert.ok(ev.event, 'still waiting');
+  assert.equal(ev.holding, false);
+  for (let t = 0; t < R.STOP_SECONDS + 0.2; t += 0.1) ev.update(0.1, { pos: beside, speedKmh: 0 });
+  assert.equal(ev.event, null);
+  assert.deepEqual(log.at(-1), ['done', 'breakdown']);
+  assert.equal(ev.helped, 1);
+
+  // Chase kind: the hen bolts away from the rider, stays on the carriageway, and the order clock is held.
+  e = ev.spawn(pos, 0, 'chicken');
+  const from = { x: e.x - e.ax * 15 + e.nx * 2, z: e.z - e.az * 15 + e.nz * 2 };
+  ev.update(0.1, { pos: from, speedKmh: 30 });
+  assert.equal(ev.event.state, 'chase');
+  assert.equal(ev.holding, true);
+  const startGap = Math.hypot(e.hen.x - from.x, e.hen.z - from.z);
+  for (let t = 0; t < 3; t += 0.1) {
+    ev.update(0.1, { pos: from, speedKmh: 0 });
+    assert.ok(Math.abs((e.hen.x - e.road.x1) * -e.az + (e.hen.z - e.road.z1) * e.ax) <= e.off + 1e-6, 'never beyond the kerb it started from');
+  }
+  assert.ok(Math.hypot(e.hen.x - from.x, e.hen.z - from.z) > startGap + 10, 'runs away');
+  // Standing still loses it, with no penalty beyond the line.
+  for (let t = 0; t < R.CHASE_SECONDS; t += 0.1) ev.update(0.1, { pos: from, speedKmh: 0 });
+  assert.deepEqual(log.at(-1), ['lost', 'chicken']);
+  assert.equal(ev.helped, 1);
+  // A rider at 40 km/h along the road catches it well inside the limit.
+  e = ev.spawn(pos, 0, 'chicken');
+  const rider = { x: e.x - e.ax * 15 + e.nx * 2, z: e.z - e.az * 15 + e.nz * 2 };
+  let took = 0;
+  while (ev.event && took < R.CHASE_SECONDS + 1) {
+    const h = ev.event.hen, dx = h.x - rider.x, dz = h.z - rider.z, d = Math.hypot(dx, dz) || 1;
+    rider.x += dx / d * 11.1 * 0.1; rider.z += dz / d * 11.1 * 0.1;
+    ev.update(0.1, { pos: rider, speedKmh: 40 });
+    took += 0.1;
+  }
+  assert.deepEqual(log.at(-1), ['done', 'chicken']);
+  assert.ok(took < 20, `caught in ${took.toFixed(1)} s`);
+
+  // The same kind never comes twice in a row by chance, and every kind has its lines and a reward.
+  for (const k of R.ROADSIDE_KINDS) assert.ok(k.who && k.hail && k.thanks && k.reward > 0 && (!k.chase || k.lost));
+  assert.match(R.roadsideToast(R.ROADSIDE_KINDS[0], 2), /\+\$180.*第 2 件/);
+
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /clockHeld = sideJobActive\(this\.taiwanSandbox\) \|\| !!this\.roadside\?\.holding/);
+  assert.match(main, /targets\.push\(this\.roadsideView\.marker\)/, 'photo mode hides the marker');
 });
