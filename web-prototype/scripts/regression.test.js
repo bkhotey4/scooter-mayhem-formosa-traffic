@@ -8202,3 +8202,37 @@ test('the sound truck carries kilns under a tarp and keeps its sound-wave ring',
   assert.equal(named, 0);
   assert.equal(factory.createSoundTruck().getObjectByName('soundWaveRing').material === ring.material, false, 'each truck fades its own ring');
 });
+
+test('street favours: eight neighbours, a twist on every run, and the next one waits at another corner', async () => {
+  const S = await import('../src/game/StoryScript.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  assert.equal(S.STREET_FAVORS(storyPlaces('TAIPEI'), 'A', 'B', 45).length, S.STREET_FAVOR_COUNT);
+  const kinds = new Set();
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = storyPlaces(id);
+    for (let n = 0; n < S.STREET_FAVOR_COUNT; n++) {
+      const f = S.streetFavor(p, n, 52);
+      assert.ok(f.npcName && f.cargo && f.win && f.fail && f.chatter.mid && f.chatter.near && f.chatter.hurry, `${id} ${n}`);
+      assert.ok(f.dialogue.includes(f.target) && f.dialogue.includes('52 秒'), 'the ask names the place and the clock');
+      assert.ok(['time', 'rush', 'bonus', 'reroute'].includes(f.twist.kind));
+      if (f.twist.kind === 'reroute') assert.ok(f.twist.text.includes(f.altTarget), 'a new address is named');
+      kinds.add(f.twist.kind);
+      assert.ok(f.from !== f.to && f.to !== f.alt && f.from !== f.alt);
+      if (id !== 'TAIPEI') assert.doesNotMatch(JSON.stringify(f), /西門町|台北|重慶南路|undefined/, id);
+    }
+  }
+  assert.equal(kinds.size, 4);
+  assert.equal(S.favorClock(100), 40);
+  assert.equal(S.favorClock(200), 50);
+  assert.equal(S.favorReaction(1), 'favor_first');
+  assert.equal(S.favorReaction(S.STREET_FAVOR_COUNT), 'favor_all');
+  assert.equal(S.favorReaction(3), null);
+  const ming = S.MING_REACTIONS(storyPlaces('TAINAN'));
+  assert.ok(ming.favor_first && ming.favor_all);
+  // Every corner is on a pavement, clear of the carriageway (avenues are 12 m wide).
+  for (const s of S.STREET_FAVOR_SPOTS) {
+    const centre = { main: 0, finance: 65, oldStreet: -65, market: 125, riverside: -125 }[s.role];
+    const off = Math.abs(s.x - centre);
+    assert.ok(off >= 6.5 && off <= 8, `${s.role} ${s.x}`);
+  }
+});
