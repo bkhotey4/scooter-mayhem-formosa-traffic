@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">違停大作戰</string>
+    <string name="press_back_again">再按一次返回鍵離開遊戲</string>
+    <string name="renderer_restarted">遊戲畫面重新啟動了（手機記憶體不足時會這樣）</string>
+</resources>

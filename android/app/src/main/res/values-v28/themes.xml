@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/game_dark</item>
+        <item name="android:statusBarColor">@color/game_dark</item>
+        <item name="android:navigationBarColor">@color/game_dark</item>
+        <!-- Draw into the notch area so the game fills the whole screen in landscape. -->
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

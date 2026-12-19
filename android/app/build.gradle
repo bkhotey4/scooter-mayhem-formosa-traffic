@@ -1,0 +1,79 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The game itself is the web build (web-prototype/dist). It is copied into the APK's assets,
+// so the app runs fully offline and never depends on a GitHub Pages deploy finishing.
+def webDist = rootProject.file('../web-prototype/dist')
+def webAssets = layout.buildDirectory.dir('webassets')
+
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+def keystorePath = System.getenv('SMF_KEYSTORE_FILE')
+
+android {
+    namespace 'io.github.bkhotey4.scootermayhem'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.bkhotey4.scootermayhem'
+        minSdk 24
+        targetSdk 35
+        versionCode runNumber
+        versionName "1.0.${runNumber}"
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePath && file(keystorePath).exists()) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('SMF_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('SMF_KEY_ALIAS') ?: 'scootermayhem'
+                keyPassword System.getenv('SMF_KEY_PASSWORD') ?: System.getenv('SMF_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Without the signing secrets (a local build, a fork PR) fall back to the debug key,
+            // so the APK still installs for testing.
+            signingConfig (keystorePath && file(keystorePath).exists()) ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    androidResources {
+        // Keep the default ignore list but do NOT drop files/folders starting with "_" (Vite may emit them).
+        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs += webAssets
+        }
+    }
+}
+
+def copyWebGame = tasks.register('copyWebGame', Sync) {
+    doFirst {
+        if (!new File(webDist, 'index.html').exists()) {
+            throw new GradleException("Web build missing: run `npm ci && npm run build` in web-prototype first (looked in ${webDist})")
+        }
+    }
+    from webDist
+    into webAssets.map { it.dir('www') }
+}
+tasks.named('preBuild') { dependsOn copyWebGame }
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}

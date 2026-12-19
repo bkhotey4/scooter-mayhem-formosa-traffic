@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="game_dark">#141414</color>
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/game_dark</item>
+        <item name="android:statusBarColor">@color/game_dark</item>
+        <item name="android:navigationBarColor">@color/game_dark</item>
+    </style>
+</resources>

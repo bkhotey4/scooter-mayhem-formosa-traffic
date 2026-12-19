@@ -1,8 +1,14 @@
 // Add-to-home-screen support: registers the offline service worker and
 // offers a small "加到主畫面" button on phones that aren't running the installed copy yet.
 
+// The Android app (android/ folder) wraps this same build in a WebView and marks its user agent.
+export function isAndroidApp(ua = window.navigator.userAgent) {
+  return /\bSMFAndroidApp\//.test(ua || '');
+}
+
 export function isStandalone() {
-  return window.matchMedia?.('(display-mode: fullscreen)').matches
+  return isAndroidApp()
+    || window.matchMedia?.('(display-mode: fullscreen)').matches
     || window.matchMedia?.('(display-mode: standalone)').matches
     || window.navigator.standalone === true;
 }
@@ -14,6 +20,11 @@ export function installHintFor(ua) {
 }
 
 export function initPwa() {
+  if (isAndroidApp()) {
+    // Files are already inside the app: no service worker, no "add to home screen" button.
+    document.body.classList.add('pwa-standalone', 'android-app');
+    return;
+  }
   if (import.meta.env?.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('[pwa] service worker failed', err));
