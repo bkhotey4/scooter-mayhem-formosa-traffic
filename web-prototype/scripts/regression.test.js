@@ -8241,7 +8241,7 @@ test('place lights: every classic place has a sane night light spot', async () =
   const { classicPlaceLights } = await import('../src/game/PlaceLights.js');
   const { SHRINES } = await import('../src/game/HiddenShrines.js');
   const spots = classicPlaceLights();
-  assert.equal(spots.length, 5 + SHRINES.length);
+  assert.equal(spots.length, 6 + SHRINES.length);
   for (const s of spots) {
     assert.ok(Number.isFinite(s.x) && Number.isFinite(s.z), 'has a position');
     assert.ok(s.radius >= 2 && s.radius <= 15, 'pool stays local');
@@ -8249,6 +8249,58 @@ test('place lights: every classic place has a sane night light spot', async () =
   }
   assert.ok(spots.some(s => s.x === 138.8 && s.z === -160), 'gas station is lit');
 });
+
+// --- Walk-in temple hall ---
+test('the temple hall is a room you can walk, pray and draw a fortune in', async () => {
+  const { ShopVisit, SHOP_LAYOUT } = await import('../src/game/ShopVisit.js');
+  const T = await import('../src/game/TempleVisit.js');
+  const { CIYOU_TEMPLE } = await import('../src/city/ExplorationWorld.js');
+  const { templeInteriorGeometries, TEMPLE_ORIGIN } = await import('../src/models/TempleInteriorModel.js');
+  const { SHOP_ORIGIN } = await import('../src/models/ShopInteriorModel.js');
+
+  // The shop keeps its own layout by default.
+  const shop = new ShopVisit();
+  shop.start({ id: 'seven_eleven' });
+  assert.equal(shop.room, SHOP_LAYOUT);
+
+  const visit = new ShopVisit();
+  assert.ok(visit.start({ id: 'ciyou_temple' }, T.TEMPLE_LAYOUT));
+  assert.equal(visit.zone, null, 'not asked to leave the moment you come in');
+  // Straight ahead from the door the great burner is in the way; walking round it reaches the cushions.
+  for (let i = 0; i < 200; i++) visit.update(0.05, { move: 1 });
+  assert.ok(visit.z < 0, 'the burner blocks the straight line');
+  visit.x = -1.6; visit.z = 0; visit.heading = 0;
+  for (let i = 0; i < 30; i++) visit.update(0.05, { move: 1 });
+  visit.heading = Math.PI / 2;
+  for (let i = 0; i < 12; i++) visit.update(0.05, { move: 1 });
+  assert.equal(visit.zone, 'pray');
+  // Every spot and the door can be stood on: none is buried in furniture or outside the walls.
+  for (const spot of [T.TEMPLE_PRAY, T.TEMPLE_FORTUNE, T.TEMPLE_DOOR, T.TEMPLE_START]) {
+    assert.ok(Math.abs(spot.x) < T.TEMPLE_ROOM.halfX && Math.abs(spot.z) < T.TEMPLE_ROOM.halfZ);
+    for (const b of T.TEMPLE_SOLIDS) assert.ok(Math.abs(spot.x - b.x) > b.halfX || Math.abs(spot.z - b.z) > b.halfZ, `${b.id} does not cover a spot`);
+  }
+  // Fortunes: weighted, the best is rare, a bad one costs nothing, and there is a wait between draws.
+  assert.equal(T.drawFortune(0).grade, '上上籤');
+  assert.equal(T.drawFortune(0.999).grade, '下下籤');
+  assert.equal(T.drawFortune(0.999).cash, 0);
+  let sum = 0;
+  for (let i = 0; i < 1000; i++) sum += T.drawFortune((i + 0.5) / 1000).cash;
+  assert.ok(sum / 1000 > 80 && sum / 1000 < 160, `average envelope is pocket money (${sum / 1000})`);
+  assert.equal(T.fortuneWait(null, 50), 0);
+  assert.equal(T.fortuneWait(100, 130), T.FORTUNE_COOLDOWN - 30);
+  assert.equal(T.fortuneWait(100, 100 + T.FORTUNE_COOLDOWN + 1), 0);
+
+  // The way in is on the forecourt in front of the hall, off the road.
+  const [x0, x1, z0, z1] = CIYOU_TEMPLE.forecourt;
+  assert.ok(T.TEMPLE_GATE.x - T.TEMPLE_GATE.r > x0 && T.TEMPLE_GATE.x + T.TEMPLE_GATE.r <= x1 + 0.01 && T.TEMPLE_GATE.z > z0 && T.TEMPLE_GATE.z < z1);
+  // The hall model: two meshes' worth of geometry, parked clear of the shop room.
+  const { body, glow } = templeInteriorGeometries();
+  assert.ok(body.attributes.position.count / 3 < 16000 && glow.attributes.position.count / 3 < 9000);
+  assert.ok(Math.abs(TEMPLE_ORIGIN.x - SHOP_ORIGIN.x) > 30 && TEMPLE_ORIGIN.y < -100);
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('this.templeGate?.update(dt, pos, speedKmh)') && main.includes("room?.kind === 'temple'"));
+});
+
 // --- Street album ---
 test('the street album only counts places that are in frame, in front and near, once each', async () => {
   const { PhotoAlbum, albumSpots, spotFramed, bestFramed, albumCaption, albumToast, ALBUM_RANGE, ALBUM_REWARD, ALBUM_FULL_BONUS } = await import('../src/game/PhotoAlbum.js');
