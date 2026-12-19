@@ -64,6 +64,9 @@ export const ROADS = [
 // Where the Ciyou temple hall stands, and the spot on x=210 where riders pass its incense cauldron.
 export const CIYOU_TEMPLE = { x: 229.5, z: 96.5, blessX: 213, blessZ: 96.5, forecourt: [217, 223.5, 87.5, 105.5] };
 
+// Night market gateway: spans the z=-480 street just east of the x=65 junction.
+export const SHILIN_ARCH = { x: 80, z: -480, rotY: Math.PI / 2, halfSpan: 7.1 };
+
 export const LANDMARKS = [
   // 1. Core Historic & Cultural Landmarks
   { id: 'river', name: '榕樹河堤水岸', x: -125, z: -115 },
@@ -246,12 +249,18 @@ export function expandWorld(scene, factory, colliders) {
   }
 
   if (factory.createShilinNightMarketArchway) {
+    // The gateway spans the z=-480 street: a column on each pavement, traffic passes underneath.
+    // (It used to stand lengthwise on the centre line.)
     const shilinModel = factory.createShilinNightMarketArchway();
-    shilinModel.position.set(80, 0, -480);
+    shilinModel.position.set(SHILIN_ARCH.x, 0, SHILIN_ARCH.z);
+    shilinModel.rotation.y = SHILIN_ARCH.rotY;
     scene.add(shilinModel);
-    // Archway twin red columns
-    colliders.push({ minX: 74.3, maxX: 75.3, minZ: -480.5, maxZ: -479.5, type: 'box' });
-    colliders.push({ minX: 84.7, maxX: 85.7, minZ: -480.5, maxZ: -479.5, type: 'box' });
+    for (const s of [-1, 1]) {
+      const z = SHILIN_ARCH.z + s * SHILIN_ARCH.halfSpan;
+      colliders.push({ minX: SHILIN_ARCH.x - 0.6, maxX: SHILIN_ARCH.x + 0.6, minZ: z - 0.6, maxZ: z + 0.6, type: 'box' });
+    }
+    // The fried-chicken cart on the north pavement.
+    colliders.push({ minX: SHILIN_ARCH.x + 1.8, maxX: SHILIN_ARCH.x + 4.0, minZ: SHILIN_ARCH.z - 8.6, maxZ: SHILIN_ARCH.z - 7.3, type: 'box' });
   }
 
   if (factory.createMaokongGondolaTeaHouse) {

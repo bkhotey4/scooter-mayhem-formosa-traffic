@@ -1447,6 +1447,7 @@ export class TrafficSystem {
     if (!shilinMesh && this.factory.createShilinNightMarketArchway) {
       shilinMesh = this.factory.createShilinNightMarketArchway();
       shilinMesh.position.set(80, 0, -480);
+      shilinMesh.rotation.y = Math.PI / 2;   // spans the street, as ExplorationWorld places it
       this.scene.add(shilinMesh);
     }
     if (shilinMesh) {
@@ -1456,6 +1457,7 @@ export class TrafficSystem {
         pos: shilinMesh.position,
         chickenStall: shilinMesh.userData?.chickenStall,
         cutletRack: shilinMesh.userData?.chickenStall?.userData?.cutletRack,
+        clearHalf: [4.5, 9.6],   // both columns and the cart: nothing is planted round them
         cooldown: 0
       });
     }
@@ -4378,9 +4380,9 @@ export class TrafficSystem {
     this.shilinArchways.forEach(arch => {
       if (arch.cutletRack) arch.cutletRack.rotation.z = Math.sin(Date.now() * 0.005) * 0.08;
       if (arch.cooldown > 0) arch.cooldown -= dt;
-      const stallPos = arch.pos.clone().add(new THREE.Vector3(5.8, 0, 1.2));
-      const dist = playerPos.distanceTo(stallPos);
-      if (dist < 4.8 && arch.cooldown <= 0 && !playerController.isCrashed) {
+      // Riding through the gateway, in either lane, passes the cart's fryer smoke.
+      const dist = Math.hypot(playerPos.x - arch.pos.x, playerPos.z - arch.pos.z);
+      if (dist < 6.5 && arch.cooldown <= 0 && !playerController.isCrashed) {
         arch.cooldown = 16.0;
         playerController.speed = Math.min(38.0, playerController.speed + 8.5);
         this.sound?.playCrispyChickenSizzle?.();
