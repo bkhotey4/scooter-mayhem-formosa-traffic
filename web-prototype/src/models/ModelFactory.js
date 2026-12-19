@@ -17,6 +17,7 @@ import { createWheelCakeCartModel } from './ShopModels.js';
 import { createEarthGodShrineModel } from './ShrineModels.js';
 import { createGasStationModel } from './GasStationModel.js';
 import { createMrtViaductModel } from './MrtViaduct.js';
+import { createSoundTruckModel } from './HawkerTruck.js';
 import { createThsrViaductModel } from './ThsrViaduct.js';
 import { createNightMarketArchwayModel } from './NightMarketArch.js';
 import { createSignalJunction } from './StreetsceneModels.js';
@@ -1154,74 +1155,7 @@ export class ModelFactory {
   }
 
   // 17. Broadcast Sound Truck (土窯雞/炭烤地瓜廣播發財車)
-  createSoundTruck() {
-    const truck = new THREE.Group();
-    truck.userData = { type: 'soundTruck' };
-
-    // Standard blue truck body
-    const baseTruck = this.createBlueTruck({ cargo: false });
-    truck.add(baseTruck);
-
-    // Megaphone Speaker on Cab Roof (大聲公高音喇叭)
-    const speakerGroup = new THREE.Group();
-    speakerGroup.name = 'megaphoneSpeaker';
-    speakerGroup.position.set(0, 2.2, 0.9);
-
-    const hornConeGeo = new THREE.ConeGeometry(0.24, 0.45, 12, 1, true);
-    hornConeGeo.rotateX(-Math.PI / 2);
-    const hornMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.4, roughness: 0.3 });
-    const hornCone = new THREE.Mesh(hornConeGeo, hornMat);
-    speakerGroup.add(hornCone);
-
-    const hornBaseGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.2, 10);
-    hornBaseGeo.rotateX(-Math.PI / 2);
-    const hornBase = new THREE.Mesh(hornBaseGeo, hornMat);
-    hornBase.position.set(0, 0, 0.28);
-    speakerGroup.add(hornBase);
-
-    truck.add(speakerGroup);
-
-    // Roasting Barrels in Truck Bed (炭烤土窯桶)
-    [-0.45, 0.45].forEach((x, idx) => {
-      const barrelGeo = new THREE.CylinderGeometry(0.42, 0.45, 0.9, 14);
-      const barrelMat = new THREE.MeshStandardMaterial({ color: 0x37474f, metalness: 0.6, roughness: 0.4 });
-      const barrel = new THREE.Mesh(barrelGeo, barrelMat);
-      barrel.position.set(x, 1.3, -1.0 + (idx * 0.4));
-      truck.add(barrel);
-
-      // Chimney Pipe with Smoke (排煙煙囪)
-      const chimney = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.06, 0.8, 8),
-        new THREE.MeshStandardMaterial({ color: 0x212121, metalness: 0.8 })
-      );
-      chimney.position.set(x, 1.9, -1.0 + (idx * 0.4));
-      truck.add(chimney);
-    });
-
-    // Sound Truck Banners on Sides (紅色經典布條: 土窯雞 烤地瓜)
-    const bannerTex = this.createTextTexture('傳統炭烤土窯雞', '#d50000', '#ffeb3b', 30, '香熱燒地瓜');
-    const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, side: THREE.DoubleSide });
-
-    const bannerL = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.5), bannerMat);
-    bannerL.position.set(-1.05, 1.25, -0.9);
-    bannerL.rotation.y = -Math.PI / 2;
-    truck.add(bannerL);
-
-    const bannerR = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.5), bannerMat);
-    bannerR.position.set(1.05, 1.25, -0.9);
-    bannerR.rotation.y = Math.PI / 2;
-    truck.add(bannerR);
-
-    // Pulsing Sound Wave indicator ring
-    const ringGeo = new THREE.RingGeometry(0.3, 0.45, 16);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0, side: THREE.DoubleSide });
-    const waveRing = new THREE.Mesh(ringGeo, ringMat);
-    waveRing.name = 'soundWaveRing';
-    waveRing.position.set(0, 2.2, 0.6);
-    truck.add(waveRing);
-
-    return truck;
-  }
+  createSoundTruck() { return createSoundTruckModel(this); }
 
   // 18. Roadwork Steel Jump Plate (道路施工鋼板跳台與閃爍三角錐)
   createRoadworkSteelPlate(width = 3.6, length = 4.2) {
