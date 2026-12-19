@@ -1122,6 +1122,7 @@ class GameApp {
   // Called straight after the frame is drawn, while the canvas still holds it.
   savePhoto() {
     this.photoWanted = false;
+    this.sound?.playCameraShutter?.();
     const canvas = this.renderer.domElement;
     const name = photoFileName();
     this.sound?.playCameraShutter?.();
@@ -1431,7 +1432,7 @@ class GameApp {
         : new DistrictDiscovery();
       if (zones) this.districtDiscovery.region = this.cityData.name;
       this.districtDiscovery.onCombo = outerCombo;
-      this.districtDiscovery.onMessage = (text) => this.showOuterToast(text);
+      this.districtDiscovery.onMessage = (text) => { this.sound?.playDistrictFound?.(text.startsWith('🎉')); this.showOuterToast(text); };
     }
     if (real && this.cityData.deckSite) this.buildRealDeck(this.cityData.deckSite);
 
