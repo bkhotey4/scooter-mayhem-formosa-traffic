@@ -111,7 +111,9 @@ export function glowMaterial(map, { billboard = false, color = LAMP_COLOUR } = {
 
 export class NightLights {
   // lampHeads: world positions of the street-lamp lenses (factory.lampHeads).
-  constructor(scene, factory, lampHeads = [], { shopSpill = true } = {}) {
+  // spillStrips: shop-front walls as [{ x, z, nx, nz, len }] (midpoint, outward normal) for a
+  // district without the original avenue; shopSpill false leaves the avenue's own strips out.
+  constructor(scene, factory, lampHeads = [], { shopSpill = true, spillStrips = [] } = {}) {
     this.factory = factory;
     this.level = -1;
     this.group = new THREE.Group();
@@ -120,7 +122,7 @@ export class NightLights {
     const count = Math.max(1, lampHeads.length);
     const m = new THREE.Matrix4();
     const quad = new THREE.PlaneGeometry(POOL_RADIUS * 2, POOL_RADIUS * 2).rotateX(-Math.PI / 2);
-    this.pools = new THREE.InstancedMesh(quad, glowMaterial(radialTexture([[0, 255], [0.3, 170], [0.65, 50], [1, 0]])), count);
+    this.pools = new THREE.InstancedMesh(quad, glowMaterial(radialTexture([[0, 255], [0.22, 120], [0.5, 30], [1, 0]])), count);
     this.halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 3.4), glowMaterial(radialTexture([[0, 255], [0.12, 150], [0.45, 26], [1, 0]]), { billboard: true }), count);
     lampHeads.forEach((p, i) => {
       this.pools.setMatrixAt(i, m.makeTranslation(p.x, POOL_HEIGHT, p.z));
@@ -157,8 +159,8 @@ export class NightLights {
     const strip = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
     const blocks = [];
     if (shopSpill) for (let i = 0; i < SPILL_CROSS.length - 1; i++) blocks.push([SPILL_CROSS[i] + 9, SPILL_CROSS[i + 1] - 9]);
-    this.spill = new THREE.InstancedMesh(strip, glowMaterial(spillTexture(), { color: new THREE.Color(0xffc27a).multiplyScalar(1.6) }), Math.max(1, blocks.length * 2));
-    this.spill.count = blocks.length * 2;
+    this.spill = new THREE.InstancedMesh(strip, glowMaterial(spillTexture(), { color: new THREE.Color(0xffc27a).multiplyScalar(1.6) }), Math.max(1, blocks.length * 2 + spillStrips.length));
+    this.spill.count = blocks.length * 2 + spillStrips.length;
     const q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     blocks.forEach(([z0, z1], i) => {
       for (const side of [-1, 1]) {
@@ -168,6 +170,13 @@ export class NightLights {
         sc.set(SPILL_REACH, 1, z1 - z0);
         this.spill.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), m.compose(p, q, sc));
       }
+    });
+    spillStrips.forEach((w, i) => {
+      // Local +x from the wall towards the street, local z along the wall.
+      q.setFromAxisAngle(up, Math.atan2(-w.nz, w.nx));
+      p.set(w.x, POOL_HEIGHT - 0.01, w.z);
+      sc.set(SPILL_REACH, 1, w.len);
+      this.spill.setMatrixAt(blocks.length * 2 + i, m.compose(p, q, sc));
     });
     this.spill.frustumCulled = false;
     this.spill.renderOrder = 2;
@@ -189,12 +198,15 @@ export class NightLights {
   // `night` is the sky palette's cityGlow: 0 by day, 1 after dark, a little in a storm.
   // `rider` is the scooter controller (position + heading); the beam only shows while riding.
   // `ambient`: more headlight carriers as [{ v: { x, z, heading }, width, nose }] (real-district traffic).
-  update(night, rider, riding = true, traffic = null, ambient = null) {
+  // `wet` (0-1) is how wet the road is: wet tarmac already shines, so the pools ease off.
+  update(night, rider, riding = true, traffic = null, ambient = null, wet = 0) {
     const on = THREE.MathUtils.clamp(night, 0, 1);
     this.group.visible = on > 0.02;
+    // A tight pool under each lamp. Broad or strong pools add up across the avenue and
+    // turn the whole road beige, worst of all in the rain.
+    this.pools.material.opacity = on * (0.6 - 0.25 * THREE.MathUtils.clamp(wet, 0, 1));
     if (this.level !== on) {
       this.level = on;
-      this.pools.material.opacity = 0.6 * on;   // two opposite lamps overlap on the road; more washes the tarmac out
       this.halos.material.opacity = on;
       this.lanternHalos.material.opacity = on;
       this.spill.material.opacity = 1.0 * on;

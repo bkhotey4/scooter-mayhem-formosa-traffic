@@ -816,3 +816,30 @@ export function streetLampSpots(roads, { isRoad = () => false, isBuilding = () =
   }
   return out;
 }
+
+// Utility poles down the named lanes, the way Taipei's back streets are wired:
+// a run of poles along the left-hand edge of each lane (the lamps take the
+// right), every `step` metres, clear of buildings and of the spots in `avoid`.
+// Returns runs, one per road: [[{ x, z, dx, dz, transformer }]] with (dx, dz)
+// the road's direction at the pole; neighbours in a run are joined by wires.
+export function utilityPoleRuns(roads, { isRoad = () => false, isBuilding = () => false, blocked = null, avoid = [], step = 40 } = {}) {
+  const runs = [];
+  const taken = (x, z) => avoid.some(a => Math.hypot(a.x - x, a.z - z) < 3);
+  let count = 0;
+  for (const r of roads) {
+    if (LAMP_WIDE.includes(r.kind) || r.kind === 'link' || !r.name || r.len < 60 || r.w > 9) continue;
+    const run = [];
+    for (let s = 20; s < r.len - 10; s += step) {
+      for (const shift of [0, 4, -4, 8]) {
+        const p = pointAt(r, s + shift), off = -(r.w / 2 + 0.2), x = p.x - p.dz * off, z = p.z + p.dx * off;
+        if (isBuilding(x, z) || blocked?.(x, z) || taken(x, z)) continue;
+        // Tarmac beyond the lane's own edge means a junction or a joining street: no pole there.
+        if (isRoad(x + p.dz * 1.5, z - p.dx * 1.5) || isRoad(x + p.dz * 2.5, z - p.dx * 2.5)) continue;
+        run.push({ x, z, dx: p.dx, dz: p.dz, transformer: count++ % 3 === 0 });
+        break;
+      }
+    }
+    if (run.length >= 2) runs.push(run);
+  }
+  return runs;
+}
