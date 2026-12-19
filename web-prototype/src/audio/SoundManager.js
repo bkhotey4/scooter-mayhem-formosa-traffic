@@ -213,6 +213,13 @@ export function raceLeader(mine, rival, prev = null, margin = RACE_MARGIN) {
   return diff > margin ? 'you' : 'rival';
 }
 
+// Notes of the "new neighbourhood" chime: an open fifth that resolves upward; the
+// whole-district version adds two more notes on top.
+export function districtChime(all = false) {
+  const notes = [[392.0, 0], [587.33, 0.11], [783.99, 0.22]];
+  return all ? [...notes, [987.77, 0.36], [1174.66, 0.5]] : notes;
+}
+
 // World bus level: silent under menus, a little lower while a voice line plays.
 export const SPEECH_WORLD_DUCK = 0.65;
 export function worldBusLevel(active, speechDucked) {
@@ -2653,6 +2660,24 @@ playGameOverSound() {
     v.out.gain.setTargetAtTime(0, now, 0.12);
     v.nodes.forEach(n => { try { n.stop(now + 0.7); } catch (_) { /* already ended */ } });
     if (!silent) this.playTone(783.99, 0.35, 'sine', 0.1);
+  }
+
+  // A neighbourhood entered for the first time (all = the last one of the district).
+  playDistrictFound(all = false) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    for (const [freq, at] of districtChime(all)) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, now + at);
+      g.gain.linearRampToValueAtTime(0.09, now + at + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, now + at + 0.7);
+      o.connect(g); g.connect(this.out);
+      o.start(now + at); o.stop(now + at + 0.75);
+    }
   }
 
   // Called while a rival order runs with both progress values (null when there is no race).
