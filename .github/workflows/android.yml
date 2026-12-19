@@ -1,0 +1,132 @@
+name: Android app (APK)
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'web-prototype/**', 'android/**', '.github/workflows/android.yml' ]
+  pull_request:
+    paths: [ 'web-prototype/**', 'android/**', '.github/workflows/android.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build the web game
+        working-directory: web-prototype
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing key (repository secret, if set)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "SMF_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "Signing with the app's release key."
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set: APK is signed with a throwaway debug key (installs, but cannot update an earlier install)."
+          fi
+
+      - name: Build APK
+        working-directory: android
+        env:
+          SMF_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Check the APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/scooter-mayhem.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs out/scooter-mayhem.apk | head -5
+          "$BT/aapt2" dump badging out/scooter-mayhem.apk | grep -E "^(package|application-label|sdkVersion|targetSdkVersion)"
+          unzip -l out/scooter-mayhem.apk | grep -E "assets/www/(index.html|sw.js)"
+          ls -l out/scooter-mayhem.apk
+          sha256sum out/scooter-mayhem.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scooter-mayhem-apk
+          path: out/scooter-mayhem.apk
+
+  emulator-check:
+    # Installs the APK on an Android emulator and waits for the game's loading screen to finish.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: scooter-mayhem-apk
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: bash android/ci/emulator-smoke.sh apk/scooter-mayhem.apk emulator-out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-check
+          path: emulator-out
+
+  release:
+    # Every merge to main replaces the "android-latest" release, so the download link never changes.
+    needs: [ build, emulator-check ]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: scooter-mayhem-apk
+          path: apk
+
+      - name: Publish the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest apk/scooter-mayhem.apk \
+            --target "$GITHUB_SHA" \
+            --latest \
+            --title "違停大作戰 Android app（版本 1.0.${{ github.run_number }}）" \
+            --notes "用 Android 手機開這頁，點下面的 scooter-mayhem.apk 下載後安裝。第一次安裝要允許「安裝不明應用程式」。之後有新版，直接下載安裝就會覆蓋更新，存檔會留著。（建置自 ${GITHUB_SHA::7}）"
