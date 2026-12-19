@@ -805,3 +805,42 @@ test('utility poles run down the named lanes, clear of buildings and lamps', asy
   const share = poles.filter(p => p.transformer).length / poles.length;
   assert.ok(share > 0.25 && share < 0.42, 'a transformer on about every third pole');
 });
+
+test('street errands: kerb spots across the district, a new errand each time, fair clocks', async () => {
+  const { errandSpots } = await import('../src/city/real/RealMapData.js');
+  const { ERRANDS, pickErrand, errandClock, errandPay, errandQuestFields } = await import('../src/game/StreetErrands.js');
+  const grid = new Grid(map.bounds, 1, map.margin || 0);
+  const roadMask = rasterRoads(map.ground, grid, 0.4), ids = rasterPolygons(map.buildings.map(b => b.pts), grid, true);
+  const isRoad = (x, z) => !!grid.at(roadMask, x, z), isBuilding = (x, z) => !!grid.at(ids, x, z);
+  const index = new RoadIndex(map.ground);
+  const spots = errandSpots(map.ground, { isRoad, isBuilding, bounds: map.bounds, avoid: [{ x: -211, z: 12 }] })
+    .map(s => ({ ...s, name: index.nearest(s.x, s.z, 30, r => !!r.name)?.road.name || '' }));
+  assert.ok(spots.length >= 12, `${spots.length} spots`);
+  for (const s of spots) { assert.ok(isRoad(s.x, s.z) && !isBuilding(s.x, s.z), 'reachable on the scooter'); assert.ok(s.name, 'on a named street'); }
+  for (let i = 0; i < spots.length; i++) for (let k = i + 1; k < spots.length; k++) assert.ok(Math.hypot(spots[i].x - spots[k].x, spots[i].z - spots[k].z) >= 95);
+  assert.ok(new Set(spots.map(s => s.name)).size >= 8, 'spread over many streets');
+
+  const from = { x: -211, z: 12 };
+  let last = null;
+  const kinds = new Set();
+  for (let n = 0; n < 40; n++) {
+    const e = pickErrand(spots, from, n);
+    assert.deepEqual(e, pickErrand(spots, from, n), 'the same errand for the same turn');
+    assert.notEqual(e.giver, e.target);
+    assert.ok(Math.hypot(e.giver.x - e.target.x, e.giver.z - e.target.z) >= 150, 'a real ride, not next door');
+    assert.ok(Math.hypot(e.giver.x - from.x, e.giver.z - from.z) >= 40, 'not on top of the rider');
+    if (last) assert.notEqual(e.kind.key, last.kind.key, 'never the same job twice running');
+    assert.ok(e.timeLimit >= 45 && e.meters / e.timeLimit <= 5.6, `${e.meters} m in ${e.timeLimit} s is rideable at 20 km/h`);
+    assert.ok(e.reward >= 300 && e.reward % 50 === 0);
+    const q = errandQuestFields(e);
+    assert.ok(q.dialogue.includes(e.target.name) && q.dialogue.includes(String(e.timeLimit)), 'the person says where to and how long');
+    kinds.add(e.kind.key); last = e;
+  }
+  assert.equal(kinds.size, ERRANDS.length, 'every kind of errand turns up');
+  assert.equal(errandClock(100), 45);
+  assert.equal(errandClock(500), 125);
+  assert.ok(errandPay(600) > errandPay(250));
+  assert.equal(pickErrand(spots.slice(0, 2), from, 0), null);
+  // A street-route length, when given, sets the clock.
+  assert.equal(pickErrand(spots, from, 5, () => 800).timeLimit, errandClock(800));
+});

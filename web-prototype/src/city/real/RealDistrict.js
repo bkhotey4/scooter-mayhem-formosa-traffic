@@ -10,7 +10,7 @@ import { realStoryLayout, storySpots, TAIPEI_EAST_CAST } from './RealStory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   prepare, Grid, rasterRoads, rasterPolygons, mergeRects, findJunctions, RoadIndex,
-  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, shrineSpots, pitstopSpot, districtZones, deckSite, stationSpot, streetLampSpots, LAMP_LANE_SCALE, utilityPoleRuns } from './RealMapData.js';
+  drivingLanes, lanePoint, roadSegments, pickDestinations, pointAt, hash2, groupSignals, signalPhase, placeStreetEvents, hookTurnBoxSpots, ringLoop, chainDeliveries, pedestrianCrossings, walkPhase, shrineSpots, pitstopSpot, districtZones, deckSite, stationSpot, streetLampSpots, LAMP_LANE_SCALE, utilityPoleRuns, errandSpots } from './RealMapData.js';
 import { createFacadeAtlas, cellUV, bladeUV, ROW, SHOP_COUNT, BLADE_COUNT } from './FacadeAtlas.js';
 import { CityGenerator } from '../CityGenerator.js';
 import { createTree, createStreetLamp } from '../../models/StreetsceneModels.js';
@@ -239,6 +239,12 @@ export class RealDistrictCity {
     const site = deckSite(this.map.buildings, this.map.bounds, (x, z, max) => this.index.nearest(x, z, max), { avoid: [...busy, ...this.shrines, ...(this.pitstop ? [this.pitstop] : [])] });
     this.deckSite = site && { ...site, name: `${site.road || this.map.name}高樓` };
     if (site) for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) this.keepClear.push({ x: site.lift.x + dx, z: site.lift.z + dz });
+    // Where street errands start and end: kerb spots clear of everything placed so far.
+    this.errandSpots = errandSpots(this.map.ground, {
+      isRoad: pavement.isRoad, isBuilding: pavement.isBuilding, bounds: this.map.bounds,
+      avoid: [...busy, ...this.shrines, ...this.signalStops, ...(this.pitstop ? [this.pitstop] : []), ...(site ? [site.lift] : [])], clear: 14
+    }).map(s => ({ ...s, name: this.index.nearest(s.x, s.z, 30, r => !!r.name)?.road.name || '' }));
+    this.keepClear.push(...this.errandSpots);
     this.buildStreetLamps([...busy, ...this.shrines, ...(this.pitstop ? [this.pitstop] : []), ...(site ? [site.lift] : [])]);
     this.buildUtilityPoles([...busy, ...this.shrines, ...(this.pitstop ? [this.pitstop] : []), ...(site ? [site.lift] : []), ...(this.lamps || [])]);
     this.buildParkedScooters();
@@ -263,6 +269,7 @@ export class RealDistrictCity {
         minZ: Math.min(...p.map(q => q[1])), maxZ: Math.max(...p.map(q => q[1]))
       })),
       shrines: this.shrines, pitstop: this.pitstop,
+      errandSpots: this.errandSpots,
       zones: districtZones(map.ground, B),
       deckSite: this.deckSite, station: this.station,
       airCompressor: new THREE.Vector3(this.pitstop ? this.pitstop.x : 1e6, 0, this.pitstop ? this.pitstop.z : 1e6),

@@ -369,7 +369,29 @@ export class TaiwanSandboxSystem {
   }
 
   createQuestBeacons() {
-    this.quests.forEach(quest => {
+    this.quests.forEach(quest => this.createQuestBeacon(quest));
+  }
+
+  // A street errand (game/StreetErrands.js): one more quest giver, offered again
+  // and again. `onErrandEnd(quest, won)` lets the owner move it to the next one.
+  addErrandQuest(fields) {
+    const quest = { id: 'street_errand', errand: true, repeatable: true, completed: false, color: 0x22d3ee, symbol: '託', pos: new THREE.Vector3(), targetPos: new THREE.Vector3(), ...fields };
+    quest.base = {};
+    this.quests.push(quest);
+    this.createQuestBeacon(quest);
+    return quest;
+  }
+
+  // Put a quest giver (and its beacon) somewhere else.
+  moveQuest(quest, pos, target) {
+    quest.pos.set(pos.x, 0, pos.z);
+    if (target) quest.targetPos.set(target.x, 0, target.z);
+    const beacon = this.beaconMeshes.find(b => b.quest === quest);
+    if (beacon) { beacon.group.position.set(pos.x, beacon.group.position.y, pos.z); beacon.inRange = false; beacon.chatNear = false; }
+  }
+
+  createQuestBeacon(quest) {
+    {
       const beaconGroup = new THREE.Group();
       beaconGroup.position.copy(quest.pos);
 
@@ -413,7 +435,7 @@ export class TaiwanSandboxSystem {
 
       this.scene.add(beaconGroup);
       this.beaconMeshes.push({ group: beaconGroup, disc, ring: ringMesh, quest });
-    });
+    }
   }
 
   setupUIHandlers() {
@@ -872,6 +894,7 @@ export class TaiwanSandboxSystem {
   // Start the story's quests over (the pause menu's "restart story").
   resetQuests() {
     for (const q of this.quests) {
+      if (q.errand) continue; // not part of the story
       Object.assign(q, q.base, { completed: false, rematchRound: 0, arcStep: 0, arcRun: false, repeatable: false, chatIdx: undefined, ...(q.id === 'street_favor' ? { favorIdx: 0 } : {}) });
       if (q.doneIn) q.doneIn = {};
     }
@@ -1784,13 +1807,14 @@ export class TaiwanSandboxSystem {
       } else if (this.questTimer <= 0) {
         // Quest Failed Timeout
         const failed = this.activeQuest;
-        this.showActionToast(`⏱️ 任務超時！回去找${failed.npcName}可以再挑戰一次`);
+        this.showActionToast(failed.errand ? '⏱️ 委託超時！街上還有別人需要幫忙' : `⏱️ 任務超時！回去找${failed.npcName}可以再挑戰一次`);
         if (failed.failLine) this.onSubtitle?.(failed.npcName, failed.failLine, 4);
         // Stuck on it: Ming texts a route tip once the NPC's line has gone.
         failed.fails = (failed.fails || 0) + 1;
         const hint = questHint(failed.id, this.storyPlaces, failed.fails, failed);
         if (hint) setTimeout(() => { if (!this.activeQuest) this.onSubtitle?.('表哥阿明（訊息）', hint, 5); }, 4300);
         this.activeQuest = null;
+        if (failed.errand) this.onErrandEnd?.(failed, false);
         this.questBonus = 0;
         // A changed address goes back to the first one for the next try.
         if (failed.id === 'street_favor') this.applyFavor(failed);
@@ -1894,6 +1918,7 @@ export class TaiwanSandboxSystem {
     this.speakVoice('讚啦！任務完成了！');
     quest.completed = true;
     this.activeQuest = null;
+    if (quest.errand) { quest.completed = false; this.onErrandEnd?.(quest, true); return; }
     if (quest.id === 'street_favor') {
       // The next neighbour waits at another corner.
       quest.favorIdx = (quest.favorIdx || 0) + 1;
