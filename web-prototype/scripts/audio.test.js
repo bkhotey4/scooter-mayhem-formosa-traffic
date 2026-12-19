@@ -523,3 +523,20 @@ test('Audio pass 23: rival orders sound a cue when the lead changes hands', asyn
   assert.match(main, /updateRace\?\.\(null\)/);
   assert.match(main, /raceLead === 'rival'/);
 });
+
+test('Audio pass 24: photo mode clicks, a new neighbourhood chimes', async () => {
+  const { SoundManager, districtChime } = await import('../src/audio/SoundManager.js');
+  const fs = await import('node:fs');
+  const one = districtChime(false), all = districtChime(true);
+  assert.ok(one.length === 3 && all.length > one.length);
+  assert.ok(one.every(([f], i) => i === 0 || f > one[i - 1][0]), 'rises');
+  assert.ok(all[all.length - 1][1] < 0.8, 'short enough not to cover the next line');
+  new SoundManager().playDistrictFound(true); // safe before audio starts
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const save = main.slice(main.indexOf('  savePhoto() {'), main.indexOf('  savePhoto() {') + 300);
+  assert.match(save, /playCameraShutter/);
+  assert.match(main, /districtDiscovery\.onMessage = [^\n]*playDistrictFound/);
+  // The discovery message that marks the whole district starts with the party emoji the chime keys on.
+  const outer = fs.readFileSync(new URL('../src/game/OuterChallenges.js', import.meta.url), 'utf8');
+  assert.match(outer, /onMessage\?\.\(all \? `🎉/u);
+});
