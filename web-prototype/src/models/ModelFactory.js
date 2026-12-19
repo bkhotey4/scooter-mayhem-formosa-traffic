@@ -16,6 +16,7 @@ import { createRoadsideBanquetModel } from './BanquetModels.js';
 import { createWheelCakeCartModel } from './ShopModels.js';
 import { createEarthGodShrineModel } from './ShrineModels.js';
 import { createGasStationModel } from './GasStationModel.js';
+import { createMrtViaductModel } from './MrtViaduct.js';
 import { createSignalJunction } from './StreetsceneModels.js';
 import { installRides, LAMP_LENS } from './RideModels.js';
 import { createGuanJiangShouModel, createLionDanceTroupeModel, createTempleSedanChairModel } from './FestivalModels.js';
@@ -2764,100 +2765,7 @@ export class ModelFactory {
   }
 
   // 54. Taipei Metro MRT Elevated Viaduct & Commuter Train Flyby (台北捷運高架橋與電聯車穿梭)
-  createMrtViaductSystem() {
-    const group = new THREE.Group();
-    group.name = 'mrtViaductSystem';
-    group.userData = { type: 'mrtViaductSystem' };
-
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x9e9e9e, roughness: 0.8 });
-    const trackMat = new THREE.MeshStandardMaterial({ color: 0x424242, metalness: 0.6, roughness: 0.4 });
-    const trainMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.3 }); // White train body
-    const mrtBlueMat = new THREE.MeshStandardMaterial({ color: 0x0277bd, roughness: 0.4 }); // MRT Blue Line stripe
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x81d4fa, emissiveIntensity: 0.4 });
-    const headlightMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfffde7, emissiveIntensity: 2.5 });
-
-    // 1. Concrete Viaduct Bridge Deck & Twin Support Pillars (跨道高架橋與雙圓柱橋墩)
-    [-12, 12].forEach(px => {
-      const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 6.2, 16), concreteMat);
-      pier.position.set(px, 3.1, 0);
-      pier.castShadow = true;
-      group.add(pier);
-
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 3.8), concreteMat);
-      cap.position.set(px, 6.2, 0);
-      group.add(cap);
-    });
-
-    // Elevated Bridge Track Bed (跨越道路的預力混凝土箱型梁)
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(32, 0.8, 3.6), concreteMat);
-    deck.position.set(0, 6.6, 0);
-    group.add(deck);
-
-    // Twin Steel Rails
-    [-0.7, 0.7].forEach(rz => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(32, 0.12, 0.1), trackMat);
-      rail.position.set(0, 7.06, rz);
-      group.add(rail);
-    });
-
-    // Concrete Acoustic Guard Walls
-    [-1.75, 1.75].forEach(wz => {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(32, 1.1, 0.2), concreteMat);
-      wall.position.set(0, 7.55, wz);
-      group.add(wall);
-    });
-
-    // 2. Streamlined 3-Car Taipei MRT Commuter Train (台北捷運三節流線型電聯車)
-    const trainGroup = new THREE.Group();
-    trainGroup.name = 'mrtTrain';
-    trainGroup.position.set(0, 7.1, 0);
-
-    const carLength = 5.8;
-    [-1, 0, 1].forEach(carIdx => {
-      const car = new THREE.Group();
-      car.position.set(carIdx * (carLength + 0.3), 0, 0);
-
-      // Car Body
-      const carBody = new THREE.Mesh(new THREE.BoxGeometry(carLength, 1.6, 2.2), trainMat);
-      carBody.position.y = 0.9;
-      car.add(carBody);
-
-      // Iconic MRT Blue Stripe
-      const blueStripe = new THREE.Mesh(new THREE.BoxGeometry(carLength + 0.02, 0.3, 2.22), mrtBlueMat);
-      blueStripe.position.y = 0.7;
-      car.add(blueStripe);
-
-      // Passenger Windows with Interior Glow
-      [-1.5, 0, 1.5].forEach(wx => {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.5, 2.24), glassMat);
-        win.position.set(wx, 1.1, 0);
-        car.add(win);
-      });
-
-      // Front / Rear Aerodynamic Nose & Headlights on end cars
-      if (carIdx === 1) {
-        const nose = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.2, 4), trainMat);
-        nose.rotation.z = -Math.PI / 2;
-        nose.position.set(carLength / 2 + 0.45, 0.9, 0);
-        car.add(nose);
-
-        const light = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), headlightMat);
-        light.position.set(carLength / 2 + 0.85, 0.8, 0);
-        car.add(light);
-      } else if (carIdx === -1) {
-        const nose = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.2, 4), trainMat);
-        nose.rotation.z = Math.PI / 2;
-        nose.position.set(-carLength / 2 - 0.45, 0.9, 0);
-        car.add(nose);
-      }
-
-      trainGroup.add(car);
-    });
-
-    group.add(trainGroup);
-    group.userData.mrtTrain = trainGroup;
-    return group;
-  }
+  createMrtViaductSystem() { return createMrtViaductModel(); }
 
   // 55. Night Market Stone-Roasted BBQ Corn Stall (夜市石頭碳烤珍珠玉米攤與沙茶醬刷)
   createBbqCornStall() {

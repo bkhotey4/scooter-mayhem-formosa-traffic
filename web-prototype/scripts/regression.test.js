@@ -8010,6 +8010,52 @@ test('photo mode picks only the see-through guidance parts of a beacon', async (
   assert.deepEqual(photoMarkerTargets(), []);
 });
 
+// --- Metro viaduct runs the length of the north boulevard ---
+test('the metro viaduct is one full line whose piers stand clear of every road', async () => {
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const { TrafficSystem } = await import('../src/traffic/TrafficSystem.js');
+  const { MRT_PIERS, MRT_END } = await import('../src/models/MrtViaduct.js');
+  const factory = new ModelFactory();
+  const model = factory.createMrtViaductSystem();
+  let meshes = 0, tris = 0;
+  model.traverse(o => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  assert.ok(meshes <= 10, `viaduct and train stay merged (${meshes} meshes)`);
+  assert.ok(tris < 16000, `viaduct triangle budget (${tris})`);
+  const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+  assert.ok(size.x > 640, 'the deck spans the whole boulevard');
+
+  const traffic = new TrafficSystem(new THREE.Scene(), factory, null);
+  traffic.spawnTrafficGrid([]);
+  const mv = traffic.mrtViaducts[0];
+  const boulevard = ROADS.find(r => r.z1 === -230 && r.z2 === -230);
+  const edge = boulevard.z1 - boulevard.width / 2;
+  assert.ok(mv.pos.z + 1.3 < edge && mv.pos.z - 1.3 > edge - 3.0, 'piers stand on the north pavement');
+  assert.ok(mv.pos.z - 2.3 > -242, 'the deck stays off the house fronts behind the pavement');
+  for (const px of MRT_PIERS) {
+    for (const r of ROADS.filter(q => q.x1 === q.x2)) {
+      const z0 = Math.min(r.z1, r.z2), z1 = Math.max(r.z1, r.z2);
+      if (mv.pos.z < z0 || mv.pos.z > z1) continue;
+      assert.ok(Math.abs(px - r.x1) > r.width / 2 + 2.5, `pier at x=${px} is clear of the road at x=${r.x1}`);
+    }
+  }
+  // The deck is higher than the lamp heads (8.34 m) and the back-street wires (8.72 m) passing under it.
+  const soffit = mv.train.position.y - 1.45;
+  assert.ok(soffit > 9.2, `deck soffit clears lamps and wires (${soffit.toFixed(2)})`);
+
+  // The train shuttles between the buffer stops and never leaves the deck.
+  assert.ok(mv.trackEnd + mv.train.userData.length / 2 < MRT_END, 'the train stops short of the end of the deck');
+  const rider = { position: new THREE.Vector3(200, 0, 0), getSpeedKmH: () => 0, speed: 0, isCrashed: false };
+  let turned = 0, lastDir = mv.trainDir, maxX = 0;
+  for (let i = 0; i < 1200; i++) {
+    traffic.update(0.1, rider);
+    maxX = Math.max(maxX, Math.abs(mv.train.position.x));
+    if (mv.trainDir !== lastDir) { turned++; lastDir = mv.trainDir; }
+  }
+  assert.ok(maxX <= mv.trackEnd + 1e-6 && maxX > 250, `the train runs to the end and no further (${maxX.toFixed(1)})`);
+  assert.ok(turned >= 2, 'the train turns back at both ends');
+});
+
 test('desktop: a toast opens below the shift strip when the strip is showing', async () => {
   const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
   const block = css.slice(css.lastIndexOf('opened on top of the shift strip'));

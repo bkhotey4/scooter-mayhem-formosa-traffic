@@ -22,6 +22,7 @@ import { createPotRowModel } from './models/SidewalkModels.js';
 import { parkedRows, streetTrees, pavementPots, pavementPeople } from './city/OuterParking.js';
 import { createBystandersModel } from './models/FestivalModels.js';
 import { lotPlots, createLotModel, lotColliders } from './city/LotLife.js';
+import { MRT_PIERS } from './models/MrtViaduct.js';
 import { OuterSignals } from './city/OuterSignals.js';
 import { StreetLife } from './city/StreetLife.js';
 import { NetworkManager } from './network/NetworkManager.js';
@@ -515,6 +516,14 @@ class GameApp {
       }
     }
     for (const [x, z] of outerLampSpots()) taken.mark(x - 2.5, x + 2.5, z - 2.5, z + 2.5);
+    // The metro piers stand on the pavement: solid, and nothing is planted against them.
+    for (const v of this.traffic?.mrtViaducts || []) {
+      for (const px of MRT_PIERS) {
+        const x = v.pos.x + px, z = v.pos.z;
+        taken.mark(x - 1.6, x + 1.6, z - 1.6, z + 1.6);
+        this.cityData.colliders.push({ minX: x - 0.75, maxX: x + 0.75, minZ: z - 0.85, maxZ: z + 0.85, type: 'box' });
+      }
+    }
     taken.mark(...CIYOU_TEMPLE.forecourt); // nothing grows under the temple gate
     // Street trees on the wide outer roads and pot plants along the narrower ones; both join the static batches.
     const greenery = new THREE.Group();

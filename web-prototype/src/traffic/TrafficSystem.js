@@ -1368,7 +1368,9 @@ export class TrafficSystem {
 
     // 54. Taipei Metro MRT Elevated Viaduct & Commuter Train Flyby (台北捷運高架橋與電聯車穿梭)
     const mrtConfigs = [
-      { x: 0, z: -240, rotY: 0 }
+      // The line runs the length of the z=-230 boulevard, over its north pavement: the piers stand
+      // on the pavement and the deck clears the lamps, wires and trees below it.
+      { x: 0, z: -238.6, rotY: 0 }
     ];
     mrtConfigs.forEach((cfg, idx) => {
       const viaduct = this.factory.createMrtViaductSystem();
@@ -1380,6 +1382,7 @@ export class TrafficSystem {
         mesh: viaduct,
         pos: viaduct.position,
         train: viaduct.userData.mrtTrain,
+        trackEnd: viaduct.userData.trackEnd || 60,
         trainDir: 1,
         cooldown: 0
       });
@@ -4303,9 +4306,16 @@ export class TrafficSystem {
     // 54. Update Taipei Metro MRT Elevated Viaduct & Commuter Train Flyby (台北捷運高架橋與電聯車穿梭)
     this.mrtViaducts.forEach(viaduct => {
       if (viaduct.train) {
-        viaduct.train.position.x += (viaduct.trainDir || 1) * 22 * dt;
-        if (viaduct.train.position.x > 60) {
-          viaduct.train.position.x = -60;
+        // Shuttle between the buffer stops, waiting a moment at each end.
+        const end = viaduct.trackEnd || 60;
+        if (viaduct.dwell > 0) viaduct.dwell -= dt;
+        else {
+          viaduct.train.position.x += (viaduct.trainDir || 1) * 22 * dt;
+          if (Math.abs(viaduct.train.position.x) >= end) {
+            viaduct.train.position.x = Math.sign(viaduct.train.position.x) * end;
+            viaduct.trainDir = -Math.sign(viaduct.train.position.x);
+            viaduct.dwell = 6;
+          }
         }
       }
       if (viaduct.cooldown > 0) viaduct.cooldown -= dt;
