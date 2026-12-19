@@ -540,3 +540,44 @@ test('Audio pass 24: photo mode clicks, a new neighbourhood chimes', async () =>
   const outer = fs.readFileSync(new URL('../src/game/OuterChallenges.js', import.meta.url), 'utf8');
   assert.match(outer, /onMessage\?\.\(all \? `🎉/u);
 });
+
+test('Audio pass 25: room tones for places to walk into, stingers for new activities', async () => {
+  const { SoundManager, ROOM_TONES, roomTone, EVENT_CUES } = await import('../src/audio/SoundManager.js');
+  for (const kind of ['store', 'temple', 'arcade', 'teahouse', 'garage', 'station']) assert.ok(ROOM_TONES[kind], kind);
+  // Quiet beds: every level stays low, and small sounds are sparse.
+  for (const [kind, def] of Object.entries(ROOM_TONES)) {
+    assert.ok(def.hum.every(([f, level]) => f >= 40 && level <= 0.03), kind);
+    assert.ok(def.air.level <= 0.03 && def.air.lp > def.air.hp, kind);
+    if (def.event) assert.ok(def.event.level <= 0.04 && def.event.every[0] >= 1 && def.event.every[1] > def.event.every[0], kind);
+  }
+  assert.equal(roomTone('nowhere').kind, 'store'); // unknown places fall back
+  assert.equal(roomTone('temple').kind, 'temple');
+  for (const kind of ['start', 'success', 'fail']) assert.ok(EVENT_CUES[kind].notes.length >= 2);
+  assert.ok(EVENT_CUES.success.notes.at(-1)[0] > EVENT_CUES.success.notes[0][0], 'success rises');
+  assert.ok(EVENT_CUES.fail.notes.at(-1)[0] < EVENT_CUES.fail.notes[0][0], 'fail falls');
+
+  const s = new SoundManager();
+  s.startRoom('temple'); s.updateRoom(1); s.stopRoom(); s.playEventCue('success'); // safe before audio starts
+  let started = 0, stopped = 0;
+  const param = () => ({ value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
+  const node = () => ({ gain: param(), frequency: param(), connect() {}, start() { started++; }, stop() { stopped++; } });
+  s.ctx = { currentTime: 0, sampleRate: 44100, createGain: node, createOscillator: node, createBufferSource: node, createBiquadFilter: node,
+    createBuffer: () => ({ getChannelData: () => new Float32Array(8) }) };
+  s.initialized = true; s.muted = false;
+  s.startRoom('temple');
+  assert.equal(s.shopRoomVoice.kind, 'temple');
+  const bed = started;
+  s.startRoom('temple');                 // same room again: nothing new
+  assert.equal(started, bed);
+  assert.equal(s.updateRoom(1), false);  // not yet time for the bowl
+  assert.equal(s.updateRoom(20), true);
+  assert.equal(started, bed + ROOM_TONES.temple.event.notes.length);
+  s.startRoom('arcade');                 // walking into another kind replaces the first
+  assert.equal(s.shopRoomVoice.kind, 'arcade');
+  s.stopRoom();
+  assert.equal(s.shopRoomVoice, null);
+  assert.equal(s.updateRoom(60), false);
+  s.startShopRoom();                     // the store keeps working through the old name
+  assert.equal(s.shopRoomVoice.kind, 'store');
+  s.stopShopRoom();
+});
