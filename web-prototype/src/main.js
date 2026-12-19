@@ -62,7 +62,7 @@ import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
 const HOOK_TURN_FINE = 300;
-import { RIVAL_SPEAKER, shiftRemark, startBlurb, shopLine } from './game/StoryScript.js';
+import { RIVAL_SPEAKER, shiftRemark, startBlurb, shopLine, favorReaction } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns, ROADS, CIYOU_TEMPLE } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
@@ -1898,6 +1898,7 @@ class GameApp {
     // Xiaomei's side story: Ming reacts to the second and third steps.
     this.taiwanSandbox.onXiaomeiArc = step => this.story.queueOnce({ 0: 'xiaomei_arc_open', 2: 'xiaomei_arc_2', 3: 'xiaomei_arc_3' }[step]);
     // The county's own quest: Ming has something to say about the local celebrity.
+    this.taiwanSandbox.onStreetFavor = done => { this.story.queueOnce(favorReaction(done)); this.story.save?.(); };
     this.taiwanSandbox.onCountySpecial = q => { if (q.mingLine) (this.story.pending ??= []).push({ who: '表哥阿明（訊息）', text: q.mingLine }); };
     this.refreshQuickStartSub();
     if (this.ringRace) this.ringRace.onCheckpoint = (kind, index, record) => {
