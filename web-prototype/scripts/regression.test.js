@@ -8236,3 +8236,16 @@ test('street favours: eight neighbours, a twist on every run, and the next one w
     assert.ok(off >= 6.5 && off <= 8, `${s.role} ${s.x}`);
   }
 });
+
+test('place lights: every classic place has a sane night light spot', async () => {
+  const { classicPlaceLights } = await import('../src/game/PlaceLights.js');
+  const { SHRINES } = await import('../src/game/HiddenShrines.js');
+  const spots = classicPlaceLights();
+  assert.equal(spots.length, 5 + SHRINES.length);
+  for (const s of spots) {
+    assert.ok(Number.isFinite(s.x) && Number.isFinite(s.z), 'has a position');
+    assert.ok(s.radius >= 2 && s.radius <= 15, 'pool stays local');
+    assert.ok(s.level > 0 && s.level <= 1.5 && s.color > 0, 'visible but not blinding');
+  }
+  assert.ok(spots.some(s => s.x === 138.8 && s.z === -160), 'gas station is lit');
+});
