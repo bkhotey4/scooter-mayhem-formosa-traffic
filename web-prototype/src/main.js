@@ -43,6 +43,7 @@ import { CountyLandmark, LIFT_ZONE, LANDMARK_PLOT, COUNTY_TOWERS } from './model
 import { DwellGate } from './game/DwellGate.js';
 import { PhotoMode, photoFileName, photoMarkerTargets, lensName } from './game/PhotoMode.js';
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
+import { pickErrand, errandQuestFields } from './game/StreetErrands.js';
 import { ShopVisit, counterMenu, clerkPose, shopHint, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
 import { footInput } from './game/TaiwanSandboxSystem.js';
@@ -781,8 +782,29 @@ class GameApp {
   }
 
   // Places worth finding, for the world map (not the riding HUD).
+  // Street errands on a real district: one stranger with a small job at a time,
+  // somewhere in the lanes; done or missed, the next one turns up elsewhere.
+  // They open once Ming's first run is done, like the other side jobs.
+  initStreetErrands(routeLength) {
+    const spots = this.cityData.errandSpots || [], sandbox = this.taiwanSandbox;
+    let n = Math.floor(Math.random() * 1000);
+    const first = pickErrand(spots, this.cityData.bobaShop, n, routeLength);
+    if (!first) return;
+    const quest = sandbox.addErrandQuest({ requires: 'ming_tea' });
+    const offer = (e) => { Object.assign(quest, errandQuestFields(e)); sandbox.moveQuest(quest, e.giver, e.target); this.streetErrand = e; };
+    offer(first);
+    this.errandsDone = 0;
+    sandbox.onErrandEnd = (q, won) => {
+      if (won) this.errandsDone++;
+      const next = pickErrand(spots, this.controller.position, ++n, routeLength);
+      if (next) offer(next);
+    };
+    this.errandQuest = quest;
+  }
+
   mapPois() {
     if (this.cityData?.real) return [
+      ...(this.errandQuest && !this.taiwanSandbox.questLocked(this.errandQuest) && !this.taiwanSandbox.activeQuest ? [{ x: this.errandQuest.pos.x, z: this.errandQuest.pos.z, icon: '📦', label: `街頭委託：${this.errandQuest.npcName}` }] : []),
       ...(this.realStation ? [{ x: this.realStation.x, z: this.realStation.z, icon: '🚉', label: `${this.cityData.name}車站` }] : []),
       ...(this.deckSite ? [{ x: this.deckSite.lift.x, z: this.deckSite.lift.z, icon: '🏙️', label: `${this.deckSite.name}觀景台` }] : [])
     ];
@@ -1809,6 +1831,7 @@ class GameApp {
       this.taiwanSandbox.useRealStreets(this.cityData.story, {
         routePath, routeLength: (a, b) => { const path = routePath(a, b); return path ? pathLength(path) : 0; }
       });
+      this.initStreetErrands((a, b) => { const path = routePath(a, b); return path ? pathLength(path) : 0; });
     }
     this.tutorial = new TutorialGuide();
     this.taiwanSandbox.onSubtitle = (speaker, text, seconds) => this.tutorial.say(speaker, text, seconds);
