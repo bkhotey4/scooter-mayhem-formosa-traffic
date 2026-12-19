@@ -8009,3 +8009,11 @@ test('photo mode picks only the see-through guidance parts of a beacon', async (
   assert.deepEqual(new Set(targets), new Set([ring, column]));
   assert.deepEqual(photoMarkerTargets(), []);
 });
+
+test('desktop: a toast opens below the shift strip when the strip is showing', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  const block = css.slice(css.lastIndexOf('opened on top of the shift strip'));
+  assert.match(block, /@media \(min-height: 501px\) \{/, 'phones keep their own toast position');
+  assert.match(block, /body\.hud-minimal:has\(\.shift-clock\.hud-show:not\(\.hidden\)\) \.fine-toast,\s*body:not\(\.hud-minimal\):has\(\.shift-clock:not\(\.hidden\)\) \.fine-toast \{ top: 120px; \}/);
+  assert.match(block, /:is\(\.radio-banner, \.story-call\) \{ top: 220px !important; \}/, 'the call pill stays below the lowered toast');
+});

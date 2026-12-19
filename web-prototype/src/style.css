@@ -4560,3 +4560,12 @@ body.photo-view #photo-bar { display: flex; }
 #photo-bar button { font: inherit; font-weight: 700; color: inherit; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(246, 231, 203, 0.4); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
 #photo-bar .photo-shoot { background: #f2c14e; color: #1b1b1b; border-color: #f2c14e; }
 @media (max-width: 760px) { #photo-bar { font-size: 12px; gap: 5px; bottom: 8px; } }
+
+/* Desktop and tablets: a fine/reward toast (top 90px) opened on top of the shift strip (84-111px) when
+   both were up. With the strip showing, the toast opens below it and the call pill below the toast. */
+@media (min-height: 501px) {
+  body.hud-minimal:has(.shift-clock.hud-show:not(.hidden)) .fine-toast,
+  body:not(.hud-minimal):has(.shift-clock:not(.hidden)) .fine-toast { top: 120px; }
+  body.hud-minimal:has(.shift-clock.hud-show:not(.hidden)):has(.fine-toast:not(.hidden)) :is(.radio-banner, .story-call),
+  body:not(.hud-minimal):has(.shift-clock:not(.hidden)):has(.fine-toast:not(.hidden)) :is(.radio-banner, .story-call) { top: 220px !important; }
+}
