@@ -865,7 +865,14 @@ export const STORE_TALK = {
     rain: ['「外面雨好大，輕便雨衣在門口，騎車小心喔。」'],
     night: ['「這麼晚還在跑單？辛苦了，關東煮剛換湯。」'],
     thanks: ['謝謝光臨～路上小心！', '發票要載具嗎？……啊你已經走了。', '集點貼紙幫你留著喔！'],
-    broke: '沒關係啦，多跑兩單再來，我幫你留一瓶。'
+    broke: '沒關係啦，多跑兩單再來，我幫你留一瓶。',
+    // Walk-in shop only: said while the player wanders the aisles, and at the door.
+    idle: ['「泡麵第二件六折喔，外送員都囤那個。」', '「冷氣很涼齁？很多外送員進來躲太陽，我都裝沒看到。」', '「茶葉蛋剛滷好，整間店都是那個味道。」', '「要借廁所在最裡面，記得鎖門。」'],
+    idleRain: ['「地板濕濕的走慢一點，我剛拖過又被踩濕了。」'],
+    idleNight: ['「大夜班只有我一個，你來我比較不會想睡。」'],
+    idleFamous: [`「剛剛有客人問那個很快的外送員是不是常來，我說是我們${p.town}門市的常客。」`],
+    byeBought: ['「謝謝光臨～騎車小心！」', '「下次來集點可以換杯子喔，掰掰～」'],
+    byeEmpty: ['「沒買也沒關係，吹冷氣免錢～」', '「慢走喔，下次新品到再來逛～」']
   }),
   yonghe_breakfast: p => ({
     name: `${p.town}豆漿大王`,
@@ -935,6 +942,27 @@ export function storeGreeting(storeId, places, { raceDone = false, convoyDone = 
   const sky = (rain && t.rain) || (night && t.night) || [];
   const special = [...news, ...sky];
   return special.length && rng() < 0.55 ? pick(special, rng) : pick(t.greetings, rng);
+}
+
+// Lines for the walk-in shop's counter panel: `clerk：「…」`.
+// kind: 'greet' on the way in, 'thanks' / 'broke' at the till,
+// 'idle' while browsing, 'bye' at the door (bought or not).
+export function shopLine(storeId, places, flags = {}, kind = 'greet', { bought = false } = {}, rng = Math.random) {
+  const t = storeTalk(storeId, places, flags);
+  if (!t) return null;
+  const quote = s => (s.startsWith('「') ? s : `「${s}」`);
+  let text = null;
+  if (kind === 'greet') text = storeGreeting(storeId, places, flags, rng);
+  else if (kind === 'thanks') text = pick(t.thanks, rng);
+  else if (kind === 'broke') text = t.broke;
+  else if (kind === 'idle') {
+    const pool = [...(flags.rain ? t.idleRain || [] : []), ...(flags.night ? t.idleNight || [] : []), ...(flags.raceDone ? t.idleFamous || [] : []), ...(t.idle || [])];
+    text = pool.length ? pick(pool, rng) : null;
+  } else if (kind === 'bye') {
+    const pool = (bought ? t.byeBought : t.byeEmpty) || [];
+    text = pool.length ? pick(pool, rng) : null;
+  }
+  return text ? { who: t.clerk, text: quote(text), line: `${t.clerk}：${quote(text)}` } : null;
 }
 
 // --- One quest of its own per county ---

@@ -58,7 +58,7 @@ import { RealChase, ridingWrongWay } from './traffic/RealChase.js';
 
 const RED_LIGHT_FINE = 600;
 const HOOK_TURN_FINE = 300;
-import { RIVAL_SPEAKER, shiftRemark, startBlurb } from './game/StoryScript.js';
+import { RIVAL_SPEAKER, shiftRemark, startBlurb, shopLine } from './game/StoryScript.js';
 import { applyCountyFlavor } from './game/CountyFlavor.js';
 import { relabelLandmarkSigns, ROADS, CIYOU_TEMPLE } from './city/ExplorationWorld.js';
 import { batchStaticStreet, vertexLook } from './city/StreetLife.js';
@@ -934,14 +934,27 @@ class GameApp {
       this.shopPanel = panel;
     }
     this.shopZoneShown = undefined;
-    this.shopNote = '店員：「歡迎光臨！」';
+    this.shopBought = false;
+    this.shopIdleSaid = 0;
+    this.shopIdle = 0;
+    this.shopNote = this.shopSay('greet') || '店員：「歡迎光臨！」';
     this.renderShopPanel();
     return true;
   }
 
+  // What the clerk says in the walk-in shop, for where the story and the weather stand.
+  shopSay(kind) {
+    const store = this.shopVisit?.store, sandbox = this.taiwanSandbox;
+    if (!store || !sandbox?.storyPlaces) return '';
+    return shopLine(store.id, sandbox.storyPlaces, sandbox.storeFlags?.() || {}, kind, { bought: this.shopBought })?.line || '';
+  }
+
   leaveShop() {
     if (!this.shopVisit?.active) return;
+    const bye = shopLine(this.shopVisit.store?.id, this.taiwanSandbox?.storyPlaces, this.taiwanSandbox?.storeFlags?.() || {}, 'bye', { bought: this.shopBought });
     this.shopVisit.stop();
+    // Back on the street the usual subtitle line carries the goodbye.
+    if (bye) this.tutorial?.say?.(bye.who, bye.text.replace(/^「|」$/g, ''), 3);
     if (this.shopRoom) this.shopRoom.visible = false;
     this.flashShopDoor();
     const rider = this.taiwanSandbox?.footRider;
@@ -996,7 +1009,10 @@ class GameApp {
     this.taiwanSandbox?.buyStoreItem(item.type, item.price, item.id, visit.store);
     const paid = (this.gameMode?.totalEarnings || 0) < before || item.price === 0;
     if (paid) this.shopBow = CLERK_BOW_SECONDS;
-    this.shopNote = paid ? `✅ 買了 ${item.label}：${item.note}` : `⚠️ 現金不足，${item.label} 要 $${item.price}`;
+    if (paid) this.shopBought = true;
+    this.shopIdle = 0;
+    const said = this.shopSay(paid ? 'thanks' : 'broke');
+    this.shopNote = (paid ? `✅ 買了 ${item.label}：${item.note}` : `⚠️ 現金不足，${item.label} 要 $${item.price}`) + (said ? `<br>${said}` : '');
     this.saveCareer?.();
     this.renderShopPanel();
   }
@@ -1015,6 +1031,14 @@ class GameApp {
       const pose = clerkPose(visit, this.shopBow);
       this.shopClerkYaw += (pose.yaw - this.shopClerkYaw) * Math.min(1, dt * 5);
       clerk.rotation.set(pose.bow, this.shopClerkYaw, 0, 'YXZ');
+    }
+    // Wandering the aisles for a while gets a remark from the till, twice a visit at most.
+    if (!visit.zone) {
+      this.shopIdle = (this.shopIdle || 0) + dt;
+      if (this.shopIdle > 9 && (this.shopIdleSaid || 0) < 2) {
+        const said = this.shopSay('idle');
+        if (said && said !== this.shopNote) { this.shopNote = said; this.shopIdleSaid = (this.shopIdleSaid || 0) + 1; this.shopIdle = 0; this.renderShopPanel(); }
+      }
     }
     if (visit.zone !== this.shopZoneShown) {
       if (visit.zone !== 'counter' && this.shopZoneShown === 'counter') this.shopNote = '';

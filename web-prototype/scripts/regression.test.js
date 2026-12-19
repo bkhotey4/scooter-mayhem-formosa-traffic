@@ -8009,3 +8009,28 @@ test('photo mode picks only the see-through guidance parts of a beacon', async (
   assert.deepEqual(new Set(targets), new Set([ring, column]));
   assert.deepEqual(photoMarkerTargets(), []);
 });
+
+test('the walk-in shop clerk greets, thanks, chats and says goodbye in step with the story', async () => {
+  const { shopLine, storeTalk } = await import('../src/game/StoryScript.js');
+  const { storyPlaces } = await import('../src/game/CountyPlaces.js');
+  const { COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const first = () => 0;
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = storyPlaces(id), t = storeTalk('seven_eleven', p);
+    for (const kind of ['greet', 'thanks', 'broke', 'idle', 'bye']) {
+      const l = shopLine('seven_eleven', p, {}, kind);
+      assert.ok(l && l.who === t.clerk && l.line.startsWith(`${t.clerk}：「`) && l.line.endsWith('」'), `${id} ${kind}`);
+    }
+    const all = JSON.stringify([t.idle, t.idleRain, t.idleNight, t.idleFamous, t.byeBought, t.byeEmpty]);
+    if (id !== 'TAIPEI') assert.doesNotMatch(all, /西門町|台北|undefined/, id);
+    assert.equal(shopLine('seven_eleven', p, { rain: true }, 'idle', {}, first).text, `「${t.idleRain[0].replace(/^「|」$/g, '')}」`);
+    assert.ok(t.byeBought.includes(shopLine('seven_eleven', p, {}, 'bye', { bought: true }, first).text));
+    assert.ok(t.byeEmpty.includes(shopLine('seven_eleven', p, {}, 'bye', { bought: false }, first).text));
+    assert.ok(!t.idle.includes(shopLine('seven_eleven', p, { raceDone: true }, 'idle', {}, first).text), 'fame comes first once the race is won');
+  }
+  assert.equal(shopLine('no_such_store', storyPlaces('TAIPEI')), null);
+  // Shops without door or aisle lines simply stay quiet there.
+  assert.equal(shopLine('yonghe_breakfast', storyPlaces('TAIPEI'), {}, 'idle'), null);
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /this\.shopNote = this\.shopSay\('greet'\)/);
+});
