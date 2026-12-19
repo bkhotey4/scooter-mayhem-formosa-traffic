@@ -8202,3 +8202,31 @@ test('the sound truck carries kilns under a tarp and keeps its sound-wave ring',
   assert.equal(named, 0);
   assert.equal(factory.createSoundTruck().getObjectByName('soundWaveRing').material === ring.material, false, 'each truck fades its own ring');
 });
+
+// --- Street album ---
+test('the street album only counts places that are in frame, in front and near, once each', async () => {
+  const { PhotoAlbum, albumSpots, spotFramed, bestFramed, albumCaption, albumToast, ALBUM_RANGE, ALBUM_REWARD, ALBUM_FULL_BONUS } = await import('../src/game/PhotoAlbum.js');
+  const spots = albumSpots([{ id: 'north', name: '北門', x: 0, z: -230 }, { id: 'market', name: '夜市', x: 125, z: 115 }, { name: 'no id', x: 0, z: 0 }], [{ x: 151, z: -85, icon: '🚉', label: '車站' }, { x: 167, z: 382, icon: '🏙️', label: '觀景台' }]);
+  assert.equal(spots.length, 4, 'entries without an id are dropped');
+  assert.ok(spots[3].y > spots[2].y, 'the tower is aimed at higher up than the station');
+  assert.equal(spotFramed({ x: 0.2, y: 0.1, z: 0.9 }, 30), true);
+  assert.equal(spotFramed({ x: 0.2, y: 0.1, z: 1.2 }, 30), false, 'behind the camera');
+  assert.equal(spotFramed({ x: 0.9, y: 0.1, z: 0.9 }, 30), false, 'at the very edge');
+  assert.equal(spotFramed({ x: 0, y: 0, z: 0.9 }, ALBUM_RANGE + 1), false, 'too far away');
+  assert.equal(bestFramed([{ spot: spots[0], ndc: { x: 0.5, y: 0 } }, { spot: spots[1], ndc: { x: 0.1, y: 0.1 } }]).spot.id, 'market');
+  assert.equal(bestFramed([]), null);
+  const store = { data: {}, getItem(k) { return this.data[k] || null; }, setItem(k, v) { this.data[k] = v; } };
+  const album = new PhotoAlbum(store);
+  assert.deepEqual(album.capture([spots[0]]).map(s => s.id), ['north']);
+  assert.deepEqual(album.capture([spots[0]]), [], 'the same place pays once');
+  assert.equal(new PhotoAlbum(store).count(spots), 1, 'progress is saved');
+  assert.match(albumCaption(spots[1], false, 1, 4), /取景中：夜市.*1 \/ 4/);
+  assert.match(albumCaption(spots[0], true, 1, 4), /已收進相簿/);
+  assert.equal(albumCaption(null, false, 1, 4), '');
+  const rest = album.capture(spots);
+  assert.equal(rest.length, 3);
+  assert.equal(album.complete(spots), true);
+  assert.ok(albumToast(rest, 4, 4, true).includes(String(3 * ALBUM_REWARD + ALBUM_FULL_BONUS)));
+  assert.match(albumToast([spots[1]], 2, 4, false), /夜市（2 \/ 4）\+\$150/);
+  assert.equal(new PhotoAlbum({ getItem() { return '{bad'; } }).count(spots), 0, 'a broken save starts empty');
+});
