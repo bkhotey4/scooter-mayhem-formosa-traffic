@@ -1070,6 +1070,57 @@
       </div>
     </div>
   </div>
+  <!-- Boot guard: plain script, independent of the game bundle. If the bundle fails to download, start-up
+       throws, or loading drags on, the loading screen says so and offers a clean reload (old caches dropped). -->
+  <script>
+    (function () {
+      var SLOW_MS = 45000, shown = false;
+      function loading() {
+        var l = document.getElementById('game-loader');
+        return l && l.parentNode && !l.classList.contains('fade-out') ? l : null;
+      }
+      function cleanReload() {
+        var jobs = [];
+        try {
+          if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+          if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+        } catch (e) { /* reload anyway */ }
+        var go = function () { location.reload(); };
+        Promise.all(jobs).then(go, go);
+        setTimeout(go, 3000);
+      }
+      function warn(text) {
+        var l = loading();
+        if (!l || shown) return;
+        shown = true;
+        var box = document.createElement('div');
+        box.id = 'boot-guard';
+        box.setAttribute('role', 'alert');
+        box.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;max-width:min(86vw,440px);padding:16px 18px;border-radius:12px;background:rgba(17,17,17,.92);color:#fff;font:700 15px/1.5 "Noto Sans TC",sans-serif;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.5)';
+        var msg = document.createElement('div');
+        msg.id = 'boot-guard-text';
+        msg.textContent = text;
+        var btn = document.createElement('button');
+        btn.id = 'boot-guard-reload';
+        btn.type = 'button';
+        btn.textContent = '重新載入';
+        btn.style.cssText = 'margin-top:12px;padding:10px 22px;border:0;border-radius:999px;background:#ffd21f;color:#111;font:900 15px "Noto Sans TC",sans-serif;cursor:pointer';
+        btn.addEventListener('click', function () { btn.disabled = true; btn.textContent = '重新載入中…'; cleanReload(); });
+        box.appendChild(msg); box.appendChild(btn);
+        l.appendChild(box);
+      }
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t.tagName === 'SCRIPT') warn('遊戲程式沒有下載成功，可能剛好遇到改版。請重新載入。');
+        else if (e.message && t === window) warn('啟動時出錯：' + String(e.message).slice(0, 120));
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e.reason;
+        warn('啟動時出錯：' + String((r && r.message) || r).slice(0, 120));
+      });
+      setTimeout(function () { warn('載入比平常久。可以再等一下，或按下面重新載入（會清掉舊的暫存檔）。'); }, SLOW_MS);
+    })();
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

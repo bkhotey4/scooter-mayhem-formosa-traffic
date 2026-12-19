@@ -8412,3 +8412,13 @@ test('the street album only counts places that are in frame, in front and near, 
   assert.match(albumToast([spots[1]], 2, 4, false), /夜市（2 \/ 4）\+\$150/);
   assert.equal(new PhotoAlbum({ getItem() { return '{bad'; } }).count(spots), 0, 'a broken save starts empty');
 });
+
+test('boot guard: a stuck or failed load says so on the loading screen and offers a clean reload', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const guard = html.indexOf("box.id = 'boot-guard'"), bundle = html.indexOf('<script type="module" src="/src/main.js">');
+  assert.ok(guard > 0 && guard < bundle, 'a plain script placed before the game bundle, so it runs even when the bundle does not');
+  assert.match(html, /t\.tagName === 'SCRIPT'/, 'a bundle that fails to download is reported');
+  assert.match(html, /unhandledrejection/);
+  assert.match(html, /getRegistrations\(\)[\s\S]*r\.unregister\(\)[\s\S]*caches\.delete\(k\)[\s\S]*location\.reload\(\)/, 'reload drops the service worker and its caches first');
+  assert.match(html, /classList\.contains\('fade-out'\)/, 'silent once the game is up');
+});
