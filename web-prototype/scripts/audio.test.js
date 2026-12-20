@@ -581,3 +581,34 @@ test('Audio pass 25: room tones for places to walk into, stingers for new activi
   assert.equal(s.shopRoomVoice.kind, 'store');
   s.stopShopRoom();
 });
+
+test('Audio pass 26: far-away street sounds that place the street in Taiwan', async () => {
+  const { DISTANT_EVENTS, TAIWAN_STREET_EVENTS, distantEventWeights, pickDistantEvent, garbageTruckPhrase, AMBULANCE_TONES } = await import('../src/audio/Ambience.js');
+  const kindsAt = (h) => distantEventWeights(h).map(e => e.kind);
+  // Garbage trucks come in the evening, the ice-cream horn in the afternoon, shutters at opening and closing.
+  assert.ok(kindsAt(19).includes('garbage') && !kindsAt(10).includes('garbage') && !kindsAt(2).includes('garbage'));
+  assert.ok(kindsAt(15).includes('bapu') && !kindsAt(21).includes('bapu'));
+  assert.ok(kindsAt(8).includes('shutter') && kindsAt(21).includes('shutter') && !kindsAt(14).includes('shutter'));
+  assert.ok(!kindsAt(3).includes('firecrackers') && !kindsAt(3).includes('airbrake'));
+  for (const h of [0, 3, 8, 13, 19, 23.5, undefined]) for (const k of ['horn', 'scooter', 'dog', 'ambulance']) assert.ok(kindsAt(h).includes(k), `${k} at ${h}`);
+  for (const k of TAIWAN_STREET_EVENTS) assert.ok(DISTANT_EVENTS.some(e => e.kind === k), k);
+  // The pick covers the whole 0..1 range and every open kind can come up.
+  for (const h of [3, 9, 15, 19]) {
+    const seen = new Set();
+    for (let i = 0; i <= 1000; i++) seen.add(pickDistantEvent(i / 1000, h));
+    assert.deepEqual([...seen].sort(), kindsAt(h).sort(), `hour ${h}`);
+  }
+  assert.equal(pickDistantEvent(0, 12), 'horn');
+  assert.ok(pickDistantEvent(1, 12));
+  // Ordinary traffic still dominates: the special sounds are occasional.
+  for (const h of [9, 15, 19]) {
+    const list = distantEventWeights(h), total = list.reduce((a, e) => a + e.weight, 0);
+    const special = list.filter(e => TAIWAN_STREET_EVENTS.includes(e.kind)).reduce((a, e) => a + e.weight, 0);
+    assert.ok(special / total > 0.1 && special / total < 0.4, `hour ${h}: ${special}/${total}`);
+  }
+  const phrase = garbageTruckPhrase();
+  assert.equal(phrase.length, 9);
+  assert.ok(Math.abs(phrase[0][0] - 659.25) < 0.01 && Math.abs(phrase[8][0] - 440) < 0.01);
+  assert.ok(phrase.every(([, at], i) => i === 0 || at > phrase[i - 1][1]));
+  assert.ok(AMBULANCE_TONES[1] > AMBULANCE_TONES[0]);
+});
