@@ -52,8 +52,8 @@ export const TUTORIAL_STEPS = [
     id: 'brake',
     title: '煞車',
     keys: ['S', '空白鍵'],
-    text: 'S 減速，空白鍵是手煞車，可以甩尾。',
-    touch: { keys: ['減速', '煞車'], text: '「減速／倒車」慢慢減速，「煞車／甩尾」可以急煞甩尾。' },
+    text: 'S 減速。轉彎時按住油門和空白鍵甩尾，蓄滿後只放空白鍵加速。',
+    touch: { keys: ['減速', '煞車'], text: '轉彎時按住「催油門」和「煞車／甩尾」，蓄滿後只放煞車加速。' },
     when: c => c.riding && c.kmh > 20,
     done: c => c.braked
   },

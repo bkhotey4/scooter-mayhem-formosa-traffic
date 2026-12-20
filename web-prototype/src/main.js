@@ -137,6 +137,7 @@ class GameApp {
       earningsDisplay: document.getElementById('earnings-display'),
       scoreDisplay: document.getElementById('score-display'),
       speedDisplay: document.getElementById('speed-display'),
+      driftMeter: document.getElementById('drift-meter'),
       speedoSub: document.getElementById('speedo-sub'),
       gutterBadge: document.getElementById('gutter-badge'),
       wheelieBadge: document.getElementById('wheelie-badge'),
@@ -3199,7 +3200,7 @@ class GameApp {
         rumbleShake = 0.036;
       } else if (this.controller.isOnGutter) {
         rumbleShake = 0.022;
-      } else if (this.controller.isPowerSliding && this.controller.driftChargeTimer > 0.42) {
+      } else if (this.controller.isPowerSliding && this.controller.driftCharge === 1) {
         rumbleShake = 0.016;
       }
     }
@@ -3318,6 +3319,19 @@ class GameApp {
     // 4. Speedometer
     const speed = this.controller.getSpeedKmH();
     this.ui.speedDisplay.innerText = speed;
+    const meter = this.ui.driftMeter;
+    const charge = this.controller.driftCharge;
+    const boost = this.controller.apexRemaining;
+    const showDrift = this.taiwanSandbox?.playerMode !== 'on_foot' && (charge > 0 || boost > 0);
+    meter.hidden = !showDrift;
+    if (showDrift) {
+      const phase = charge === 1 ? 'ready' : charge > 0 ? 'charging' : 'boost';
+      if (meter.dataset.phase !== phase) {
+        meter.dataset.phase = phase;
+        meter.firstElementChild.textContent = phase === 'ready' ? '放煞車！' : phase === 'charging' ? '甩尾蓄力' : '出彎加速';
+      }
+      meter.style.setProperty('--fill', Math.floor((charge || boost) * 100) + '%');
+    }
 
     // 5. Gutter, Wheelie & Nitro Badges
     if (this.controller.isOnGutter) {

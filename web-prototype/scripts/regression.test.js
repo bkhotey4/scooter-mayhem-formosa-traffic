@@ -931,6 +931,43 @@ test('order types: first order plain, rush doubles tip, multi-drop needs both st
   assert.equal(game.state, 'GAME_OVER');
 });
 
+test('charged slide only fires on brake release with throttle, including a short straight exit', () => {
+  for (const hz of [30, 60, 120]) {
+    const slide = (seconds = 0.5) => {
+      const c = controller();
+      c.speed = 16;
+      c.keys = { w: true, d: true, ' ': true };
+      step(c, seconds, hz);
+      return c;
+    };
+    const c = slide();
+    assert.equal(c.driftCharge, 1);
+    c.keys.d = false;
+    step(c, 0.1, hz);
+    assert.equal(c.apexRemaining, 0, 'straightening with the brake down never launches');
+    assert.equal(c.isPowerSliding, false);
+    c.keys[' '] = false;
+    step(c, 1 / hz, hz);
+    assert.equal(c.apexRemaining, 1);
+    assert.equal(c.driftCharge, 0);
+    step(c, 0.6, hz);
+    assert.ok(Math.abs(c.apexRemaining - 0.5) < 1e-6);
+
+    for (const reason of ['early', 'lift', 'braking', 'jump', 'crash', 'reset']) {
+      const cancelled = slide(reason === 'early' ? 0.35 : 0.5);
+      if (reason === 'lift') cancelled.keys.w = false;
+      if (reason === 'braking') { cancelled.keys.d = false; step(cancelled, 0.25, hz); }
+      if (reason === 'jump') cancelled.launchJump();
+      if (reason === 'crash') cancelled.triggerCrash();
+      if (reason === 'reset') cancelled.reset();
+      cancelled.keys[' '] = false;
+      step(cancelled, 1 / hz, hz);
+      assert.equal(cancelled.apexRemaining, 0, reason);
+      assert.equal(cancelled.driftCharge, 0, reason);
+    }
+  }
+});
+
 test('power-slide drift charges apex exit mini-turbo and slipstream boost increases speed', () => {
   const c = controller();
   c.speed = 16;
@@ -5216,6 +5253,50 @@ test('chatter pool follows county, rain and night, and every line fits the subti
   const all = [...CHATTER.any, ...CHATTER.rain, ...CHATTER.night, ...Object.values(CHATTER.county).flat()];
   assert.equal(new Set(all).size, all.length);
   for (const line of all) assert.ok(line.length <= 26, line);
+});
+
+test('all rides keep hands on the moving grips and roll each tyre its travelled distance', async () => {
+  const { createDetailedRider } = await import('../src/models/VehicleModels.js');
+  const { installRides, RIDE_IDS } = await import('../src/models/RideModels.js');
+  const materials = Object.fromEntries(['headlight', 'turnSignal', 'skin', 'blackPlastic', 'glassTinted', 'chrome', 'taillight']
+    .map(name => [name, new THREE.MeshStandardMaterial()]));
+  const scooter = new THREE.Group();
+  const rider = createDetailedRider({ materials });
+  const [stem, frontWheel, rearWheel] = ['steeringStem', 'frontWheel', 'rearWheel'].map(name => {
+    const group = new THREE.Group();
+    group.name = name;
+    return group;
+  });
+  rider.name = 'rider';
+  scooter.add(rider, stem, frontWheel, rearWheel);
+  installRides(scooter, { materials }, { rider, stem, frontWheel, rearWheel });
+  const c = new ScooterController(scooter, null);
+  const hands = [];
+  c.rider.traverse(o => { if (o.userData.partType === 'hands') hands.push(o); });
+  assert.equal(hands.length, 2);
+  for (const id of RIDE_IDS) {
+    scooter.userData.setVehicle(id);
+    const { pose, wheels } = scooter.userData.rideLayout;
+    const [x, y, z] = pose.grip;
+    for (const key of ['a', 'd']) {
+      c.speed = 15;
+      c.keys = { w: true, [key]: true, ' ': true };
+      step(c, 0.3);
+      const front = c.frontWheel.rotation.x, rear = c.rearWheel.rotation.x;
+      step(c, 1 / 60);
+      assert.ok(Math.abs((c.frontWheel.rotation.x - front) * wheels.front.r - c.speed / 60) < 1e-6, id);
+      assert.ok(Math.abs((c.rearWheel.rotation.x - rear) * wheels.rear.r - c.speed / 60) < 1e-6, id);
+      assert.ok(c.frontWheel.rotation.y * c.driftSlipAngle < 0, id + ' counter-steers into the slide');
+      const stem = c.steeringStem;
+      const targets = [-1, 1].map(s => stem.localToWorld(new THREE.Vector3(s * x, y, z).sub(stem.position)));
+      for (const hand of hands) {
+        const point = hand.getWorldPosition(new THREE.Vector3());
+        const hit = targets.findIndex(t => t.distanceTo(point) < 0.001);
+        assert.notEqual(hit, -1, id + ' hand must stay within 1 mm of a grip');
+        targets.splice(hit, 1);
+      }
+    }
+  }
 });
 
 test('rides are baked bodies: every selectable ride builds lazily into a few meshes and moves the rider to its seat', async () => {

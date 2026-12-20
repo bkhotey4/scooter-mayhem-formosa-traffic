@@ -198,37 +198,70 @@ export function createDetailedRider(factory) {
   const waistStrap = box(upper, 0.26, 0.028, 0.012, paint(0xfacc15), 0, 0.25, -0.137);
   waistStrap.userData.partType = 'accent';
 
+  // Hands follow the moving bars in torso space. Reuse the scratch vectors:
+  // the arm solve runs every frame, the feet only change with the bike.
+  const axis = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
+  const pole = new THREE.Vector3(), joint = new THREE.Vector3();
+  const shoulder = new THREE.Vector3(), hold = new THREE.Vector3();
+  const inverseUpper = new THREE.Quaternion();
   const place = (mesh, a, b) => {
-    const dir = b.clone().sub(a), len = dir.length();
+    dir.subVectors(b, a);
     mesh.position.copy(a).add(b).multiplyScalar(0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-    mesh.scale.y = len / mesh.geometry.parameters.height;
+    mesh.scale.y = dir.length() / mesh.geometry.parameters.height;
+    mesh.quaternion.setFromUnitVectors(axis, dir.normalize());
   };
-  // Two-bone bend in the side plane: the joint goes to the side `prefer` points to.
-  const bend = (a, b, l1, l2, prefer) => {
-    const d = Math.min(Math.hypot(b.y - a.y, b.z - a.z), l1 + l2 - 0.005) || 0.01;
-    const uy = (b.y - a.y) / Math.hypot(b.y - a.y, b.z - a.z), uz = (b.z - a.z) / Math.hypot(b.y - a.y, b.z - a.z);
-    const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d), out = Math.sqrt(Math.max(0, l1 * l1 - along * along));
-    let py = -uz, pz = uy;
-    if (py * prefer[0] + pz * prefer[1] < 0) { py = -py; pz = -pz; }
-    return new THREE.Vector3((a.x + b.x) / 2, a.y + uy * along + py * out, a.z + uz * along + pz * out);
+  // Project the preferred elbow/knee direction onto the plane normal to
+  // the reach. Clamp the bend near full extension; the hand stays attached.
+  const bend = (a, b, l1, l2, x, y, z) => {
+    dir.subVectors(b, a);
+    const d = THREE.MathUtils.clamp(dir.length(), Math.abs(l1 - l2) + 0.001, l1 + l2 - 0.005);
+    dir.normalize();
+    pole.set(x, y, z);
+    pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+    const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    const out = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+    return joint.lerpVectors(a, b, along / d).addScaledVector(pole, out);
+  };
+  let baseLean = 0;
+  const poseArms = (grip, stem) => {
+    inverseUpper.copy(upper.quaternion).invert();
+    for (const L of limbs) {
+      const s = L.side;
+      shoulder.set(s * 0.16, 0.4, 0.02);
+      hold.set(s * grip[0], grip[1], grip[2]);
+      if (stem) {
+        // Layout grip is in chassis space at zero lock. The stem and
+        // seated rider are siblings, so no scene traversal is needed.
+        hold.sub(stem.position).applyQuaternion(stem.quaternion).add(stem.position).sub(g.position);
+      }
+      hold.sub(upper.position).applyQuaternion(inverseUpper);
+      bend(shoulder, hold, 0.28, 0.27, s * 0.42, -1, -0.3);
+      place(L.uArm, shoulder, joint);
+      L.elbow.position.copy(joint);
+      place(L.fArm, joint, hold);
+      L.hand.position.copy(hold);
+      L.hand.quaternion.copy(inverseUpper);
+      if (stem) L.hand.quaternion.multiply(stem.quaternion);
+    }
+  };
+  g.userData.followBars = (stem, grip, pitch, roll, look, bounce) => {
+    upper.rotation.set(baseLean + pitch, 0, roll, 'ZXY');
+    upper.position.y = bounce;
+    head.rotation.set(-Math.max(0, upper.rotation.x - 0.2) * 0.8, look, roll * 0.35);
+    poseArms(grip, stem);
   };
   const footSlots = [];
   g.userData.footSlots = footSlots;
   g.userData.setPose = ({ grip = [0.32, 0.17, 0.43], foot = [0.23, -0.39, 0.24], lean = 0.18 } = {}) => {
-    upper.rotation.x = lean;
-    const riderHead = upper.getObjectByName('riderHead');
-    if (riderHead) riderHead.rotation.x = -Math.max(0, lean - 0.2) * 0.8;
-    const inv = new THREE.Matrix4().makeRotationX(-lean);
+    baseLean = lean;
+    upper.position.y = 0;
+    upper.rotation.set(lean, 0, 0);
+    head.rotation.set(-Math.max(0, lean - 0.2) * 0.8, 0, 0);
+    poseArms(grip);
     for (const L of limbs) {
       const s = L.side;
-      const shoulder = new THREE.Vector3(s * 0.16, 0.4, 0.02), hold = new THREE.Vector3(s * grip[0], grip[1], grip[2]).applyMatrix4(inv);
-      const joint = bend(shoulder, hold, 0.28, 0.27, [-1, -0.3]);
-      joint.x = s * (Math.abs(shoulder.x) + Math.abs(hold.x)) / 2 + s * 0.04;
-      place(L.uArm, shoulder, joint); L.elbow.position.copy(joint); place(L.fArm, joint, hold);
-      L.hand.position.copy(hold);
       const hip = new THREE.Vector3(s * 0.12, 0, 0), ankle = new THREE.Vector3(s * foot[0], foot[1] + 0.06, foot[2]);
-      const kneeAt = bend(hip, ankle, 0.34, 0.31, [0.6, 1]);
+      const kneeAt = bend(hip, ankle, 0.34, 0.31, s * 0.2, 0.6, 1);
       kneeAt.x = s * (0.12 + foot[0]) / 2 + s * 0.045;
       place(L.thigh, hip, kneeAt); L.knee.position.copy(kneeAt); place(L.calf, kneeAt, ankle);
       L.shoe.position.set(s * foot[0], foot[1] + 0.045, foot[2] + 0.06);

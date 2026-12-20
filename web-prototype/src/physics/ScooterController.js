@@ -4,6 +4,10 @@ import { dampedSpring, isTypingTarget } from '../game/RideFeedback.js';
 import { modelLoader } from '../models/ModelLoader.js';
 
 
+const DRIFT_CHARGE_TIME = 0.42;
+const EXIT_GRACE = 0.15;
+const APEX_DURATION = 1.2;
+
 // Steering sign used by the physics: positive steer yaws the scooter toward
 // screen right (heading goes down), negative toward screen left. So A (left)
 // gives -1 and D (right) gives +1.
@@ -150,8 +154,7 @@ export class ScooterController {
     this.inEastAlley = false;
 
     // Power-Slide Drift, Apex Exit Mini-Turbo & Slipstream State (動力滑胎、出彎渦輪與鑽車縫尾流)
-    this.isPowerSliding = false;
-    this.driftChargeTimer = 0;
+    this.clearSlide();
     this.driftSlipAngle = 0;
     this.apexBoostTimer = 0;
     this.slipstreamTimer = 0;
@@ -162,9 +165,47 @@ export class ScooterController {
     this.keys = {};
     this.handlingMode = 'comfort';
     this.smoothedSteer = 0;
+    this.riderPitch = 0;
     this.reverseHold = 0;
     this.onComboCallback = null;
     this.setupInputs();
+  }
+
+  clearSlide() {
+    this.isPowerSliding = false;
+    this.driftChargeTimer = 0;
+    this.exitGrace = 0;
+  }
+
+  get driftCharge() {
+    return Math.min(1, this.driftChargeTimer / DRIFT_CHARGE_TIME);
+  }
+
+  get apexRemaining() {
+    return Math.min(1, this.apexBoostTimer / APEX_DURATION);
+  }
+
+  updateSlide(dt, brake, throttle, steer) {
+    if (this.isAirborne || throttle <= 0 || this.speed <= 4.5) {
+      this.clearSlide();
+      return;
+    }
+    if (brake && steer && this.speed > 5) {
+      const ready = this.driftCharge === 1;
+      this.isPowerSliding = true;
+      this.exitGrace = 0;
+      this.driftChargeTimer += dt;
+      if (!ready && this.driftCharge === 1) this.triggerHaptic([16]);
+      return;
+    }
+
+    // Straightening a few frames before releasing the brake is fine.
+    // Keep braking normally during this window and never fire on throttle lift.
+    if (this.isPowerSliding && this.driftCharge === 1) this.exitGrace = EXIT_GRACE;
+    this.isPowerSliding = false;
+    if (!brake && this.exitGrace > 0) this.triggerApexBoost();
+    this.exitGrace -= dt;
+    if (!brake || this.exitGrace <= 0) this.clearSlide();
   }
 
   triggerHaptic(pattern = [20]) {
@@ -460,17 +501,7 @@ export class ScooterController {
     const comfort = this.handlingMode === 'comfort';
 
     // Power-Slide Drift: holding throttle + brake (Space) while actively steering at speed
-    const wantsPowerSlide = brake && throttle > 0 && Math.abs(rawSteer) > 0.1 && this.speed > 5.0;
-    if (wantsPowerSlide) {
-      this.isPowerSliding = true;
-      this.driftChargeTimer += dt;
-    } else {
-      if (this.isPowerSliding && this.driftChargeTimer >= 0.42 && this.speed > 4.5 && !this.isCrashed) {
-        this.triggerApexBoost();
-      }
-      this.isPowerSliding = false;
-      this.driftChargeTimer = 0;
-    }
+    this.updateSlide(dt, brake, throttle, rawSteer);
 
     const drift = this.isPowerSliding || (brake && !comfort);
     this.smoothedSteer = THREE.MathUtils.damp(this.smoothedSteer, rawSteer, rawSteer === 0 ? 14 : 9, dt);
@@ -545,7 +576,7 @@ export class ScooterController {
       const slideFloor = Math.min(this.speed, 9.5);
       this.speed = Math.max(slideFloor, this.speed - 4.2 * dt);
       this.emitTireSmoke(this.position);
-      if (this.driftChargeTimer >= 0.42) {
+      if (this.driftCharge === 1) {
         this.emitGutterSparks(this.position);
       }
     } else if (brake) {
@@ -1022,8 +1053,10 @@ export class ScooterController {
     this.mesh.rotateX(-this.pitchAngle + this.suspensionPitch - airPitch);
 
     // Steering Handlebar & Front Wheel Articulation (含單缸怠速龍頭抖動與甩尾反打龍頭)
-    const counterSteerOffset = this.isPowerSliding ? -(this.driftSlipAngle || 0) * 0.65 : 0;
-    const steerAngle = -steer * 0.45 + counterSteerOffset;
+    // At full slip the tyre points back along the travel heading. Blend
+    // through centre instead of snapping the bars on entry and release.
+    const slip = this.driftSlipAngle || 0;
+    const steerAngle = THREE.MathUtils.lerp(-steer * 0.45, -slip, THREE.MathUtils.smoothstep(Math.abs(slip), 0, 0.2));
     if (this.steeringStem) {
       const idleHandlebarJitter = isIdle
         ? Math.sin(this.engineVibePhase * 36.0) * 0.016
@@ -1046,25 +1079,28 @@ export class ScooterController {
     }
 
     // Wheel Rotation with YXZ Euler decoupling
-    const wheelRotDelta = (this.speed * dt) / 0.24;
+    const layout = this.mesh.userData?.rideLayout;
+    const travel = this.speed * dt;
     if (this.frontWheel) {
       this.frontWheel.rotation.order = 'YXZ';
       this.frontWheel.rotation.y = steerAngle;
-      this.frontWheel.rotation.x += wheelRotDelta;
+      this.frontWheel.rotation.x += travel / (layout?.wheels.front.r ?? 0.24);
     }
     if (this.rearWheel) {
       this.rearWheel.rotation.order = 'YXZ';
-      this.rearWheel.rotation.x += wheelRotDelta;
+      this.rearWheel.rotation.x += travel / (layout?.wheels.rear.r ?? 0.24);
     }
 
     // Dynamic Rider Posture (騎士重心動態移轉、風阻前傾與避震緩衝)
-    if (this.rider) {
-      this.rider.rotation.z = -this.rollAngle * 0.35;
-      const speedTuck = speedKmH > 45 ? Math.min(0.09, (speedKmH - 45) / 100 * 0.12) : 0;
-      const riderPitch = -this.suspensionPitch * 0.65 - (throttle > 0 ? 0.06 : 0) + (brake && !this.isPowerSliding ? 0.08 : 0) - speedTuck;
-      this.rider.rotation.x = riderPitch;
-      this.rider.position.x = -Math.sin(this.rollAngle) * 0.04;
-      this.rider.position.y = (this.mesh.userData?.rideLayout?.pose.hip[0] ?? 0.78) + engineVibeY * 0.35 + (this.suspensionY * 0.45);
+    if (layout && this.steeringStem && this.rider?.userData.followBars) {
+      // +Z is forward. Pitch the torso into acceleration, brace under braking
+      // and look into the corner even while the bars counter-steer.
+      const tuck = THREE.MathUtils.clamp((speedKmH - 45) * 0.0012, 0, 0.09);
+      const pitch = tuck + THREE.MathUtils.clamp(this.longAccel * 0.004, -0.075, 0.055);
+      this.riderPitch = THREE.MathUtils.damp(this.riderPitch, pitch, 10, dt);
+      this.rider.userData.followBars(this.steeringStem, layout.pose.grip,
+        this.riderPitch - this.suspensionPitch * 0.65, -this.rollAngle * 0.35,
+        -steer * Math.min(0.35, speedKmH * 0.009), engineVibeY * 0.35 + this.suspensionY * 0.45);
     }
 
     // Drifting particles & smoke
@@ -1166,7 +1202,7 @@ export class ScooterController {
     }
   }
 
-  triggerApexBoost(duration = 1.2) {
+  triggerApexBoost(duration = APEX_DURATION) {
     this.apexBoostTimer = duration;
     this.speed = Math.min(this.speed + 5.2, this.maxSpeed + 4.2);
     this.emitBackfire(this.position);
@@ -1291,6 +1327,9 @@ export class ScooterController {
       }
       return;
     }
+    this.clearSlide();
+    this.driftSlipAngle = 0;
+    this.apexBoostTimer = 0;
     this.isCrashed = true;
     this.collisionCooldown = 1.6;
     this.crashTimer = 0;
@@ -1318,6 +1357,7 @@ export class ScooterController {
   launchJump(upVel = 5.4) {
     if (this.isCrashed) return;
     this.airVelY = Math.max(this.airVelY, upVel);
+    this.clearSlide();
     this.isAirborne = true;
   }
 
@@ -1332,6 +1372,11 @@ export class ScooterController {
     this.rollAngle = 0;
     this.isCrashed = false;
     this.smoothedSteer = 0;
+    this.riderPitch = 0;
+    if (this.steeringStem) this.steeringStem.rotation.set(0, 0, 0);
+    if (this.frontWheel) this.frontWheel.rotation.y = 0;
+    const layout = this.mesh.userData?.rideLayout;
+    if (layout && this.steeringStem) this.rider?.userData.followBars?.(this.steeringStem, layout.pose.grip, 0, 0, 0, 0);
     this.yawRate = 0;
     this.pitchAngle = 0;
     this.reverseHold = 0;
@@ -1349,8 +1394,7 @@ export class ScooterController {
     this.isOnGutter = false;
     this.isOnWetLine = false;
     this.wetDriftTimer = 0;
-    this.isPowerSliding = false;
-    this.driftChargeTimer = 0;
+    this.clearSlide();
     this.driftSlipAngle = 0;
     this.apexBoostTimer = 0;
     this.slipstreamTimer = 0;

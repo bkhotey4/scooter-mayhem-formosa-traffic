@@ -477,6 +477,25 @@ body {
   color: #00e5ff;
 }
 
+#drift-meter {
+  margin-top: 4px;
+  color: #ffd166;
+  font-size: 12px;
+  line-height: 1.1;
+  font-weight: 900;
+  white-space: nowrap;
+}
+#drift-meter[data-phase="ready"] { color: #65ffb6; }
+#drift-meter[data-phase="boost"] { color: #5beaff; }
+#drift-meter i {
+  display: block;
+  margin-top: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, currentColor var(--fill), #ffffff30 var(--fill));
+}
+#drift-meter:not([hidden]) + .speedo-sub { display: none; }
+
 .speedo-sub {
   font-size: 11px;
   color: #888;
