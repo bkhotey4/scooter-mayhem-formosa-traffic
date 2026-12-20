@@ -46,7 +46,7 @@ import { PhotoMode, photoFileName, photoMarkerTargets, lensName } from './game/P
 import { PhotoAlbum, albumSpots, spotFramed, bestFramed, albumCaption, albumToast, ALBUM_REWARD, ALBUM_FULL_BONUS } from './game/PhotoAlbum.js';
 import { TrainRide, TRAIN_RIDE_SECONDS, rideCaption } from './game/TrainRide.js';
 import { pickErrand, errandQuestFields } from './game/StreetErrands.js';
-import { ShopVisit, counterMenu, clerkPose, shopHint, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
+import { ShopVisit, counterMenu, clerkPose, shopHint, shopLayout, CLERK_BOW_SECONDS } from './game/ShopVisit.js';
 import { TEMPLE_LAYOUT, TEMPLE_GATE, drawFortune, fortuneWait, templeHint } from './game/TempleVisit.js';
 import { buildTempleInterior, TEMPLE_ORIGIN } from './models/TempleInteriorModel.js';
 import { buildShopInterior, SHOP_ORIGIN } from './models/ShopInteriorModel.js';
@@ -1001,17 +1001,20 @@ class GameApp {
   // Returns true when the player went inside; false keeps the old pop-up
   // (other shops). Phones walk in too, steering with the on-screen buttons.
   enterShop(store) {
-    if (!store || store.id !== 'seven_eleven' || !this.running || this.paused) return false;
+    const layout = shopLayout(store?.id);
+    if (!layout || !this.running || this.paused) return false;
     if (typeof document === 'undefined') return false;
     this.shopVisit ||= new ShopVisit();
-    if (!this.shopVisit.start(store)) return false;
-    this.shopRoom ||= buildShopInterior(this.scene);
+    if (!this.shopVisit.start(store, layout)) return false;
+    this.shopRooms ||= {};
+    this.shopRoom = this.shopRooms[store.id] ||= buildShopInterior(this.scene, store.id);
     this.shopRoom.visible = true;
     this.shopBow = 0;
     this.shopClerkYaw = 0;
     this.flashShopDoor();
     this.controller.keys = {};
-    this.sound?.playConvenienceDoorbell?.();
+    this.shopChime = store.id === 'seven_eleven';
+    if (this.shopChime) this.sound?.playConvenienceDoorbell?.();
     this.sound?.startShopRoom?.();
     const rider = this.taiwanSandbox?.footRider;
     this.shopRiderWasVisible = rider?.visible;
@@ -1022,7 +1025,7 @@ class GameApp {
     this.shopBought = false;
     this.shopIdleSaid = 0;
     this.shopIdle = 0;
-    this.shopNote = this.shopSay('greet') || '店員：「歡迎光臨！」';
+    this.shopNote = this.shopSay('greet') || layout.greeting || '店員：「歡迎光臨！」';
     this.renderShopPanel();
     return true;
   }
@@ -1140,7 +1143,7 @@ class GameApp {
     this.controller.keys = {};
     document.body.classList.remove('indoor-view');
     this.sound?.stopShopRoom?.();
-    this.sound?.playConvenienceDoorbell?.();
+    if (this.shopChime) this.sound?.playConvenienceDoorbell?.();
     this.cameraHeading = this.controller.heading;
     this.updateCamera(1);
   }
@@ -1167,12 +1170,12 @@ class GameApp {
     const touch = document.body.classList.contains('touch-enabled');
     let html = '';
     if (zone === 'counter') {
-      html = `<div class="shop-counter-title">🧾 櫃台　現金 $${cash}</div>` + counterMenu(visit.store.items).map(m =>
+      html = `<div class="shop-counter-title">${visit.room.counterTitle || '🧾 櫃台'}　現金 $${cash}</div>` + counterMenu(visit.store.items).map(m =>
         `<button data-key="${m.key}"><b>${m.key}</b> ${m.label} <span>$${m.price}</span><small>${m.note}</small></button>`).join('');
     } else if (zone === 'door') {
-      html = `<button data-leave="1">${shopHint('door', touch)}</button>`;
+      html = `<button data-leave="1">${shopHint('door', touch, visit.room.floorHint)}</button>`;
     } else {
-      html = `<div class="shop-counter-tip">${shopHint('floor', touch)}</div>`;
+      html = `<div class="shop-counter-tip">${shopHint('floor', touch, visit.room.floorHint)}</div>`;
     }
     if (this.shopNote) html = `<div class="shop-counter-note">${this.shopNote}</div>` + html;
     this.shopPanel.innerHTML = html;
@@ -1213,7 +1216,7 @@ class GameApp {
     const clerk = this.shopRoom?.userData.clerk;
     if (clerk) {
       this.shopBow = Math.max(0, (this.shopBow || 0) - dt);
-      const pose = clerkPose(visit, this.shopBow);
+      const pose = clerkPose(visit, this.shopBow, visit.room.clerk);
       this.shopClerkYaw += (pose.yaw - this.shopClerkYaw) * Math.min(1, dt * 5);
       clerk.rotation.set(pose.bow, this.shopClerkYaw, 0, 'YXZ');
     }
