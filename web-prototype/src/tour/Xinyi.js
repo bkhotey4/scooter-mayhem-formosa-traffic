@@ -26,6 +26,11 @@ export function avenue() {
     if(right&&!(x===1040&&z===-79)) {
       roads.push({a,b:at(right,z),width:z===0?24:12,name:z===0?(x<472?'信義路四段':'信義路五段'):'信義街區'});
       if(!z) {
+        // Signalised street crossings set back from the junction. The four
+        // stations get a crossing near their entrances and separate timings.
+        const offset=new Map([[-71,17],[73,174],[775,914],[1040,1129]]).get(x);
+        roads.at(-1).crossing=offset===undefined?31:offset-x;
+        roads.at(-1).wave=offset===undefined?i*5%36:8;
         signals.push(a);
         for(const d of [-1,1])for(let u=x+21;u<right-14;u+=16+rand()*8)
           trees.push(at(u,d*14.85));

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { metres, nearest } from './Geo.js';
+import { dressRider } from './StreetDetails.js';
 import { RIDE_IDS } from '../models/RideModels.js';
 
 const names=['勁戰 125','豪邁 125','復古 150','小巧 110','瓦斯車','菜籃 50','野狼 125','跑車','街車','美式巡航'];
@@ -23,6 +24,7 @@ export function parking(roads,hit,heading,wall) {
     const q={x:hit.x+dx*d/scale,z:hit.z+dz*d/scale};
     const lane=nearest(roads,q,1/scale);
     if(!lane)continue;
+    if(lane.road.crossing&&Math.abs(Math.hypot(lane.x-lane.road.a.x,lane.z-lane.road.a.z)*scale-lane.road.crossing)<3.4)continue;
     let slot;
     for(const fraction of [1,0.7,0.4,0]) {
       const side=Math.max(0,lane.road.width/2-0.96)*fraction;
@@ -43,6 +45,7 @@ export function walker(factory) {
   const body=factory.createRider(),upper=body.getObjectByName('riderUpper');
   body.userData.setPose({grip:[0.235,-0.125,0.07],foot:[0.113,-0.70,0.0],lean:0.02});
   body.scale.setScalar(1.1);
+  dressRider(body);
   const limbs=[];
   for(const side of [-1,1]) {
     const leg=new T.Group(),arm=new T.Group();
@@ -107,6 +110,7 @@ export class StreetFleet {
       const side=r.oneway||1;
       const heading=Math.atan2(dx*side,dz*side);
       for(let d=29;d<length-8;d+=68) {
+        if(r.crossing&&Math.abs(d-r.crossing)<3.4)continue;
         const x=r.a.x+(dx*d-dz*side*(r.width/2-0.8))/scale;
         const z=r.a.z+(dz*d+dx*side*(r.width/2-0.8))/scale;
         const origin=x.toFixed(6)+'/'+z.toFixed(6);

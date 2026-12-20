@@ -16,7 +16,64 @@ import { readFileSync } from 'node:fs';
 import { taipei } from '../src/tour/Streets.js';
 import { resident } from '../src/tour/Residents.js';
 import { trainset } from '../src/tour/Trainsets.js';
-import { Box3 } from 'three';
+import { Box3, Scene, PerspectiveCamera } from 'three';
+import { FootTraffic, phaseAt, capacity } from '../src/tour/FootTraffic.js';
+import { sweptContact } from '../src/tour/Neighbours.js';
+
+test('Xinyi has busy platforms, adjustable density and independently batched pedestrian limbs',()=>{
+  const city=avenue(),n=Object.create(Neighbours.prototype);
+  n.setRoads(city.roads,city.blocks);
+  const scene=new Scene(),crowd=new FootTraffic(scene);
+  const camera=new PerspectiveCamera(64,1.7,.1,400);
+  camera.position.set(-5,2,0);camera.lookAt(9,1,0);
+  for(const p of [stops[0],stops[3]]){
+    const scale=metres(p);
+    crowd.rebuild(city.roads,p,q=>n.wall(q),stops,city.trees);
+    for(const density of [1,.58,.25]){
+      crowd.density=density;
+      crowd.update(0,p,scale,[],null,null,Math.PI/2);
+      crowd.draw(camera,p,scale);
+      assert.equal(crowd.visible.length,Math.round(capacity*density));
+      assert.ok(crowd.visible.some(a=>a.station));
+      assert.ok(crowd.visible.every(a=>!n.wall(a)));
+      assert.ok(crowd.graphics.coats.count>0&&crowd.graphics.coats.count<crowd.visible.length);
+      assert.equal(crowd.graphics.hands.count,crowd.graphics.coats.count*2);
+      assert.equal(crowd.graphics.legs.count,crowd.graphics.coats.count*2);
+      assert.equal(crowd.graphics.batches.length,12);
+      if(density===1)assert.ok(crowd.visible.filter(a=>a.range<1600).length>=100);
+    }
+  }
+});
+
+test('crosswalk waves clear the road before car green and return from the opposite kerb',()=>{
+  const p=stops[0],scale=metres(p),city=avenue(),crowd=new FootTraffic(new Scene());
+  const road=city.roads.find(r=>r.crossing&&nearest([r],p,14/scale));
+  crowd.rebuild([road],p,()=>false,[],[]);
+  const c=crowd.crossings[0];
+  const car={x:c.x-4/scale,z:p.z,dir:1,road,half:2,cruise:9};
+  const advance=dt=>crowd.update(dt,p,scale,[],null,null,Math.PI/2);
+  advance(0);
+  assert.equal(crowd.onRoad.length,24);
+  assert.equal(crowd.limitSpeed(car,scale),0);
+  advance(12);
+  assert.equal(crowd.onRoad.length,0);
+  assert.ok(crowd.visible.filter(a=>a.cross).every(a=>Math.abs(a.z-c.z)*scale>road.width/2));
+  assert.equal(crowd.limitSpeed(car,scale),car.cruise);
+  assert.equal(phaseAt(34).amber,true);
+  const walker=crowd.visible.find(a=>a.cross);
+  assert.equal(walker.z,walker.B.z);
+  advance(16);
+  assert.equal(walker.z,walker.B.z);
+  advance(20);
+  assert.equal(walker.z,walker.A.z);
+});
+
+test('a fast scooter cannot skip a crossing walker, and can always back away',()=>{
+  const a={x:0,z:0};
+  assert.ok(sweptContact({x:0,z:-1.1},{x:0,z:1.1},a,1));
+  assert.ok(!sweptContact({x:0,z:-.1},{x:0,z:-.4},a,1));
+  assert.ok(!sweptContact({x:2,z:-1.1},{x:2,z:1.1},a,1));
+});
 
 test('street and portrait rigs share geometry but keep separate poses',()=>{
   for(let i=0;i<4;i++) {

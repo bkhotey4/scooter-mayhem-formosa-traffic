@@ -69,6 +69,12 @@ let point={...avenueStart}, data=[demo];
 const brake=()=>{rider.keys={};rider.speed=0;rider.clearSlide();rider.apexBoostTimer=0;};
 const market=nightMarket(factory,mesh.getObjectByName('deliveryBox'),errands,brake);
 const transit=new Transit(scene,factory);
+const crowd=neighbours.crowd;
+neighbours.cart=cart;
+el('density').onchange=()=>{
+  crowd.density=Number(el('density').value);
+  el('density').blur();
+};
 const onAvenue=()=>data[0]===demo&&!online;
 function openStation() {
   if(!onAvenue()||fleet.active||transit.ride||paused||document.querySelector('dialog[open]'))return;
@@ -146,7 +152,8 @@ function toggleRide() {
     mesh.userData.setVehicle(slot.id);
     rider.reset(0,0,slot.heading);
     // Ease away from a row of parked scooters when starting at the kerb.
-    const lane=nearest(roads,point);
+    const lane=nearest(roads.filter(r=>Math.abs(Math.cos(Math.atan2(r.b.x-r.a.x,r.b.z-r.a.z)-slot.heading))>.92),
+      point,32/scale,{scale,margin:1.15});
     pullOut=lane&&lane.distance*scale>2.5?{road:lane.road,heading:slot.heading}:null;
   }
   brake();orbit=0;
@@ -295,6 +302,7 @@ function rebuild() {
   }
   if(streets) { scene.remove(streets); streets.children.forEach(o=>o.geometry.dispose()); }
   neighbours.setRoads(roads,blocks);
+  crowd.rebuild(roads,point,q=>neighbours.wall(q),onAvenue()?stops:[],trees);
   if(fleet.slots.length)fleet.populate(roads,point,p=>neighbours.wall(p));
   streets=buildStreets(roads,blocks,origin,paint,water,signals,trees);
   scene.add(streets);
@@ -318,7 +326,7 @@ function respawn(arriving=false) {
     neighbours.meetLocals(point,streetHeading);
   }
   if(!cart.spot&&!errands.job)cart.place(roads,point,x=>neighbours.wall(x),errands.count);
-  neighbours.update(0,point,0,true);
+  neighbours.update(0,point,0,true,rider.heading);
 }
 rebuild(); respawn();el('places').click();
 el('talk').onclick=interact;
@@ -394,8 +402,8 @@ function tick(dt) {
     let distance=((k.w||k.arrowup?1:0)-(k.s||k.arrowdown?1:0))*dt*(k.shift?4.5:2.25);
     const next={x:point.x+Math.sin(rider.heading)*distance/scale,z:point.z+Math.cos(rider.heading)*distance/scale};
     const lane=nearest(roads,next,35/scale,{scale,margin:5});
-    neighbours.update(dt,point,Math.abs(distance)*3.6/dt);
-    if(lane&&!neighbours.wall(next)&&!neighbours.blocksMove(point,next,scale)) {
+    neighbours.update(dt,point,Math.abs(distance)*3.6/dt,false,rider.heading);
+    if(lane&&!neighbours.wall(next)&&!neighbours.blocksMove(point,next,scale,false)) {
       point=next;roadName=lane.road.name;
     } else distance=0;
     fleet.person.step(distance);
@@ -418,12 +426,18 @@ function tick(dt) {
   }
   // Reset the local physics origin each step. Translate live particles with it.
   rider.position.set(0,0,0);
+  // At walking pace let the rider paddle the scooter around a parked car.
+  // Blend out before the normal steering model reaches full authority.
+  const k=rider.keys;
+  const turn=Number(!!(k.a||k.arrowleft))-Number(!!(k.d||k.arrowright));
+  const creep=Math.max(0,1-Math.abs(rider.speed)/1.65);
+  rider.heading+=turn*creep*dt*1.13*(rider.speed<-.05?-1:1);
   rider.update(dt,null,[],[]);
   const dx=rider.position.x, dz=rider.position.z;
   const next={x:point.x+dx/scale,z:point.z+dz/scale};
   const surface=nearest(roads,next,32/scale,{scale,margin:1.15});
   const {lat,lng}=unproject(next);
-  neighbours.update(dt,point,rider.getSpeedKmH());
+  neighbours.update(dt,point,rider.getSpeedKmH(),false,rider.heading);
   const contact=neighbours.blocksMove(point,next,scale);
   if(contact) {
     rider.speed=0; rider.clearSlide();
@@ -467,7 +481,7 @@ function frame(now) {
   if(el('fair').open){market.draw(dt,renderer);return;}
   if(el('station').open)return;
   if(life.dialog.open) {
-    life.draw(renderer,streetHeading,Math.min(0.25,elapsed),now,[mesh,shadow,drop,routeMarks,fleet.person.body,cart.group,...transit.entrances,
+    life.draw(renderer,streetHeading,Math.min(0.25,elapsed),now,[mesh,shadow,drop,routeMarks,fleet.person.body,cart.group,crowd.root,...transit.entrances,
       ...fleet.models,...badges,...neighbours.actors.map(a=>a.group)]);
     return;
   }
@@ -482,7 +496,7 @@ function frame(now) {
     updateSkyline(point,now,el('light').value);
     transit.refresh(point,true);
     if(trip.elapsed<trip.duration) {
-      const hidden=[mesh,shadow,drop,routeMarks,cart.group,fleet.person.body,...fleet.models,...badges,
+      const hidden=[mesh,shadow,drop,routeMarks,cart.group,crowd.root,fleet.person.body,...fleet.models,...badges,
         ...neighbours.actors.map(a=>a.group)].filter(o=>o.visible);
       hidden.forEach(o=>o.visible=false);
       transit.frame(camera);
@@ -504,6 +518,7 @@ function frame(now) {
     if(dirty)refresh();
   }
   info='';
+  crowd.wet=el('surface').value==='wet';
   if(!paused && !choosing() && dt>0)tick(dt);
   const scale=metres(origin);
   fleet.update(point,scale,rider.heading);
@@ -535,7 +550,7 @@ function frame(now) {
   else orbit=0;
   const x=Math.sin(rider.heading+orbit),z=Math.cos(rider.heading+orbit);
   shadow.position.set(0,0.03,0); shadow.rotation.z=rider.heading;
-  let rear=[5.3,3.1,2.65][view];
+  let rear=[fleet.active?4.72:5.3,3.1,2.65][view];
   while(rear>1.3 && neighbours.wall({x:point.x-x*rear/scale,z:point.z-z*rear/scale}))rear-=0.6;
   camera.position.set(-x*rear,view===2?1.3:view===1?1.96:1.7+0.18*rear,-z*rear);
   if(choosing()&&data[0]===demo&&!travelled&&!fleet.active) {
@@ -545,6 +560,7 @@ function frame(now) {
   else if(view===2)camera.lookAt(0,0.83,0);
   else if(view===1)camera.lookAt(x*3.2,0.53,z*3.2);
   else camera.lookAt(x*7.5,2.2,z*7.5);
+  crowd.draw(camera,point,scale);
   if(now>=nextHud) {
     nextHud=now+80;
     radar(scale);jobHud();storyHint();
@@ -557,7 +573,11 @@ function frame(now) {
     el('location').textContent=lat.toFixed(5)+'° N　'+lng.toFixed(5)+'° E';
     el('talk').hidden=!neighbours.near&&errands.story.report===null;
     el('talk').textContent=errands.story.report!==null?'處理糾紛 E':neighbours.near?.role!=null?'互動 E · '+cast[neighbours.near.role]:'交談 E';
-    el('notice').textContent=neighbours.caption || message || info || (rider.driftCharge===1?'放煞車！':rider.isPowerSliding?'甩尾蓄力 '+Math.floor(rider.driftCharge*100)+'%':rider.apexRemaining?'出彎加速':online?'全台連線 · 自由騎乘':data[0]===demo?'信義路 · 101 示範街區':'台北東區 · 離線試騎');
+    if(el('tools').open){
+      const active=neighbours.actors.filter(a=>a.active&&a.group.visible);
+      el('headcount').textContent='附近 '+(crowd.visible.length+active.filter(a=>a.walk).length)+' 人 · '+active.filter(a=>!a.walk).length+' 輛車';
+    }
+    el('notice').textContent=message || info || (fleet.active&&crowd.hint) || neighbours.caption || (rider.driftCharge===1?'放煞車！':rider.isPowerSliding?'甩尾蓄力 '+Math.floor(rider.driftCharge*100)+'%':rider.apexRemaining?'出彎加速':online?'全台連線 · 自由騎乘':data[0]===demo?'信義路 · 101 示範街區':'台北東區 · 離線試騎');
   }
   reflections(scene,camera,streets,el('surface').value==='wet');
   renderer.render(scene,camera);

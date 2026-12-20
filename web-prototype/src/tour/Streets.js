@@ -295,7 +295,12 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
       }
       if(road.oneway)strip(0,len,left*(half-0.15),0.09,0.028,0xffbc34);
       const crossing=signals.some(s=>Math.hypot(s.x-road.a.x,s.z-road.a.z)*scale<12);
-      if(crossing || (!signals.length && half>=5 && len>45)) {
+      if(road.crossing) {
+        const c=road.crossing;
+        for(let j=-half+.55;j<half-.25;j+=1.08)strip(c-2.21,c+2.21,j,.328,.035,0xf3efe0);
+        strip(c-3.54,c-3.21,half*.5,half*.5-.2,.032,0xffffff);
+        strip(c+3.21,c+3.54,-half*.5,half*.5-.2,.032,0xffffff);
+      } else if(crossing || (!signals.length && half>=5 && len>45)) {
         for(let j=-half+0.6;j<half-0.35;j+=1.1)strip(5,8.3,j,0.32,0.035,0xefece1);
         strip(9,9.35,0,half-0.2,0.03,0xffffff);
       }

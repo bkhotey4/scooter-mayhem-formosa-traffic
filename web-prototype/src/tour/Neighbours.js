@@ -2,6 +2,8 @@ import * as T from 'three';
 import { metres, nearest } from './Geo.js';
 import { flattenRigid } from '../models/Flatten.js';
 import { localPerson } from './Portraits.js';
+import { FootTraffic } from './FootTraffic.js';
+import { bakePlain } from '../models/SidewalkModels.js';
 import { cast } from './StreetStories.js';
 
 const lines=[
@@ -10,12 +12,29 @@ const lines=[
   ['遛狗大哥','豆花，坐下！不好意思，牠喜歡看機車。','牠叫豆花。你一停車牠就想跟你走。']
 ];
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const initialSpacing={0:31,1:66,2:18,3:92,4:47,12:24,13:42,14:16};
+const initialSpacing={0:31,1:66,2:11,3:92,4:47,5:28,6:63,7:39,8:36,9:56,10:86,11:98,20:9.7,21:24,22:107,23:73,24:54,25:114};
+// Traffic uses rigid versions of the model kits. Share their geometry instead
+// of constructing a new set of windows, wheels and lights for every vehicle.
+function trafficModel(factory,kind){
+  const source=[()=>factory.createTaxi(),()=>factory.createBlueTruck({cargo:false}),
+    ()=>factory.createGrandmaScooter(),()=>factory.createAlphardVan(),()=>factory.createChunghwaPostScooter()][kind]();
+  source.updateMatrixWorld(true);
+  const body=new T.Group();
+  source.traverseVisible(o=>{
+    if(!o.isMesh)return;
+    const copy=new T.Mesh(o.geometry,o.material);
+    copy.applyMatrix4(o.matrixWorld);copy.castShadow=o.castShadow;copy.receiveShadow=o.receiveShadow;
+    body.add(copy);
+  });
+  bakePlain(body);flattenRigid(body,[],{wholeBody:true});
+  return body;
+}
 function pose(actor,scale) {
   const {road:r,t,dir}=actor;
   const dx=(r.b.x-r.a.x)*dir, dz=(r.b.z-r.a.z)*dir;
   const length=Math.hypot(dx,dz);
-  const offset=actor.walk?r.width/2+0.55:r.width*(r.oneway?0.18:0.24);
+  const lane=r.oneway?(actor.scooter ? .21 : -.09):r.width>=18?(actor.scooter ? .367 : actor.i%2 ? .25 : .087):.24;
+  const offset=actor.walk?r.width/2+.55:r.width*lane;
   const side=actor.walk?actor.side:dir;
   return {x:r.a.x+(r.b.x-r.a.x)*t-(r.b.z-r.a.z)/length*side*offset/scale,
     z:r.a.z+(r.b.z-r.a.z)*t+(r.b.x-r.a.x)/length*side*offset/scale,
@@ -60,42 +79,69 @@ export function safeSpeed(actor,obstacles,scale) {
   return speed;
 }
 
+// Project the pedestrian onto this frame's whole path, so a fast bike
+// cannot skip from one side to the other. Always permit backing away.
+export function sweptContact(from,to,a,scale) {
+  const x=to.x-from.x,z=to.z-from.z,len=x*x+z*z;
+  if(!len)return false;
+  const t=Math.min(1,((a.x-from.x)*x+(a.z-from.z)*z)/len);
+  return t>0&&Math.hypot(from.x+t*x-a.x,from.z+t*z-a.z)*scale<.86;
+}
 export class Neighbours {
   constructor(factory,scene) {
     this.actors=[];this.near=null;this.chat=0;this.speaker=null;
     const shade=new T.CircleGeometry(1,16);
     shade.rotateX(-Math.PI/2);
     const ink=new T.MeshBasicMaterial({color:0x161a26,opacity:0.36,transparent:true,depthWrite:false});
-    for(let i=0;i<20;i++) {
-      const walk=i>=12,type=i%3,scooter=!walk&&type===2;
+    this.crowd=new FootTraffic(scene);
+    const templates=[];
+    for(let i=0;i<38;i++) {
+      const walk=i>=12&&i<20,type=i%3;
+      const kind=[0,1,2,3,0,4,3,2,4,1,3,2][i%12];
+      const scooter=!walk&&(kind===2||kind===4);
       const role=i>=12&&i<=15?i-12:null;
-      const body=walk?localPerson(factory,role??type):type===0?factory.createTaxi():
-        type===1?factory.createBlueTruck({cargo:false}):factory.createGrandmaScooter();
-      flattenRigid(body,[],{wholeBody:true});
+      const body=walk?localPerson(factory,role??type):(templates[kind]??=trafficModel(factory,kind)).clone();
+      if(walk)flattenRigid(body,[],{wholeBody:true});
       const group=new T.Group(),shadow=new T.Mesh(shade,ink);
       const half=walk?0.4:scooter?1:2.45, radius=walk?0.3:scooter?0.4:1;
       shadow.scale.set(radius+0.16,1,half);shadow.position.y=0.033;
       group.add(body,shadow);group.visible=false;scene.add(group);
-      this.actors.push({i,role,walk,body,group,type,radius,half,active:false,speed:0,visits:0,
+      this.actors.push({i,role,walk,scooter,body,group,type,radius,half,active:false,speed:0,visits:0,
         cruise:walk?1.05+i%4*0.12:6.5+i%5*0.8});
     }
   }
   reset() {
     for(const a of this.actors){a.active=a.group.visible=false;a.station=null;}
-    this.near=this.speaker=null;this.chat=0;
+    this.near=this.speaker=null;this.chat=0;this.crowd.time=0;
   }
   setRoads(roads,blocks) {
     this.roads=roads;
+    this.spawnPoint=null;
     this.walls=blocks.map(({points})=>{
       const xs=points.map(p=>p.x),zs=points.map(p=>p.z);
       return {points,x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs)};
     });
+    // Index buildings in small map cells for the repeated pavement checks.
+    this.cells=new Map();this.wide=[];
+    for(const b of this.walls) {
+      if((b.x1-b.x0)*64>32||(b.z1-b.z0)*64>32){this.wide.push(b);continue;}
+      for(let x=Math.floor(b.x0*64);x<=Math.floor(b.x1*64);x++)
+        for(let z=Math.floor(b.z0*64);z<=Math.floor(b.z1*64);z++) {
+          const key=x*1048576+z;
+          if(!this.cells.has(key))this.cells.set(key,[]);
+          this.cells.get(key).push(b);
+        }
+    }
   }
-  wall(p) {return this.walls.some(b=>p.x>b.x0&&p.x<b.x1&&p.z>b.z0&&p.z<b.z1&&inside(p,b.points));}
+  wall(p) {
+    const blocks=this.cells.get(Math.floor(p.x*64)*1048576+Math.floor(p.z*64));
+    const hit=b=>p.x>b.x0&&p.x<b.x1&&p.z>b.z0&&p.z<b.z1&&inside(p,b.points);
+    return !!blocks?.some(hit)||this.wide.some(hit);
+  }
   meetLocals(p,heading) {
     const scale=metres(p),dx=Math.sin(heading),dz=Math.cos(heading),placed=[];
     for(const a of this.actors.filter(a=>a.role!==null)) {
-      const target=[2.8,17,25,10][a.role];
+      const target=[2.8,22,29,9][a.role];
       for(const offset of [0,1,-1,3,-3,6,-6,12,-12,20,-20,30,-30]) {
         const d=target+offset;
         const lane=nearest(this.roads,{x:p.x+dx*d/scale,z:p.z+dz*d/scale});
@@ -118,7 +164,7 @@ export class Neighbours {
       const start=nearest(this.roads,p);
       if(start) {
         const yaw=start.heading+(start.road.oneway===-1?Math.PI:0);
-        const q={x:p.x+Math.sin(yaw)*ahead/scale,z:p.z+Math.cos(yaw)*ahead/scale};
+        const q={x:start.x+Math.sin(yaw)*ahead/scale,z:start.z+Math.cos(yaw)*ahead/scale};
         const hit=nearest(this.roads,q,4/scale);
         if(hit&&hit.road.width>=8 && Math.abs(Math.cos(hit.heading-yaw))>0.9) {
           const dir=Math.cos(hit.heading-yaw)>0?1:-1;
@@ -129,13 +175,15 @@ export class Neighbours {
     }
     for(let i=0;i<55 && this.roads.length;i++) {
       const slot=i===0?preferred:null;
-      const r=slot?.road??this.roads[Math.floor(Math.random()*this.roads.length)];
+      const r=slot?.road??this.spawnRoads[Math.floor(Math.random()*this.spawnRoads.length)];
+      if(!r)break;
       if(r.width<(a.walk?6:5)||dist(r.a,r.b)*scale<(a.walk?15:8))continue;
       a.road=r; a.t=slot?.t??(0.1+Math.random()*0.8);
       a.dir=slot?.dir||(!a.walk&&r.oneway)||(Math.random()<0.5?-1:1);a.side=a.dir;
       const spot=pose(a,scale), range=dist(spot,p)*scale;
       if(range<(initial?9:60)||range>(a.walk?88:130)||this.wall(spot))continue;
-      if(this.actors.some(b=>b.active&&dist(spot,b)*scale<(a.walk?3:8)))continue;
+      if(r.crossing&&Math.abs(r.crossing-dist(r.a,r.b)*a.t*scale)<3.6+a.half)continue;
+      if(this.actors.some(b=>b.active&&dist(spot,b)*scale<(a.walk?3:a.half+b.half+1.8)))continue;
       Object.assign(a,spot);a.group.rotation.y=spot.heading;
       a.speed=0;a.active=true;return;
     }
@@ -145,11 +193,17 @@ export class Neighbours {
     this.chat=4;this.speaker=this.near;
     this.near.visits++;
   }
-  update(dt,p,kmh,initial=false) {
+  update(dt,p,kmh,initial=false,heading=0) {
     const scale=metres(p);
     this.near=null;this.chat=Math.max(0,this.chat-dt);
-    const obstacles=[...this.actors,{...p,active:true,half:1,radius:0.48}];
+    if(initial||!this.spawnPoint||dist(this.spawnPoint,p)*scale>38){
+      this.spawnRoads=this.roads.filter(r=>nearest([r],p,139/scale));
+      this.spawnPoint={...p};
+    }
+    this.crowd.update(dt,p,scale,this.actors.filter(a=>a.station),this.cart?.spot,this.chat?this.speaker:null,heading);
+    const obstacles=[...this.actors,...this.crowd.onRoad,{...p,active:true,half:1,radius:0.48}];
     for(const a of this.actors) {
+      if(a.i>=20&&a.i-20>=Math.floor(18*this.crowd.density)){a.group.visible=a.active=false;continue;}
       if(a.active&&!a.station&&dist(p,a)*scale>155)a.active=false;
       a.cooldown=(a.cooldown||0)-dt;
       if(!a.active&&(initial||a.cooldown<=0)) {
@@ -168,7 +222,7 @@ export class Neighbours {
         a.group.rotation.y+=Math.atan2(Math.sin(yaw-a.group.rotation.y),Math.cos(yaw-a.group.rotation.y))*Math.min(1,dt*9);
         continue;
       }
-      const target=a.walk?(range<2||talking?0:a.cruise):safeSpeed(a,obstacles,scale);
+      const target=a.walk?(range<2||talking?0:a.cruise):Math.min(safeSpeed(a,obstacles,scale),this.crowd.limitSpeed(a,scale));
       a.speed=Math.min(target,a.speed+dt*2.6);
       const travel=a.speed*dt;
       const prev=a.t;
@@ -197,9 +251,12 @@ export class Neighbours {
         if(!u.heldArms.includes(u.waveArm))u.waveArm.rotation.z=talking?1.5+Math.sin(this.chat*8)*0.2:0;
       }
     }
+    if(kmh<5&&this.near?.role==null&&this.crowd.near&&(!this.near||dist(this.crowd.near,p)<dist(this.near,p)))this.near=this.crowd.near;
+    if(this.chat&&this.speaker?.lines&&this.crowd.visible.includes(this.speaker)&&dist(p,this.speaker)*scale<3.3)this.near=this.speaker;
     if(!this.near||this.near!==this.speaker)this.chat=0;
   }
-  blocksMove(from,to,scale) {
+  blocksMove(from,to,scale,riding=true) {
+    if(riding&&this.crowd?.onRoad.some(a=>sweptContact(from,to,a,scale)))return true;
     return this.actors.some(a=>{
       if(!a.active || dist(a,from)<=dist(a,to))return false;
       const dx=(a.x-to.x)*scale,dz=(a.z-to.z)*scale;
@@ -210,7 +267,7 @@ export class Neighbours {
   get caption() {
     if(!this.near)return '';
     if(this.near.role!=null)return '按 E 和'+cast[this.near.role]+'互動';
-    const [who,a,b]=lines[this.near.type];
+    const [who,a,b]=this.near.lines??lines[this.near.type];
     return this.chat?who+'：「'+(this.near.visits%2?a:b)+'」':'按 E 和'+who+'聊聊';
   }
 }

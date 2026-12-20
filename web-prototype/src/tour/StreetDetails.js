@@ -7,8 +7,8 @@ const gold=paint(0xffbb3e,0.35,0.38), rubber=paint(0x172833,0.76);
 const piping=new T.MeshStandardMaterial({color:0xfff1b0,emissive:0xe9b540,emissiveIntensity:0.34});
 const scarlet=paint(0xbf2619), jade=paint(0x006556);
 
-// Small parts share the animated parent that actually carries them. Dimensions in metres.
-export function dressCourier(mesh,factory) {
+// Keep the same courier gear when getting on and off a scooter.
+export function dressRider(mesh) {
   const head=mesh.getObjectByName('riderHead'), upper=mesh.getObjectByName('riderUpper');
   // Keep the tinted visor outside the elongated helmet shell as the rider turns.
   const visor=head.children.find(o=>o.userData.partType==='visor');
@@ -16,6 +16,34 @@ export function dressCourier(mesh,factory) {
     visor.scale.set(1.04,1.06,1.13);
     visor.material=paint(0x193444,0.24,0.2);
   }
+  const helmet=new T.Group(), jacket=new T.Group();
+  head.add(helmet);upper.add(jacket);
+  // Reflective bands follow the helmet dome, with snap studs at the visor pivots.
+  for(const s of [-1,1]) {
+    const band=part(helmet,new T.SphereGeometry(0.154,10,18,Math.PI*1.5+s*0.20-0.05,0.10,0.05,1.83),
+      piping,0,0.14,0.02);
+    band.scale.set(1,1.04,1.1);
+    part(helmet,new T.CylinderGeometry(0.023,0.023,0.012,12),gold,s*0.153,0.127,0.03).rotation.z=Math.PI/2;
+    rod(jacket,[s*0.112,0.42,-0.053],[s*0.121,0.36,-0.247],0.016,rubber);
+    box(jacket,0.037,0.15,0.023,rubber,s*0.105,0.28,-0.278,0.005);
+    box(jacket,0.044,0.028,0.026,gold,s*0.105,0.224,-0.283,0.004);
+    box(jacket,0.132,0.025,0.014,piping,s*0.06,0.282,-0.296).rotation.z=s*0.41;
+  }
+  box(jacket,0.233,0.084,0.035,jade,0,0.168,-0.283,0.012);
+  box(jacket,0.218,0.009,0.007,rubber,0,0.193,-0.304);
+  for(const side of [-1,1]) {
+    const sleeve=box(jacket,.082,.033,.088,piping,side*.173,.385,-.008,.013);
+    sleeve.rotation.z=-side*.32;
+    rod(jacket,[side*.125,.135,-.28],[side*.125,.373,-.28],.007,rubber);
+    box(helmet,.037,.018,.018,rubber,side*.054,.214,-.112,.005).rotation.z=side*.29;
+  }
+  box(helmet,.126,.023,.017,rubber,0,.123,-.149,.007);
+  box(helmet,.081,.01,.01,piping,0,.123,-.16);
+  flattenRigid(helmet);flattenRigid(jacket);
+}
+
+export function dressCourier(mesh,factory) {
+  dressRider(mesh);
   const flap=mesh.getObjectByName('scooterMudguard');
   flap.material=rubber;
   const plate=document.createElement('canvas');
@@ -32,22 +60,7 @@ export function dressCourier(mesh,factory) {
   const decal=part(mesh,new T.PlaneGeometry(0.23,0.13),new T.MeshBasicMaterial({map:tex}));
   let lastVehicle;
   box(flap,0.18,0.022,0.01,piping,0,-0.125,-0.012);
-  const helmet=new T.Group(), jacket=new T.Group();
-  head.add(helmet);upper.add(jacket);
-  // Reflective bands follow the helmet dome, with snap studs at the visor pivots.
-  for(const s of [-1,1]) {
-    const band=part(helmet,new T.SphereGeometry(0.154,10,18,Math.PI*1.5+s*0.20-0.05,0.10,0.05,1.83),
-      piping,0,0.14,0.02);
-    band.scale.set(1,1.04,1.1);
-    part(helmet,new T.CylinderGeometry(0.023,0.023,0.012,12),gold,s*0.153,0.127,0.03).rotation.z=Math.PI/2;
-    rod(jacket,[s*0.112,0.42,-0.053],[s*0.121,0.36,-0.247],0.016,rubber);
-    box(jacket,0.037,0.15,0.023,rubber,s*0.105,0.28,-0.278,0.005);
-    box(jacket,0.044,0.028,0.026,gold,s*0.105,0.224,-0.283,0.004);
-    box(jacket,0.132,0.025,0.014,piping,s*0.06,0.282,-0.296).rotation.z=s*0.41;
-  }
-  box(jacket,0.233,0.084,0.035,jade,0,0.168,-0.283,0.012);
-  box(jacket,0.218,0.009,0.007,rubber,0,0.193,-0.304);
-  flattenRigid(helmet);flattenRigid(jacket);
+
 
   const cargo=mesh.getObjectByName('deliveryBox'), lid=new T.Group();
   cargo.add(lid);
@@ -61,6 +74,16 @@ export function dressCourier(mesh,factory) {
     box(lid,0.048,0.041,0.023,gold,s*0.185,0.06,-0.253,0.006);
     box(lid,0.028,0.018,0.006,rubber,s*0.185,0.06,-0.267);
     box(lid,0.017,0.038,0.32,piping,s*0.24,0,0);
+  }
+  // A high stop lamp remains visible when the cargo case obscures the tail.
+  const stopLamp=new T.MeshBasicMaterial({color:0xd42921});
+  const amber=[0,1].map(()=>new T.MeshBasicMaterial({color:0x9c4216}));
+  box(lid,.434,.047,.033,rubber,0,.182,-.252,.009);
+  box(lid,.261,.021,.012,stopLamp,0,.182,-.274,.006);
+  for(let i=0;i<2;i++){
+    const x=(i*2-1)*.167;
+    box(lid,.066,.024,.014,amber[i],x,.182,-.274,.007);
+    for(let j=0;j<4;j++)box(lid,.007,.043,.006,piping,x*.88+(i*2-1)*j*.017,-.11,-.248).rotation.z=.4;
   }
   flattenRigid(lid);
   const labels=['島嶼快遞','粉圓冰','老花眼鏡','豆花的牽繩'].map((name,i)=>
@@ -89,6 +112,11 @@ export function dressCourier(mesh,factory) {
       decal.position.set(0,y,z-0.015);
       decal.rotation.set(tilt,Math.PI,0);
     }
+    stopLamp.color.setHex(rider.brakeLamp?.material.emissiveIntensity>1?0xff5241:0x982523);
+    amber.forEach((lamp,i)=>{
+      const steering=(i?1:-1)*rider.smoothedSteer;
+      lamp.color.setHex(steering<-.33&&time% .72<.38?0xffbc27:0x8f451c);
+    });
     badge.map=labels[job?job.type+1:0];
     swing=T.MathUtils.damp(swing,-rider.rollAngle*0.9,7,dt);
     charm.rotation.z=swing+Math.sin(time*7)*Math.min(0.11,Math.abs(rider.speed)*0.007);
