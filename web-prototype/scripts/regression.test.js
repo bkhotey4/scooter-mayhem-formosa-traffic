@@ -8480,3 +8480,34 @@ test('roadside carry: stop to take the bag, bring it to someone a few streets aw
   const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(main, /const rsAt = this\.roadside\?\.target;[\s\S]{0,500}else if \(this\.roadside\.holding\)/, 'the radar points to the drop when it is out of range');
 });
+
+test('street favours: the second time round every neighbour has a follow-up story', async () => {
+  const S = await import('../src/game/StoryScript.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const { ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+  assert.ok(ACHIEVEMENTS.STORY_FAVORS);
+  const kinds = new Set();
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = storyPlaces(id);
+    assert.equal(S.STREET_FAVOR_SEQUELS(p, 'A', 'B', 45).length, S.STREET_FAVOR_COUNT);
+    for (let i = 0; i < S.STREET_FAVOR_COUNT; i++) {
+      const first = S.streetFavor(p, i, 48), again = S.streetFavor(p, i + S.STREET_FAVOR_COUNT, 48), third = S.streetFavor(p, i + S.STREET_FAVOR_COUNT * 2, 48);
+      assert.equal(first.sequel, false);
+      assert.equal(again.sequel, true);
+      assert.equal(again.npcName, first.npcName, 'the same neighbour');
+      assert.equal(again.avatar, first.avatar);
+      for (const k of ['npcTitle', 'cargo', 'dialogue', 'win', 'fail']) assert.notEqual(again[k], first[k], `${i} ${k}`);
+      assert.ok(again.dialogue.includes(again.target) && again.dialogue.includes('48 秒'));
+      assert.ok(again.chatter.mid && again.chatter.near && again.chatter.hurry && again.chatter.speaker === first.chatter.speaker);
+      if (again.twist.kind === 'reroute') assert.ok(again.twist.text.includes(again.altTarget));
+      kinds.add(again.twist.kind);
+      assert.equal(again.reward, S.STREET_FAVOR_SEQUEL_REWARD);
+      assert.equal(first.reward, S.STREET_FAVOR_REWARD);
+      assert.equal(third.dialogue.replace(third.target, ''), again.dialogue.replace(again.target, ''), 'later rounds keep the follow-up');
+      if (id !== 'TAIPEI') assert.doesNotMatch(JSON.stringify(again), /西門町|台北|重慶南路|undefined/, id);
+    }
+  }
+  assert.equal(kinds.size, 4);
+  assert.equal(S.favorReaction(S.STREET_FAVOR_COUNT * 2), 'favor_twice');
+  assert.ok(S.MING_REACTIONS(storyPlaces('HUALIEN')).favor_twice);
+});

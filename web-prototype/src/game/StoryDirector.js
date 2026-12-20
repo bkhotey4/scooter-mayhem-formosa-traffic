@@ -1,4 +1,4 @@
-import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, crewResultLine, deckThought, stationGreeting, arrivalLine, COUNTY_SPECIALS, localsReaction, LOCALS_ALL_REWARD, STORY_ACTS, storyAct, endgameHint } from './StoryScript.js';
+import { STORY_CALLS, MING_REACTIONS, reactionFor, tauntFor, weatherReaction, COUNTY_TIPS, RESUME_LINE, rivalStage, ringCheer, crewResultLine, deckThought, stationGreeting, arrivalLine, COUNTY_SPECIALS, localsReaction, LOCALS_ALL_REWARD, STORY_ACTS, storyAct, endgameHint, STREET_FAVOR_COUNT } from './StoryScript.js';
 import { storyPlaces } from './CountyPlaces.js';
 
 // Main story: Ming phones in between deliveries and points the player at the
@@ -362,7 +362,7 @@ export class StoryDirector {
   watchMilestones() {
     const c = this.context();
     const local = this.localProgress();
-    const now = { STORY_RACE: c.questDone('strong_race'), STORY_CREW: c.questDone('crew_convoy'), STORY_LEGEND: this.chapterIdx >= STORY_CHAPTERS.length, STORY_LOCALS: local.total > 0 && local.done >= local.total };
+    const now = { STORY_RACE: c.questDone('strong_race'), STORY_CREW: c.questDone('crew_convoy'), STORY_LEGEND: this.chapterIdx >= STORY_CHAPTERS.length, STORY_LOCALS: local.total > 0 && local.done >= local.total, STORY_FAVORS: (this.sandbox?.quests?.find(q => q.id === 'street_favor')?.favorIdx || 0) >= STREET_FAVOR_COUNT };
     this.milestones ??= { ...now };
     for (const [id, done] of Object.entries(now)) {
       if (done && !this.milestones[id]) this.onMilestone?.(id);
