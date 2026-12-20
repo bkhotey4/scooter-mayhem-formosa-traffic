@@ -8613,3 +8613,31 @@ test('shophouse back walls carry balconies, stains and flues without shifting th
   // Everything stays within a metre of the wall, clear of the pavement behind.
   for (const m of life.matchAll(/z - (\d+(?:\.\d+)?)/g)) assert.ok(Number(m[1]) <= 0.9, `rear part ${m[0]} reaches too far`);
 });
+
+test('outer blocks: terraces stand wall to wall and no two houses overlap', async () => {
+  const { Occupancy, buildOuterDistricts } = await import('../src/city/OuterDistricts.js');
+  const { ModelFactory } = await import('../src/models/ModelFactory.js');
+  const colliders = [];
+  const out = buildOuterDistricts(new THREE.Scene(), new ModelFactory(), colliders, new Occupancy());
+  const walls = colliders.filter(c => c.type === 'wall');
+  assert.equal(walls.length, out.buildings);
+  assert.ok(out.buildings > 800, `rows are filled (${out.buildings} houses on an empty map)`);
+  // Neighbours share a wall line: plenty of houses touch the next one exactly.
+  let touching = 0;
+  for (let i = 0; i < walls.length; i++) {
+    const a = walls[i];
+    for (let j = i + 1; j < walls.length; j++) {
+      const b = walls[j];
+      const ox = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX), oz = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ);
+      assert.ok(!(ox > 0.02 && oz > 0.02), `houses overlap at ${a.minX.toFixed(1)},${a.minZ.toFixed(1)}`);
+      if ((Math.abs(ox) < 0.02 && oz > 2) || (Math.abs(oz) < 0.02 && ox > 2)) touching++;
+    }
+  }
+  assert.ok(touching > 400, `terraced neighbours (${touching})`);
+  // Ground that was taken before the pass stays clear.
+  const taken = new Occupancy();
+  taken.mark(200, 260, 40, 100);
+  const kept = [];
+  buildOuterDistricts(new THREE.Scene(), new ModelFactory(), kept, taken);
+  for (const c of kept) assert.ok(!(c.minX < 260 && c.maxX > 200 && c.minZ < 100 && c.maxZ > 40), 'nothing is built on reserved ground');
+});

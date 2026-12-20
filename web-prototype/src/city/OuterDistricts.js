@@ -304,9 +304,17 @@ export function buildOuterDistricts(scene, factory, colliders, occupancy) {
   let buildings = 0;
   const parks = [];
   const add = (obj) => { scene.add(obj); roots.push(obj); return obj; };
-  const blocked = (minX, maxX, minZ, maxZ, margin = 1.5) => !occupancy.free(minX - margin, maxX + margin, minZ - margin, maxZ + margin);
+  // What stood here before this pass is checked on the 2 m grid with a margin. What this pass builds
+  // is checked exactly, rectangle against rectangle: on the grid a house claimed the cell its
+  // neighbour starts in, so every second slot of a terrace was refused and rows stood half empty.
+  const before = new Occupancy();
+  before.cells.set(occupancy.cells);
+  const claimed = [];
+  const blocked = (minX, maxX, minZ, maxZ, margin = 0.6) => !before.free(minX - margin, maxX + margin, minZ - margin, maxZ + margin)
+    || claimed.some(c => minX < c.maxX - 0.01 && maxX > c.minX + 0.01 && minZ < c.maxZ - 0.01 && maxZ > c.minZ + 0.01);
   const claim = (minX, maxX, minZ, maxZ, type = 'wall') => {
     occupancy.mark(minX, maxX, minZ, maxZ);
+    claimed.push({ minX, maxX, minZ, maxZ });
     colliders.push({ minX, maxX, minZ, maxZ, type });
   };
 
