@@ -23,6 +23,7 @@ const FLOOR = 3.3;
 const DECK_HEIGHT = 7.6;      // elevated expressway
 const WALL_COLORS = [0xd8d2c4, 0xc9cfd2, 0xe6d3c3, 0xc3cbb9, 0xd9c8a8, 0xf0eee8, 0xbfae9f, 0xaeb9c4, 0xe2ddc9, 0xcdbfae];
 const ROOF_COLORS = [0xb4b6b2, 0xa5a9ac, 0xbdb8ae, 0xa0685e, 0x6f9a80, 0x7f93ad, 0xaeb0a8];
+const AWNINGS = [0x2f6b4a, 0x8a2f2a, 0x2c4f7a, 0xd8d0bc, 0x4d4f52, 0xc48a2c, 0x1f5a5e, 0xa34a2a];
 const WHITE = new THREE.Color(1, 1, 1);
 
 class Builder {
@@ -57,6 +58,30 @@ class Builder {
     g.computeBoundingSphere();
     return g;
   }
+}
+
+// A repeating ground texture drawn on a canvas: `cells` slabs across, each a
+// slightly different tone of `base`, with dark joints between them.
+function slabTexture(size, cells, base, { jitter = 14, joint = 'rgba(40,40,38,0.55)', accent = null, speckle = 900 } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d'), step = size / cells;
+  let seed = 7;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < cells; i++) for (let k = 0; k < cells; k++) {
+    const d = (rand() - 0.5) * jitter, tone = accent && rand() < accent.share ? accent.rgb : base;
+    ctx.fillStyle = `rgb(${tone.map(v => Math.round(Math.max(0, Math.min(255, v + d)))).join(',')})`;
+    ctx.fillRect(i * step, k * step, step, step);
+  }
+  for (let n = 0; n < speckle; n++) {
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)';
+    ctx.fillRect(rand() * size, rand() * size, 2 + rand() * 3, 2 + rand() * 3);
+  }
+  ctx.strokeStyle = joint; ctx.lineWidth = Math.max(1, size / 256);
+  for (let i = 0; i <= cells; i++) { ctx.beginPath(); ctx.moveTo(i * step, 0); ctx.lineTo(i * step, size); ctx.moveTo(0, i * step); ctx.lineTo(size, i * step); ctx.stroke(); }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  return tex;
 }
 
 // Left and right edge points of a ribbon along a path, with mitred corners.
@@ -300,7 +325,11 @@ export class RealDistrictCity {
     const B = this.map.bounds, pad = 420;
     const geo = new THREE.PlaneGeometry(B.maxX - B.minX + pad * 2, B.maxZ - B.minZ + pad * 2);
     geo.rotateX(-Math.PI / 2);
-    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x7c7b75, roughness: 0.95 }));
+    // Off the streets the ground is worn concrete in 2 m slabs (yards, forecourts, car parks),
+    // darker than the paved pavements so the two read apart.
+    const concrete = slabTexture(512, 4, [116, 114, 108], { jitter: 16, speckle: 2600 });
+    concrete.repeat.set((B.maxX - B.minX + pad * 2) / 8, (B.maxZ - B.minZ + pad * 2) / 8);
+    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, map: concrete, roughness: 0.95 }));
     ground.position.set((B.minX + B.maxX) / 2, 0, (B.minZ + B.maxZ) / 2);
     ground.receiveShadow = true;
     this.add(ground, 'realGround');
@@ -333,6 +362,9 @@ export class RealDistrictCity {
     const asphalt = this.factory.materials.asphalt;
     asphalt.polygonOffset = true; asphalt.polygonOffsetFactor = -2; asphalt.polygonOffsetUnits = -2;
     const kerb = this.factory.materials.sidewalk.clone();
+    // Pavements: pale granite-look pavers, 50 cm, with the odd darker one (uv is metres / 4).
+    kerb.map = slabTexture(512, 8, [176, 172, 164], { jitter: 18, accent: { share: 0.12, rgb: [142, 138, 132] }, speckle: 1800 });
+    kerb.color.set(0xffffff);
     kerb.polygonOffset = true; kerb.polygonOffsetFactor = -1; kerb.polygonOffsetUnits = -1;
     const walkMesh = new THREE.Mesh(walk.geometry(), kerb); walkMesh.receiveShadow = true; this.add(walkMesh, 'realSidewalks');
     const roadMesh = new THREE.Mesh(road.geometry(), asphalt); roadMesh.receiveShadow = true; this.add(roadMesh, 'realRoads');
@@ -518,6 +550,8 @@ export class RealDistrictCity {
         const street = !!near && near.dist < near.road.w / 2 + 11 && (near.x - mx) * nx + (near.z - mz) * nz > 0;
         if (len < 1.7) { wall(0, len, 0, h, plain, color); continue; }
         const bays = Math.max(1, Math.round(len / BAY)), bw = len / bays;
+        // Room between this wall and the carriageway, for the awnings.
+        const reach = street ? Math.min(1.7, near.dist + 2 - near.road.w / 2 - 0.5) : 0;
         // Lit shop fronts throw light on the pavement at night (game/NightLights.js).
         if (street && !civic && len >= 3) this.shopFronts.push({ x: mx, z: mz, nx, nz, len });
         for (let k = 0; k < bays; k++) {
@@ -529,6 +563,19 @@ export class RealDistrictCity {
             const v = Math.floor(hash2(mx + k * 1.7, mz + f * 5.9, i + 11) * 8);
             const col = office ? (glass ? 4 + (v % 4) : v % 4) : v;
             wall(t0, t1, ground + f * fh, ground + (f + 1) * fh, cellUV(col, row), color);
+          }
+          // Awning over the shop door, below its signboard: a sloping canopy of its own colour and depth, the way every
+          // Taiwanese shop front reaches over the pavement. It stops short of the carriageway.
+          const aw = hash2(mx - k * 2.9, mz + k * 4.3, i + 5);
+          if (street && !civic && reach > 0.6 && aw < (office ? 0.5 : 0.78)) {
+            const out = Math.min(reach, office ? 1.5 : 0.8 + aw * 0.9), yb = office ? ground - 0.05 : ground - 0.98, yf = yb - (office ? 0 : 0.22); // shops: under the signboard
+            const tint = shade.setHex(office ? 0x6f7477 : AWNINGS[Math.floor(aw * 97) % AWNINGS.length]);
+            const a0 = at(t0 + 0.12, yb), a1 = at(t1 - 0.12, yb);
+            const f0 = [a0[0] + nx * out, yf, a0[2] + nz * out], f1 = [a1[0] + nx * out, yf, a1[2] + nz * out];
+            b.quad(f1, f0, a0, a1, [0, 1, 0], plain, tint);                       // top
+            b.quad(f0, f1, a1, a0, [0, -1, 0], plain, tint);                      // underside
+            const g0 = [f0[0], yf - 0.2, f0[2]], g1 = [f1[0], yf - 0.2, f1[2]];
+            b.quad(g1, g0, f0, f1, normal, plain, tint);                          // valance
           }
           // Hanging sign at the party line of every other shop.
           if (street && !office && floors >= 2 && seed > 0.42) {
