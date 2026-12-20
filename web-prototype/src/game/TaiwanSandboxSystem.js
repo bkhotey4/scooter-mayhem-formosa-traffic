@@ -790,7 +790,7 @@ export class TaiwanSandboxSystem {
       avatar: f.avatar, npcName: f.npcName, npcTitle: f.npcTitle, dialogue: f.dialogue, cargo: f.cargo, voice: f.voice,
       winLine: f.win, failLine: f.fail, targetName: f.target, chatter: f.chatter, twist: f.twist, altTargetName: f.altTarget,
       altPos: new THREE.Vector3(at(r.alt).x, 0, at(r.alt).z),
-      timeLimit: secs, rewardMoney: STREET_FAVOR_REWARD, rewardText: `現金 $${STREET_FAVOR_REWARD} ＋ 街坊的人情`,
+      timeLimit: secs, rewardMoney: f.reward, rewardText: `現金 $${f.reward} ＋ ${f.sequel ? '老交情' : '街坊的人情'}`,
       repeatable: true, completed: false
     });
     const beacon = this.beaconMeshes?.find(b => b.quest === q);
