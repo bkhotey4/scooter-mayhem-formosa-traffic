@@ -135,6 +135,30 @@ function blades() {
   });
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
 }
+function canopy() {
+  const c=document.createElement('canvas');c.width=c.height=384;
+  const ctx=c.getContext('2d');
+  let seed=136;
+  const rand=()=>(seed=seed*16807%2147483647)/2147483647;
+  function branch(x,y,a,len,n) {
+    const u=x+len*Math.cos(a),v=y+len*Math.sin(a);
+    ctx.strokeStyle='#4e3e2e';ctx.lineWidth=n*1.3;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
+    if(n>1) {
+      for(const s of [-1,1,0])branch(u,v,a+s*(0.25+rand()*0.71),len*(0.54+rand()*0.26),n-1);
+    } else {
+      for(let i=0;i<62;i++) {
+        const px=u+(rand()+rand()-1)*56,py=v+(rand()+rand()-1)*42;
+        const light=Math.round(45+rand()*35+(218-py)*0.24);
+        ctx.fillStyle='rgb('+Math.round(light*.66)+','+light+','+Math.round(light*.48)+')';
+        ctx.beginPath();ctx.ellipse(px,py,3+rand()*6,1+rand()*3,rand()*3.14,0,Math.PI*2);ctx.fill();
+      }
+    }
+  }
+  for(const angle of [-2.57,-1.91,-1.52,-1.18,-0.56])branch(192,265,angle,64,4);
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+  return new T.MeshLambertMaterial({map,alphaTest:0.38,side:T.DoubleSide,vertexColors:true});
+}
 function asphalt() {
   const size=256,bytes=new Uint8Array(size*size*4);
   let seed=421;
@@ -157,7 +181,7 @@ export function streetMaterials() {
   wall.emissive.setHex(0xffffff);wall.emissiveMap=facade(true);
   const glow=new T.MeshBasicMaterial({color:0xffc46a,vertexColors:true,transparent:true,
     side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});
-  return { solid:face(null),wall,shop,display:face(windows()),blade:face(blades()),road:face(asphalt()),glow };
+  return { solid:face(null),wall,shop,display:face(windows()),blade:face(blades()),road:face(asphalt()),glow,leaves:canopy() };
 }
 
 class Batch {
@@ -200,7 +224,7 @@ class Batch {
 // Rebuild only the nearby blocks when the rider crosses a 90 m cell.
 // Render relative to the cell origin, never with island-scale float positions.
 export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],trees=[]) {
-  const blade=new Batch(), asphalt=new Batch(), glow=new Batch(), display=new Batch();
+  const blade=new Batch(), asphalt=new Batch(), glow=new Batch(), display=new Batch(), leaves=new Batch();
   const scale=metres(origin), solid=new Batch(), wall=new Batch(), shop=new Batch();
   const local=p=>new T.Vector2((p.x-origin.x)*scale,(p.z-origin.z)*scale);
   const blue=new T.Color(0x418eae);
@@ -243,6 +267,10 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
       }
     }
     if(half>=3) {
+      if(half>=8)for(const side of [-1,1]) {
+        for(let i=1;i<=2;i++)for(let m=2;m<len-3;m+=8)
+          strip(m,m+3,side*i*half/3,0.075,0.023,0xf8f5e1);
+      }
       for(const side of [-1,1])strip(0,len,side*(half-0.24),0.075,0.016,0xefede1);
       for(let m=0;m<len;m+=7)strip(m,Math.min(m+3,len),0,0.09,0.022,road.oneway?0xf7f3e0:0xffcf59);
     }
@@ -325,18 +353,28 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
   for(const tree of trees) {
     const p=local(tree);
     if(p.lengthSq()>235*235)continue;
-    solid.box(p,p.clone().add(new T.Vector2(0.24,0)),new T.Vector2(0,0.24),0,3,0x735141);
-    for(let j=0;j<7;j++) {
-      const point=k=>p.clone().add(new T.Vector2(Math.cos(k*2*Math.PI/7),Math.sin(k*2*Math.PI/7)).multiplyScalar(1.67));
-      const color=new T.Color(j%2?0x578465:0x407458);
-      for(const h of [2.35,5.2]) {
-        solid.add(point(j),3.6,0,0,color);solid.add(point(j+1),3.6,0,0,color);solid.add(p,h,0,0,color);
-      }
+    const a=p.clone().add(new T.Vector2(-0.12,-0.12)), b=a.clone().add(new T.Vector2(0.24,0));
+    const h=6+Math.sin(tree.x*85417)*0.75;
+    solid.box(a,b,new T.Vector2(0,0.24),0,h*0.53,0x604934);
+    for(let j=0;j<3;j++) {
+      const angle=j*Math.PI/3+tree.z*5028;
+      const d=new T.Vector2(Math.cos(angle),Math.sin(angle)).multiplyScalar(h*0.61);
+      const left=p.clone().sub(d),right=p.clone().add(d);
+      leaves.quad(left,right,right.clone(),left.clone(),h*0.12,h*1.18,0xffffff);
     }
   }
   const group=new T.Group();
   for(const [batch,mat] of [[solid,materials.solid],[wall,materials.wall],[shop,materials.shop],[display,materials.display],[blade,materials.blade],[asphalt,materials.road],[glow,materials.glow]]) {
-    if(batch.xyz.length)group.add(batch.build(mat));
+    if(batch.xyz.length) {
+      const obj=batch.build(mat);
+      obj.receiveShadow=mat!==materials.glow;
+      obj.castShadow=mat===materials.wall||mat===materials.solid;
+      group.add(obj);
+    }
+  }
+  if(leaves.xyz.length) {
+    const foliage=leaves.build(materials.leaves);foliage.castShadow=true;
+    group.add(foliage);
   }
   return group;
 }

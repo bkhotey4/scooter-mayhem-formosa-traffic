@@ -8,6 +8,24 @@ import { nextRoad, safeSpeed, Neighbours } from '../src/tour/Neighbours.js';
 import { planErrand, guidance, Errands } from '../src/tour/Errands.js';
 import { cartSpot } from '../src/tour/StreetDetails.js';
 import { RingRound, inMarketRange } from '../src/tour/Rings.js';
+import { avenue, avenueStart, landmark } from '../src/tour/Xinyi.js';
+import { parkedNear, parking } from '../src/tour/OnFoot.js';
+
+test('Xinyi starts facing 101 with three walk-up vehicles and an errand',()=>{
+  const {roads}=avenue(),p=avenueStart,scale=metres(p);
+  const lane=nearest(roads,p);
+  assert.equal(lane.road.name,'信義路四段');
+  assert.ok((landmark.x-p.x)*scale>1000 && landmark.z<p.z);
+  assert.ok(nearest(roads,landmark).distance*scale>38);
+  const fleet=parking(roads,lane,lane.heading,()=>false);
+  assert.equal(new Set(fleet.map(f=>f.id)).size,3);
+  assert.equal(parkedNear(fleet,fleet[0],scale),fleet[0]);
+  fleet[0].parked=false;
+  assert.equal(parkedNear(fleet,fleet[0],scale),null);
+  assert.equal(parkedNear(fleet,fleet[1],scale),fleet[1]);
+  assert.ok(planErrand(roads,fleet[1],lane.heading,()=>false));
+  assert.equal(parking(roads,lane,lane.heading,()=>true).length,0);
+});
 
 test('market access depends on both distance and stopping, including reverse',()=>{
   const p={x:1,z:0}, spot={x:1.03,z:0};

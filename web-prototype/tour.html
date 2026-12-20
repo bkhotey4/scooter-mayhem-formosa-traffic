@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>島嶼騎行・夜市套圈圈｜福爾摩沙機車狂潮</title>
+<title>島嶼騎行・台北 101｜福爾摩沙機車狂潮</title>
 <style>
 [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#142631;color:#f5faf5;font:600 15px system-ui,"Microsoft JhengHei",sans-serif}body,canvas{overflow:hidden}
 #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
@@ -89,20 +89,71 @@ body.playing > :is(header,section,#pads,#credit){display:none}
   #stats{bottom:90px;width:126px;padding:5px}#speed{font-size:23px}
   #dispatch{width:235px;padding:6px 9px}
 }
+body:has(#arrival[open]) > :is(header,section,#pads){display:none}
+#arrival{border:0;background:none;margin:0;max-height:none;max-width:none;width:100vw;height:100dvh;padding:0;color:#fff7e5}
+#arrival::backdrop{background:linear-gradient(90deg,#030f1cfa 0%,#071522ce 26%,transparent 69%),linear-gradient(0deg,#02131fc4,transparent 30%)}
+#arrival article{display:flex;min-height:100%;flex-direction:column;align-items:start;justify-content:center;padding:5vh 7vw}
+#arrival h1{font:900 clamp(42px,5.3vw,90px)/1.15 system-ui;letter-spacing:.06em;margin:8px 0 5vh}
+#arrival small{color:#ffca74;letter-spacing:.32em;font-weight:800}
+#arrival h2{font-size:15px;letter-spacing:.18em;color:#d4e4ed;margin:0 0 14px}
+#arrival button,#arrival select{display:flex;justify-content:space-between;align-items:center;text-align:left;background:#0e1d29b8;color:#fff7e5;width:min(355px,85vw);font-size:17px;font-weight:700;border:1px solid #cfedfa4d;padding:15px 18px;margin:0 0 10px;border-radius:8px}
+#arrival :is(button,select):hover,#arrival #avenue{background:#ffd079;color:#231e1c}
+#arrival button span{font-size:12px;opacity:.8}
+#arrival option{background:#18252e;color:white}
+#arrival #resume{border:none;background:none;color:#f4dfb3;padding:6px 0}
+#arrival address{position:absolute;bottom:6vh;right:4vw;font:700 13px system-ui;letter-spacing:.16em;text-shadow:0 1px 4px #000}
+header.panel{left:auto;right:14px;background:#081d2cc7;padding:6px;border-radius:12px;z-index:3}
+header button,header a,header select{font-size:14px}
+#tools summary{padding:9px 12px;cursor:pointer}
+#tools nav{position:absolute;top:100%;right:0;background:#0b2133ef;border-radius:12px;width:196px;padding:12px}
+#tools nav>*{display:block;text-align:center;width:100%}
+#dispatch{top:15px;width:min(333px,45vw);background:#0b1b2adb}
+#mount{background:#67ead9;color:#072d39;font-weight:800;margin-top:6px}
+#help{margin-top:6px;font-size:12px;color:#bdd3dc}
+#stats.walking #speed{font:800 16px system-ui}
+@media(max-width:780px),(pointer:coarse){
+  header.panel{right:6px;overflow:visible;max-width:42vw}
+  #places{display:none}#dispatch{top:7px;width:52vw}#task{font-size:11px}
+  #arrival article{justify-content:end;padding-bottom:8vh}#arrival address{display:none}
+  #arrival h1{font-size:40px;margin-bottom:2vh}
+  #arrival button,#arrival select{padding:11px;font-size:15px}
+  #mount{font-size:12px}#location{display:none}
+  #arrival::backdrop{background:linear-gradient(0deg,#07141ff5 0%,#081a2cab 38%,transparent 80%)}
+}
+@media(max-height:510px){
+  #arrival article{justify-content:center}#arrival h1{font-size:30px}
+  #arrival button,#arrival select{padding:8px;font-size:14px}
+  #arrival h2,#arrival small{display:none}
+}
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
+<dialog id="arrival" aria-label="選擇出發地">
+  <article>
+    <small>FORMOSA　/　TAIWAN</small>
+    <h1>島嶼騎行</h1>
+    <h2>選擇出發地</h2>
+    <button id="avenue">信義路・台北 101 <span>示範街區　→</span></button>
+    <button id="east">台北東區 <span>離線街區　→</span></button>
+    <select id="start" aria-label="全台出發地"><option value="" disabled selected>全台地點與座標・連線</option></select>
+    <button id="resume" hidden>← 回到街上</button>
+  </article>
+  <address>TAIPEI　/　臺北市</address>
+</dialog>
 <header class="panel">
+<button id="places">換地點</button>
+<details id="tools"><summary>選單</summary><nav>
 <a id="home" href="./index.html">← 主選單</a>
-<select id="start" aria-label="出發地"></select>
+<button id="choosePlace">選擇地點</button>
 <select id="light" aria-label="天色"><option value="sunset">黃昏</option><option value="day">晴天</option><option value="night">夜景</option></select>
+<select id="surface" aria-label="路面"><option value="wet">雨後反光</option><option value="dry">乾燥路面 · 省電</option></select>
 <button id="camera">追車視角 C</button>
 <button id="locate">座標</button>
-<select id="bike" aria-label="車款"></select>
-<button id="retry" hidden>重新連線</button>
 <button id="reset">回到路上</button>
 <button id="look" class="accent">Google 3D／街景</button>
+</nav></details>
+<button id="retry" hidden>重新連線</button>
 </header>
 <section id="dispatch" class="panel">
 <small id="ledger"></small><b id="client">街坊小幫手</b>
@@ -113,16 +164,17 @@ body.playing > :is(header,section,#pads,#credit){display:none}
 </section>
 <section id="stats" class="panel">
 <b id="road">島嶼騎行</b>
-<span id="speed">0</span> km/h　<small id="km">0 km</small>
+<span id="speed">0</span> <span id="units">km/h</span>　<small id="km">0 km</small>
 <canvas id="radar" width="356" height="228" aria-label="附近道路，北方朝上"></canvas>
 </section>
 <section id="guide" class="panel"><b id="location">準備出發</b><span id="notice" role="status">正在載入街道…</span>
 <button id="talk" class="accent" hidden>交談 E</button>
+<button id="mount" hidden></button>
 <div id="help">W 油門　A / D 轉向　S 減速、倒車<br>空白鍵 煞車　Q 翹孤輪　R 回到路上</div></section>
-<div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button data-key="s">倒車</button> <button data-key=" ">煞車</button> <button data-key="w" class="accent">油門</button></div></div>
+<div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button id="reverse" data-key="s">倒車</button> <button data-key=" ">煞車</button> <button id="forward" data-key="w" class="accent">油門</button></div></div>
 <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a>
 <dialog id="fair" aria-label="夜市套圈圈">
-  <div class="banner"><strong>夜市套圈圈</strong><span id="marketScore"></span><button id="leaveFair">回車上</button></div>
+    <div class="banner"><strong>夜市套圈圈</strong><span id="marketScore"></span><button id="leaveFair">回街上</button></div>
   <footer>
     <p id="result" role="status"></p>
     <div id="boothActions"><button id="practice">免費練習</button><button class="accent" id="compete">挑戰 $50</button></div>
