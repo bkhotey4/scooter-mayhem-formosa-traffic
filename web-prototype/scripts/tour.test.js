@@ -5,6 +5,8 @@ import { StreetStream } from '../src/tour/Stream.js';
 import { panoramaUrl } from '../src/tour/Google.js';
 import { decodeTile } from '../src/tour/Shortbread.js';
 import { nextRoad, safeSpeed, Neighbours } from '../src/tour/Neighbours.js';
+import { planErrand, guidance, Errands } from '../src/tour/Errands.js';
+import { cartSpot } from '../src/tour/StreetDetails.js';
 
 test('county starts use the same frame as the street viewer, including islands and compass wrap',()=>{
   assert.equal(starts.length,22);
@@ -73,4 +75,54 @@ test('road users brake for a rider in lane, choose a legal turn and allow backin
   assert.ok(!crowd.blocksMove({x:0,z:-2},{x:0,z:-2.1},1));
   crowd.near={type:2,visits:0};
   crowd.talk();assert.match(crowd.caption,/豆花/);
+});
+
+test('courier directions follow a legal turn and reject blocked and wrong-way exits',()=>{
+  const p=project(25.04,121.55),m=metres(p);
+  const at=(x,z)=>({x:p.x+x/m,z:p.z+z/m});
+  const roads=[
+    {a:p,b:at(0,40),width:8,oneway:1,name:'甲路'},
+    {a:at(0,40),b:at(180,40),width:8,oneway:1,name:'乙路'}
+  ];
+  const plan=()=>planErrand(roads,p,0,()=>false);
+  const route=plan();
+  assert.ok(Math.abs(route.length-155)<0.01);
+  assert.equal(route.name,'乙路');
+  assert.ok(guidance(route,p,0).includes('左轉'));
+  assert.ok(guidance(route,at(-22,2),0).includes('偏離路線'));
+  assert.equal(planErrand(roads,p,0,q=>q.z>at(0,20).z),null);
+  roads[1].oneway=-1;
+  assert.equal(plan(),null);
+});
+
+test('passing through a delivery circle resets the hold, and a receipt pays only once',()=>{
+  let saved;
+  const storage={getItem:()=>saved,setItem:(_,value)=>{saved=value;}};
+  const ledger=new Errands(storage);
+  const goal=project(25.04,121.55),route={goal,length:155};
+  assert.ok(ledger.begin(route,0));
+  assert.equal(ledger.begin(route,1),false);
+  ledger.update(0.6,goal,0);
+  ledger.update(0.1,goal,-12);
+  ledger.update(0.5,goal,0);
+  assert.equal(ledger.count,0);
+  ledger.update(0.4,goal,0);
+  ledger.update(2,goal,0);
+  assert.equal(ledger.cash,76);
+  assert.equal(new Errands(storage).count,1);
+  const next=new Errands(storage);
+  next.begin(route,1);
+  next.update(50,goal,10,true);
+  next.update(1,goal,0);
+  assert.equal(next.cash,127);
+  assert.equal(next.count,2);
+});
+
+test('night market carts stay clear of streets and skip a blocked sidewalk',()=>{
+  const p=project(25.04,121.55),m=metres(p);
+  const roads=[{a:{...p,x:p.x-30/m},b:{...p,x:p.x+30/m},width:8}];
+  const spot=cartSpot(roads,p,q=>q.z>p.z);
+  assert.ok(spot.z<p.z);
+  assert.ok(nearest(roads,spot).distance*m>5.35);
+  assert.equal(cartSpot(roads,p,()=>true),null);
 });

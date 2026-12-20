@@ -1,0 +1,123 @@
+import { metres, nearest } from './Geo.js';
+
+const orders = [
+  ['阿姨', '粉圓冰', '幫我送兩杯粉圓冰，記得一杯不加糖。'],
+  ['阿公', '老花眼鏡', '老伴又忘了帶眼鏡，拜託你幫忙跑一趟。'],
+  ['遛狗大哥', '豆花的牽繩', '這條牽繩借隔壁用，別讓豆花跟著你跑啦！']
+];
+const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const heading=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
+const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+const mix=(a,b,t)=>({x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z)});
+
+// Trace continuous, legal segments from the current road. Reject segments
+// that run into a footprint, e.g. a covered passage in the flat street model.
+export function planErrand(roads,p,yaw,wall,serial=0) {
+  const scale=metres(p), start=nearest(roads,p,20/scale);
+  if(!start)return null;
+  const wanted=[155,205,240][serial%3];
+  let best=null, bestScore=-Infinity, budget=180;
+  const used=new Set();
+  function follow(r,dir,from,distance,path,turns) {
+    if(--budget<0 || used.has(r) || (r.oneway && dir!==r.oneway))return;
+    const end=dir===1?r.b:r.a;
+    const len=gap(from,end)*scale;
+    if(len<0.05 && path.length)return;
+    const h=heading(from,end);
+    const bend=len<0.05?0:Math.abs(angle(h,path.at(-1)?.heading??yaw));
+    if(path.length && bend>2.55)return;
+    const moved=Math.min(len,wanted-distance);
+    const steps=Math.max(1,Math.ceil(moved/2));
+    let to=from;
+    for(let i=1;i<=steps;i++) {
+      const test=mix(from,end,i/steps*moved/(len||1));
+      if(wall(test))break;
+      to=test;
+    }
+    const length=gap(from,to)*scale;
+    const total=distance+length;
+    const next=length>0.05?[...path,{a:from,b:to,heading:h,name:r.name,length}]:path;
+    const bends=turns+Number(path.length>0 && bend>0.5);
+    if(total>=55 && gap(p,to)*scale>45 && length>1) {
+      const score=total + Math.min(bends,serial?2:1)*12 - Math.abs(angle(next[0].heading,yaw))*18;
+      if(score>bestScore) {
+        bestScore=score;
+        best={path:next,goal:to,length:total,name:r.name||'巷口'};
+      }
+    }
+    if(total>=wanted-0.01||length+0.01<len||next.length>48)return;
+    used.add(r);
+    const exits=[];
+    for(const road of roads) {
+      if(used.has(road))continue;
+      for(const d of [1,-1]) {
+        if(road.oneway && d!==road.oneway)continue;
+        const a=d===1?road.a:road.b,b=d===1?road.b:road.a;
+        if(gap(a,end)*scale<=1.2)exits.push({road,d,angle:angle(heading(a,b),h)});
+      }
+    }
+    const prefer=serial%3===0?0:serial%3===1?1.3:-1.3;
+    exits.sort((a,b)=>Math.abs(a.angle-prefer)-Math.abs(b.angle-prefer));
+    for(const e of exits)follow(e.road,e.d,end,total,next,bends);
+    used.delete(r);
+  }
+  const dir=Math.cos(yaw-start.heading)>=0?1:-1;
+  for(const d of [dir,-dir]) {
+    budget=90;
+    follow(start.road,d,{x:start.x,z:start.z},0,[],0);
+  }
+  return best;
+}
+
+export function guidance(route,p,yaw) {
+  const scale=metres(p), hit=nearest(route.path,p);
+  const i=route.path.indexOf(hit.road), offset=hit.distance*scale;
+  const remaining=gap(hit,hit.road.b)*scale;
+  const left=remaining+route.path.slice(i+1).reduce((n,r)=>n+r.length,0);
+  if(offset>14)return '偏離路線 · 沿虛線返回 '+Math.ceil(offset)+' m';
+  if(left<16)return '前方交件 · 減速停進金色圈';
+  if(Math.cos(hit.heading-yaw)<-0.35)return '請迴轉 · 回到引導線';
+  let ahead=remaining;
+  for(const r of route.path.slice(i+1)) {
+    if(ahead>65)break;
+    const turn=angle(r.heading,hit.heading);
+    if(Math.abs(turn)>0.55)return Math.ceil(ahead)+' m 後'+(turn>0?'左轉':'右轉');
+    ahead+=r.length;
+  }
+  return '沿藍線前進 · 剩 '+Math.ceil(left)+' m';
+}
+
+export class Errands {
+  constructor(storage) {
+    this.storage=storage;
+    this.count=0;this.cash=0;this.job=null;this.receipt='';
+    try {
+      const saved=JSON.parse(storage?.getItem('formosa.tour.jobs.v1'));
+      if([saved?.count,saved?.cash].every(v=>Number.isSafeInteger(v)&&v>=0)) {
+        this.count=saved.count;this.cash=saved.cash;
+      }
+    } catch { /* private browsing: keep this ride's earnings */ }
+  }
+  begin(route,type) {
+    if(this.job||!route)return false;
+    const [client,item,line]=orders[type];
+    this.receipt='';
+    this.job={...route,client,item,line,type,elapsed:0,hold:0,clean:true,
+      pay:35+Math.ceil(route.length/10),par:12+route.length/6};
+    return true;
+  }
+  update(dt,p,speed,contact=false) {
+    const job=this.job;
+    if(!job)return;
+    job.elapsed+=dt;
+    if(contact)job.clean=false;
+    const stopped=gap(p,job.goal)*metres(p)<=6 && Math.abs(speed)<5;
+    job.hold=stopped?job.hold+dt:0;
+    if(job.hold<0.8)return;
+    const reward=job.pay+(job.clean?15:0)+(job.elapsed<=job.par?10:0);
+    this.cash+=reward;this.count++;
+    this.receipt=job.item+' 已交件　+$'+reward+(job.clean?' · 平安送達':'')+(job.elapsed<=job.par?' · 準時':'');
+    this.job=null;
+    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash:this.cash,count:this.count}));}catch {}
+  }
+}

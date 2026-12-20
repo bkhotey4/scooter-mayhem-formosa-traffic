@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>島嶼騎行｜福爾摩沙機車狂潮</title>
+<title>島嶼騎行・街坊小幫手｜福爾摩沙機車狂潮</title>
 <style>
 [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#142631;color:#f5faf5;font:600 15px system-ui,"Microsoft JhengHei",sans-serif}body,canvas{overflow:hidden}
 #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
@@ -31,6 +31,26 @@ header{left:6px;top:6px;max-width:calc(100% - 12px);gap:4px;padding:6px}button,s
 #stats{left:8px;bottom:100px;width:136px;padding:7px;font-size:12px}#speed{font-size:26px}#road{font-size:14px}
 }
 @media(max-height:520px){#radar{display:none}#guide{max-width:44vw}#maps{height:48dvh}}
+#dispatch{position:fixed;top:92px;left:16px;padding:12px 15px;width:min(320px,40vw);border-left:4px solid #ffca59}
+#dispatch b{letter-spacing:.06em}#ledger{float:right;color:#fbda8b}
+#task{font-size:14px;line-height:1.55;margin:6px 0}
+#jobAction{font-size:14px;padding:6px 11px}
+#dispatch.busy{border-left-color:#4bdfff}
+#dispatch.busy button{background:#294351;color:#dae5ed}
+#progress{accent-color:#ffca59;display:block;width:100%;height:7px;margin-bottom:7px}
+@media(max-width:1100px),(pointer:coarse){
+  header{flex-wrap:nowrap;overflow-x:auto;max-width:calc(100vw - 16px)}
+  header>*{flex-shrink:0;white-space:nowrap}
+  #dispatch{top:78px;width:258px;max-width:72vw;font-size:13px;left:8px}
+}
+@media(max-width:780px),(pointer:coarse){
+  #dispatch{top:62px;padding:8px 10px}#task{font-size:12px;margin:3px 0}
+  #dispatch button{font-size:12px}#guide{font-size:11px}
+}
+@media(max-height:510px){
+  #dispatch{top:60px;width:205px}#task{font-size:11px;line-height:1.25}
+  #stats{bottom:92px}#location{display:none}
+}
 </style>
 </head>
 <body>
@@ -39,19 +59,26 @@ header{left:6px;top:6px;max-width:calc(100% - 12px);gap:4px;padding:6px}button,s
 <a id="home" href="./index.html">← 主選單</a>
 <select id="start" aria-label="出發地"></select>
 <select id="light" aria-label="天色"><option value="sunset">黃昏</option><option value="day">晴天</option><option value="night">夜景</option></select>
+<button id="camera">追車視角 C</button>
 <button id="locate">座標</button>
 <select id="bike" aria-label="車款"></select>
 <button id="retry" hidden>重新連線</button>
-<button id="talk" class="accent" hidden>交談 E</button>
 <button id="reset">回到路上</button>
 <button id="look" class="accent">Google 3D／街景</button>
 </header>
+<section id="dispatch" class="panel">
+<small id="ledger"></small><b id="client">街坊小幫手</b>
+<div id="task">接一趟附近的委託，或停在路人旁幫忙。</div>
+<progress id="progress" hidden max="0.8" value="0"></progress>
+<button id="jobAction" class="accent">接單 F</button>
+</section>
 <section id="stats" class="panel">
 <b id="road">島嶼騎行</b>
 <span id="speed">0</span> km/h　<small id="km">0 km</small>
 <canvas id="radar" width="356" height="228" aria-label="附近道路，北方朝上"></canvas>
 </section>
 <section id="guide" class="panel"><b id="location">準備出發</b><span id="notice" role="status">正在載入街道…</span>
+<button id="talk" class="accent" hidden>交談 E</button>
 <div id="help">W 油門　A / D 轉向　S 減速、倒車<br>空白鍵 煞車　Q 翹孤輪　R 回到路上</div></section>
 <div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button data-key="s">倒車</button> <button data-key=" ">煞車</button> <button data-key="w" class="accent">油門</button></div></div>
 <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a>

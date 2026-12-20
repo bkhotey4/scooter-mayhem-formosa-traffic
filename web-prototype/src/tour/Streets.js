@@ -121,6 +121,18 @@ class Batch {
     this.quad(a,b,c,d,top,top,tint);
     this.quad(a,b,c,d,bottom,bottom,tint);
   }
+  // Turn a ribbed stainless tank into one batch with the surrounding masonry.
+  tank(p,h) {
+    const n=12;
+    const rim=(i,r)=>new T.Vector2(p.x+r*Math.cos(i*2*Math.PI/n),p.y+r*Math.sin(i*2*Math.PI/n));
+    const profile=[[0,0.44],[0.22,0.44],[0.28,0.65],[0.42,0.65],[0.46,0.68],[0.50,0.65],
+      [1.14,0.65],[1.18,0.68],[1.22,0.65],[1.76,0.65],[1.8,0.68],[1.84,0.65],[1.91,0.65],[2.04,0.25],[2.16,0.25],[2.17,0]];
+    for(let i=0;i<n;i++)for(let j=1;j<profile.length;j++) {
+      const [y0,r0]=profile[j-1],[y1,r1]=profile[j];
+      this.quad(rim(i,r0),rim(i+1,r0),rim(i+1,r1),rim(i,r1),h+y0,h+y1,
+        j===1?0x646969:r0!==r1?0xe3ede8:i%4===0?0xbacbd3:0x94a4aa);
+    }
+  }
   build(material) {
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(this.xyz,3));
@@ -186,9 +198,24 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
     if(ps.length<3)continue;
     if(T.ShapeUtils.isClockWise(ps))ps.reverse();
     const roof=new T.Color(0x9da9a8);
-    for(const tri of T.ShapeUtils.triangulateShape(ps,[]))
+    const triangles=T.ShapeUtils.triangulateShape(ps,[]);
+    for(const tri of triangles)
       for(const j of tri)solid.add(ps[j],h,0,0,roof);
     const seed=Math.abs(Math.floor(block.points[0].x*1e6));
+    // A tank fits inside the largest roof triangle even on concave footprints.
+    if(seed%3===0 && h<26 && ps[0].lengthSq()<145*145) {
+      let radius=0.83, center;
+      for(const tri of triangles) {
+        const [a,b,c]=tri.map(i=>ps[i]);
+        const u=b.distanceTo(c),v=a.distanceTo(c),w=a.distanceTo(b),s=(u+v+w)/2;
+        const r=Math.sqrt(Math.max(0,(s-u)*(s-v)*(s-w)/s));
+        if(r>radius) {
+          radius=r;
+          center=a.clone().multiplyScalar(u).addScaledVector(b,v).addScaledVector(c,w).divideScalar(2*s);
+        }
+      }
+      if(center)solid.tank(center,h);
+    }
     for(let i=0;i<ps.length;i++) {
       const a=ps[i],b=ps[(i+1)%ps.length], len=a.distanceTo(b);
       if(len<0.1)continue;
@@ -206,6 +233,18 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
           if(len>6 && h>6.2) {
             const root=a.clone().addScaledVector(along,1.4), end=root.clone().addScaledVector(out,0.88);
             blade.quad(root,end,end.clone(),root.clone(),3.1,6.1,0xffffff,(n+1)/4,1,0,n/4);
+          }
+          if(len>5 && h>6 && a.lengthSq()<90*90 && (seed+i)%2===0) {
+            // Condenser, fan grille, brackets and a drain on the first floor.
+            const unit=(x,d)=>a.clone().addScaledVector(along,len-1.65+x).addScaledVector(out,d);
+            solid.box(unit(0,0),unit(0.95,0),out.clone().multiplyScalar(0.43),4.1,4.74,0xe5decb);
+            solid.quad(unit(0.06,0.44),unit(0.63,0.44),unit(0.63,0.44),unit(0.06,0.44),4.16,4.68,0x374856);
+            for(let j=0;j<6;j++) {
+              const y=4.18+j*0.09;
+              solid.quad(unit(0.06,0.45),unit(0.63,0.45),unit(0.63,0.45),unit(0.06,0.45),y,y+0.024,0xcdd4d6);
+            }
+            for(const x of [0.1,0.8])solid.box(unit(x,0),unit(x+0.06,0),out.clone().multiplyScalar(0.47),4.03,4.10,0x595855);
+            solid.box(unit(0.95,0.12),unit(1.02,0.12),out.clone().multiplyScalar(0.07),0.1,4.27,0xb0b6ac);
           }
           for(let floor=6.95;floor<Math.min(h,19);floor+=3.25)
             solid.box(a,b,out.clone().multiplyScalar(0.27),floor,floor+0.14,0xbeb6a8);

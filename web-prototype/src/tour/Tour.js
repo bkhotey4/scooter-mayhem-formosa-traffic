@@ -4,6 +4,8 @@ import { ModelFactory } from '../models/ModelFactory.js';
 import { RIDE_IDS } from '../models/RideModels.js';
 import { taipei, buildStreets, streetMaterials } from './Streets.js';
 import { installSky } from './Light.js';
+import { dressCourier, NightCart } from './StreetDetails.js';
+import { Errands, planErrand, guidance } from './Errands.js';
 import { Neighbours } from './Neighbours.js';
 import { StreetStream } from './Stream.js';
 import { inRegion, starts, project, unproject, metres, nearest, bearing } from './Geo.js';
@@ -24,6 +26,25 @@ const ground=new T.Mesh(new T.PlaneGeometry(1100,1100), new T.MeshLambertMateria
 ground.rotation.x=-Math.PI/2;ground.position.y=-0.04;
 const factory=new ModelFactory(), mesh=factory.createPlayerScooter({lights:true});
 const neighbours=new Neighbours(factory,scene);
+const courier=dressCourier(mesh,factory), cart=new NightCart(scene,factory);
+let storage;
+try {storage=window.localStorage;}catch {}
+const errands=new Errands(storage);
+const drop=new T.Group();
+const marker=new T.Mesh(new T.RingGeometry(5.7,6,48),new T.MeshBasicMaterial({
+  color:0xffcc39,side:T.DoubleSide,transparent:true,opacity:0.85
+}));
+marker.rotation.x=-Math.PI/2;marker.position.y=0.068;
+const diamond=new T.Mesh(new T.OctahedronGeometry(0.58),new T.MeshStandardMaterial({
+  color:0xffd447,emissive:0xff9208,emissiveIntensity:0.9,flatShading:true
+}));
+diamond.scale.y=1.45;
+drop.add(marker,diamond);drop.visible=false;scene.add(drop);
+const arrow=new T.Shape();
+arrow.moveTo(0,0.78);arrow.lineTo(0.64,-0.45);arrow.lineTo(0,-0.12);arrow.lineTo(-0.64,-0.45);
+const routeMarks=new T.InstancedMesh(new T.ShapeGeometry(arrow).rotateX(-Math.PI/2),
+  new T.MeshBasicMaterial({color:0x49deff,side:T.DoubleSide}),48);
+routeMarks.count=0;routeMarks.frustumCulled=false;scene.add(routeMarks);
 const rider=new ScooterController(mesh,null);
 const shadow=new T.Mesh(new T.CircleGeometry(1,32),new T.MeshBasicMaterial({color:0x10242d,transparent:true,opacity:0.48}));
 shadow.rotation.x=-Math.PI/2;shadow.scale.set(0.48,1.15,1);
@@ -37,6 +58,57 @@ const viewing=setupViewer(()=>({...unproject(point),heading:bearing(rider.headin
 const names=['勁戰 125','豪邁 125','復古 150','小巧 110','瓦斯車','菜籃 50','野狼 125','跑車','街車','美式巡航'];
 RIDE_IDS.forEach((id,i)=>el('bike').add(new Option(names[i],id)));
 el('bike').onchange=e=>{mesh.userData.setVehicle(e.target.value);e.target.blur();};
+let view=0, orbit=0, dispatchInfo='';
+const changeView=()=>{
+  view=(view+1)%3;orbit=0;
+  el('camera').textContent=['追車視角 C','近距離 C','環車視角 C'][view];
+  el('camera').blur();
+};
+el('camera').onclick=changeView;
+function setJob() {
+  if(paused||viewing()||place.open)return;
+  if(errands.job) {
+    errands.job=null;errands.receipt='已取消委託';return;
+  }
+  const route=planErrand(roads,point,rider.heading,p=>neighbours.wall(p),errands.count);
+  if(!route) {dispatchInfo='附近路線太短，換條街再試。';return;}
+  dispatchInfo='';
+  errands.begin(route,neighbours.near?.type??errands.count%3);
+  cart.place(roads,route.goal,x=>neighbours.wall(x),errands.count+1);
+  const matrix=new T.Matrix4(),scale=metres(point);
+  let count=0,offset=5;
+  for(const leg of route.path) {
+    while(offset<leg.length && count<48) {
+      const t=offset/leg.length;
+      const x=leg.a.x+(leg.b.x-leg.a.x)*t, z=leg.a.z+(leg.b.z-leg.a.z)*t;
+      matrix.makeRotationY(leg.heading+Math.PI);
+      matrix.setPosition((x-route.goal.x)*scale,0.055,(z-route.goal.z)*scale);
+      routeMarks.setMatrixAt(count++,matrix);
+      offset+=7;
+    }
+    offset-=leg.length;
+  }
+  routeMarks.count=count;routeMarks.instanceMatrix.needsUpdate=true;
+}
+el('jobAction').onclick=()=>{setJob();el('jobAction').blur();};
+function jobHud() {
+  const j=errands.job;
+  el('dispatch').classList.toggle('busy',!!j);
+  el('ledger').textContent=errands.count+' 單 · $'+errands.cash;
+  el('client').textContent=j?j.client+' · '+j.item:'街坊小幫手';
+  el('jobAction').disabled=paused;
+  el('jobAction').textContent=j?'取消委託 F':neighbours.near?'幫忙跑腿 F':'接單 F';
+  el('progress').hidden=!j||!j.hold;
+  if(!j) {
+    el('task').textContent=dispatchInfo||errands.receipt||'按 F 接單，或停在路人旁幫忙。';
+    return;
+  }
+  el('progress').value=j.hold;
+  const hint=j.hold?'停穩交件中…':guidance(j,point,rider.heading);
+  const seconds=Math.ceil(j.par-j.elapsed);
+  el('task').textContent=(j.elapsed<3?j.line:hint)+'　'+j.name+' · $'+j.pay+
+    (seconds>0?' · 準時加碼 '+seconds+' 秒':' · 不限時');
+}
 let online=false, dirty=false, waiting=false, message='';
 const stream=new StreetStream(()=>{dirty=true;});
 el('start').add(new Option('台北東區 · 離線試騎','local'));
@@ -62,6 +134,7 @@ el('coords').onsubmit=e=>{
   depart(project(lat,lng),true);
 };
 function depart(p,live) {
+  errands.job=null;errands.receipt=dispatchInfo="";cart.spot=null;cart.group.visible=false;
   dirty=false; stream.reset(); neighbours.reset(); brake(); point=p;online=live;
   rider.reset();travelled=0;roadName='';paused=waiting=live;
   message=live?'載入附近道路…':'';
@@ -114,6 +187,7 @@ function respawn() {
   rider.reset(0,0,hit.heading+(hit.road.oneway===-1?Math.PI:0));
   roadName=hit.road.name;
   paused=false;
+  if(!cart.spot&&!errands.job)cart.place(roads,point,x=>neighbours.wall(x),errands.count);
   neighbours.update(0,point,0,true);
 }
 rebuild(); respawn();
@@ -121,7 +195,10 @@ el('talk').onclick=()=>{neighbours.talk();el('talk').blur();};
 el('reset').onclick=()=>{respawn();el('reset').blur();};
 window.addEventListener('keydown',e=>{
   if(viewing()||place.open||e.target.matches?.('input,select'))return;
-  if(e.key.toLowerCase()==='r')respawn();
+  if(e.repeat)return;
+  if(e.key.toLowerCase()==='r'&&!waiting)respawn();
+  if(e.key.toLowerCase()==='f')setJob();
+  if(e.key.toLowerCase()==='c')changeView();
   if(e.key.toLowerCase()==='e'&&!e.repeat)neighbours.talk();
 });
 for(const btn of document.querySelectorAll('[data-key]')) {
@@ -137,6 +214,21 @@ function radar(scale) {
     ctx.beginPath();ctx.lineWidth=Math.max(2,r.width*0.85);
     ctx.moveTo((r.a.x-point.x)*scale,(r.a.z-point.z)*scale);
     ctx.lineTo((r.b.x-point.x)*scale,(r.b.z-point.z)*scale);ctx.stroke();
+  }
+  if(errands.job) {
+    const {path,goal}=errands.job;
+    const px=p=>(p.x-point.x)*scale,pz=p=>(p.z-point.z)*scale;
+    ctx.strokeStyle='#47d8ff';ctx.lineWidth=5;ctx.beginPath();
+    ctx.moveTo(px(path[0].a),pz(path[0].a));
+    for(const leg of path)ctx.lineTo(px(leg.b),pz(leg.b));
+    ctx.stroke();
+    const hit=nearest(path,point);
+    if(hit.distance*scale>14) {
+      ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(0,0);
+      ctx.lineTo(px(hit),pz(hit));ctx.stroke();ctx.setLineDash([]);
+    }
+    const k=Math.max(1,Math.abs(px(goal))/164,Math.abs(pz(goal))/100);
+    ctx.fillStyle='#ffca59';ctx.beginPath();ctx.arc(px(goal)/k,pz(goal)/k,9,0,Math.PI*2);ctx.fill();
   }
   for(const a of neighbours.actors)if(a.active) {
     ctx.fillStyle=a.walk?'#85ffce':'#ff9991';
@@ -157,7 +249,8 @@ function tick(dt) {
   const hit=nearest(roads,next,32/scale);
   const {lat,lng}=unproject(next);
   neighbours.update(dt,point,rider.getSpeedKmH());
-  if(neighbours.blocksMove(point,next,scale)) {
+  const contact=neighbours.blocksMove(point,next,scale);
+  if(contact) {
     rider.speed=0; rider.clearSlide();
     info='前方有人車，請減速讓行';
   } else if(hit && inRegion(lat,lng) && !neighbours.wall(next) && hit.distance*scale<=hit.road.width/2+1.15) {
@@ -165,9 +258,26 @@ function tick(dt) {
     roadName=hit.road.name;
     for(const p of rider.particleGroup.children)if(p.visible){p.position.x-=dx;p.position.z-=dz;}
   } else {
-    rider.speed=0; rider.clearSlide();
-    info='已到路緣，按 R 回到車道';
+    // Glancing hits keep the component parallel to the kerb. Never snap
+    // through a wall, move across a dead end, or reverse the bike.
+    const h=hit?.heading??0, ux=Math.sin(h), uz=Math.cos(h);
+    const along=dx*ux+dz*uz;
+    const slip={x:point.x+along*ux/scale,z:point.z+along*uz/scale};
+    const lane=hit&&nearest([hit.road],slip);
+    if(lane && inRegion(lat,lng) && Math.abs(along)>Math.hypot(dx,dz)*0.68 &&
+       lane.distance*scale<=hit.road.width/2+1.15 && !neighbours.wall(slip) &&
+       !neighbours.blocksMove(point,slip,scale)) {
+      point=slip; travelled+=Math.abs(along);
+      const yaw=h+(Math.cos(h-rider.heading)<0?Math.PI:0);
+      const diff=yaw-rider.heading;
+      rider.heading+=Math.atan2(Math.sin(diff),Math.cos(diff))*Math.min(1,dt*9);
+      rider.speed*=Math.exp(-2*dt);
+    } else {
+      rider.speed=0; rider.clearSlide();
+      info='已到路緣，按 R 回到車道';
+    }
   }
+  errands.update(dt,point,rider.getSpeedKmH(),contact||rider.isCrashed||!!info);
   mesh.position.x=mesh.position.z=0;
   if(Math.hypot(point.x-origin.x,point.z-origin.z)*scale>90)rebuild();
 }
@@ -185,15 +295,27 @@ function frame(now) {
   if(!paused && dt>0)tick(dt);
   const scale=metres(origin);
   streets.position.set((origin.x-point.x)*scale,0,(origin.z-point.z)*scale);
-  const x=Math.sin(rider.heading),z=Math.cos(rider.heading);
+  const j=errands.job;
+  drop.visible=routeMarks.visible=!!j;
+  if(j) {
+    drop.position.set((j.goal.x-point.x)*scale,0,(j.goal.z-point.z)*scale);
+    routeMarks.position.copy(drop.position);
+    diamond.position.y=3.3+Math.sin(now*0.004)*0.18;diamond.rotation.y=now*0.0017;
+  }
+  cart.update(point,scale);
+  courier(rider,j,dt,now/1000);
+  if(view===2 && Math.abs(rider.speed)<0.5)orbit+=dt*0.56;
+  else orbit=0;
+  const x=Math.sin(rider.heading+orbit),z=Math.cos(rider.heading+orbit);
   shadow.position.set(0,0.03,0); shadow.rotation.z=rider.heading;
-  let rear=5.3;
+  let rear=[5.3,3.1,2.65][view];
   while(rear>1.3 && neighbours.wall({x:point.x-x*rear/scale,z:point.z-z*rear/scale}))rear-=0.6;
-  camera.position.set(-x*rear,1.7+0.18*rear,-z*rear);
-  camera.lookAt(x*5,1.05,z*5);
+  camera.position.set(-x*rear,view===2?1.3:1.7+0.18*rear,-z*rear);
+  if(view===2)camera.lookAt(0,0.83,0);
+  else camera.lookAt(x*5,1.05,z*5);
   if(now>=nextHud) {
     nextHud=now+80;
-    radar(scale);
+    radar(scale);jobHud();
     el('road').textContent=roadName||'街區巷道';
     el('speed').textContent=rider.getSpeedKmH();
     el('km').textContent=(travelled/1000).toFixed(1)+' km';
