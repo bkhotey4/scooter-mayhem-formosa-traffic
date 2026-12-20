@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { metres, nearest } from './Geo.js';
 import { flattenRigid } from '../models/Flatten.js';
+import { localPerson } from './Portraits.js';
+import { cast } from './StreetStories.js';
 
 const lines=[
   ['阿姨','前面巷口賣的粉圓，下午才有喔。','我去買菜，你慢慢騎，別急。'],
@@ -66,19 +68,20 @@ export class Neighbours {
     const ink=new T.MeshBasicMaterial({color:0x161a26,opacity:0.36,transparent:true,depthWrite:false});
     for(let i=0;i<20;i++) {
       const walk=i>=12,type=i%3,scooter=!walk&&type===2;
-      const body=walk?factory.createPedestrian(type):type===0?factory.createTaxi():
+      const role=i>=12&&i<=15?i-12:null;
+      const body=walk?localPerson(factory,role??type):type===0?factory.createTaxi():
         type===1?factory.createBlueTruck({cargo:false}):factory.createGrandmaScooter();
       flattenRigid(body,[],{wholeBody:true});
       const group=new T.Group(),shadow=new T.Mesh(shade,ink);
       const half=walk?0.4:scooter?1:2.45, radius=walk?0.3:scooter?0.4:1;
       shadow.scale.set(radius+0.16,1,half);shadow.position.y=0.033;
       group.add(body,shadow);group.visible=false;scene.add(group);
-      this.actors.push({i,walk,body,group,type,radius,half,active:false,speed:0,visits:0,
+      this.actors.push({i,role,walk,body,group,type,radius,half,active:false,speed:0,visits:0,
         cruise:walk?1.05+i%4*0.12:6.5+i%5*0.8});
     }
   }
   reset() {
-    for(const a of this.actors)a.active=a.group.visible=false;
+    for(const a of this.actors){a.active=a.group.visible=false;a.station=null;}
     this.near=this.speaker=null;this.chat=0;
   }
   setRoads(roads,blocks) {
@@ -89,6 +92,23 @@ export class Neighbours {
     });
   }
   wall(p) {return this.walls.some(b=>p.x>b.x0&&p.x<b.x1&&p.z>b.z0&&p.z<b.z1&&inside(p,b.points));}
+  meetLocals(p,heading) {
+    const scale=metres(p),dx=Math.sin(heading),dz=Math.cos(heading),placed=[];
+    for(const a of this.actors.filter(a=>a.role!==null)) {
+      const target=[2.8,17,25,10][a.role];
+      for(const offset of [0,1,-1,3,-3,6,-6,12,-12,20,-20,30,-30]) {
+        const d=target+offset;
+        const lane=nearest(this.roads,{x:p.x+dx*d/scale,z:p.z+dz*d/scale});
+        if(!lane||lane.distance*scale>lane.road.width/2+4)continue;
+        const h=lane.heading+(Math.cos(lane.heading-heading)<0?Math.PI:0);
+        const side=lane.road.width/2+0.65;
+        const q={x:lane.x-Math.cos(h)*side/scale,z:lane.z+Math.sin(h)*side/scale,heading:h+2.55};
+        if(this.wall(q)||placed.some(s=>dist(s,q)*scale<4.5))continue;
+        placed.push(q);a.station=q;Object.assign(a,q);
+        a.active=true;a.speed=0;a.group.rotation.y=q.heading;break;
+      }
+    }
+  }
   spawn(a,p,scale,initial) {
     // Seed the street in front of the rider before filling the surrounding blocks.
     // Use the same occupancy and wall checks as later random spawns.
@@ -130,7 +150,7 @@ export class Neighbours {
     this.near=null;this.chat=Math.max(0,this.chat-dt);
     const obstacles=[...this.actors,{...p,active:true,half:1,radius:0.48}];
     for(const a of this.actors) {
-      if(a.active&&dist(p,a)*scale>155)a.active=false;
+      if(a.active&&!a.station&&dist(p,a)*scale>155)a.active=false;
       a.cooldown=(a.cooldown||0)-dt;
       if(!a.active&&(initial||a.cooldown<=0)) {
         this.spawn(a,p,scale,initial);a.cooldown=1.3;
@@ -139,7 +159,15 @@ export class Neighbours {
       if(!a.active)continue;
       const range=dist(a,p)*scale;
       const talking=a===this.speaker&&this.chat>0;
-      if(a.walk&&range<5&&kmh<5 && (!this.near||dist(p,a)<dist(p,this.near)))this.near=a;
+      if(a.walk&&range<5&&kmh<5 && (!this.near||(a.role!==null&&this.near.role===null)||
+        ((a.role===null)===(this.near.role===null)&&dist(p,a)<dist(p,this.near))))this.near=a;
+      if(a.station) {
+        a.group.visible=range<85;
+        a.group.position.set((a.x-p.x)*scale,0.025,(a.z-p.z)*scale);
+        const yaw=range<6?Math.atan2(p.x-a.x,p.z-a.z):a.heading;
+        a.group.rotation.y+=Math.atan2(Math.sin(yaw-a.group.rotation.y),Math.cos(yaw-a.group.rotation.y))*Math.min(1,dt*9);
+        continue;
+      }
       const target=a.walk?(range<2||talking?0:a.cruise):safeSpeed(a,obstacles,scale);
       a.speed=Math.min(target,a.speed+dt*2.6);
       const travel=a.speed*dt;
@@ -181,6 +209,7 @@ export class Neighbours {
   }
   get caption() {
     if(!this.near)return '';
+    if(this.near.role!=null)return '按 E 和'+cast[this.near.role]+'互動';
     const [who,a,b]=lines[this.near.type];
     return this.chat?who+'：「'+(this.near.visits%2?a:b)+'」':'按 E 和'+who+'聊聊';
   }
