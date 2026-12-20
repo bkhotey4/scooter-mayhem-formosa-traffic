@@ -98,7 +98,9 @@ export class PostFX {
     const warm = clamp01(sky.glowAmt) * clamp01(1 - Math.abs(e - 5) / 25) * (1 - overcast);
     const u = this.grade.uniforms;
     u.contrast.value = 1.06 + 0.07 * night + 0.03 * warm - 0.04 * overcast;
-    u.saturation.value = 1.1 + 0.1 * warm - 0.02 * night - 0.2 * overcast;
+    // Full daylight is graded like a photo: colours a touch under the raw render, not above it.
+    const day = clamp01((e - 12) / 20) * (1 - overcast);
+    u.saturation.value = 1.1 - 0.12 * day + 0.1 * warm - 0.02 * night - 0.2 * overcast;
     u.lift.value.set(
       0.006 + 0.016 * warm - 0.008 * night - 0.004 * overcast,
       0.004 + 0.003 * warm + 0.001 * night,
