@@ -8422,3 +8422,61 @@ test('boot guard: a stuck or failed load says so on the loading screen and offer
   assert.match(html, /getRegistrations\(\)[\s\S]*r\.unregister\(\)[\s\S]*caches\.delete\(k\)[\s\S]*location\.reload\(\)/, 'reload drops the service worker and its caches first');
   assert.match(html, /classList\.contains\('fade-out'\)/, 'silent once the game is up');
 });
+
+test('roadside carry: stop to take the bag, bring it to someone a few streets away', async () => {
+  const R = await import('../src/game/RoadsideEvents.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  let seed = 11;
+  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pos = { x: 0, z: -138 }, log = [];
+  const ev = new R.RoadsideEvents({ roads: ROADS, rng, on: (type) => log.push(type) });
+  const carries = R.ROADSIDE_KINDS.filter(k => k.carry);
+  assert.ok(carries.length >= 2);
+  for (const k of carries) assert.ok(k.ask && k.to && k.lost && k.reward >= 300, `${k.id}: pays more than a plain stop`);
+
+  const accept = (kind) => {
+    const e = ev.spawn(pos, 0, kind);
+    const beside = { x: e.x + e.nx * 2, z: e.z + e.nz * 2 };
+    for (let t = 0; t < R.STOP_SECONDS + 0.3; t += 0.1) ev.update(0.1, { pos: beside, speedKmh: 0 });
+    return { e, beside };
+  };
+  for (let i = 0; i < 20; i++) {
+    const { e, beside } = accept(carries[i % carries.length].id);
+    assert.equal(e.state, 'carry');
+    assert.equal(ev.holding, true, 'the order clock waits');
+    assert.equal(ev.target, e.drop);
+    assert.ok(e.meters >= R.CARRY_MIN && e.meters <= R.CARRY_MAX, `drop ${e.meters.toFixed(0)} m away`);
+    assert.equal(R.onCarriageway(ROADS, e.drop.x, e.drop.z), false);
+    // Enough time for a lawful 40 km/h even when the street route is twice the straight line.
+    assert.ok(e.limit >= e.meters * 2 / 11.1 + 20, `${e.limit} s for ${e.meters.toFixed(0)} m`);
+    assert.equal(ev.helped, i, 'not counted until delivered');
+    // Ride there at 40 km/h in a straight line.
+    const rider = { ...beside };
+    let took = 0;
+    while (ev.event && took < 200) {
+      const dx = e.drop.x - rider.x, dz = e.drop.z - rider.z, d = Math.hypot(dx, dz) || 1;
+      rider.x += dx / d * 1.11; rider.z += dz / d * 1.11;
+      ev.update(0.1, { pos: rider, speedKmh: 40, busy: true }); // a carry in progress ignores "busy"
+      took += 0.1;
+    }
+    assert.equal(log.at(-1), 'done');
+    assert.equal(ev.helped, i + 1);
+  }
+
+  // Dawdling: one warning near the end, then it lapses with no fine.
+  log.length = 0;
+  const { e, beside } = accept('veggies');
+  for (let t = 0; t < e.limit + 1; t += 0.1) ev.update(0.1, { pos: beside, speedKmh: 0 });
+  assert.deepEqual(log.slice(-3), ['carry', 'hurry', 'lost']);
+  assert.equal(ev.event, null);
+
+  // Nowhere to drop it (everything blocked): the stop itself counts.
+  const boxed = new R.RoadsideEvents({ roads: ROADS, rng, on: (type) => log.push(type) });
+  const b = boxed.spawn(pos, 0, 'lunchbox');
+  boxed.isBlocked = () => true;
+  for (let t = 0; t < R.STOP_SECONDS + 0.3; t += 0.1) boxed.update(0.1, { pos: { x: b.x + b.nx * 2, z: b.z + b.nz * 2 }, speedKmh: 0 });
+  assert.equal(log.at(-1), 'done');
+
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /const rsAt = this\.roadside\?\.target;[\s\S]{0,500}else if \(this\.roadside\.holding\)/, 'the radar points to the drop when it is out of range');
+});

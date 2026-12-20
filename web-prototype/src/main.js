@@ -820,14 +820,23 @@ class GameApp {
     if (type === 'spawn') v.show(e);
     else if (type === 'hail') this.tutorial?.say(k.who, k.hail, 4);
     else if (type === 'bolt') this.showOuterToast('🐔 追上那隻雞！騎到牠旁邊就抓到了');
+    else if (type === 'carry') {
+      v.showDrop(e);
+      this.sound?.playAppNotification?.();
+      this.tutorial?.say(k.who, k.ask, 4);
+      this.showOuterToast(`${k.icon} 送去給${k.to}：${Math.round(e.meters / 10) * 10} 公尺，跟著雷達黃點`);
+    }
+    else if (type === 'hurry') this.showFineToast(`${k.icon} ${k.to}還在等，剩 ${Math.ceil(e.left)} 秒`, 'warn');
     else {
       v.hide();
+      // After a carry it is the person at the drop who speaks.
+      const who = e.state === 'carry' ? k.to : k.who;
       if (type === 'done') {
         this.gameMode.totalEarnings += k.reward;
         this.sound?.playAppNotification?.();
-        this.tutorial?.say(k.who, k.thanks, 3.5);
+        this.tutorial?.say(who, k.thanks, 3.5);
         this.showFineToast(roadsideToast(k, this.roadside.helped), 'reward');
-      } else if (type === 'lost') this.tutorial?.say(k.who, k.lost, 3.5);
+      } else if (type === 'lost') this.tutorial?.say(who, k.lost, 3.5);
     }
   }
 
@@ -2047,7 +2056,8 @@ class GameApp {
     this.roadsideView = new RoadsideView(this.scene);
     this.roadside = new RoadsideEvents({
       roads: this.cityData.roads,
-      isBlocked: (x, z) => !!this.cityData.isBuilding?.(x, z)
+      // Real districts know their road surface exactly (short pieces, odd junctions); use it there.
+      isBlocked: (x, z) => !!this.cityData.isBuilding?.(x, z) || !!this.cityData.isRoad?.(x, z)
         || (this.cityData.colliders || []).some(c => x > c.minX - 0.6 && x < c.maxX + 0.6 && z > c.minZ - 0.6 && z < c.maxZ + 0.6),
       on: (type, e) => this.onRoadsideEvent(type, e)
     });
@@ -3739,16 +3749,26 @@ class GameApp {
       });
     }
 
-    // 4.55 Someone at the kerb needs a hand (amber dot; follows the hen once it runs)
-    const rs = this.roadside?.event;
-    if (rs) {
-      const at = rs.state === 'chase' ? rs.hen : rs;
-      const r = worldToRadar(at.x, at.z);
-      if (Math.hypot(r.x - cx, r.y - cy) < 55) {
-        ctx.fillStyle = '#ffd54f';
+    // 4.55 Someone at the kerb needs a hand (amber dot). Once the rider has taken it on (a hen to
+    // catch, a bag to deliver) an amber arrow at the rim keeps pointing there.
+    const rsAt = this.roadside?.target;
+    if (rsAt) {
+      const r = worldToRadar(rsAt.x, rsAt.z);
+      ctx.fillStyle = '#ffd54f';
+      if (Math.hypot(r.x - cx, r.y - cy) < 52) {
         ctx.beginPath();
         ctx.arc(r.x, r.y, 3.5, 0, Math.PI * 2);
         ctx.fill();
+      } else if (this.roadside.holding) {
+        const ang = Math.atan2(r.y - cy, r.x - cx);
+        ctx.save();
+        ctx.translate(cx + Math.cos(ang) * 51, cy + Math.sin(ang) * 51);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(5, 0); ctx.lineTo(-4, -4); ctx.lineTo(-2, 0); ctx.lineTo(-4, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
       }
     }
 
