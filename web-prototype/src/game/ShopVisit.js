@@ -27,6 +27,32 @@ export const CLERK_BOW_SECONDS = 0.9;
 // { halfX, halfZ, solids, door: {x,z,r}, spots: [{id,x,z,r}], start: {x,z,heading} }.
 export const SHOP_LAYOUT = { kind: 'shop', halfX: SHOP_ROOM.halfX, halfZ: SHOP_ROOM.halfZ, solids: SHOP_SOLIDS, door: SHOP_DOOR, spots: [{ id: 'counter', ...SHOP_COUNTER }], start: SHOP_START };
 
+// The breakfast shop: griddle counter by the door, steel tables down the room.
+const BREAKFAST_SOLIDS = [
+  { id: 'counter', x: -1.6, z: -1.7, halfX: 1.9, halfZ: 0.4 },
+  { id: 'clerk', x: -1.6, z: -2.8, halfX: 1.9, halfZ: 0.7 },
+  { id: 'table1', x: -2.7, z: 0.9, halfX: 0.75, halfZ: 0.45 },
+  { id: 'table2', x: -2.7, z: 2.5, halfX: 0.75, halfZ: 0.45 },
+  { id: 'table3', x: 0, z: 2.5, halfX: 0.75, halfZ: 0.45 },
+  { id: 'table4', x: 2.9, z: 1.0, halfX: 0.45, halfZ: 0.75 },
+  { id: 'fridge', x: 2.7, z: 3.15, halfX: 0.7, halfZ: 0.35 },
+  { id: 'sauces', x: 3.65, z: -0.9, halfX: 0.35, halfZ: 0.6 }
+];
+export const BREAKFAST_LAYOUT = {
+  kind: 'shop', id: 'yonghe_breakfast', halfX: 4, halfZ: 3.5, room: { halfX: 4, halfZ: 3.5, height: 2.9 },
+  solids: BREAKFAST_SOLIDS,
+  door: { x: 2.4, z: -2.8, r: 1.0 },
+  spots: [{ id: 'counter', x: -1.6, z: -0.7, r: 1.25 }],
+  start: { x: 2.4, z: -2.6, heading: 0 },
+  clerk: { x: -1.8, z: -2.75 },
+  counterTitle: '🍳 點餐檯', floorHint: '左手邊點餐檯', greeting: '老闆娘：「早安！內用外帶？」'
+};
+
+// The room plan for a shop the player can walk into, or null for pop-up shops.
+export function shopLayout(storeId) {
+  return storeId === 'seven_eleven' ? SHOP_LAYOUT : storeId === 'yonghe_breakfast' ? BREAKFAST_LAYOUT : null;
+}
+
 function pushOut(p, box) {
   const dx = p.x - box.x, dz = p.z - box.z;
   const ox = box.halfX + BODY - Math.abs(dx), oz = box.halfZ + BODY - Math.abs(dz);
@@ -107,15 +133,15 @@ export class ShopVisit {
 
 // How the clerk stands: turned towards the customer (never past the shoulder),
 // with a short bow after a sale. `bowLeft` counts down from CLERK_BOW_SECONDS.
-export function clerkPose(customer, bowLeft = 0) {
-  const want = Math.atan2(customer.x - SHOP_CLERK.x, customer.z - SHOP_CLERK.z);
+export function clerkPose(customer, bowLeft = 0, clerk = SHOP_CLERK) {
+  const want = Math.atan2(customer.x - clerk.x, customer.z - clerk.z);
   const yaw = Math.max(-1.25, Math.min(1.25, want));
   const k = Math.max(0, Math.min(1, bowLeft / CLERK_BOW_SECONDS));
   return { yaw, bow: Math.sin(k * Math.PI) * 0.38 };
 }
 
 // The one line of help in the shop panel, worded for keys or for the on-screen buttons.
-export function shopHint(where, touch = false) {
+export function shopHint(where, touch = false, floorHint = '左手邊櫃台結帳') {
   if (where === 'door') return touch ? '🚪 點這裡走出店門' : '🚪 按 E 走出店門';
-  return touch ? '用螢幕按鈕走動 · 左手邊櫃台結帳 · 左下「離開店裡」' : 'W/A/S/D 走動 · 左手邊櫃台結帳 · Esc 離開';
+  return touch ? `用螢幕按鈕走動 · ${floorHint} · 左下「離開店裡」` : `W/A/S/D 走動 · ${floorHint} · Esc 離開`;
 }

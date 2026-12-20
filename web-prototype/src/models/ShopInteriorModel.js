@@ -3,7 +3,7 @@
 // Original design: generic teal and yellow shop, no real chain's colours or logo.
 import * as THREE from 'three';
 import { ColorParts } from './ColorMerge.js';
-import { SHOP_ROOM, SHOP_SOLIDS, SHOP_CLERK } from '../game/ShopVisit.js';
+import { SHOP_ROOM, SHOP_SOLIDS, SHOP_CLERK, BREAKFAST_LAYOUT } from '../game/ShopVisit.js';
 
 export const SHOP_ORIGIN = { x: 0, y: -300, z: 0 };
 
@@ -200,21 +200,187 @@ export function shopInteriorGeometries() {
   return { body: bodyGeo, glow: glow.geometry() };
 }
 
+// The breakfast shop: pale green tiles, a griddle counter by the door, steel
+// tables with red stools. Original design, no real shop's name or look.
+export function breakfastGeometries() {
+  const body = new ColorParts(), glow = new ColorParts();
+  const L = BREAKFAST_LAYOUT;
+  const { halfX: X, halfZ: Z, height: H } = L.room;
+  const solid = id => L.solids.find(s => s.id === id);
+  const STEEL = 0xc3c9cd, STEEL_DARK = 0x8f979c, RED = 0xd9433a, CREAM = 0xf3ecd9, TILE = 0xbfdccb;
+
+  // Terrazzo floor in two greys, ceiling, walls: green tiles below, cream above.
+  for (let i = 0; i < X * 2; i++) for (let j = 0; j < Z * 2; j++) {
+    body.box(1, 0.1, 1, (i + j) % 2 ? 0xb9b6ad : 0xaeaba2, -X + 0.5 + i, -0.05, -Z + 0.5 + j);
+  }
+  body.box(X * 2 + 0.4, 0.2, Z * 2 + 0.4, 0xf2efe6, 0, H + 0.1, 0);
+  const wall = (w, d, x, z) => {
+    body.box(w, 1.2, d, TILE, x, 0.6, z);
+    body.box(w * (d > w ? 1 : 1), 0.05, d, 0x8fb8a2, x, 1.22, z);
+    body.box(w, H - 1.25, d, CREAM, x, 1.25 + (H - 1.25) / 2, z);
+  };
+  wall(0.2, Z * 2, -X - 0.1, 0);
+  wall(0.2, Z * 2, X + 0.1, 0);
+  wall(X * 2, 0.2, 0, Z + 0.1);
+  // Door wall: solid left of the door, lintel over it, a pillar on the right.
+  const dx = L.door.x;
+  wall(dx - 0.8 + X, 0.2, (-X + dx - 0.8) / 2, -Z - 0.1);
+  body.box(1.6, H - 2.25, 0.2, CREAM, dx, 2.25 + (H - 2.25) / 2, -Z - 0.1);
+  wall(X - dx - 0.8, 0.2, (X + dx + 0.8) / 2, -Z - 0.1);
+  // Open shop front: daylight, door frame, a rolled-up shutter box above.
+  glow.box(1.5, 2.2, 0.05, 0xd9ecf2, dx, 1.1, -Z - 0.02);
+  body.box(0.06, 2.25, 0.1, STEEL_DARK, dx - 0.78, 1.125, -Z + 0.02);
+  body.box(0.06, 2.25, 0.1, STEEL_DARK, dx + 0.78, 1.125, -Z + 0.02);
+  body.box(1.7, 0.22, 0.2, STEEL_DARK, dx, 2.36, -Z + 0.08);
+  body.box(1.3, 0.02, 0.7, 0x7a4b3a, dx, 0.011, -Z + 0.5);
+
+  // Ceiling tube lights and a wall fan.
+  for (const z of [-1.6, 1.4]) for (const x of [-2, 1.6]) {
+    body.box(1.5, 0.06, 0.16, 0xdfe3e6, x, H - 0.04, z);
+    glow.box(1.4, 0.04, 0.07, 0xffffff, x, H - 0.09, z);
+  }
+  body.cyl(0.26, 0.26, 0.08, 0x5d6a72, X - 0.12, 2.3, 1.9, 12, 0, 0, Math.PI / 2);
+  body.cyl(0.05, 0.05, 0.16, 0x39424a, X - 0.05, 2.3, 1.9, 8, 0, 0, Math.PI / 2);
+  for (let i = 0; i < 3; i++) body.box(0.02, 0.2, 0.07, 0xaab7bf, X - 0.17, 2.3 + Math.cos(i * 2.094) * 0.12, 1.9 + Math.sin(i * 2.094) * 0.12, i * 2.094, 0, 0);
+
+  // Counter: steel front, worktop, then griddle, steamers, soy-milk urns, glass case.
+  const c = solid('counter');
+  const cz = c.z, top = 0.92;
+  body.box(c.halfX * 2, 0.86, c.halfZ * 2, STEEL, c.x, 0.43, cz);
+  body.box(c.halfX * 2 + 0.06, 0.06, c.halfZ * 2 + 0.06, 0xdde2e5, c.x, 0.89, cz);
+  body.box(c.halfX * 2, 0.1, 0.02, RED, c.x, 0.7, cz + c.halfZ + 0.011);
+  // Griddle with eggs, pancakes rolled and flat, burger patties.
+  const gx = c.x - 1.15;
+  body.box(1.3, 0.07, 0.6, 0x2c2f33, gx, top + 0.035, cz);
+  body.box(1.34, 0.12, 0.03, STEEL_DARK, gx, top + 0.06, cz - 0.31);
+  for (const [ex, ez] of [[-0.45, 0.1], [-0.2, -0.12]]) {
+    body.cyl(0.085, 0.085, 0.012, 0xfaf6ea, gx + ex, top + 0.076, cz + ez, 10);
+    body.cyl(0.035, 0.035, 0.02, 0xf2a922, gx + ex + 0.01, top + 0.085, cz + ez, 8);
+  }
+  body.cyl(0.13, 0.13, 0.012, 0xf0dca0, gx + 0.12, top + 0.076, cz + 0.08, 12);
+  body.cyl(0.04, 0.04, 0.24, 0xeccf86, gx + 0.42, top + 0.11, cz + 0.12, 8, 0, 0, Math.PI / 2);
+  body.cyl(0.04, 0.04, 0.24, 0xeccf86, gx + 0.42, top + 0.11, cz + 0.02, 8, 0, 0, Math.PI / 2);
+  for (const ex of [0.05, 0.22]) body.cyl(0.055, 0.055, 0.02, 0x7a4630, gx + ex, top + 0.08, cz - 0.16, 8);
+  body.box(0.05, 0.012, 0.3, STEEL, gx + 0.52, top + 0.09, cz - 0.1, 0, 0.5, 0);
+  // Bamboo steamers stacked, the top one open with buns.
+  const sx = c.x - 0.1;
+  for (let i = 0; i < 3; i++) {
+    body.cyl(0.24, 0.24, 0.11, 0xc9a264, sx, top + 0.055 + i * 0.115, cz - 0.02, 14);
+    body.cyl(0.245, 0.245, 0.02, 0x8f6b3a, sx, top + 0.11 + i * 0.115, cz - 0.02, 14);
+  }
+  for (const [bx, bz] of [[-0.09, 0.05], [0.09, 0.05], [0, -0.1]]) body.cyl(0.04, 0.075, 0.07, 0xfbf8f0, sx + bx, top + 0.38, cz - 0.02 + bz, 8);
+  // Two soy-milk urns with taps, and a stack of paper cups.
+  for (const [i, lid] of [0xf4f1e6, 0x6b4a34].entries()) {
+    const ux = c.x + 0.55 + i * 0.42;
+    body.cyl(0.17, 0.17, 0.42, STEEL, ux, top + 0.21, cz - 0.05, 12);
+    body.cyl(0.175, 0.175, 0.03, STEEL_DARK, ux, top + 0.435, cz - 0.05, 12);
+    body.cyl(0.03, 0.03, 0.04, 0x2b2f33, ux, top + 0.47, cz - 0.05, 6);
+    body.box(0.03, 0.03, 0.09, 0x2b2f33, ux, top + 0.08, cz + 0.16);
+    body.box(0.14, 0.09, 0.012, lid, ux, top + 0.28, cz + 0.125);
+  }
+  for (let i = 0; i < 5; i++) body.cyl(0.04, 0.03, 0.025 + i * 0.001, 0xfaf6ea, c.x + 1.3, top + 0.02 + i * 0.03, cz + 0.2, 8);
+  // Glass warming case with fried dough sticks and sesame flatbreads.
+  const wx = c.x + 1.5;
+  body.box(0.66, 0.03, 0.44, STEEL, wx, top + 0.015, cz - 0.12);
+  body.box(0.66, 0.03, 0.44, STEEL, wx, top + 0.4, cz - 0.12);
+  for (const [px, pz] of [[-0.32, -0.33], [0.32, -0.33], [-0.32, 0.09], [0.32, 0.09]]) body.box(0.02, 0.38, 0.02, STEEL_DARK, wx + px, top + 0.2, cz - 0.12 + pz);
+  glow.box(0.6, 0.02, 0.4, 0xffd89a, wx, top + 0.38, cz - 0.12);
+  for (let i = 0; i < 5; i++) body.box(0.05, 0.045, 0.34, 0xd99a3c, wx - 0.22 + i * 0.07, top + 0.06, cz - 0.12, 0, (i % 2 ? 0.08 : -0.06), 0);
+  for (let i = 0; i < 3; i++) body.box(0.1, 0.025, 0.17, 0xcfa15c, wx + 0.2, top + 0.045 + i * 0.027, cz - 0.12, 0, i * 0.2, 0);
+  // Back bench behind the cook: toaster, tea bucket, egg trays, bread bags.
+  const bz = -Z + 0.3;
+  body.box(3.6, 0.85, 0.5, STEEL, c.x, 0.425, bz);
+  body.box(0.34, 0.2, 0.22, 0xe7e3d8, c.x - 1.4, 0.95, bz);
+  body.box(0.26, 0.012, 0.05, 0x2b2f33, c.x - 1.4, 1.052, bz);
+  body.cyl(0.2, 0.17, 0.4, 0xd9433a, c.x - 0.7, 1.05, bz, 12);
+  body.cyl(0.21, 0.21, 0.03, 0xf4f1e6, c.x - 0.7, 1.265, bz, 12);
+  for (let i = 0; i < 3; i++) {
+    body.box(0.3, 0.035, 0.3, 0xcbb894, c.x + 0.1, 0.87 + i * 0.06, bz);
+    for (let e = 0; e < 4; e++) body.cyl(0.03, 0.03, 0.04, 0xf2dcc0, c.x + 0.01 + (e % 2) * 0.17, 0.9 + i * 0.06, bz - 0.08 + Math.floor(e / 2) * 0.16, 6);
+  }
+  for (let i = 0; i < 3; i++) body.box(0.34, 0.14, 0.16, [0xf3e3b5, 0xe9d49a, 0xf6ecd0][i], c.x + 0.75 + i * 0.37, 0.92, bz);
+  // Menu boards above: red strips with white price tags.
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 9; i++) {
+    const mx = c.x - 1.6 + i * 0.4, my = 1.86 + r * 0.26;
+    body.box(0.36, 0.22, 0.02, r ? 0xf7e9c8 : RED, mx, my, -Z + 0.02);
+    body.box(0.24, 0.05, 0.012, r ? 0x7a2c22 : 0xfbf8f0, mx, my + 0.04, -Z + 0.035);
+    body.box(0.12, 0.04, 0.012, r ? RED : 0xf2c14e, mx + 0.06, my - 0.05, -Z + 0.035);
+  }
+
+  // Steel tables with red round stools, each with a tray of sauces and chopsticks.
+  const table = (t, along) => {
+    const w = along ? 1.1 : 0.62, d = along ? 0.62 : 1.1;
+    body.box(w, 0.035, d, 0xd6dbde, t.x, 0.745, t.z);
+    body.box(w - 0.06, 0.07, d - 0.06, STEEL_DARK, t.x, 0.69, t.z);
+    for (const sx2 of [-1, 1]) for (const sz2 of [-1, 1]) body.box(0.04, 0.72, 0.04, STEEL, t.x + sx2 * (w / 2 - 0.06), 0.36, t.z + sz2 * (d / 2 - 0.06));
+    for (const k of [-1, 1]) for (const side of [-1, 1]) {
+      const qx = along ? t.x + k * 0.3 : t.x + side * 0.56, qz = along ? t.z + side * 0.56 : t.z + k * 0.3;
+      if (Math.abs(qx) > X - 0.2 || Math.abs(qz) > Z - 0.2) continue;
+      body.cyl(0.15, 0.13, 0.05, RED, qx, 0.43, qz, 10);
+      body.cyl(0.11, 0.15, 0.4, 0xc23a32, qx, 0.2, qz, 10);
+    }
+    body.cyl(0.035, 0.035, 0.11, 0x4a2a1c, t.x - 0.08, 0.82, t.z, 6);
+    body.cyl(0.02, 0.035, 0.03, RED, t.x - 0.08, 0.89, t.z, 6);
+    body.cyl(0.035, 0.035, 0.1, 0xd94a2f, t.x + 0.02, 0.815, t.z, 6);
+    body.cyl(0.045, 0.045, 0.12, STEEL, t.x + 0.13, 0.825, t.z, 8);
+    for (let i = 0; i < 4; i++) body.box(0.008, 0.2, 0.008, 0xd9c08a, t.x + 0.115 + (i % 2) * 0.03, 0.9, t.z - 0.012 + Math.floor(i / 2) * 0.025, 0.1 * (i - 1.5), 0, 0);
+    body.box(0.12, 0.07, 0.1, 0xfaf6ea, t.x - 0.2, 0.8, t.z);
+  };
+  for (const id of ['table1', 'table2', 'table3']) table(solid(id), true);
+  table(solid('table4'), false);
+  // Someone's breakfast left on the first table.
+  const t1 = solid('table1');
+  body.cyl(0.11, 0.09, 0.015, 0xfbf8f0, t1.x + 0.32, 0.77, t1.z + 0.12, 12);
+  body.box(0.14, 0.03, 0.06, 0xeccf86, t1.x + 0.32, 0.79, t1.z + 0.12);
+  body.cyl(0.045, 0.035, 0.12, 0xfaf6ea, t1.x + 0.36, 0.82, t1.z - 0.14, 8);
+
+  // Drinks fridge on the back wall.
+  const f = solid('fridge');
+  body.box(f.halfX * 2, 1.95, 0.2, 0xe9ecee, f.x, 0.975, f.z + 0.25);
+  for (const side of [-1, 1]) body.box(0.07, 1.95, 0.5, 0xe9ecee, f.x + side * (f.halfX - 0.035), 0.975, f.z - 0.1);
+  body.box(f.halfX * 2, 0.3, 0.5, 0xe9ecee, f.x, 0.15, f.z - 0.1);
+  body.box(f.halfX * 2, 0.24, 0.5, 0xe9ecee, f.x, 1.83, f.z - 0.1);
+  glow.box(f.halfX * 2 - 0.14, 1.42, 0.02, 0xdff3fb, f.x, 1.0, f.z + 0.14);
+  body.box(f.halfX * 2, 0.22, 0.02, RED, f.x, 1.83, f.z - f.halfZ - 0.011);
+  body.box(0.04, 1.6, 0.04, STEEL_DARK, f.x, 1.0, f.z - f.halfZ - 0.02);
+  for (let r = 0; r < 4; r++) {
+    body.box(f.halfX * 2 - 0.14, 0.02, 0.36, 0xcfd6da, f.x, 0.36 + r * 0.36, f.z - 0.08);
+    for (let i = 0; i < 9; i++) addProduct(body, r % 2 ? 'carton' : 'bottle', GOODS[(i + r * 3) % GOODS.length], f.x - 0.52 + i * 0.13, 0.37 + r * 0.36, f.z - 0.2, [0, -1]);
+  }
+  // Self-serve shelf by the door: sauces, napkins, takeaway bags, a bin below.
+  const s = solid('sauces');
+  body.box(0.6, 0.04, 1.1, STEEL, s.x, 0.9, s.z);
+  body.box(0.6, 0.04, 1.1, STEEL, s.x, 0.45, s.z);
+  for (const pz of [-0.52, 0.52]) for (const px of [-0.27, 0.27]) body.box(0.03, 0.9, 0.03, STEEL_DARK, s.x + px, 0.45, s.z + pz);
+  for (let i = 0; i < 4; i++) body.cyl(0.04, 0.04, 0.16, [0x4a2a1c, 0xd94a2f, 0xf2c14e, 0xf4f1e6][i], s.x - 0.05, 1.0, s.z - 0.36 + i * 0.16, 8);
+  body.box(0.2, 0.1, 0.2, 0xfaf6ea, s.x + 0.05, 0.97, s.z + 0.36);
+  body.cyl(0.17, 0.14, 0.36, 0x5d7fa8, s.x, 0.65, s.z, 10);
+  // Calendar and a hand-written specials sheet on the left wall.
+  body.box(0.02, 0.55, 0.4, 0xfbf8f0, -X + 0.02, 1.75, -0.2);
+  body.box(0.022, 0.14, 0.4, RED, -X + 0.022, 1.96, -0.2);
+  body.box(0.02, 0.4, 0.6, 0xf6e7b4, -X + 0.02, 1.75, 1.6);
+  for (let i = 0; i < 4; i++) body.box(0.022, 0.03, 0.44, 0x7a2c22, -X + 0.022, 1.88 - i * 0.08, 1.6);
+
+  const bodyGeo = body.geometry();
+  bakeShade(bodyGeo);
+  return { body: bodyGeo, glow: glow.geometry() };
+}
+
 // The clerk is its own small mesh (feet at the origin, facing +Z) so it can
 // turn towards the customer and bow at the till.
-export function clerkGeometry() {
+export function clerkGeometry(apron = 0x2f9c95, shirt = 0xf5f0e6) {
   const p = new ColorParts();
-  p.box(0.42, 0.62, 0.24, 0xf5f0e6, 0, 1.22, 0);
-  p.box(0.44, 0.5, 0.02, 0x2f9c95, 0, 1.16, 0.13);
+  p.box(0.42, 0.62, 0.24, shirt, 0, 1.22, 0);
+  p.box(0.44, 0.5, 0.02, apron, 0, 1.16, 0.13);
   p.box(0.3, 0.9, 0.2, 0x39424a, 0, 0.46, 0);
   p.cyl(0.13, 0.12, 0.26, 0xe8b990, 0, 1.68, 0, 10);
-  p.cyl(0.14, 0.14, 0.07, 0x2f9c95, 0, 1.84, 0, 10);
-  p.box(0.2, 0.02, 0.12, 0x2f9c95, 0, 1.81, 0.16);
+  p.cyl(0.14, 0.14, 0.07, apron, 0, 1.84, 0, 10);
+  p.box(0.2, 0.02, 0.12, apron, 0, 1.81, 0.16);
   p.box(0.03, 0.03, 0.02, 0x2b2b2b, -0.05, 1.71, 0.125);
   p.box(0.03, 0.03, 0.02, 0x2b2b2b, 0.05, 1.71, 0.125);
   p.box(0.08, 0.015, 0.02, 0x9c5a48, 0, 1.63, 0.125);
-  p.box(0.1, 0.5, 0.1, 0xf5f0e6, -0.27, 1.25, 0);
-  p.box(0.1, 0.5, 0.1, 0xf5f0e6, 0.27, 1.25, 0);
+  p.box(0.1, 0.5, 0.1, shirt, -0.27, 1.25, 0);
+  p.box(0.1, 0.5, 0.1, shirt, 0.27, 1.25, 0);
   p.box(0.09, 0.09, 0.09, 0xe8b990, -0.27, 0.96, 0);
   p.box(0.09, 0.09, 0.09, 0xe8b990, 0.27, 0.96, 0);
   const geo = p.geometry();
@@ -222,12 +388,12 @@ export function clerkGeometry() {
   return geo;
 }
 
-function signTexture(text) {
+function signTexture(text, bg = '#2f9c95', stripe = '#f2c14e') {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 96;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#2f9c95'; ctx.fillRect(0, 0, 512, 96);
-  ctx.fillStyle = '#f2c14e'; ctx.fillRect(0, 84, 512, 12);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 96);
+  ctx.fillStyle = stripe; ctx.fillRect(0, 84, 512, 12);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 50px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -237,17 +403,20 @@ function signTexture(text) {
   return tex;
 }
 
-export function buildShopInterior(scene) {
-  const { body, glow } = shopInteriorGeometries();
+export function buildShopInterior(scene, kind = 'seven_eleven') {
+  const breakfast = kind === 'yonghe_breakfast';
+  const { body, glow } = breakfast ? breakfastGeometries() : shopInteriorGeometries();
   const group = new THREE.Group();
-  group.name = 'shop-interior';
+  group.name = breakfast ? 'breakfast-interior' : 'shop-interior';
   const bodyMesh = new THREE.Mesh(body, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
   const glowMesh = new THREE.Mesh(glow, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }));
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.56), new THREE.MeshBasicMaterial({ map: signTexture('歡迎光臨 · 結帳櫃台'), fog: false }));
-  sign.position.set(-2.8, 2.62, -SHOP_ROOM.halfZ + 0.02);
-  const clerk = new THREE.Mesh(clerkGeometry(), bodyMesh.material);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.56), new THREE.MeshBasicMaterial({ map: breakfast ? signTexture('早餐 · 現點現做', '#c8402f', '#f6e7b4') : signTexture('歡迎光臨 · 結帳櫃台'), fog: false }));
+  if (breakfast) sign.position.set(-1.6, 2.55, -BREAKFAST_LAYOUT.halfZ + 0.02);
+  else sign.position.set(-2.8, 2.62, -SHOP_ROOM.halfZ + 0.02);
+  const clerk = new THREE.Mesh(breakfast ? clerkGeometry(0xd9534a, 0xf7e9c8) : clerkGeometry(), bodyMesh.material);
   clerk.name = 'shop-clerk';
-  clerk.position.set(SHOP_CLERK.x, 0, SHOP_CLERK.z);
+  const at = breakfast ? BREAKFAST_LAYOUT.clerk : SHOP_CLERK;
+  clerk.position.set(at.x, 0, at.z);
   group.add(bodyMesh, glowMesh, sign, clerk);
   group.userData.clerk = clerk;
   // Never distance- or frustum-culled: it is either hidden or all around the camera.
