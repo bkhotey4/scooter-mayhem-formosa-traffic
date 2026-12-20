@@ -79,11 +79,11 @@ const stores=[
   ['東區水果行','當季鮮果','#547029'],['德安藥局','健保藥局','#007e8a'],
   ['永春五金','水電材料','#594476'],['大碗滷肉飯','古早風味','#a4501b']
 ];
-function shops() {
+function shops(labels=stores) {
   const c=document.createElement('canvas');
   c.width=1024;c.height=128*stores.length;
   const ctx=c.getContext('2d');
-  for(const [i,[name,,color]] of stores.entries()) {
+  for(const [i,[name,,color]] of labels.entries()) {
     const y=i*128;
     ctx.fillStyle=color;
     ctx.fillRect(0,y,1024,128);
@@ -143,11 +143,11 @@ function windows() {
   return t;
 }
 
-function blades() {
+function blades(labels=stores) {
   const c=document.createElement('canvas');
   c.width=128*stores.length;c.height=512;
   const ctx=c.getContext('2d');
-  stores.forEach(([,text,color],i)=>{
+  labels.forEach(([,text,color],i)=>{
     ctx.fillStyle=color;ctx.fillRect(i*128,0,128,512);
     ctx.fillStyle='#fff4c6';ctx.font='900 96px sans-serif';ctx.textAlign='center';
     [...text].forEach((letter,j)=>ctx.fillText(letter,i*128+64,98+j*123));
@@ -192,6 +192,18 @@ function asphalt() {
   map.needsUpdate=true;
   return map;
 }
+export function shopSigns(materials,region) {
+  const labels=stores.map(row=>[...row]);
+  if(region){
+    labels[0][0]=region.name+'早餐';labels[1][0]=region.stops[0].name+'車行';
+    labels[3][0]=region.name+region.snack;labels[3][1]=region.snack;
+    labels[4][0]=region.name+'水果行';labels[6][0]=region.stops[2].name+'商店';
+  }
+  for(const [m,make] of [[materials.shop,shops],[materials.blade,blades]]){
+    const old=m.map;m.map=make(labels);m.map.anisotropy=old.anisotropy;old.dispose();
+  }
+}
+
 export function streetMaterials() {
   const face = map => new T.MeshLambertMaterial({ map, side:T.DoubleSide, vertexColors:true });
   const shop=face(shops());

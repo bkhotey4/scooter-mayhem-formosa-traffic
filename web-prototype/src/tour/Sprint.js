@@ -8,8 +8,9 @@ export function restoreRecords(raw) {
 }
 
 export class Sprint {
-  constructor(index) {
+  constructor(index,city=0) {
     this.course=courses[index];
+    this.lanes=this.course.lanes.map((z,i)=>city&&i?2+((z-2+city+i*(city%4))%7):z);
     this.x=0;this.z=4;this.v=0;this.lateral=0;this.time=0;this.next=0;
     this.hits=0;this.boost=0;this.penalty=0;this.split=0;this.finished=false;this.won=false;
   }
@@ -31,7 +32,7 @@ export class Sprint {
       this.z=Math.max(0.8,Math.min(10,this.z+this.lateral*h));
       this.x+=this.v*h;
       if(this.x>=this.goal) {
-        const hit=Math.abs(this.z-this.course.lanes[this.next])<=2.35;
+        const hit=Math.abs(this.z-this.lanes[this.next])<=2.35;
         if(hit){this.hits++;this.boost=1.35;}
         else this.penalty+=1.5;
         this.lastHit=hit;this.next++;this.split=this.time+this.penalty;
@@ -44,12 +45,12 @@ export class Sprint {
   }
 }
 
-export function settleSprint(wallet,index,race) {
+export function settleSprint(wallet,index,race,records=wallet.records) {
   if(!race.finished||!race.won||race.paid||race.course!==courses[index])return 0;
   race.paid=true;
-  const prior=wallet.records[index];
+  const prior=records[index];
   const reward=(prior?40:race.course.prize)+5*race.hits;
-  wallet.records[index]=prior?Math.min(prior,race.split):race.split;
+  records[index]=prior?Math.min(prior,race.split):race.split;
   wallet.cash+=reward;wallet.save();
   return reward;
 }

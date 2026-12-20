@@ -86,15 +86,15 @@ export function streetPhone(wallet,locals,sound,brake,context) {
   }
   function planner(){
     page('行程','我的手機　／　附近');
-    const {station,p,heading,mounted,side}=context();
-    feed.append(node('div','summary',station?station.station.name+'站 · '+(station.distance<=9?(mounted?'下車後按 T 搭車':'按 T 搭車'):direction(p,station.station,heading,metres(p))):'捷運、台鐵快車在「信義路・台北 101」示範街區開放。'));
+    const {station,p,heading,mounted,side,region}=context();
+    feed.append(node('div','summary',station?station.station.name+'站 · '+(station.distance<=9?(mounted?'下車後按 T 搭車':'按 T 搭車'):direction(p,station.station,heading,metres(p))):region?region.road+' · 攔小黃 Y ／ 封街賽 X':'捷運、台鐵快車在「信義路・台北 101」示範街區開放。'));
     if(station)feed.append(node('div','subtle','安和口 → 光復口 → 世貿廣場 → 101 廣場。台鐵快車不停光復口。'));
     feed.append(node('div','bubble',wallet.job?'跑腿中 · '+wallet.job.item+'　$'+wallet.job.pay:'沒有跑腿訂單 · 按 F 接單'));
     feed.append(node('div','bubble',side));
     if(target())feed.append(node('div','bubble',routeText()));
     button('回街上',close,'cta');
-    if(station) {
-      button('信義路封街賽 X',()=>{close();$('sprint').click();});
+    if(station||region) {
+      button((region?.road||'信義路')+'封街賽 X',()=>{close();$('sprint').click();});
       if(!mounted)button('招手攔小黃 Y',()=>{close();$('hail').click();});
     }
     button('沿途任務 B',()=>{close();$('sideLink').click();});

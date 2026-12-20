@@ -5,9 +5,7 @@ import { stops } from './Transit.js';
 import { metres } from './Geo.js';
 
 const $=id=>document.getElementById(id);
-const scale=metres(avenueStart);
-const east=p=>(p.x-avenueStart.x)*scale;
-const at=(x,z)=>({x:avenueStart.x+x/scale,z:avenueStart.z+z/scale});
+
 const fmt=n=>n.toFixed(2)+' 秒';
 const ease=u=>u*u*(3-2*u);
 
@@ -30,6 +28,13 @@ function gateModel(scene) {
 
 export function avenueEvents(scene,factory,wallet,sound,rider,brake,state,arrive) {
   const panel=$('avenueMenu'),actions=$('avenueActions'),hud=$('eventHud');
+  const origin=()=>state().region?.origin||avenueStart;
+  const east=p=>(p.x-origin().x)*metres(origin());
+  const at=(x,z)=>({x:origin().x+x/metres(origin()),z:origin().z+z/metres(origin())});
+  const street=()=>state().region?.road||'信義路';
+  const records=()=>state().region?wallet.tour.times[state().region.id]:wallet.records;
+  const title=i=>state().region?state().region.name+(i?'極速盃':'衝刺'):courses[i].name;
+  const destination=s=>s.name+(state().region?'':'站');
   let active=null,taxi,gate,preview;
   function page(title,msg) {
     $('eventTitle').textContent=title;$('eventMsg').textContent=msg;
@@ -63,17 +68,17 @@ export function avenueEvents(scene,factory,wallet,sound,rider,brake,state,arrive
   function start(i) {
     const original={...state().point};
     if(!gate){gate=gateModel(scene);preview=gateModel(scene);}
-    active={mode:'race',race:new Sprint(i),index:i,original,countdown:3,notice:'',until:0};
+    active={mode:'race',race:new Sprint(i,state().region?.id),index:i,original,countdown:3,notice:'',until:0};
     enter('race');sound.playCountdownTick(3);
   }
   function menu(){
     if(active||!state().avenue||document.querySelector('dialog[open]'))return;
-    page('信義路封街賽','借用賽車從安和口起跑，賽後回到原處。W 加速、A / D 換線、S 煞車。穿門加速，漏過一門加 1.5 秒。');
-    courses.forEach((c,i)=>choice(c.name+' · '+(c.lanes.length*c.spacing)+' m ／ '+c.limit+' 秒　'+(wallet.records[i]?'最佳 '+fmt(wallet.records[i]):'首勝 $'+c.prize),()=>start(i),i===0));
+    page(street()+'封街賽','借用賽車從街區起點出發，賽後回到原處。W 加速、A / D 換線、S 煞車。穿門加速，漏過一門加 1.5 秒。');
+    courses.forEach((c,i)=>choice(title(i)+' · '+(c.lanes.length*c.spacing)+' m ／ '+c.limit+' 秒　'+(records()[i]?'最佳 '+fmt(records()[i]):'首勝 $'+c.prize),()=>start(i),i===0));
   }
   function finish(a) {
-    const r=a.race,record=wallet.records[a.index];
-    const pay=settleSprint(wallet,a.index,r);
+    const r=a.race,record=records()[a.index];
+    const pay=settleSprint(wallet,a.index,r,records());
     const best=r.won&&(!record||r.split<record);
     const result=r.won?fmt(r.split)+'　+$'+pay:'跑了 '+Math.floor(r.x)+' m';
     exit();
@@ -97,14 +102,14 @@ export function avenueEvents(scene,factory,wallet,sound,rider,brake,state,arrive
       }
       if(r.finished){finish(a);return null;}
     }
-    const {lanes,spacing}=r.course;
+    const {lanes}=r, {spacing}=r.course;
     for(const [i,m] of [[r.next,gate],[r.next+1,preview]]){
       m.g.visible=i<lanes.length;
       if(!m.g.visible)continue;
       m.g.position.set((i+1)*spacing-r.x,0,lanes[i]-r.z);
       m.light.color.setHex(i===lanes.length-1?0xffce44:i===r.next?0x32ffe2:0x629fbf);
     }
-    $('eventTitleHud').textContent=r.course.name+'　'+Math.round(r.v*3.6)+' km/h　'+r.hits+' / '+lanes.length;
+    $('eventTitleHud').textContent=title(a.index)+'　'+Math.round(r.v*3.6)+' km/h　'+r.hits+' / '+lanes.length;
     $('eventClock').textContent=a.countdown>0?'起跑 '+Math.ceil(a.countdown):r.left.toFixed(2)+' s';
     const side=lanes[r.next]-r.z;
     $('eventHint').textContent=a.countdown>0?'W 加速 · A / D 換線':r.time<a.until?a.notice:
@@ -115,20 +120,20 @@ export function avenueEvents(scene,factory,wallet,sound,rider,brake,state,arrive
   function hail() {
     const {point,mounted,avenue}=state();
     if(active||!avenue||document.querySelector('dialog[open]'))return;
-    if(mounted||Math.abs(point.z-avenueStart.z)*scale>16) {
-      page('招手攔車',mounted?'先停穩按 G 下車，再按 Y 叫車。':'請走回信義路四段或五段路邊，再按 Y 攔車。');return;
+    if(mounted||Math.abs(point.z-origin().z)*metres(origin())>16) {
+      page('招手攔車',mounted?'先停穩按 G 下車，再按 Y 叫車。':'請走回'+street()+'路邊，再按 Y 攔車。');return;
     }
     if(!taxi){taxi=factory.createTaxi();scene.add(taxi);}
     taxi.visible=true;
-    active={original:{...point},mode:'hail',age:0,x:east(point),side:point.z>=avenueStart.z?1:-1};
+    active={original:{...point},mode:'hail',age:0,x:east(point),side:point.z>=origin().z?1:-1};
     enter('hail');sound.playHorn();
   }
   function fares(a) {
-    page('小黃靠邊了','信義路免費接駁 · 選一個下車地點。跑腿單會保留，抵達後請自行交件。');
-    for(const stop of stops) {
+    page('小黃靠邊了',street()+'免費接駁 · 選一個下車地點。跑腿單會保留，抵達後請自行交件。');
+    for(const stop of state().region?.stops||stops) {
       const d=Math.abs(east(stop)-a.x);
       if(d<15)continue;
-      choice(stop.name+'站　'+Math.round(d)+' m',()=>{
+      choice(destination(stop)+'　'+Math.round(d)+' m',()=>{
         a.mode='cab';a.to=stop;a.age=0;a.duration=3+d/27;
         a.dir=Math.sign(east(stop)-a.x);
         panel.close();sound.playDoorOpen();$('eventExit').textContent='直接到站';
@@ -140,8 +145,8 @@ export function avenueEvents(scene,factory,wallet,sound,rider,brake,state,arrive
     let dir=a.side,p=a.original;
     if(a.mode==='hail'){
       const u=Math.min(1,a.age/2.2);
-      taxi.position.set(-dir*20*(1-u)**2,.03,dir*(5+4*ease(u))-(p.z-avenueStart.z)*scale);
-      $('eventTitleHud').textContent='信義路 · 招手攔車';$('eventClock').textContent='小黃靠站中';
+      taxi.position.set(-dir*20*(1-u)**2,.03,dir*(5+4*ease(u))-(p.z-origin().z)*metres(origin()));
+      $('eventTitleHud').textContent=street()+' · 招手攔車';$('eventClock').textContent='小黃靠站中';
       $('eventHint').textContent='上車後選擇目的地';$('eventBar').value=u;
       if(u===1)fares(a);
     } else {
@@ -154,7 +159,7 @@ export function avenueEvents(scene,factory,wallet,sound,rider,brake,state,arrive
       taxi.position.set(0,.03,0);
       $('eventTitleHud').textContent='小黃接駁　→　'+a.to.name;
       $('eventClock').textContent='約 '+Math.ceil(a.duration-a.age)+' 秒';
-      $('eventHint').textContent='信義路 · 抵達後自動下車';$('eventBar').value=progress;
+      $('eventHint').textContent=street()+' · 抵達後自動下車';$('eventBar').value=progress;
     }
     taxi.rotation.y=dir*Math.PI/2;
     return {mode:a.mode,p,dir,speed:a.mode==='cab'?67:12};

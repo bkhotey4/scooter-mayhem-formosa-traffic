@@ -1,3 +1,7 @@
+import { regions, districtMap } from './Regions.js';
+import { games } from './Passport.js';
+import { regionalView } from './RegionalView.js';
+import { islandArcade } from './IslandArcade.js';
 import { avenueEvents } from './AvenueEvents.js';
 import { streetPhone } from './Phone.js';
 import { tourAudio } from './TourAudio.js';
@@ -7,7 +11,7 @@ import * as T from 'three';
 import { ScooterController } from '../physics/ScooterController.js';
 import { ModelFactory } from '../models/ModelFactory.js';
 import { StreetFleet, parkedNear } from './OnFoot.js';
-import { taipei, buildStreets, streetMaterials } from './Streets.js';
+import { taipei, buildStreets, streetMaterials, shopSigns } from './Streets.js';
 import { installSky } from './Light.js';
 import { dressCourier, NightCart } from './StreetDetails.js';
 import { Errands, planErrand, guidance } from './Errands.js';
@@ -40,7 +44,11 @@ const ground=new T.Mesh(new T.PlaneGeometry(1100,1100), new T.MeshLambertMateria
 ground.rotation.x=-Math.PI/2;ground.position.y=-0.04;
 const factory=new ModelFactory(), mesh=factory.createPlayerScooter({lights:true});
 const neighbours=new Neighbours(factory,scene);
-const updateSkyline=skyline(scene);
+let region=null;
+const taipeiView=skyline(scene),regional=regionalView(scene);
+function updateSkyline(p,now,light){
+  taipeiView(p,now,light);regional(region,p,now);
+}
 const courier=dressCourier(mesh,factory), cart=new NightCart(scene,factory);
 let storage;
 try {storage=window.localStorage;}catch {}
@@ -83,7 +91,7 @@ el('density').onchange=()=>{
 };
 const onAvenue=()=>data[0]===demo&&!online;
 const events=avenueEvents(scene,factory,errands,sound,rider,brake,
-  ()=>({point,mounted:!!fleet.active,avenue:onAvenue()&&!paused}),
+  ()=>({point,mounted:!!fleet.active,region,avenue:(onAvenue()||!!region)&&!paused}),
   p=>{
     point=p;crowd.closedCourse=false;nextHud=0;
     mesh.rotation.set(0,rider.heading,0);
@@ -100,7 +108,7 @@ function eventFrame(dt,now) {
   const scale=metres(origin);
   streets.position.set((origin.x-point.x)*scale,0,(origin.z-point.z)*scale);
   updateSkyline(point,now,el('light').value);
-  transit.refresh(point,true);cart.update(point,scale);
+  transit.refresh(point,onAvenue());cart.update(point,scale);
   crowd.closedCourse=true;
   crowd.update(dt,point,scale,locals,cart.spot,null,heading);
   for(const a of neighbours.actors)a.group.visible=false;
@@ -117,7 +125,7 @@ function eventFrame(dt,now) {
     courier(rider,null,dt,now/1000);
     camera.position.set(-5.3,2.3,0);camera.lookAt(9,1.28,0);
   } else if(waitingCab){
-    const dz=(point.z-avenueStart.z)*scale;
+    const dz=(point.z-(region?.origin||avenueStart).z)*scale;
     camera.position.set(4*dir,3.6,dir*16-dz);
     camera.lookAt(-2*dir,1,dir*8-dz);
   } else {
@@ -156,7 +164,7 @@ const board=tripBoard(el,errands,sound,brake,locals,neighbours);
 el('sideLink').onclick=()=>{if(!paused&&!transit.ride&&!document.querySelector('dialog[open]'))board.open(onAvenue());};
 const phone=streetPhone(errands,locals,sound,brake,()=>({
   p:point,heading:rider.heading,mounted:!!fleet.active,paused,
-  station:onAvenue()&&closestStop(point),side:el('sideLink').textContent
+  region,station:onAvenue()&&closestStop(point),side:el('sideLink').textContent
 }));
 const badges=locals.map(a=>{
   const marker=new T.Mesh(new T.OctahedronGeometry(0.135),new T.MeshBasicMaterial({color:0xffcc65}));
@@ -246,6 +254,15 @@ function beginJob(route) {
   dispatchInfo='';
   sound.playAppNotification();
   errands.begin(route,neighbours.near?.role===3?errands.count%3:neighbours.near?.type??errands.count%3);
+  if(region){
+    const job=errands.job;
+    job.item=region.snack;
+    job.line='幫我帶一份'+region.snack+'！';
+    if(errands.tour.scores[region.id]>=games[region.game].goal){
+      job.pay+=20;
+      job.line='在地集章加碼 $20 · '+region.snack;
+    }
+  }
   cart.place(roads,route.goal,x=>neighbours.wall(x),errands.count+1);
   const matrix=new T.Matrix4(),scale=metres(point);
   let count=0,offset=5;
@@ -274,12 +291,12 @@ function jobHud() {
   el('reverse').textContent=fleet.active?'倒車':'後退';
   el('dispatch').classList.toggle('busy',!!j);
   el('ledger').textContent=errands.count+' 單 · $'+errands.cash;
-  el('client').textContent=j?j.client+' · '+j.item:'街坊小幫手';
+  el('client').textContent=j?j.client+' · '+j.item:region?region.name+'街坊':'街坊小幫手';
   el('jobAction').disabled=paused;
   el('market').hidden=!atMarket();
   const stop=onAvenue()&&closestStop(point);
-  el('sprint').hidden=!stop||paused;
-  el('hail').hidden=!stop||!!fleet.active||paused;
+  el('sprint').hidden=(!stop&&!region)||paused;
+  el('hail').hidden=(!stop&&!region)||!!fleet.active||paused;
   el('board').hidden=!stop||paused;
   if(stop) {
     const here=stop.distance<=9;
@@ -290,7 +307,7 @@ function jobHud() {
   el('jobAction').textContent=j?'取消委託 F':neighbours.near?'幫忙跑腿 F':'接單 F';
   el('progress').hidden=!j||!j.hold;
   if(!j) {
-    el('task').textContent=dispatchInfo||errands.receipt||(onAvenue()?'街坊互動 E · 捷運／台鐵 T':'按 F 接單，或停在路人旁幫忙。');
+    el('task').textContent=dispatchInfo||errands.receipt||(onAvenue()?'街坊互動 E · 捷運／台鐵 T':region?'在地外送 · '+region.snack+'　集章加碼 $20':'按 F 接單，或停在路人旁幫忙。');
     return;
   }
   el('progress').value=j.hold;
@@ -299,6 +316,14 @@ function jobHud() {
   el('task').textContent=(j.elapsed<3?j.line:hint)+'　'+j.name+' · $'+j.pay+
     (seconds>0?' · 準時加碼 '+seconds+' 秒':' · 不限時');
 }
+const arcade=islandArcade(errands,sound,brake,item=>{
+  if(choosing())el('arrival').close();
+  if(item.id===0)depart({...avenueStart},false,true);
+  else depart({...item.origin},false,false,item);
+});
+el('localGame').onclick=()=>{
+  if(!paused&&!online&&!events.active&&!transit.ride)arcade.show(region||regions[0]);
+};
 let online=false, dirty=false, waiting=false, message='';
 const stream=new StreetStream(()=>{dirty=true;});
 el('choosePlace').onclick=()=>el('places').click();
@@ -331,14 +356,18 @@ el('coords').onsubmit=e=>{
   place.close(); el('start').value='custom';
   depart(project(lat,lng),true);
 };
-function depart(p,live,avenueRide=false) {
+function depart(p,live,avenueRide=false,destination=null) {
+  region=destination;
+  shopSigns(paint,region);
+  el('localGame').hidden=live;
+  el('localGame').textContent=games[region?.game??0].name+' L';
   board.reset();phone.reset();
   errands.job=null;errands.receipt=dispatchInfo="";cart.spot=null;cart.group.visible=false;
   dirty=false; stream.reset(); neighbours.reset();fleet.reset(); brake(); point=p;online=live;
   rider.reset();travelled=0;roadName='';paused=waiting=live;
   message=live?'載入附近道路…':'';
   el('retry').hidden=true;
-  data=live?[]:[avenueRide?demo:base];
+  data=live?[]:[region?districtMap(region):avenueRide?demo:base];
   rebuild();
   if(live)stream.update(point);else respawn();
 }
@@ -407,6 +436,7 @@ el('reset').onclick=()=>{respawn();el('reset').blur();};
 window.addEventListener('keydown',e=>{
   if(choosing()||viewing()||place.open||e.target.matches?.('input,select'))return;
   if(e.repeat||document.querySelector('dialog[open]'))return;
+  if(e.key.toLowerCase()==='l')el('localGame').click();
   if(e.key.toLowerCase()==='x')events.menu();
   if(e.key.toLowerCase()==='y')events.hail();
   if(e.key.toLowerCase()==='v')phone.open();
@@ -566,7 +596,7 @@ function frame(now) {
   if(events.active&&!events.panel.open&&!document.hidden){eventFrame(Math.min(elapsed,.15),now);return;}
   const playing=!paused&&!document.hidden&&!transit.ride&&!document.querySelector('dialog[open]');
   audio.update(dt,point,rider,fleet.active,neighbours,cart.spot,onAvenue()?stops:null,playing,!!errands.job);
-  if(viewing()||place.open||document.hidden||events.panel.open||phone.dialog.open||board.dialog.open)return;
+  if(arcade.play.open||arcade.map.open||viewing()||place.open||document.hidden||events.panel.open||phone.dialog.open||board.dialog.open)return;
   if(el('fair').open){market.draw(dt,renderer);return;}
   if(el('station').open)return;
   if(life.dialog.open) {
@@ -674,7 +704,7 @@ function frame(now) {
       const active=neighbours.actors.filter(a=>a.active&&a.group.visible);
       el('headcount').textContent='附近 '+(crowd.visible.length+active.filter(a=>a.walk).length)+' 人 · '+active.filter(a=>!a.walk).length+' 輛車';
     }
-    el('notice').textContent=message || info || (fleet.active&&crowd.hint) || neighbours.caption || (rider.driftCharge===1?'放煞車！':rider.isPowerSliding?'甩尾蓄力 '+Math.floor(rider.driftCharge*100)+'%':rider.apexRemaining?'出彎加速':online?'全台連線 · 自由騎乘':data[0]===demo?'信義路 · 101 示範街區':'台北東區 · 離線試騎');
+    el('notice').textContent=message || info || (fleet.active&&crowd.hint) || neighbours.caption || (rider.driftCharge===1?'放煞車！':rider.isPowerSliding?'甩尾蓄力 '+Math.floor(rider.driftCharge*100)+'%':rider.apexRemaining?'出彎加速':online?'全台連線 · 自由騎乘':region?region.name+' · '+region.road+' 示範街區':data[0]===demo?'信義路 · 101 示範街區':'台北東區 · 離線試騎');
   }
   reflections(scene,camera,streets,el('surface').value==='wet');
   renderer.render(scene,camera);

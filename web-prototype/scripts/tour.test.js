@@ -475,3 +475,64 @@ test('both sprint courses can be cleared, settle once and keep the best time',()
   }
   assert.deepEqual(restoreRecords([-2,Infinity]),[0,0]);
 });
+
+import {regions,districtMap} from '../src/tour/Regions.js';
+import {games,BoothRound,award,stampCount,restorePassport} from '../src/tour/Passport.js';
+
+test('21 new districts have accessible starts, taxi stops and uninterrupted sprint lanes',()=>{
+  assert.equal(new Set(regions.map(r=>r.name)).size,22);
+  for(const r of regions.slice(1)){
+    const map=districtMap(r);
+    assert.ok(map.blocks.length&&map.trees.length);
+    const origin=nearest(map.roads,r.origin);
+    assert.equal(origin.road.name,r.road);
+    assert.ok(parking(map.roads,origin,origin.heading,()=>false).length);
+    assert.ok(planErrand(map.roads,r.origin,origin.heading,()=>false,0));
+    for(const stop of r.stops)assert.ok(nearest(map.roads,stop).distance*r.scale<12);
+    for(let x=0;x<1120;x+=5)assert.ok(nearest(map.roads,r.at(x,0)).distance*r.scale<.01);
+    for(let j=0;j<2;j++){
+      const race=new Sprint(j,r.id);
+      for(let n=0;n<2600&&!race.finished;n++){
+        const drift=race.lanes[race.next]-race.z;
+        race.step(.02,{w:true,d:drift>.6,a:drift<-.6});
+      }
+      assert.ok(race.won,r.name);
+    }
+  }
+});
+
+test('night market has cooldowns, moving fish and matched cards that cannot score twice',()=>{
+  const balloons=new BoothRound(regions[0]);balloons.tick(0);
+  assert.equal(balloons.hit(0),2);assert.equal(balloons.hit(0),undefined);
+  assert.equal(balloons.hit(3),-2);assert.equal(balloons.score,0);
+  const fish=new BoothRound(regions[2]);fish.fish[0].phase=.5;
+  assert.equal(fish.hit(0),1);assert.equal(fish.hit(0),undefined);
+  fish.tick(1);assert.notEqual(fish.fishX(fish.fish[0]),320);
+  const pair=new BoothRound(regions[1]);
+  pair.hit(0);pair.hit(0);assert.equal(pair.score,0);
+  pair.hit(pair.deck.lastIndexOf(pair.deck[0]));
+  assert.equal(pair.score,1);
+  for(let i=0;i<6;i++){
+    pair.hit(pair.deck.indexOf(i));pair.hit(pair.deck.lastIndexOf(i));
+  }
+  assert.equal(pair.score,6);assert.equal(pair.left,0);
+});
+
+test('each stamp and milestone pays once, records survive wallet reload and reject invalid saves',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,s)=>{data=s;}};
+  const wallet=new Errands(storage);
+  for(const r of regions){
+    const round=new BoothRound(r);
+    assert.equal(award(wallet,round),null);
+    round.score=games[r.game].goal;round.tick(60);
+    assert.equal(award(wallet,round).fresh,true);
+    assert.equal(award(wallet,round),null);
+  }
+  assert.equal(wallet.cash,22*120+3000);
+  const again=new Errands(storage);
+  assert.equal(stampCount(again.tour),22);
+  const replay=new BoothRound(regions[2]);replay.score=7;replay.tick(30);
+  assert.equal(award(again,replay).pay,25);
+  assert.equal(stampCount(restorePassport({scores:[-2,Infinity,'9']})),0);
+});
