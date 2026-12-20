@@ -8512,3 +8512,40 @@ test('street favours: the second time round every neighbour has a follow-up stor
   assert.equal(S.favorReaction(S.STREET_FAVOR_COUNT * 2), 'favor_twice');
   assert.ok(S.MING_REACTIONS(storyPlaces('HUALIEN')).favor_twice);
 });
+// --- Walk-in breakfast shop ---
+test('the breakfast shop can be walked: door to the ordering counter, tables are solid, and it stays cheap', async () => {
+  const { ShopVisit, shopLayout, BREAKFAST_LAYOUT, SHOP_LAYOUT, clerkPose, shopHint } = await import('../src/game/ShopVisit.js');
+  assert.equal(shopLayout('seven_eleven'), SHOP_LAYOUT);
+  assert.equal(shopLayout('yonghe_breakfast'), BREAKFAST_LAYOUT);
+  assert.equal(shopLayout('betelnut_stand'), null, 'other shops keep the pop-up');
+  const L = BREAKFAST_LAYOUT;
+  const inside = (p, pad = 0.32) => L.solids.some(b => Math.abs(p.x - b.x) < b.halfX + pad && Math.abs(p.z - b.z) < b.halfZ + pad);
+  assert.ok(!inside(L.start) && !inside(L.spots[0]) && !inside(L.door), 'start, counter spot and door are clear floor');
+  for (const b of L.solids) assert.ok(Math.abs(b.x) + b.halfX <= L.halfX + 1e-9 && Math.abs(b.z) + b.halfZ <= L.halfZ + 1e-9, `${b.id} is inside the room`);
+  const visit = new ShopVisit();
+  visit.start({ id: 'yonghe_breakfast', items: [] }, L);
+  assert.equal(visit.zone, 'door');
+  // Turn left towards the counter side, walk, then head for the counter spot.
+  let reached = false;
+  for (let i = 0; i < 900 && !reached; i++) {
+    const want = Math.atan2(L.spots[0].x - visit.x, L.spots[0].z - visit.z);
+    let d = want - visit.heading; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    visit.update(1 / 30, { turn: Math.sign(d) * Math.min(1, Math.abs(d) * 3), move: Math.abs(d) < 0.6 ? 1 : 0 });
+    reached = visit.zone === 'counter';
+  }
+  assert.ok(reached, 'the counter can be reached on foot from the door');
+  // Walking straight at a table stops at its edge.
+  const t = L.solids.find(b => b.id === 'table3');
+  visit.x = t.x; visit.z = t.z - 1.5; visit.heading = 0;
+  for (let i = 0; i < 120; i++) visit.update(1 / 30, { move: 1 });
+  assert.ok(visit.z < t.z - t.halfZ, 'the table is solid');
+  assert.ok(Math.abs(clerkPose(L.spots[0], 0, L.clerk).yaw) < 0.4, 'the cook faces a customer at the counter');
+  assert.match(shopHint('floor', false, L.floorHint), /點餐檯/);
+  assert.match(shopHint('floor', false), /櫃台結帳/);
+  const { breakfastGeometries } = await import('../src/models/ShopInteriorModel.js');
+  const { body, glow } = breakfastGeometries();
+  const tris = g => (g.index ? g.index.count : g.attributes.position.count) / 3;
+  assert.ok(tris(body) + tris(glow) < 40000, `breakfast shop triangles ${tris(body) + tris(glow)}`);
+  body.computeBoundingBox();
+  assert.ok(body.boundingBox.max.y < L.room.height + 0.4 && body.boundingBox.min.y > -0.2);
+});
