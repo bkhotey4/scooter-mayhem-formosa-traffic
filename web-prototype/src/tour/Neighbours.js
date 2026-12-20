@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { metres } from './Geo.js';
+import { metres, nearest } from './Geo.js';
 import { flattenRigid } from '../models/Flatten.js';
 
 const lines=[
@@ -8,6 +8,7 @@ const lines=[
   ['遛狗大哥','豆花，坐下！不好意思，牠喜歡看機車。','牠叫豆花。你一停車牠就想跟你走。']
 ];
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const initialSpacing={0:31,1:66,2:18,3:92,4:47,12:24,13:42,14:16};
 function pose(actor,scale) {
   const {road:r,t,dir}=actor;
   const dx=(r.b.x-r.a.x)*dir, dz=(r.b.z-r.a.z)*dir;
@@ -89,15 +90,34 @@ export class Neighbours {
   }
   wall(p) {return this.walls.some(b=>p.x>b.x0&&p.x<b.x1&&p.z>b.z0&&p.z<b.z1&&inside(p,b.points));}
   spawn(a,p,scale,initial) {
+    // Seed the street in front of the rider before filling the surrounding blocks.
+    // Use the same occupancy and wall checks as later random spawns.
+    const ahead=initial && initialSpacing[a.i];
+    let preferred;
+    if(ahead) {
+      const start=nearest(this.roads,p);
+      if(start) {
+        const yaw=start.heading+(start.road.oneway===-1?Math.PI:0);
+        const q={x:p.x+Math.sin(yaw)*ahead/scale,z:p.z+Math.cos(yaw)*ahead/scale};
+        const hit=nearest(this.roads,q,4/scale);
+        if(hit&&hit.road.width>=8 && Math.abs(Math.cos(hit.heading-yaw))>0.9) {
+          const dir=Math.cos(hit.heading-yaw)>0?1:-1;
+          preferred={road:hit.road,t:dist(hit.road.a,hit)/dist(hit.road.a,hit.road.b),
+            dir:hit.road.oneway||dir*(a.i%2?-1:1)};
+        }
+      }
+    }
     for(let i=0;i<55 && this.roads.length;i++) {
-      const r=this.roads[Math.floor(Math.random()*this.roads.length)];
+      const slot=i===0?preferred:null;
+      const r=slot?.road??this.roads[Math.floor(Math.random()*this.roads.length)];
       if(r.width<(a.walk?6:5)||dist(r.a,r.b)*scale<(a.walk?15:8))continue;
-      a.road=r; a.t=0.1+Math.random()*0.8;
-      a.dir=(!a.walk&&r.oneway)||(Math.random()<0.5?-1:1);a.side=a.dir;
+      a.road=r; a.t=slot?.t??(0.1+Math.random()*0.8);
+      a.dir=slot?.dir||(!a.walk&&r.oneway)||(Math.random()<0.5?-1:1);a.side=a.dir;
       const spot=pose(a,scale), range=dist(spot,p)*scale;
       if(range<(initial?9:60)||range>(a.walk?88:130)||this.wall(spot))continue;
       if(this.actors.some(b=>b.active&&dist(spot,b)*scale<(a.walk?3:8)))continue;
-      Object.assign(a,spot);a.speed=0;a.active=true;return;
+      Object.assign(a,spot);a.group.rotation.y=spot.heading;
+      a.speed=0;a.active=true;return;
     }
   }
   talk() {

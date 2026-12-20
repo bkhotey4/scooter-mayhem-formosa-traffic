@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>島嶼騎行｜福爾摩沙機車狂潮</title>
+<title>島嶼騎行・台北 101｜福爾摩沙機車狂潮</title>
 <style>
 [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#142631;color:#f5faf5;font:600 15px system-ui,"Microsoft JhengHei",sans-serif}body,canvas{overflow:hidden}
 #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
@@ -31,30 +31,164 @@ header{left:6px;top:6px;max-width:calc(100% - 12px);gap:4px;padding:6px}button,s
 #stats{left:8px;bottom:100px;width:136px;padding:7px;font-size:12px}#speed{font-size:26px}#road{font-size:14px}
 }
 @media(max-height:520px){#radar{display:none}#guide{max-width:44vw}#maps{height:48dvh}}
+#dispatch{position:fixed;top:92px;left:16px;padding:12px 15px;width:min(320px,40vw);border-left:4px solid #ffca59}
+#dispatch b{letter-spacing:.06em}#ledger{float:right;color:#fbda8b}
+#task{font-size:14px;line-height:1.55;margin:6px 0}
+#jobAction{font-size:14px;padding:6px 11px}
+#dispatch.busy{border-left-color:#4bdfff}
+#dispatch.busy button{background:#294351;color:#dae5ed}
+#progress{accent-color:#ffca59;display:block;width:100%;height:7px;margin-bottom:7px}
+@media(max-width:1100px),(pointer:coarse){
+  header{flex-wrap:nowrap;overflow-x:auto;max-width:calc(100vw - 16px)}
+  header>*{flex-shrink:0;white-space:nowrap}
+  #dispatch{top:78px;width:258px;max-width:72vw;font-size:13px;left:8px}
+}
+@media(max-width:780px),(pointer:coarse){
+  #dispatch{top:62px;padding:8px 10px}#task{font-size:12px;margin:3px 0}
+  #dispatch button{font-size:12px}#guide{font-size:11px}
+}
+@media(max-height:510px){
+  #dispatch{top:60px;width:205px}#task{font-size:11px;line-height:1.25}
+  #stats{bottom:92px}#location{display:none}
+}
+#market{background:#a23027;border-color:#ffb16c;color:#fff5ca;padding:6px 10px;font-size:14px}
+body.playing > :is(header,section,#pads,#credit){display:none}
+#fair{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;background:transparent;padding:0;overflow:hidden;color:#fff4d8;touch-action:manipulation}
+#fair::backdrop{background:none}
+#fair .banner,#fair footer{position:absolute;left:50%;transform:translateX(-50%);width:min(96%,750px);border:1px solid #f0b96480;background:#230f21f5;box-shadow:0 8px 30px #0e041888;border-radius:18px}
+#fair .banner{top:2%;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+#fair strong{color:#ffd472;font-size:clamp(17px,2vw,24px);letter-spacing:.12em}
+#fair button{background:#542537;color:#ffe3b2;border-color:#edaf7e70}
+#fair .accent{color:#511819;background:#ffcb55;border-color:#ffe9a5}
+#fair button:disabled{opacity:.55;cursor:default}
+#fair footer{bottom:2%;padding:13px 18px;text-align:center}
+#fair p{margin:0 0 8px;font-size:15px}
+#fair small{display:block;color:#eec9ac;margin-top:6px;font-size:13px}
+#fair kbd{font:inherit;color:#ffdb72}
+#boothActions,#aim{display:flex;justify-content:center;gap:8px;align-items:center}
+#aim button{min-width:48px;min-height:42px}
+#pitch{width:min(65%,290px);font-size:17px}
+#timing{margin:10px auto;width:92%;height:13px;background:#713441;border-radius:20px;position:relative}
+#sweet,#needle{position:absolute;left:50%;top:0;transform:translateX(-50%);border-radius:8px;height:100%;background:#57daba}
+#needle{width:6px;height:23px;top:-5px;background:white;box-shadow:0 0 7px #fff6c1}
+#fair #result{color:#fff0bf;font-size:clamp(14px,2vw,17px)}
+#fair #marketScore{color:#8ff1d8;font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+  #fair .banner,#fair footer{padding:10px 7px}
+  #marketScore{font-size:12px}
+  #fair strong{font-size:16px;letter-spacing:0}
+  #fair small{font-size:12px}
+  #market{font-size:12px}
+}
+@media(max-height:540px){
+  #fair .banner,#fair footer{padding:5px 10px;border-radius:10px}
+  #fair .banner{top:1%}#fair footer{bottom:1%}
+  #fair small{display:none}#fair p{margin:0 0 3px}
+  #fair button,#aim button{min-height:0;font-size:13px;padding:6px 11px}
+  #timing{height:9px;margin:6px auto}#needle{height:17px;top:-4px}
+  #stats{bottom:90px;width:126px;padding:5px}#speed{font-size:23px}
+  #dispatch{width:235px;padding:6px 9px}
+}
+body:has(#arrival[open]) > :is(header,section,#pads){display:none}
+#arrival{border:0;background:none;margin:0;max-height:none;max-width:none;width:100vw;height:100dvh;padding:0;color:#fff7e5}
+#arrival::backdrop{background:linear-gradient(90deg,#030f1cfa 0%,#071522ce 26%,transparent 69%),linear-gradient(0deg,#02131fc4,transparent 30%)}
+#arrival article{display:flex;min-height:100%;flex-direction:column;align-items:start;justify-content:center;padding:5vh 7vw}
+#arrival h1{font:900 clamp(42px,5.3vw,90px)/1.15 system-ui;letter-spacing:.06em;margin:8px 0 5vh}
+#arrival small{color:#ffca74;letter-spacing:.32em;font-weight:800}
+#arrival h2{font-size:15px;letter-spacing:.18em;color:#d4e4ed;margin:0 0 14px}
+#arrival button,#arrival select{display:flex;justify-content:space-between;align-items:center;text-align:left;background:#0e1d29b8;color:#fff7e5;width:min(355px,85vw);font-size:17px;font-weight:700;border:1px solid #cfedfa4d;padding:15px 18px;margin:0 0 10px;border-radius:8px}
+#arrival :is(button,select):hover,#arrival #avenue{background:#ffd079;color:#231e1c}
+#arrival button span{font-size:12px;opacity:.8}
+#arrival option{background:#18252e;color:white}
+#arrival #resume{border:none;background:none;color:#f4dfb3;padding:6px 0}
+#arrival address{position:absolute;bottom:6vh;right:4vw;font:700 13px system-ui;letter-spacing:.16em;text-shadow:0 1px 4px #000}
+header.panel{left:auto;right:14px;background:#081d2cc7;padding:6px;border-radius:12px;z-index:3}
+header button,header a,header select{font-size:14px}
+#tools summary{padding:9px 12px;cursor:pointer}
+#tools nav{position:absolute;top:100%;right:0;background:#0b2133ef;border-radius:12px;width:196px;padding:12px}
+#tools nav>*{display:block;text-align:center;width:100%}
+#dispatch{top:15px;width:min(333px,45vw);background:#0b1b2adb}
+#mount{background:#67ead9;color:#072d39;font-weight:800;margin-top:6px}
+#help{margin-top:6px;font-size:12px;color:#bdd3dc}
+#stats.walking #speed{font:800 16px system-ui}
+@media(max-width:780px),(pointer:coarse){
+  header.panel{right:6px;overflow:visible;max-width:42vw}
+  #places{display:none}#dispatch{top:7px;width:52vw}#task{font-size:11px}
+  #arrival article{justify-content:end;padding-bottom:8vh}#arrival address{display:none}
+  #arrival h1{font-size:40px;margin-bottom:2vh}
+  #arrival button,#arrival select{padding:11px;font-size:15px}
+  #mount{font-size:12px}#location{display:none}
+  #arrival::backdrop{background:linear-gradient(0deg,#07141ff5 0%,#081a2cab 38%,transparent 80%)}
+}
+@media(max-height:510px){
+  #arrival article{justify-content:center}#arrival h1{font-size:30px}
+  #arrival button,#arrival select{padding:8px;font-size:14px}
+  #arrival h2,#arrival small{display:none}
+}
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
+<dialog id="arrival" aria-label="選擇出發地">
+  <article>
+    <small>FORMOSA　/　TAIWAN</small>
+    <h1>島嶼騎行</h1>
+    <h2>選擇出發地</h2>
+    <button id="avenue">信義路・台北 101 <span>示範街區　→</span></button>
+    <button id="east">台北東區 <span>離線街區　→</span></button>
+    <select id="start" aria-label="全台出發地"><option value="" disabled selected>全台地點與座標・連線</option></select>
+    <button id="resume" hidden>← 回到街上</button>
+  </article>
+  <address>TAIPEI　/　臺北市</address>
+</dialog>
 <header class="panel">
+<button id="places">換地點</button>
+<details id="tools"><summary>選單</summary><nav>
 <a id="home" href="./index.html">← 主選單</a>
-<select id="start" aria-label="出發地"></select>
+<button id="choosePlace">選擇地點</button>
 <select id="light" aria-label="天色"><option value="sunset">黃昏</option><option value="day">晴天</option><option value="night">夜景</option></select>
+<select id="surface" aria-label="路面"><option value="wet">雨後反光</option><option value="dry">乾燥路面 · 省電</option></select>
+<button id="camera">追車視角 C</button>
 <button id="locate">座標</button>
-<select id="bike" aria-label="車款"></select>
-<button id="retry" hidden>重新連線</button>
-<button id="talk" class="accent" hidden>交談 E</button>
 <button id="reset">回到路上</button>
 <button id="look" class="accent">Google 3D／街景</button>
+</nav></details>
+<button id="retry" hidden>重新連線</button>
 </header>
+<section id="dispatch" class="panel">
+<small id="ledger"></small><b id="client">街坊小幫手</b>
+<div id="task">接一趟附近的委託，或停在路人旁幫忙。</div>
+<progress id="progress" hidden max="0.8" value="0"></progress>
+<button id="jobAction" class="accent">接單 F</button>
+<button id="market" hidden>套圈圈 M</button>
+</section>
 <section id="stats" class="panel">
 <b id="road">島嶼騎行</b>
-<span id="speed">0</span> km/h　<small id="km">0 km</small>
+<span id="speed">0</span> <span id="units">km/h</span>　<small id="km">0 km</small>
 <canvas id="radar" width="356" height="228" aria-label="附近道路，北方朝上"></canvas>
 </section>
 <section id="guide" class="panel"><b id="location">準備出發</b><span id="notice" role="status">正在載入街道…</span>
+<button id="talk" class="accent" hidden>交談 E</button>
+<button id="mount" hidden></button>
 <div id="help">W 油門　A / D 轉向　S 減速、倒車<br>空白鍵 煞車　Q 翹孤輪　R 回到路上</div></section>
-<div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button data-key="s">倒車</button> <button data-key=" ">煞車</button> <button data-key="w" class="accent">油門</button></div></div>
+<div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button id="reverse" data-key="s">倒車</button> <button data-key=" ">煞車</button> <button id="forward" data-key="w" class="accent">油門</button></div></div>
 <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a>
+<dialog id="fair" aria-label="夜市套圈圈">
+    <div class="banner"><strong>夜市套圈圈</strong><span id="marketScore"></span><button id="leaveFair">回街上</button></div>
+  <footer>
+    <p id="result" role="status"></p>
+    <div id="boothActions"><button id="practice">免費練習</button><button class="accent" id="compete">挑戰 $50</button></div>
+    <div id="controls" hidden>
+      <div id="timing"><span id="sweet"></span><span id="needle"></span></div>
+      <div id="aim">
+        <button id="aimLeft" aria-label="上一個目標">◀</button>
+        <button id="pitch" class="accent">投圈</button>
+        <button id="aimRight" aria-label="下一個目標">▶</button>
+      </div>
+    </div>
+    <small id="rules"></small>
+  </footer>
+</dialog>
 <dialog id="place" aria-label="依座標出發">
 <form id="coords">
   <label>緯度 <input id="lat" type="number" step="any" min="21.7" max="26.5" required></label>
