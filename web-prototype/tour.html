@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>島嶼騎行｜福爾摩沙機車狂潮</title>
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#142631;color:#f5faf5;font:600 15px system-ui,"Microsoft JhengHei",sans-serif}body,canvas{overflow:hidden}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+button,select,a,input{font:inherit;color:inherit;padding:9px 13px;background:#193743;border:1px solid #b8dfdf45;border-radius:9px;text-decoration:none;cursor:pointer}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ffcf61}button:hover,a:hover,button:active{background:#285567}
+button.accent{background:#ffce58;color:#142631;border-color:transparent}button.accent:hover{background:#ffe495}
+.panel{border-radius:16px;background:#0d2331ed;border:1px solid #ecffff34;box-shadow:0 7px 30px #00111f35}
+header,#stats,#pads,#guide,#credit{position:fixed}
+header{left:16px;top:16px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:9px;max-width:calc(100% - 32px)}
+b{color:#79ebce}#stats{left:16px;bottom:34px;width:210px;padding:13px 16px}
+#road{display:block;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#speed{font:italic 900 45px/1.2 system-ui;font-variant-numeric:tabular-nums;color:#ffce58}
+#radar{display:block;width:100%;border-radius:9px;margin-top:7px}
+#guide{right:16px;bottom:36px;max-width:38vw;padding:12px 16px;font-size:14px;line-height:1.7}
+#notice{display:block;color:#ffdc8c}#credit{right:8px;bottom:5px;font-size:11px;background:#132939dd;padding:3px 7px;border-radius:6px}
+#pads{display:none;inset:auto 8px 32px;justify-content:space-between;pointer-events:none}
+#pads button{pointer-events:auto;touch-action:none;user-select:none;min-height:55px;font-size:17px;opacity:.9}
+dialog{background:#102936;color:white;border:1px solid #54717e;border-radius:18px;width:min(900px,96vw);max-height:96dvh;padding:15px}
+dialog::backdrop{background:#041821ef}#maps{width:100%;height:min(60dvh,590px);background:#162230;border-radius:9px;overflow:hidden}
+#maps:empty{display:none}#maps>*{width:100%;height:100%}#status{line-height:1.55}nav,form{display:flex;gap:7px;flex-wrap:wrap;align-items:center}nav{margin-bottom:10px}#back{margin-left:auto}
+form{margin-top:10px}input{width:min(100%,320px);cursor:text}small{color:#b4cbd5}
+@media(pointer:coarse),(max-width:780px){
+header{left:6px;top:6px;max-width:calc(100% - 12px);gap:4px;padding:6px}button,select,a{padding:7px;font-size:13px}
+#pads{display:flex}#guide{bottom:100px;right:8px;max-width:48vw;font-size:12px;padding:6px 9px}#help{display:none}
+#stats{left:8px;bottom:100px;width:136px;padding:7px;font-size:12px}#speed{font-size:26px}#road{font-size:14px}
+}
+@media(max-height:520px){#radar{display:none}#guide{max-width:44vw}#maps{height:48dvh}}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<header class="panel">
+<a id="home" href="./index.html">← 主選單</a>
+<select id="start" aria-label="出發地"></select>
+<select id="light" aria-label="天色"><option value="sunset">黃昏</option><option value="day">晴天</option><option value="night">夜景</option></select>
+<button id="locate">座標</button>
+<select id="bike" aria-label="車款"></select>
+<button id="retry" hidden>重新連線</button>
+<button id="talk" class="accent" hidden>交談 E</button>
+<button id="reset">回到路上</button>
+<button id="look" class="accent">Google 3D／街景</button>
+</header>
+<section id="stats" class="panel">
+<b id="road">島嶼騎行</b>
+<span id="speed">0</span> km/h　<small id="km">0 km</small>
+<canvas id="radar" width="356" height="228" aria-label="附近道路，北方朝上"></canvas>
+</section>
+<section id="guide" class="panel"><b id="location">準備出發</b><span id="notice" role="status">正在載入街道…</span>
+<div id="help">W 油門　A / D 轉向　S 減速、倒車<br>空白鍵 煞車　Q 翹孤輪　R 回到路上</div></section>
+<div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button data-key="s">倒車</button> <button data-key=" ">煞車</button> <button data-key="w" class="accent">油門</button></div></div>
+<a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a>
+<dialog id="place" aria-label="依座標出發">
+<form id="coords">
+  <label>緯度 <input id="lat" type="number" step="any" min="21.7" max="26.5" required></label>
+  <label>經度 <input id="lng" type="number" step="any" min="118.05" max="122.15" required></label>
+  <button type="button" id="cancel">取消</button><button class="accent">前往附近道路</button>
+</form><p>輸入台灣地區經緯度，將從最近的道路出發。離島請直接選擇起點。</p>
+</dialog>
+<dialog id="explore" aria-label="查看停車位置">
+<nav><button id="three">3D 地圖</button><button id="street">街景全景</button><a id="external" target="_blank" rel="noopener">開啟 Google 街景 ↗</a><button id="back" class="accent">繼續騎乘</button></nav>
+<p id="status" role="status"></p><div id="maps"></div>
+<form id="configure"><input type="password" aria-label="Google Maps 瀏覽器金鑰" id="key" autocomplete="off" placeholder="Google Maps 瀏覽器金鑰" required><button>啟用內嵌檢視</button><small>僅供本頁使用，關閉分頁即清除</small></form>
+</dialog>
+<script type="module" src="./src/tour/Tour.js"></script>
+</body>
+</html>

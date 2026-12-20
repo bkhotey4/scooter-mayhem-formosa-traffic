@@ -48,6 +48,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         game: fileURLToPath(new URL('./index.html', import.meta.url)),
+        tour: fileURLToPath(new URL('./tour.html', import.meta.url)),
         showroom: fileURLToPath(new URL('./showroom.html', import.meta.url))
       },
       output: {

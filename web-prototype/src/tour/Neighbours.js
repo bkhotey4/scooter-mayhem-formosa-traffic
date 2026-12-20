@@ -1,0 +1,167 @@
+import * as T from 'three';
+import { metres } from './Geo.js';
+import { flattenRigid } from '../models/Flatten.js';
+
+const lines=[
+  ['阿姨','前面巷口賣的粉圓，下午才有喔。','我去買菜，你慢慢騎，別急。'],
+  ['阿公','這台菜籃車跟我走十幾年了，比機車還耐用。','轉彎先看旁邊，巷子裡常有車。'],
+  ['遛狗大哥','豆花，坐下！不好意思，牠喜歡看機車。','牠叫豆花。你一停車牠就想跟你走。']
+];
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+function pose(actor,scale) {
+  const {road:r,t,dir}=actor;
+  const dx=(r.b.x-r.a.x)*dir, dz=(r.b.z-r.a.z)*dir;
+  const length=Math.hypot(dx,dz);
+  const offset=actor.walk?r.width/2+0.55:r.width*(r.oneway?0.18:0.24);
+  const side=actor.walk?actor.side:dir;
+  return {x:r.a.x+(r.b.x-r.a.x)*t-(r.b.z-r.a.z)/length*side*offset/scale,
+    z:r.a.z+(r.b.z-r.a.z)*t+(r.b.x-r.a.x)/length*side*offset/scale,
+    heading:Math.atan2(dx,dz)};
+}
+function inside(p,points) {
+  let result=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++) {
+    const a=points[i],b=points[j];
+    if((a.z>p.z)!==(b.z>p.z) && p.x<(b.x-a.x)*(p.z-a.z)/(b.z-a.z)+a.x)result=!result;
+  }
+  return result;
+}
+
+// Prefer a straight continuation; never enter the wrong end of a one-way.
+export function nextRoad(actor,roads,scale) {
+  const {road,dir}=actor, end=dir>0?road.b:road.a;
+  let best=null, score=-0.5;
+  for(const r of roads) {
+    if(r===road||r.width<5)continue;
+    for(const d of [1,-1]) {
+      if(r.oneway && d!==r.oneway)continue;
+      if(dist(end,d>0?r.a:r.b)*scale>1.4)continue;
+      const angle=Math.atan2((r.b.x-r.a.x)*d,(r.b.z-r.a.z)*d);
+      const dot=Math.cos(angle-actor.heading);
+      if(dot>score) {best={road:r,dir:d,t:d>0?0:1};score=dot;}
+    }
+  }
+  return best;
+}
+
+export function safeSpeed(actor,obstacles,scale) {
+  const fx=Math.sin(actor.heading),fz=Math.cos(actor.heading);
+  let speed=actor.cruise;
+  for(const other of obstacles) {
+    if(actor===other || !other.active)continue;
+    const dx=(other.x-actor.x)*scale,dz=(other.z-actor.z)*scale;
+    const gap=dx*fx+dz*fz;
+    if(gap<=0||gap>22||Math.abs(dx*fz-dz*fx)>actor.radius+other.radius)continue;
+    speed=Math.min(speed,Math.max(0,(gap-actor.half-other.half-1.2)*0.8));
+  }
+  return speed;
+}
+
+export class Neighbours {
+  constructor(factory,scene) {
+    this.actors=[];this.near=null;this.chat=0;this.speaker=null;
+    const shade=new T.CircleGeometry(1,16);
+    shade.rotateX(-Math.PI/2);
+    const ink=new T.MeshBasicMaterial({color:0x161a26,opacity:0.36,transparent:true,depthWrite:false});
+    for(let i=0;i<20;i++) {
+      const walk=i>=12,type=i%3,scooter=!walk&&type===2;
+      const body=walk?factory.createPedestrian(type):type===0?factory.createTaxi():
+        type===1?factory.createBlueTruck({cargo:false}):factory.createGrandmaScooter();
+      flattenRigid(body,[],{wholeBody:true});
+      const group=new T.Group(),shadow=new T.Mesh(shade,ink);
+      const half=walk?0.4:scooter?1:2.45, radius=walk?0.3:scooter?0.4:1;
+      shadow.scale.set(radius+0.16,1,half);shadow.position.y=0.033;
+      group.add(body,shadow);group.visible=false;scene.add(group);
+      this.actors.push({i,walk,body,group,type,radius,half,active:false,speed:0,visits:0,
+        cruise:walk?1.05+i%4*0.12:6.5+i%5*0.8});
+    }
+  }
+  reset() {
+    for(const a of this.actors)a.active=a.group.visible=false;
+    this.near=this.speaker=null;this.chat=0;
+  }
+  setRoads(roads,blocks) {
+    this.roads=roads;
+    this.walls=blocks.map(({points})=>{
+      const xs=points.map(p=>p.x),zs=points.map(p=>p.z);
+      return {points,x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs)};
+    });
+  }
+  wall(p) {return this.walls.some(b=>p.x>b.x0&&p.x<b.x1&&p.z>b.z0&&p.z<b.z1&&inside(p,b.points));}
+  spawn(a,p,scale,initial) {
+    for(let i=0;i<55 && this.roads.length;i++) {
+      const r=this.roads[Math.floor(Math.random()*this.roads.length)];
+      if(r.width<(a.walk?6:5)||dist(r.a,r.b)*scale<(a.walk?15:8))continue;
+      a.road=r; a.t=0.1+Math.random()*0.8;
+      a.dir=(!a.walk&&r.oneway)||(Math.random()<0.5?-1:1);a.side=a.dir;
+      const spot=pose(a,scale), range=dist(spot,p)*scale;
+      if(range<(initial?9:60)||range>(a.walk?88:130)||this.wall(spot))continue;
+      if(this.actors.some(b=>b.active&&dist(spot,b)*scale<(a.walk?3:8)))continue;
+      Object.assign(a,spot);a.speed=0;a.active=true;return;
+    }
+  }
+  talk() {
+    if(!this.near)return;
+    this.chat=4;this.speaker=this.near;
+    this.near.visits++;
+  }
+  update(dt,p,kmh,initial=false) {
+    const scale=metres(p);
+    this.near=null;this.chat=Math.max(0,this.chat-dt);
+    const obstacles=[...this.actors,{...p,active:true,half:1,radius:0.48}];
+    for(const a of this.actors) {
+      if(a.active&&dist(p,a)*scale>155)a.active=false;
+      a.cooldown=(a.cooldown||0)-dt;
+      if(!a.active&&(initial||a.cooldown<=0)) {
+        this.spawn(a,p,scale,initial);a.cooldown=1.3;
+      }
+      a.group.visible=a.active;
+      if(!a.active)continue;
+      const range=dist(a,p)*scale;
+      const talking=a===this.speaker&&this.chat>0;
+      if(a.walk&&range<5&&kmh<5 && (!this.near||dist(p,a)<dist(p,this.near)))this.near=a;
+      const target=a.walk?(range<2||talking?0:a.cruise):safeSpeed(a,obstacles,scale);
+      a.speed=Math.min(target,a.speed+dt*2.6);
+      const travel=a.speed*dt;
+      const prev=a.t;
+      a.t+=a.dir*travel/(dist(a.road.a,a.road.b)*scale);
+      if(a.t<0||a.t>1) {
+        const branch=!a.walk&&nextRoad(a,this.roads,scale);
+        if(branch)Object.assign(a,branch);
+        else if(a.walk||!a.road.oneway){a.dir*=-1;a.t=prev;}
+        else {a.active=a.group.visible=false;continue;}
+      }
+      const at=pose(a,scale);
+      if(a.walk && this.wall(at)) {a.dir*=-1;a.t=prev;}
+      else Object.assign(a,at);
+      const dx=(a.x-p.x)*scale,dz=(a.z-p.z)*scale;
+      a.group.position.set(dx,0.025,dz);
+      a.group.visible=range<(a.walk?75:125);
+      const yaw=talking?Math.atan2(-dx,-dz):a.heading;
+      a.group.rotation.y+=Math.atan2(Math.sin(yaw-a.group.rotation.y),Math.cos(yaw-a.group.rotation.y))*Math.min(1,dt*10);
+      if(a.walk) {
+        const u=a.body.userData;
+        u.walkPhase+=travel*4.3;
+        const swing=a.speed?Math.sin(u.walkPhase):0;
+        u.leftLeg.rotation.x=0.4*swing;u.rightLeg.rotation.x=-0.4*swing;
+        if(!u.heldArms.includes(u.leftArm))u.leftArm.rotation.x=-0.32*swing;
+        if(!u.heldArms.includes(u.rightArm))u.rightArm.rotation.x=0.32*swing;
+        if(!u.heldArms.includes(u.waveArm))u.waveArm.rotation.z=talking?1.5+Math.sin(this.chat*8)*0.2:0;
+      }
+    }
+    if(!this.near||this.near!==this.speaker)this.chat=0;
+  }
+  blocksMove(from,to,scale) {
+    return this.actors.some(a=>{
+      if(!a.active || dist(a,from)<=dist(a,to))return false;
+      const dx=(a.x-to.x)*scale,dz=(a.z-to.z)*scale;
+      const sn=Math.sin(a.heading),cs=Math.cos(a.heading);
+      return Math.abs(dx*cs-dz*sn)<a.radius+0.36 && Math.abs(dx*sn+dz*cs)<a.half+0.6;
+    });
+  }
+  get caption() {
+    if(!this.near)return '';
+    const [who,a,b]=lines[this.near.type];
+    return this.chat?who+'：「'+(this.near.visits%2?a:b)+'」':'按 E 和'+who+'聊聊';
+  }
+}
