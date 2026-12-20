@@ -106,7 +106,7 @@ export class Neighbours {
       const half=walk?0.4:scooter?1:2.45, radius=walk?0.3:scooter?0.4:1;
       shadow.scale.set(radius+0.16,1,half);shadow.position.y=0.033;
       group.add(body,shadow);group.visible=false;scene.add(group);
-      this.actors.push({i,role,walk,scooter,body,group,type,radius,half,active:false,speed:0,visits:0,
+      this.actors.push({i,kind,role,walk,scooter,body,group,type,radius,half,active:false,speed:0,visits:0,
         cruise:walk?1.05+i%4*0.12:6.5+i%5*0.8});
     }
   }

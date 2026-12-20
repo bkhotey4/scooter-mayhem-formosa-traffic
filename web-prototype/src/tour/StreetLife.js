@@ -21,7 +21,7 @@ const thanks=[
 ];
 const retorts=['夭壽喔！嘴巴放乾淨。你阿嬤沒教你禮貌？','講話客氣點，大家都是街坊。','別嚇到豆花。你有話好好說。','這樣講很不尊重人。請你離我遠一點。'];
 const labels=['初次見面','聊得來','熟面孔','好交情'];
-export function streetLife(scene,factory,wallet,brake,onDay) {
+export function streetLife(scene,factory,wallet,brake,onDay,sound) {
   const stories=new StreetStories(wallet),s=stories.data;
   const dialog=$('conversation'),options=$('answers'),line=$('speech');
   let stage,id=0,mode='solo',items=[],gesture='',elapsed=0,timer,waiting=false;
@@ -66,6 +66,9 @@ export function streetLife(scene,factory,wallet,brake,onDay) {
     say(opening,choices);
   }
   function stamp() {
+    if(id===1)sound?.playCameraShutter();
+    else if(id===2)sound?.playDogBark();
+    else sound?.playUiClick();
     stories.act(id,'stamp');
     const next=[0,1,2].find(i=>!(s.stamps&(1<<i)));
     const ready=next===undefined&&!(s.angry&7);
@@ -165,6 +168,7 @@ export function streetLife(scene,factory,wallet,brake,onDay) {
   }
   function friends(){stories.act(3,'friends');say('好，就當朋友。下次碰面再來猜拳！',[back,bye]);}
   function groupPhoto(){
+    sound?.playCameraShutter();
     mode='team';gesture='';dialog.classList.add('photo');
     say('大家看鏡頭！把這一刻留在街角。',[['按快門',()=>{waiting=true;},'good'],bye],'巷口的朋友們');
   }

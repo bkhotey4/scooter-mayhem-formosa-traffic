@@ -178,6 +178,31 @@ body.aboard>:is(header,#guide,#stats,#dispatch,#pads){display:none}
 #railTrip{position:fixed;left:50%;transform:translateX(-50%);bottom:8vh;width:min(470px,94vw);padding:15px 17px}
 #railProgress{display:block;width:100%;margin:6px 0;accent-color:#6be3cf}
 @media(max-width:520px){#station,#railTrip{padding:12px;font-size:13px}#departures button{font-size:12px}}
+#tools nav{max-height:76dvh;overflow-y:auto}
+#tools input{display:block;width:100%;height:22px;padding:0;accent-color:#6ce8c8}
+#tools label{font-size:12px;margin-top:7px}
+#dispatch #sideLink,#dispatch #board{background:transparent;color:#ffda85;font-size:13px;padding:6px 2px;border:none;text-align:left;display:block;line-height:1.32}
+#dispatch #board{color:#addaff}
+#sideMenu{width:min(465px,93vw);background:linear-gradient(150deg,#14364a,#091c29);padding:22px;line-height:1.55}
+#sideMenu::backdrop{background:#04172199;backdrop-filter:blur(4px)}
+#sideMenu h2{margin:0;font-size:23px}
+#sideMenu p{font-size:14px;color:#aed5dc;margin:8px 0 15px}
+#sideMenu button:not(#closeSide){display:block;text-align:left;margin:9px 0;width:100%}
+#sideMenu small{display:block;font-weight:500;color:#d0e4e6;margin-top:5px}
+#sideMenu button:disabled{opacity:.6}
+#closeSide{float:right}
+#postcard{width:100%;border:6px solid ivory;margin-bottom:12px}
+#saveShot{display:inline-block}
+#framing{position:fixed;inset:23% 22%;outline:2px dashed #ffffffaa;border-radius:10px;pointer-events:none}
+#framing.ready{outline:3px solid #78ffcb}
+#snap{position:absolute;bottom:0;left:50%;transform:translate(-50%,50%);pointer-events:auto;white-space:nowrap}
+body:has(dialog[open]) #framing,body.aboard #framing{display:none}
+@media(max-width:700px),(max-height:540px){
+ #dispatch #sideLink,#dispatch #board{font-size:11px;padding:3px 0}
+ #tools summary{padding:7px 5px}
+ #sound{padding:7px 5px}
+ #sideMenu{padding:14px}
+}
 </style>
 </head>
 <body>
@@ -195,9 +220,14 @@ body.aboard>:is(header,#guide,#stats,#dispatch,#pads){display:none}
   <address>TAIPEI　/　臺北市</address>
 </dialog>
 <header class="panel">
+<button id="sound">開聲</button>
 <button id="places">換地點</button>
 <details id="tools"><summary>選單</summary><nav>
 <a id="home" href="./index.html">← 主選單</a>
+<button id="testSound">開聲試音 ♪</button>
+<label>總音量<input type="range" min="0" max="100" id="vol-master"></label>
+<label>環境與音效<input type="range" min="0" max="100" id="vol-sfx"></label>
+<label>背景音樂<input type="range" min="0" max="100" id="vol-music"></label>
 <button id="choosePlace">選擇地點</button>
 <select id="light" aria-label="天色"><option value="sunset">黃昏</option><option value="day">晴天</option><option value="night">夜景</option></select>
 <select id="surface" aria-label="路面"><option value="wet">雨後反光</option><option value="dry">乾燥路面 · 省電</option></select>
@@ -217,8 +247,16 @@ body.aboard>:is(header,#guide,#stats,#dispatch,#pads){display:none}
 <button id="jobAction" class="accent">接單 F</button>
 <button id="market" hidden>套圈圈 M</button>
 <button id="board" hidden>搭車 T</button>
+<button id="sideLink">沿途任務 B　›</button>
 <button id="storyLink" hidden></button>
 </section>
+<div id="framing" hidden><button id="snap" class="accent">拍照 P</button></div>
+<dialog id="sideMenu" aria-labelledby="sideTitle">
+<button id="closeSide">返回</button><h2 id="sideTitle">沿途任務</h2>
+<p id="sideDetail"></p><div id="sideActions"></div>
+<img id="postcard" alt="小黃街拍明信片" hidden>
+<a id="saveShot" download="FormosaTaxi.png" hidden>儲存街拍照片</a>
+</dialog>
 <section id="stats" class="panel">
 <b id="road">島嶼騎行</b>
 <span id="speed">0</span> <span id="units">km/h</span>　<small id="km">0 km</small>

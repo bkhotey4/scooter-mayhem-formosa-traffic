@@ -374,3 +374,42 @@ test('night market carts stay clear of streets and skip a blocked sidewalk',()=>
   assert.ok(nearest(roads,spot).distance*m>5.35);
   assert.equal(cartSpot(roads,p,()=>true),null);
 });
+
+import { SideTrips, direction } from '../src/tour/SideTrips.js';
+
+test('side jobs require the clue, save once and do not replace an active delivery',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,s)=>{data=s;}};
+  const wallet=new Errands(store),board=new SideTrips(wallet);
+  wallet.begin({length:100},0);
+  const order=wallet.job;
+  assert.equal(board.start(0,false),true);
+  assert.equal(board.start(1,true),false);
+  assert.equal(board.advance('film'),0);
+  assert.equal(board.advance('clue'),0);
+  assert.equal(board.advance('film'),90);
+  assert.equal(board.advance('film'),0);
+  assert.equal(wallet.job,order);
+  assert.equal(wallet.count,0);
+  const reload=new Errands(store),next=new SideTrips(reload);
+  assert.equal(reload.cash,90);
+  assert.equal(next.reward(0),45);
+  next.start(1,false);
+  assert.equal(next.advance('clue'),0);
+  assert.equal(next.advance('taxi'),120);
+  assert.equal(reload.sideStamps,3);
+});
+
+test('rail relay counts two distinct services in either order and can be cancelled',()=>{
+  const board=new SideTrips(new Errands());
+  assert.equal(board.start(2,false),false);
+  board.start(2,true);board.advance('捷運');board.reset();
+  board.start(2,true);
+  assert.equal(board.advance('台鐵快車'),0);
+  assert.equal(board.advance('台鐵快車'),0);
+  assert.equal(board.advance('捷運'),180);
+  board.start(2,true);
+  assert.equal(board.advance('捷運'),0);
+  assert.equal(board.advance('台鐵快車'),90);
+  assert.equal(direction({x:0,z:0},{x:0,z:1},Math.PI/2,12),'右側 12 m');
+});

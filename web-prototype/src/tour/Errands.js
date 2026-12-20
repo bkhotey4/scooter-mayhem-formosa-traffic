@@ -92,7 +92,7 @@ export class Errands {
   constructor(storage) {
     this.storage=storage;
     this.count=0;this.cash=0;this.job=null;this.receipt='';
-    this.best=0;this.luckyCat=false;this.story=restoreStory();
+    this.sideStamps=0;this.best=0;this.luckyCat=false;this.story=restoreStory();
     try {
       const saved=JSON.parse(storage?.getItem('formosa.tour.jobs.v1'));
       if([saved?.count,saved?.cash].every(v=>Number.isSafeInteger(v)&&v>=0)) {
@@ -100,6 +100,7 @@ export class Errands {
         if(Number.isSafeInteger(saved.best)&&saved.best>=0)this.best=saved.best;
         this.luckyCat=saved.luckyCat===true;
         this.story=restoreStory(saved.story);
+        if(Number.isInteger(saved.sideStamps))this.sideStamps=saved.sideStamps&7;
       }
     } catch { /* private browsing: keep this ride's earnings */ }
   }
@@ -126,7 +127,7 @@ export class Errands {
     this.save();
   }
   save() {
-    const {cash,count,best,luckyCat,story}=this;
-    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story}));}catch {}
+    const {cash,count,best,luckyCat,story,sideStamps}=this;
+    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story,sideStamps}));}catch {}
   }
 }

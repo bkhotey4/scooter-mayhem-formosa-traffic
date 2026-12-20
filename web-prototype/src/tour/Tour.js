@@ -1,3 +1,6 @@
+import { tourAudio } from './TourAudio.js';
+import { tripBoard } from './TripBoard.js';
+import { direction } from './SideTrips.js';
 import * as T from 'three';
 import { ScooterController } from '../physics/ScooterController.js';
 import { ModelFactory } from '../models/ModelFactory.js';
@@ -55,7 +58,8 @@ arrow.moveTo(0,0.78);arrow.lineTo(0.64,-0.45);arrow.lineTo(0,-0.12);arrow.lineTo
 const routeMarks=new T.InstancedMesh(new T.ShapeGeometry(arrow).rotateX(-Math.PI/2),
   new T.MeshBasicMaterial({color:0x49deff,side:T.DoubleSide}),192);
 routeMarks.count=0;routeMarks.frustumCulled=false;scene.add(routeMarks);
-const rider=new ScooterController(mesh,null);
+const audio=tourAudio(el),sound=audio.sound;
+const rider=new ScooterController(mesh,sound);
 const fleet=new StreetFleet(scene,factory);
 const choosing=()=>el('arrival').open;
 const shadow=new T.Mesh(new T.CircleGeometry(1,32),new T.MeshBasicMaterial({color:0x10242d,transparent:true,opacity:0.48}));
@@ -66,8 +70,8 @@ installSky(scene,mesh,paint,el('light'));
 const reflections=rainLight(renderer,paint.road,ground);
 let origin, streets, roads=[], travelled=0, paused=false, last, roadName='', info='';
 let point={...avenueStart}, data=[demo];
-const brake=()=>{rider.keys={};rider.speed=0;rider.clearSlide();rider.apexBoostTimer=0;};
-const market=nightMarket(factory,mesh.getObjectByName('deliveryBox'),errands,brake);
+const brake=()=>{rider.keys={};if(rider.hornPressed){rider.hornPressed=false;sound.hornUp();}rider.speed=0;rider.clearSlide();rider.apexBoostTimer=0;};
+const market=nightMarket(factory,mesh.getObjectByName('deliveryBox'),errands,brake,sound);
 const transit=new Transit(scene,factory);
 const crowd=neighbours.crowd;
 neighbours.cart=cart;
@@ -80,22 +84,25 @@ function openStation() {
   if(!onAvenue()||fleet.active||transit.ride||paused||document.querySelector('dialog[open]'))return;
   const {station,distance}=closestStop(point);
   if(distance>9)return;
+  sound.playStationChime();
   brake();
   transit.open(station,errands.job,(route,take)=>{
     if(take&&!errands.job)beginJob(stationOrder(route));
-    transit.board(route);brake();
+    transit.board(route);brake();sound.playTrainRide(transit.ride.duration);
   });
 }
 el('board').onclick=openStation;
 el('exitStation').onclick=()=>el('station').close();
 el('station').onclose=()=>{brake();el('board').blur();};
 window.addEventListener('keydown',e=>{
-  if(transit.ride||el('station').open)e.stopImmediatePropagation();
+  if(transit.ride||el('station').open||board.dialog.open)e.stopImmediatePropagation();
 },true);
 const life=streetLife(scene,factory,errands,brake,()=>{
   el('light').value='day';el('light').onchange();
-});
+},sound);
 const locals=neighbours.actors.filter(a=>a.role!==null);
+const board=tripBoard(el,errands,sound,brake,locals,neighbours);
+el('sideLink').onclick=()=>{if(!paused&&!transit.ride&&!document.querySelector('dialog[open]'))board.open(onAvenue());};
 const badges=locals.map(a=>{
   const marker=new T.Mesh(new T.OctahedronGeometry(0.135),new T.MeshBasicMaterial({color:0xffcc65}));
   scene.add(marker);return marker;
@@ -104,6 +111,8 @@ let selected=0,streetHeading=0;
 function interact() {
   if(paused||choosing()||viewing()||place.open||el('fair').open||life.dialog.open)return;
   el('talk').blur();
+  if(!fleet.active&&errands.story.report===null&&board.interact(point))return;
+  sound.playUiClick();
   if(neighbours.near?.role!=null||errands.story.report!==null)life.open(neighbours.near);
   else neighbours.talk();
 }
@@ -180,6 +189,7 @@ function setJob() {
 }
 function beginJob(route) {
   dispatchInfo='';
+  sound.playAppNotification();
   errands.begin(route,neighbours.near?.role===3?errands.count%3:neighbours.near?.type??errands.count%3);
   cart.place(roads,route.goal,x=>neighbours.wall(x),errands.count+1);
   const matrix=new T.Matrix4(),scale=metres(point);
@@ -204,7 +214,7 @@ function jobHud() {
   el('mount').hidden=paused||(!fleet.active&&!parked);
   el('mount').disabled=!!fleet.active&&rider.getSpeedKmH()>=3;
   el('mount').textContent=fleet.active?(el('mount').disabled?'停穩可下車':'下車 G'):parked?'上車 G · '+parked.name:'';
-  el('help').textContent=fleet.active?'W 加速　A / D 轉向　S 減速　空白鍵煞車':'W / S 步行　A / D 轉向　Shift 跑步　靠近車輛按 G';
+  el('help').textContent=fleet.active?'W 加速　A / D 轉向　S 減速　空白鍵煞車　H 喇叭':'W / S 步行　A / D 轉向　Shift 跑步　靠近車輛按 G';
   el('forward').textContent=fleet.active?'油門':'前進';
   el('reverse').textContent=fleet.active?'倒車':'後退';
   el('dispatch').classList.toggle('busy',!!j);
@@ -213,12 +223,17 @@ function jobHud() {
   el('jobAction').disabled=paused;
   el('market').hidden=!atMarket();
   const stop=onAvenue()&&closestStop(point);
-  el('board').hidden=!stop||stop.distance>9||!!fleet.active||paused;
-  if(!el('board').hidden)el('board').textContent=stop.station.name+'站 · 搭車 T';
+  el('board').hidden=!stop||paused;
+  if(stop) {
+    const here=stop.distance<=9;
+    el('board').disabled=!here||!!fleet.active;
+    el('board').textContent='Ⓜ '+stop.station.name+'站 · '+(here?(fleet.active?'停穩下車 G':'搭車 T'):direction(point,stop.station,rider.heading,metres(point)));
+  }
+  board.hud(point,rider.heading,!!fleet.active,paused,travelled);
   el('jobAction').textContent=j?'取消委託 F':neighbours.near?'幫忙跑腿 F':'接單 F';
   el('progress').hidden=!j||!j.hold;
   if(!j) {
-    el('task').textContent=dispatchInfo||errands.receipt||(onAvenue()?'E 街坊互動 · F 跑腿 · 車站旁按 T 搭車':'按 F 接單，或停在路人旁幫忙。');
+    el('task').textContent=dispatchInfo||errands.receipt||(onAvenue()?'街坊互動 E · 捷運／台鐵 T':'按 F 接單，或停在路人旁幫忙。');
     return;
   }
   el('progress').value=j.hold;
@@ -260,6 +275,7 @@ el('coords').onsubmit=e=>{
   depart(project(lat,lng),true);
 };
 function depart(p,live,avenueRide=false) {
+  board.reset();
   errands.job=null;errands.receipt=dispatchInfo="";cart.spot=null;cart.group.visible=false;
   dirty=false; stream.reset(); neighbours.reset();fleet.reset(); brake(); point=p;online=live;
   rider.reset();travelled=0;roadName='';paused=waiting=live;
@@ -333,7 +349,9 @@ el('talk').onclick=interact;
 el('reset').onclick=()=>{respawn();el('reset').blur();};
 window.addEventListener('keydown',e=>{
   if(choosing()||viewing()||place.open||e.target.matches?.('input,select'))return;
-  if(e.repeat)return;
+  if(e.repeat||document.querySelector('dialog[open]'))return;
+  if(e.key.toLowerCase()==='b')el('sideLink').click();
+  if(e.key.toLowerCase()==='p')board.shoot();
   if(e.key.toLowerCase()==='r'&&!waiting)respawn();
   if(e.key.toLowerCase()==='f')setJob();
   if(e.key.toLowerCase()==='m')enterMarket();
@@ -406,7 +424,7 @@ function tick(dt) {
     if(lane&&!neighbours.wall(next)&&!neighbours.blocksMove(point,next,scale,false)) {
       point=next;roadName=lane.road.name;
     } else distance=0;
-    fleet.person.step(distance);
+    fleet.person.step(distance);audio.step(distance,k.shift);
     errands.update(dt,point,Math.abs(distance)*3.6/dt);
     if(Math.hypot(point.x-origin.x,point.z-origin.z)*scale>90)rebuild();
     return;
@@ -473,11 +491,14 @@ function tick(dt) {
 }
 
 let nextHud=0;
+let lastCount=errands.count;
 function frame(now) {
   const elapsed=Math.max(0,(now-(last??now))/1000); last=now;
   const dt=Math.min(0.05,elapsed);
   requestAnimationFrame(frame);
-  if(viewing()||place.open||document.hidden)return;
+  const playing=!paused&&!document.hidden&&!transit.ride&&!document.querySelector('dialog[open]');
+  audio.update(dt,point,rider,fleet.active,neighbours,cart.spot,onAvenue()?stops:null,playing,!!errands.job);
+  if(viewing()||place.open||document.hidden||board.dialog.open)return;
   if(el('fair').open){market.draw(dt,renderer);return;}
   if(el('station').open)return;
   if(life.dialog.open) {
@@ -506,6 +527,7 @@ function frame(now) {
       return;
     }
     transit.alight();brake();
+    if(board.side.id===2)board.advance(trip.service.name);
     rider.reset(0,0,trip.dir*Math.PI/2);
     roadName=trip.to.name+'站';
     dispatchInfo=errands.job?'':trip.to.name+'站到了，步行可轉乘。';
@@ -521,6 +543,7 @@ function frame(now) {
   crowd.wet=el('surface').value==='wet';
   if(!paused && !choosing() && dt>0)tick(dt);
   const scale=metres(origin);
+  if(lastCount!==errands.count){lastCount=errands.count;sound.playCash();}
   fleet.update(point,scale,rider.heading);
   mesh.visible=!!fleet.active;
   fleet.person.body.visible=!fleet.active&&!choosing()&&!paused;
@@ -542,6 +565,8 @@ function frame(now) {
     if(!mark.visible)return;
     mark.material.color.setHex((errands.story.stamps&(1<<i))?0x69ffd4:i===3?0xf794ba:0xffcc65);
     mark.position.copy(a.group.position);mark.position.y=2.46+Math.sin(now/360+i)*0.08;
+    if(a===board.target()){mark.material.color.setHex(0x43edff);mark.scale.setScalar(1.7);}
+    else mark.scale.setScalar(1);
     mark.rotation.y=now/520;
   });
   updateSkyline(point,now,el('light').value);
@@ -573,6 +598,9 @@ function frame(now) {
     el('location').textContent=lat.toFixed(5)+'° N　'+lng.toFixed(5)+'° E';
     el('talk').hidden=!neighbours.near&&errands.story.report===null;
     el('talk').textContent=errands.story.report!==null?'處理糾紛 E':neighbours.near?.role!=null?'互動 E · '+cast[neighbours.near.role]:'交談 E';
+    if(!fleet.active&&errands.story.report===null&&board.closeTo(point)){
+      el('talk').hidden=false;el('talk').textContent='失物 · '+cast[board.side.stage]+' E';
+    }
     if(el('tools').open){
       const active=neighbours.actors.filter(a=>a.active&&a.group.visible);
       el('headcount').textContent='附近 '+(crowd.visible.length+active.filter(a=>a.walk).length)+' 人 · '+active.filter(a=>!a.walk).length+' 輛車';
@@ -581,5 +609,6 @@ function frame(now) {
   }
   reflections(scene,camera,streets,el('surface').value==='wet');
   renderer.render(scene,camera);
+  board.frame(camera,renderer.domElement,!fleet.active||rider.getSpeedKmH()<3);
 }
 requestAnimationFrame(frame);
