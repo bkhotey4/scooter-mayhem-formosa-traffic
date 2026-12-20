@@ -8424,6 +8424,33 @@ test('boot guard: a stuck or failed load says so on the loading screen and offer
   assert.match(html, /classList\.contains\('fade-out'\)/, 'silent once the game is up');
 });
 
+test('road wear: patches, covers, grates and stains stay on the carriageway and cost one draw call', async () => {
+  const { roadWear, createRoadWear } = await import('../src/city/RoadWear.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const items = roadWear(ROADS);
+  assert.deepEqual(roadWear(ROADS), items, 'seeded: the same street every visit');
+  const kinds = new Set(items.map(i => i.kind));
+  for (const kind of ['patch', 'crack', 'seam', 'cover', 'hatch', 'grate', 'stain']) assert.ok(kinds.has(kind), `${kind} is laid`);
+  const onRoad = (x, z, pad = 0) => ROADS.some(r => {
+    const h = r.width / 2 + pad;
+    return r.x1 === r.x2 ? Math.abs(x - r.x1) <= h && z >= Math.min(r.z1, r.z2) && z <= Math.max(r.z1, r.z2)
+      : Math.abs(z - r.z1) <= h && x >= Math.min(r.x1, r.x2) && x <= Math.max(r.x1, r.x2);
+  });
+  for (const it of items) assert.ok(onRoad(it.x, it.z), `${it.kind} centre at ${it.x.toFixed(1)},${it.z.toFixed(1)} is on a road`);
+  // Ironwork must lie wholly on asphalt: a grate or manhole poking into the pavement would show through it.
+  for (const it of items.filter(i => ['cover', 'hatch', 'grate'].includes(i.kind))) {
+    assert.ok(onRoad(it.x, it.z, -0.25), `${it.kind} at ${it.x.toFixed(1)},${it.z.toFixed(1)} keeps off the kerb`);
+  }
+  const mesh = createRoadWear(ROADS);
+  assert.equal(mesh.isMesh, true);
+  assert.equal(mesh.castShadow, false);
+  const pos = mesh.geometry.attributes.position;
+  assert.ok(pos.count / 3 < 60000, `triangle budget (${pos.count / 3})`);
+  let top = 0;
+  for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i));
+  assert.ok(top < 0.05, 'flat on the road: nothing to trip a wheel');
+});
+
 test('roadside carry: stop to take the bag, bring it to someone a few streets away', async () => {
   const R = await import('../src/game/RoadsideEvents.js');
   const { ROADS } = await import('../src/city/ExplorationWorld.js');

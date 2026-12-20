@@ -1,6 +1,7 @@
 import { roadDressing, DRESSING_LOOK } from './RoadMarkings.js';
 import * as THREE from 'three';
 import { createLotGround } from './LotGround.js';
+import { createRoadWear } from './RoadWear.js';
 import { box, paint, part, sign, createFoodStall } from '../models/StreetArt.js';
 import { createTree } from '../models/StreetsceneModels.js';
 
@@ -115,6 +116,8 @@ export function relabelLandmarkSigns(factory, landmarks = LANDMARKS) {
 
 export function expandWorld(scene, factory, colliders) {
   scene.add(createLotGround(ROADS));
+  // Patches, cracks, manhole covers, drain grates and oil stains on every carriageway.
+  scene.add(createRoadWear(ROADS));
   // Broad green lawn / foundation ground (expanded to 760m x 1260m)
   box(scene, 760, 0.1, 1260, paint(0x849579), 0, -0.12, 0);
 
