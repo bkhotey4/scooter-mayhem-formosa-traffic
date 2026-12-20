@@ -39,7 +39,7 @@ export function parking(roads,hit,heading,wall) {
   return slots;
 }
 
-function walker(factory) {
+export function walker(factory) {
   const body=factory.createRider(),upper=body.getObjectByName('riderUpper');
   body.userData.setPose({grip:[0.235,-0.125,0.07],foot:[0.113,-0.70,0.0],lean:0.02});
   body.scale.setScalar(1.1);
@@ -56,7 +56,9 @@ function walker(factory) {
     limbs.push({leg,arm,side});
   }
   let phase=0;
-  return {body,step(distance) {
+  return {body,reach(amount) {
+    for(const {arm} of limbs)arm.rotation.x=-1.42*amount;
+  },step(distance) {
     phase+=distance*4.2;
     const stride=distance?Math.sin(phase):0;
     for(const {leg,arm,side} of limbs) {

@@ -10,6 +10,82 @@ import { cartSpot } from '../src/tour/StreetDetails.js';
 import { RingRound, inMarketRange } from '../src/tour/Rings.js';
 import { avenue, avenueStart, landmark } from '../src/tour/Xinyi.js';
 import { parkedNear, parking } from '../src/tour/OnFoot.js';
+import { StreetStories, canInvite, duel, friendLevel } from '../src/tour/StreetStories.js';
+import { closestStop, routesFrom, stationOrder, stops, travelPosition } from '../src/tour/Transit.js';
+
+test('conversation choices persist, all three photo activities pay only once',()=>{
+  let saved=JSON.stringify({cash:10,count:2});
+  const storage={getItem:()=>saved,setItem:(_,value)=>{saved=value;}};
+  const wallet=new Errands(storage),story=new StreetStories(wallet);
+  assert.equal(story.act(1,'photo'),false);
+  for(const i of [2,0,1])assert.ok(story.act(i,'stamp'));
+  assert.ok(story.act(0,'photo'));
+  const restored=new StreetStories(new Errands(storage));
+  assert.equal(restored.data.stamps,7);
+  assert.equal(restored.act(1,'photo'),false);
+  assert.equal(restored.wallet.cash,70);
+  assert.equal(restored.wallet.count,2);
+});
+
+test('insults escalate, a pending police report survives a reload, resolution is idempotent',()=>{
+  let saved;
+  const storage={getItem:()=>saved,setItem:(_,value)=>{saved=value;}};
+  const ledger=new Errands(storage),story=new StreetStories(ledger);
+  ledger.cash=36;
+  story.act(0,'insult');
+  assert.equal(friendLevel(story.data,0),-1);
+  story.act(0,'insult');
+  const after=new StreetStories(new Errands(storage));
+  assert.equal(after.data.report,0);
+  assert.equal(after.act(0,'play'),false);
+  assert.equal(after.settle(true),20);
+  assert.equal(after.settle(true),0);
+  assert.equal(friendLevel(after.data,0),0);
+  after.act(2,'shove');
+  assert.equal(after.settle(false),16);
+  assert.equal(after.wallet.cash,0);
+  assert.equal(friendLevel(after.data,2),-1);
+});
+
+test('rock paper scissors and personal boundaries are independent of repeated clicks',()=>{
+  for(let i=0;i<3;i++) {
+    assert.equal(duel(i,i),0);
+    assert.equal(duel(i,(i+1)%3),1);
+    assert.equal(duel(i,(i+2)%3),-1);
+  }
+  const story=new StreetStories(new Errands());
+  assert.equal(story.act(3,'stay'),false);
+  story.act(3,'play');story.act(3,'play');
+  assert.equal(canInvite(story.data),false);
+  story.act(3,'chat');
+  assert.ok(canInvite(story.data));
+  assert.equal(story.act(0,'invite'),false);
+  assert.ok(story.act(3,'invite'));
+  assert.ok(story.act(3,'walk'));
+  story.act(3,'friends');
+  assert.equal(story.act(3,'stay'),false);
+  assert.equal(story.act(3,'invite'),false);
+});
+
+test('demo rail service is bidirectional and drops off short of every delivery',()=>{
+  assert.equal(routesFrom(1).length,3);
+  assert.equal(routesFrom(0).length,5);
+  assert.ok(closestStop(avenueStart).station===stops[0]);
+  for(const start of stops)for(const route of routesFrom(start.i)) {
+    assert.ok(routesFrom(route.to.i).some(r=>r.to===start&&r.service===route.service));
+    const ride={...route,duration:10};
+    assert.equal(travelPosition(ride,0).x,start.x);
+    assert.ok(Math.abs(travelPosition(ride,15).x-route.to.x)<1e-9);
+    const order=stationOrder(route),ledger=new Errands();
+    ledger.begin(order,1);
+    ledger.update(1,route.to,0);
+    assert.equal(ledger.count,0);
+    assert.ok(Math.abs(Math.abs(order.goal.x-route.to.x)*metres(route.to)-17)<0.02);
+    ledger.update(1,order.goal,0);
+    ledger.update(1,order.goal,0);
+    assert.equal(ledger.count,1);
+  }
+});
 
 test('Xinyi starts facing 101 with three walk-up vehicles and an errand',()=>{
   const {roads}=avenue(),p=avenueStart,scale=metres(p);

@@ -1,4 +1,5 @@
 import { metres, nearest } from './Geo.js';
+import { restoreStory } from './StreetStories.js';
 
 const orders = [
   ['阿姨', '粉圓冰', '幫我送兩杯粉圓冰，記得一杯不加糖。'],
@@ -91,13 +92,14 @@ export class Errands {
   constructor(storage) {
     this.storage=storage;
     this.count=0;this.cash=0;this.job=null;this.receipt='';
-    this.best=0;this.luckyCat=false;
+    this.best=0;this.luckyCat=false;this.story=restoreStory();
     try {
       const saved=JSON.parse(storage?.getItem('formosa.tour.jobs.v1'));
       if([saved?.count,saved?.cash].every(v=>Number.isSafeInteger(v)&&v>=0)) {
         this.count=saved.count;this.cash=saved.cash;
         if(Number.isSafeInteger(saved.best)&&saved.best>=0)this.best=saved.best;
         this.luckyCat=saved.luckyCat===true;
+        this.story=restoreStory(saved.story);
       }
     } catch { /* private browsing: keep this ride's earnings */ }
   }
@@ -124,7 +126,7 @@ export class Errands {
     this.save();
   }
   save() {
-    const {cash,count,best,luckyCat}=this;
-    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat}));}catch {}
+    const {cash,count,best,luckyCat,story}=this;
+    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story}));}catch {}
   }
 }
