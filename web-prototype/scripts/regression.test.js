@@ -8576,3 +8576,28 @@ test('the breakfast shop can be walked: door to the ordering counter, tables are
   body.computeBoundingBox();
   assert.ok(body.boundingBox.max.y < L.room.height + 0.4 && body.boundingBox.min.y > -0.2);
 });
+
+test('pavement wear: brick band, joints and tactile tiles lie on the outer pavements in one mesh', async () => {
+  const { pavementWear, createPavementWear, BRICK_BAND } = await import('../src/city/PavementWear.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  const { roadDressing } = await import('../src/city/RoadMarkings.js');
+  const strips = roadDressing(ROADS).filter(b => b.kind === 'pavement');
+  const items = pavementWear(ROADS);
+  assert.deepEqual(pavementWear(ROADS), items, 'seeded');
+  const inside = it => strips.some(s => it.x - it.w / 2 >= s.x - s.w / 2 - 1e-6 && it.x + it.w / 2 <= s.x + s.w / 2 + 1e-6 &&
+    it.z - it.d / 2 >= s.z - s.d / 2 - 1e-6 && it.z + it.d / 2 <= s.z + s.d / 2 + 1e-6);
+  for (const it of items) assert.ok(inside(it), `${it.kind} at ${it.x.toFixed(1)},${it.z.toFixed(1)} stays on its pavement strip`);
+  const count = kind => items.filter(i => i.kind === kind).length;
+  assert.equal(count('brick'), strips.length, 'one brick band per strip');
+  assert.ok(count('tactile') > 100, 'warning tiles at the junction ends');
+  assert.ok(count('tactile') < strips.length, 'not at the joins between pieces of one pavement');
+  // The brick band runs along the kerb: nearer the carriageway than the middle of its strip.
+  const road = ROADS.find(r => r.x1 === r.x2 && r.x1 === 210);
+  const band = items.find(i => i.kind === 'brick' && Math.abs(i.x - 210) < 12 && i.d > i.w);
+  const strip = strips.find(s => Math.abs(s.x - band.x) < 1.5 && Math.abs(s.z - band.z) < 0.01);
+  assert.ok(Math.abs(band.x - road.x1) < Math.abs(strip.x - road.x1));
+  assert.ok(Math.abs(Math.min(band.w, band.d) - BRICK_BAND) < 1e-9);
+  const mesh = createPavementWear(ROADS);
+  assert.ok(mesh.geometry.attributes.position.count / 3 < 40000, `triangle budget (${mesh.geometry.attributes.position.count / 3})`);
+  assert.equal(mesh.castShadow, false);
+});
