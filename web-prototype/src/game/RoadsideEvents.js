@@ -17,7 +17,18 @@ export const ROADSIDE_KINDS = [
   { id: 'chicken', who: '雞販', icon: '🐔', reward: 260, shirt: 0xd9534f, chase: true,
     hail: '「夭壽喔！我的土雞跑了，少年欸幫我追！」',
     thanks: '「抓到了！這隻差點變放山雞，謝啦！」', toast: '追回土雞',
-    lost: '「唉，跑掉了…算了，牠自由了。」' }
+    lost: '「唉，跑掉了…算了，牠自由了。」' },
+  // carry: stop to take the bag, then bring it to someone a few streets away.
+  { id: 'lunchbox', who: '便當店阿姨', icon: '🍱', reward: 320, shirt: 0x7cb342, carry: true, to: '工地的阿榮',
+    hail: '「少年欸！停一下，幫阿姨一個忙好不好？」',
+    ask: '「我兒子便當忘了帶，就在前面工地，拜託順路送一下！」',
+    thanks: '「便當！我媽叫你送的喔？歹勢啦，這給你。」', toast: '送到便當',
+    lost: '「午休都過了…算了，我去買超商。」' },
+  { id: 'veggies', who: '賣菜阿嬤', icon: '🥬', reward: 300, shirt: 0x8e6bbf, carry: true, to: '阿嬤的老鄰居',
+    hail: '「帥哥！來一下，阿嬤拜託你一件事。」',
+    ask: '「這袋菜幫我拿給老鄰居，她腳不方便。不遠啦！」',
+    thanks: '「唉唷，還麻煩你跑一趟！這個紅包拿去喝涼的。」', toast: '送到青菜',
+    lost: '「等不到菜，我先去市場買了啦。」' }
 ];
 
 export const FIRST_DELAY = 40;     // seconds of riding before the first one
@@ -27,6 +38,10 @@ export const HAIL_RANGE = 38;
 export const STOP_RANGE = 5.5, STOP_KMH = 5, STOP_SECONDS = 1;
 export const BOLT_RANGE = 24, CATCH_RANGE = 2.6, CHASE_SECONDS = 30;
 export const WAIT_SECONDS = 90, GIVE_UP_RANGE = 230;
+export const HURRY_SECONDS = 15;
+export const CARRY_MIN = 110, CARRY_MAX = 220, DROP_RANGE = 6;
+// Time for a carry: a lawful 40 km/h along a route up to twice the straight line, plus slack.
+export const carrySeconds = (meters) => Math.round(25 + meters * 2 / 11);
 const HEN_FAST = 8.4, HEN_TIRED = 5.2, HEN_TIRES_AFTER = 10; // m/s: a scooter catches it, a walker does not
 
 function roadFrame(r) {
@@ -46,10 +61,10 @@ export function onCarriageway(roads, x, z) {
 
 // A place at the kerb of a nearby road, preferably ahead of the rider. Junction mouths
 // and spots inside something solid (isBlocked) are rejected. Returns null when none fits.
-export function pickSpot(roads, pos, heading, rng = Math.random, { isBlocked } = {}) {
+export function pickSpot(roads, pos, heading, rng = Math.random, { isBlocked, min = SPOT_MIN, max = SPOT_MAX, anyDirection = false } = {}) {
   const near = roads.filter(r => (r.width || 0) >= 6
-    && Math.min(r.x1, r.x2) - pos.x < SPOT_MAX && pos.x - Math.max(r.x1, r.x2) < SPOT_MAX
-    && Math.min(r.z1, r.z2) - pos.z < SPOT_MAX && pos.z - Math.max(r.z1, r.z2) < SPOT_MAX);
+    && Math.min(r.x1, r.x2) - pos.x < max && pos.x - Math.max(r.x1, r.x2) < max
+    && Math.min(r.z1, r.z2) - pos.z < max && pos.z - Math.max(r.z1, r.z2) < max);
   if (!near.length) return null;
   const hx = Math.sin(heading), hz = Math.cos(heading);
   for (let i = 0; i < 40; i++) {
@@ -58,14 +73,14 @@ export function pickSpot(roads, pos, heading, rng = Math.random, { isBlocked } =
     if (f.len < 30) continue;
     // Along the stretch of this road that is within reach, not anywhere on a kilometre of it.
     const at = (pos.x - road.x1) * f.ax + (pos.z - road.z1) * f.az;
-    const lo = Math.max(12, at - SPOT_MAX), hi = Math.min(f.len - 12, at + SPOT_MAX);
+    const lo = Math.max(12, at - max), hi = Math.min(f.len - 12, at + max);
     if (hi <= lo) continue;
     const s = lo + rng() * (hi - lo), side = rng() < 0.5 ? -1 : 1;
     const off = road.width / 2 + 0.7;
     const x = road.x1 + f.ax * s + f.nx * off * side, z = road.z1 + f.az * s + f.nz * off * side;
     const dx = x - pos.x, dz = z - pos.z, d = Math.hypot(dx, dz);
-    if (d < SPOT_MIN || d > SPOT_MAX) continue;
-    if (i < 28 && dx * hx + dz * hz < 0) continue; // behind the rider: only as a last resort
+    if (d < min || d > max) continue;
+    if (!anyDirection && i < 28 && dx * hx + dz * hz < 0) continue; // behind the rider: only as a last resort
     if (onCarriageway(near, x, z) || isBlocked?.(x, z)) continue;
     return { x, z, road, s, side, off, ax: f.ax, az: f.az, nx: -f.nx * side, nz: -f.nz * side, len: f.len };
   }
@@ -73,7 +88,7 @@ export function pickSpot(roads, pos, heading, rng = Math.random, { isBlocked } =
 }
 
 export class RoadsideEvents {
-  // on(type, event): 'spawn' | 'hail' | 'bolt' | 'done' | 'lost' | 'gone'
+  // on(type, event): 'spawn' | 'hail' | 'bolt' | 'carry' | 'done' | 'lost' | 'gone'
   constructor({ roads, rng = Math.random, isBlocked, on } = {}) {
     this.roads = roads || [];
     this.rng = rng;
@@ -86,7 +101,12 @@ export class RoadsideEvents {
   }
 
   // The order clock waits during a chase, like any other side job.
-  get holding() { return this.event?.state === 'chase'; }
+  get holding() { return this.event?.state === 'chase' || this.event?.state === 'carry'; }
+  // Where the rider should be heading now, for the radar: the person, the hen or the drop.
+  get target() {
+    const e = this.event;
+    return !e ? null : e.state === 'chase' ? e.hen : e.state === 'carry' ? e.drop : e;
+  }
 
   end(type) {
     const e = this.event;
@@ -126,8 +146,19 @@ export class RoadsideEvents {
         if (dist < BOLT_RANGE) this.bolt(e, pos);
       } else {
         e.dwell = dist < STOP_RANGE && speedKmh < STOP_KMH ? e.dwell + dt : 0;
-        if (e.dwell >= STOP_SECONDS) this.end('done');
+        if (e.dwell >= STOP_SECONDS) {
+          if (e.kind.carry && this.startCarry(e)) return;
+          this.end('done');
+        }
       }
+      return;
+    }
+    if (e.state === 'carry') {
+      const before = e.left;
+      e.left -= dt;
+      if (before > HURRY_SECONDS && e.left <= HURRY_SECONDS) this.on('hurry', e);
+      if (Math.hypot(e.drop.x - pos.x, e.drop.z - pos.z) < DROP_RANGE) return this.end('done');
+      if (e.left <= 0) return this.end('lost');
       return;
     }
     // chase
@@ -144,6 +175,19 @@ export class RoadsideEvents {
     if (Math.hypot(e.hen.x - px, e.hen.z - pz) > 1e-4) e.hen.heading = Math.atan2(e.hen.x - px, e.hen.z - pz);
     if (Math.hypot(e.hen.x - pos.x, e.hen.z - pos.z) < CATCH_RANGE) return this.end('done');
     if (e.chase >= CHASE_SECONDS) return this.end('lost');
+  }
+
+  // The second half of a carry: someone waiting at another kerb. False when no place fits
+  // (the favour then simply counts as done on the spot).
+  startCarry(e) {
+    const drop = pickSpot(this.roads, e, 0, this.rng, { isBlocked: this.isBlocked, min: CARRY_MIN, max: CARRY_MAX, anyDirection: true });
+    if (!drop) return false;
+    e.state = 'carry';
+    e.drop = drop;
+    e.meters = Math.hypot(drop.x - e.x, drop.z - e.z);
+    e.left = e.limit = carrySeconds(e.meters);
+    this.on('carry', e);
+    return true;
   }
 
   bolt(e, pos) {
@@ -220,7 +264,16 @@ export class RoadsideView {
     this.hen.visible = !!e.kind.chase;
     this.hen.position.set(e.x + e.nx * 0.8, 0, e.z + e.nz * 0.8);
     this.marker.visible = true;
+    this.marker.scale.setScalar(1);
     this.markerHost = e.kind.chase ? null : this.group;
+  }
+
+  // The carry's second half: the same figure now stands for whoever waits at the drop.
+  showDrop(e) {
+    this.group.position.set(e.drop.x, 0, e.drop.z);
+    this.group.rotation.y = Math.atan2(e.drop.nx, e.drop.nz);
+    this.shirtMat.color.setHex(0xf5f5f0);
+    this.scooter.visible = false;
   }
 
   hide() { this.group.visible = false; this.hen.visible = false; }
@@ -236,7 +289,9 @@ export class RoadsideView {
       // The marker follows the hen once it runs.
       this.marker.position.set(e.hen.x - e.x, 1.4 + Math.sin(this.t * 3) * 0.12, e.hen.z - e.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -this.group.rotation.y);
     } else {
-      this.marker.position.set(0, 2.35 + Math.sin(this.t * 3) * 0.12, 0);
+      const far = e.state === 'carry'; // bigger and higher, to be picked out from down the street
+      this.marker.scale.setScalar(far ? 2 : 1);
+      this.marker.position.set(0, (far ? 3.4 : 2.35) + Math.sin(this.t * 3) * 0.12, 0);
     }
     this.marker.rotation.y += dt * 2;
   }

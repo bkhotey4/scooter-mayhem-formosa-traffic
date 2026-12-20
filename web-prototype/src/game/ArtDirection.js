@@ -73,6 +73,8 @@ export class ArtDirection {
     factory.materials.asphalt.metalness = wet ? 0.05 : 0.04;
     // Water darkens asphalt; without this the glossy grazing-angle sheen reads pale grey.
     factory.materials.asphalt.color.setHex(wet ? (night ? 0x5a5a5a : 0x8a8a8a) : 0xffffff);
+    // Dry tarmac is tinted by daylight in applySky().
+    this.dryAsphalt = wet ? null : factory.materials.asphalt;
     // Keep sky reflection low on wet night asphalt so neon and lamp streaks stand out.
     factory.materials.asphalt.envMapIntensity = wet && night ? 0.5 : 1;
     if (factory.materials.sidewalk) factory.materials.sidewalk.envMapIntensity = wet && night ? 0.6 : 1;
@@ -87,6 +89,13 @@ export class ArtDirection {
     this.fill.groundColor.copy(palette.fillGround);
     this.fill.intensity = palette.fillInt;
     this.scene.environmentIntensity = palette.env;
+    // Sunlit dry tarmac is a neutral mid grey in photographs. The texture is near black and
+    // was lit mostly by sky reflection, which made daytime roads navy blue, so lift it and
+    // lean it slightly warm while the sun is up; at night it stays as dark as before.
+    if (this.dryAsphalt) {
+      const day = THREE.MathUtils.clamp((palette.sunElevation - 4) / 22, 0, 1);
+      this.dryAsphalt.color.setRGB(1 + 2.3 * day, 1 + 2.1 * day, 1 + 1.8 * day);
+    }
     if (!flash) this.refreshEnvironment(palette);
   }
   // Re-bakes the small reflection map when the sky has visibly changed. The sky drifts

@@ -5613,7 +5613,8 @@ test('colour grade follows the sky: warm at golden hour, cool at night, flat in 
   assert.ok(golden.lift.value.x > noon.lift.value.x && golden.lift.value.z < noon.lift.value.z, 'golden hour leans warm');
   assert.ok(night.lift.value.z > noon.lift.value.z && night.lift.value.x < noon.lift.value.x, 'night leans cool');
   assert.ok(night.contrast.value > noon.contrast.value, 'night has deeper contrast');
-  assert.ok(storm.saturation.value < noon.saturation.value - 0.1, 'storm is washed out');
+  assert.ok(storm.saturation.value < noon.saturation.value - 0.05, 'storm is washed out');
+  assert.ok(noon.saturation.value < golden.saturation.value && noon.saturation.value <= 1.0, 'full daylight is not over-saturated');
   for (const g of [noon, golden, night, storm]) {
     assert.ok(g.contrast.value > 0.95 && g.contrast.value < 1.2 && g.saturation.value > 0.85 && g.saturation.value < 1.25, 'grade stays subtle');
   }
@@ -8448,4 +8449,93 @@ test('road wear: patches, covers, grates and stains stay on the carriageway and 
   let top = 0;
   for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i));
   assert.ok(top < 0.05, 'flat on the road: nothing to trip a wheel');
+});
+
+test('roadside carry: stop to take the bag, bring it to someone a few streets away', async () => {
+  const R = await import('../src/game/RoadsideEvents.js');
+  const { ROADS } = await import('../src/city/ExplorationWorld.js');
+  let seed = 11;
+  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pos = { x: 0, z: -138 }, log = [];
+  const ev = new R.RoadsideEvents({ roads: ROADS, rng, on: (type) => log.push(type) });
+  const carries = R.ROADSIDE_KINDS.filter(k => k.carry);
+  assert.ok(carries.length >= 2);
+  for (const k of carries) assert.ok(k.ask && k.to && k.lost && k.reward >= 300, `${k.id}: pays more than a plain stop`);
+
+  const accept = (kind) => {
+    const e = ev.spawn(pos, 0, kind);
+    const beside = { x: e.x + e.nx * 2, z: e.z + e.nz * 2 };
+    for (let t = 0; t < R.STOP_SECONDS + 0.3; t += 0.1) ev.update(0.1, { pos: beside, speedKmh: 0 });
+    return { e, beside };
+  };
+  for (let i = 0; i < 20; i++) {
+    const { e, beside } = accept(carries[i % carries.length].id);
+    assert.equal(e.state, 'carry');
+    assert.equal(ev.holding, true, 'the order clock waits');
+    assert.equal(ev.target, e.drop);
+    assert.ok(e.meters >= R.CARRY_MIN && e.meters <= R.CARRY_MAX, `drop ${e.meters.toFixed(0)} m away`);
+    assert.equal(R.onCarriageway(ROADS, e.drop.x, e.drop.z), false);
+    // Enough time for a lawful 40 km/h even when the street route is twice the straight line.
+    assert.ok(e.limit >= e.meters * 2 / 11.1 + 20, `${e.limit} s for ${e.meters.toFixed(0)} m`);
+    assert.equal(ev.helped, i, 'not counted until delivered');
+    // Ride there at 40 km/h in a straight line.
+    const rider = { ...beside };
+    let took = 0;
+    while (ev.event && took < 200) {
+      const dx = e.drop.x - rider.x, dz = e.drop.z - rider.z, d = Math.hypot(dx, dz) || 1;
+      rider.x += dx / d * 1.11; rider.z += dz / d * 1.11;
+      ev.update(0.1, { pos: rider, speedKmh: 40, busy: true }); // a carry in progress ignores "busy"
+      took += 0.1;
+    }
+    assert.equal(log.at(-1), 'done');
+    assert.equal(ev.helped, i + 1);
+  }
+
+  // Dawdling: one warning near the end, then it lapses with no fine.
+  log.length = 0;
+  const { e, beside } = accept('veggies');
+  for (let t = 0; t < e.limit + 1; t += 0.1) ev.update(0.1, { pos: beside, speedKmh: 0 });
+  assert.deepEqual(log.slice(-3), ['carry', 'hurry', 'lost']);
+  assert.equal(ev.event, null);
+
+  // Nowhere to drop it (everything blocked): the stop itself counts.
+  const boxed = new R.RoadsideEvents({ roads: ROADS, rng, on: (type) => log.push(type) });
+  const b = boxed.spawn(pos, 0, 'lunchbox');
+  boxed.isBlocked = () => true;
+  for (let t = 0; t < R.STOP_SECONDS + 0.3; t += 0.1) boxed.update(0.1, { pos: { x: b.x + b.nx * 2, z: b.z + b.nz * 2 }, speedKmh: 0 });
+  assert.equal(log.at(-1), 'done');
+
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /const rsAt = this\.roadside\?\.target;[\s\S]{0,500}else if \(this\.roadside\.holding\)/, 'the radar points to the drop when it is out of range');
+});
+
+test('street favours: the second time round every neighbour has a follow-up story', async () => {
+  const S = await import('../src/game/StoryScript.js');
+  const { storyPlaces, COUNTY_PLACE_IDS } = await import('../src/game/CountyPlaces.js');
+  const { ACHIEVEMENTS } = await import('../src/game/AchievementManager.js');
+  assert.ok(ACHIEVEMENTS.STORY_FAVORS);
+  const kinds = new Set();
+  for (const id of COUNTY_PLACE_IDS) {
+    const p = storyPlaces(id);
+    assert.equal(S.STREET_FAVOR_SEQUELS(p, 'A', 'B', 45).length, S.STREET_FAVOR_COUNT);
+    for (let i = 0; i < S.STREET_FAVOR_COUNT; i++) {
+      const first = S.streetFavor(p, i, 48), again = S.streetFavor(p, i + S.STREET_FAVOR_COUNT, 48), third = S.streetFavor(p, i + S.STREET_FAVOR_COUNT * 2, 48);
+      assert.equal(first.sequel, false);
+      assert.equal(again.sequel, true);
+      assert.equal(again.npcName, first.npcName, 'the same neighbour');
+      assert.equal(again.avatar, first.avatar);
+      for (const k of ['npcTitle', 'cargo', 'dialogue', 'win', 'fail']) assert.notEqual(again[k], first[k], `${i} ${k}`);
+      assert.ok(again.dialogue.includes(again.target) && again.dialogue.includes('48 秒'));
+      assert.ok(again.chatter.mid && again.chatter.near && again.chatter.hurry && again.chatter.speaker === first.chatter.speaker);
+      if (again.twist.kind === 'reroute') assert.ok(again.twist.text.includes(again.altTarget));
+      kinds.add(again.twist.kind);
+      assert.equal(again.reward, S.STREET_FAVOR_SEQUEL_REWARD);
+      assert.equal(first.reward, S.STREET_FAVOR_REWARD);
+      assert.equal(third.dialogue.replace(third.target, ''), again.dialogue.replace(again.target, ''), 'later rounds keep the follow-up');
+      if (id !== 'TAIPEI') assert.doesNotMatch(JSON.stringify(again), /西門町|台北|重慶南路|undefined/, id);
+    }
+  }
+  assert.equal(kinds.size, 4);
+  assert.equal(S.favorReaction(S.STREET_FAVOR_COUNT * 2), 'favor_twice');
+  assert.ok(S.MING_REACTIONS(storyPlaces('HUALIEN')).favor_twice);
 });

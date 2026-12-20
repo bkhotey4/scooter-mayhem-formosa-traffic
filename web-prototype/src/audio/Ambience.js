@@ -216,6 +216,7 @@ export class StreetAmbience {
 
     // In clear weather the hour of day decides birds, cicadas, insects and how busy the city is.
     const day = dayAmbience(listener.hour);
+    this.hour = listener.hour;
     const clear = 1 - Math.min(1, w.rain * 2 + w.storm);
     const city = w.city * (day ? day.city : 1);
     const insects = day ? day.insects * clear : w.insects;
@@ -366,7 +367,9 @@ export class StreetAmbience {
       send.connect(this.reverbSend);
     }
 
-    const roll = Math.random();
+    const kind = pickDistantEvent(Math.random(), this.hour);
+    if (TAIWAN_STREET_EVENTS.includes(kind)) { this.taiwanEvent(kind, g, now); return; }
+    const roll = kind === 'horn' ? 0 : kind === 'scooter' ? 0.5 : 0.9;
     if (roll < 0.4) {
       // Distant scooter horn: one or two short beeps.
       const f = 380 + Math.random() * 160;
@@ -422,6 +425,94 @@ export class StreetAmbience {
       g.gain.linearRampToValueAtTime(0.0001, now + 0.38);
     }
   }
+
+  // Far-away sounds that place the street in Taiwan. `g` is the event's gain
+  // (already filtered, panned and sent to the street reverb by distantEvent).
+  taiwanEvent(kind, g, now) {
+    const ctx = this.ctx;
+    const tone = (type, freq, at, dur, peak) => {
+      const o = ctx.createOscillator();
+      const eg = ctx.createGain();
+      o.type = type;
+      o.frequency.value = freq;
+      eg.gain.setValueAtTime(0.0001, now + at);
+      eg.gain.linearRampToValueAtTime(peak, now + at + 0.012);
+      eg.gain.exponentialRampToValueAtTime(0.0005, now + at + dur);
+      o.connect(eg); eg.connect(g);
+      o.start(now + at); o.stop(now + at + dur + 0.03);
+    };
+    const burst = (at, dur, peak, freq, q = 1) => {
+      const n = ctx.createBufferSource();
+      n.buffer = this.buffers.white;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const eg = ctx.createGain();
+      eg.gain.setValueAtTime(0.0001, now + at);
+      eg.gain.linearRampToValueAtTime(peak, now + at + 0.004);
+      eg.gain.exponentialRampToValueAtTime(0.0005, now + at + dur);
+      n.connect(f); f.connect(eg); eg.connect(g);
+      n.start(now + at, Math.random() * 2); n.stop(now + at + dur + 0.02);
+    };
+    g.gain.value = 2.6; // measured: brings these to about half the level of the distant horn
+    if (kind === 'garbage') {
+      // The garbage truck's music-box tune (Beethoven's "Für Elise") a few streets away.
+      garbageTruckPhrase().forEach(([freq, at, dur]) => tone('square', freq, at, dur * 1.6, 0.011));
+    } else if (kind === 'ambulance') {
+      // Two-tone siren passing far off.
+      for (let i = 0; i < 8; i++) tone('sawtooth', i % 2 ? AMBULANCE_TONES[1] : AMBULANCE_TONES[0], i * 0.55, 0.6, 0.012 * (1 - Math.abs(i - 3.5) / 6));
+    } else if (kind === 'shutter') {
+      // A shop's steel roller shutter rattling up or down.
+      for (let i = 0; i < 14; i++) burst(i * 0.085 + Math.random() * 0.02, 0.07, 0.03, 1000 + Math.random() * 800, 2.5);
+      tone('sawtooth', 62, 0, 1.3, 0.008);
+    } else if (kind === 'bapu') {
+      // The ice-cream seller's rubber-bulb horn: "ba-pu".
+      tone('square', 392, 0, 0.16, 0.014); tone('square', 294, 0.2, 0.3, 0.014);
+      tone('square', 392, 0.9, 0.16, 0.012); tone('square', 294, 1.1, 0.3, 0.012);
+    } else if (kind === 'firecrackers') {
+      // A string of firecrackers at a temple or a shop opening.
+      for (let i = 0; i < 22; i++) burst(i * 0.06 + Math.random() * 0.05, 0.04, 0.035 * (0.5 + Math.random() * 0.5), 1100 + Math.random() * 1300, 0.8);
+    } else if (kind === 'airbrake') {
+      // A city bus letting its air brakes go at a stop.
+      burst(0, 0.7, 0.03, 1700, 0.5); burst(0.75, 0.25, 0.02, 2000, 0.6);
+    }
+  }
+}
+
+// Kinds of far-away street events and when they are heard. Weights are relative;
+// a kind with a window is silent outside it (garbage trucks come in the evening,
+// the ice-cream horn in the afternoon, firecrackers and shutters in waking hours).
+export const TAIWAN_STREET_EVENTS = ['garbage', 'ambulance', 'shutter', 'bapu', 'firecrackers', 'airbrake'];
+export const AMBULANCE_TONES = [660, 880];
+export const DISTANT_EVENTS = [
+  { kind: 'horn', weight: 30 },
+  { kind: 'scooter', weight: 34 },
+  { kind: 'dog', weight: 11 },
+  { kind: 'airbrake', weight: 7, from: 6, to: 23 },
+  { kind: 'shutter', weight: 5, windows: [[6, 10], [20, 23]] },
+  { kind: 'garbage', weight: 8, from: 17, to: 21 },
+  { kind: 'bapu', weight: 4, from: 13, to: 18 },
+  { kind: 'firecrackers', weight: 2, from: 8, to: 21 },
+  { kind: 'ambulance', weight: 3 }
+];
+export function distantEventWeights(hour) {
+  const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 12;
+  const open = (e) => e.windows ? e.windows.some(([a, b]) => h >= a && h < b) : (e.from === undefined || (h >= e.from && h < e.to));
+  return DISTANT_EVENTS.filter(open);
+}
+export function pickDistantEvent(roll, hour) {
+  const list = distantEventWeights(hour);
+  const total = list.reduce((sum, e) => sum + e.weight, 0);
+  let at = Math.max(0, Math.min(0.999999, roll)) * total;
+  for (const e of list) { if (at < e.weight) return e.kind; at -= e.weight; }
+  return list[list.length - 1].kind;
+}
+// Opening of "Für Elise" as the trucks play it: [Hz, start s, length s].
+export function garbageTruckPhrase() {
+  const E5 = 659.25, Ds5 = 622.25, B4 = 493.88, D5 = 587.33, C5 = 523.25, A4 = 440;
+  const step = 0.19;
+  return [E5, Ds5, E5, Ds5, E5, B4, D5, C5, A4].map((f, i) => [f, i * step, i === 8 ? step * 3 : step]);
 }
 
 // Finds the nearest moving traffic vehicle around the rider.
