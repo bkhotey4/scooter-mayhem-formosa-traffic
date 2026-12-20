@@ -413,3 +413,65 @@ test('rail relay counts two distinct services in either order and can be cancell
   assert.equal(board.advance('台鐵快車'),90);
   assert.equal(direction({x:0,z:0},{x:0,z:1},Math.PI/2,12),'右側 12 m');
 });
+
+import { TeaOrders, orders, restoreTea, sweetness } from '../src/tour/TeaOrders.js';
+import { Sprint, courses, settleSprint, restoreRecords } from '../src/tour/Sprint.js';
+
+test('tea orders are gated by friendships and resolve independently of errands',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,s)=>{data=s;}};
+  const w=new Errands(storage),tea=new TeaOrders(w);
+  w.begin({length:300},0);const job=w.job;
+  assert.equal(tea.unread(),1);
+  assert.equal(tea.accept(1),false);
+  w.story.stamps=4;
+  assert.equal(tea.unread(),3);
+  w.story.angry=4;
+  assert.equal(tea.accept(1),false);
+  w.story.angry=0;
+  assert.equal(tea.accept(0),true);
+  assert.equal(tea.accept(1),false);
+  assert.equal(tea.mix(1,2,50),false);
+  assert.equal(tea.mix(2,0,39),false);
+  assert.equal(tea.mix(2,0,50),true);
+  assert.equal(tea.deliver(2),0);
+  assert.equal(tea.deliver(1),110);
+  assert.equal(tea.deliver(1),0);
+  assert.equal(w.job,job);
+  const reload=new Errands(storage);
+  assert.equal(reload.cash,110);
+  assert.equal(new TeaOrders(reload).accept(0),false);
+  for(let i=1;i<4;i++){
+    const o=orders[i];
+    assert.equal(tea.accept(i),true);
+    assert.equal(tea.mix(o.tea,o.extra,o.sugar+8),true);
+    assert.equal(tea.deliver(o.id),o.pay);
+  }
+  assert.equal(w.tea.done,15);
+  assert.equal(w.tea.perfect,1);
+  assert.equal(tea.unread(),0);
+  assert.deepEqual(restoreTea({done:42,read:NaN,perfect:15}),{done:0,read:0,perfect:0});
+  assert.deepEqual([0,1000,2000,3000].map(sweetness),[0,50,100,50]);
+});
+
+test('both sprint courses can be cleared, settle once and keep the best time',()=>{
+  for(const [i,course] of courses.entries()){
+    const wallet=new Errands();
+    const r=new Sprint(i);
+    for(let n=0;!r.finished&&n<3600;n++){
+      const delta=course.lanes[r.next]-r.z;
+      r.step(.02,{w:true,d:delta>.55,a:delta<-.55});
+    }
+    assert.equal(r.won,true);
+    assert.equal(r.hits,course.lanes.length);
+    assert.equal(settleSprint(wallet,i,r),course.prize+5*r.hits);
+    assert.equal(settleSprint(wallet,i,r),0);
+    assert.equal(wallet.records[i],r.split);
+    const late=new Sprint(i);late.step(70,{});
+    assert.equal(late.finished,true);assert.equal(late.won,false);
+    assert.equal(settleSprint(wallet,i,late),0);
+    const straight=new Sprint(i);straight.step(60,{w:true});
+    assert.ok(straight.penalty>0);
+  }
+  assert.deepEqual(restoreRecords([-2,Infinity]),[0,0]);
+});

@@ -203,6 +203,94 @@ body:has(dialog[open]) #framing,body.aboard #framing{display:none}
  #sound{padding:7px 5px}
  #sideMenu{padding:14px}
 }
+
+#inbox{display:flex;align-items:center;gap:5px;position:relative;color:#ffdb9e}
+#inbox svg{width:17px;height:20px}
+#unread{position:absolute;right:-5px;top:-6px;border-radius:50%;background:#ff7459;color:#221512;font:bold 12px/18px system-ui;width:18px}
+#phoneRoute{display:block;position:absolute;right:0;top:calc(100% + 9px);background:#142e36f5;border-color:#ffa2838c;color:#ffd8bd;font-size:13px;text-align:left;width:max-content;max-width:min(40vw,285px);white-space:normal;box-shadow:0 4px 14px #10161040}
+#tools[open]~#phoneRoute{display:none}
+#mobile{width:min(385px,96vw);max-height:94dvh;padding:0;border-radius:28px;color:#153541;background:#f8f4e9;border:5px solid #142931;box-shadow:0 0 0 1px #627782,0 22px 70px #02122077;font-size:15px;overscroll-behavior:contain}
+#mobile::backdrop{background:#08172082;backdrop-filter:blur(4px)}
+#mobile button{font-size:14px;color:inherit;background:#fffdf6;border:1px solid #17373d29;line-height:1.45;padding:9px 10px;border-radius:13px}
+#mobile button:hover:not(:disabled){filter:brightness(.95)}
+#mobile button:disabled{opacity:.6;cursor:default}
+#mobile .phoneBar{position:sticky;top:0;z-index:2;background:#103e42;color:#f7f8ed;display:flex;align-items:center;gap:10px;padding:16px}
+#mobile .phoneBar button{border:none;background:#ffffff14;width:36px;height:36px;font-size:17px;padding:0}
+#mobile #phoneBack{font-size:28px;line-height:1}
+#mobile .phoneBar small{color:#99e0c6;letter-spacing:.1em;font-size:11px}
+#phoneTitle{display:block;font-size:20px}
+#phoneClose{margin-left:auto}
+#phoneFeed,#phoneFoot,#teaBench{padding:14px;display:grid;gap:10px}
+#phoneFeed:empty,#phoneFoot:empty{display:none}
+#phoneFoot{padding-top:0}
+#mobile .thread{display:flex;position:relative;align-items:center;text-align:left;gap:12px;border:none;background:transparent;border-radius:0;border-bottom:1px solid #05313b18;padding:5px 0 13px}
+#mobile .thread:last-child{border:0;padding-bottom:5px}
+#mobile .thread strong{font-size:16px}
+#mobile .thread small{display:block;color:#57706f;font-size:13px;margin-top:3px;font-weight:500}
+#mobile .thread em{font-size:12px;font-style:normal;color:#086b61;margin-left:auto;white-space:nowrap}
+#mobile .thread.new em{background:#c2402a;color:#fff;padding:2px 7px;border-radius:13px}
+.avatar{display:grid;place-items:center;font:bold 20px "Microsoft JhengHei",sans-serif;width:44px;height:44px;flex-shrink:0;border-radius:50%;color:white;box-shadow:inset 0 -4px 0 #14293622}
+#mobile .summary{color:#663c21;background:#ffe3a6;border-radius:16px;padding:12px 15px;line-height:1.55;font-size:14px}
+#mobile .summary small{display:block;margin-top:6px}
+#mobile .bubble{background:#fff;border:1px solid #132c3920;padding:11px 14px;border-radius:4px 17px 17px 17px;line-height:1.55;max-width:90%;font-weight:500}
+#mobile .mine{background:#c4efdb;justify-self:end;border-radius:17px 4px 17px 17px}
+#mobile .cta{background:#126760;color:white;border-color:transparent;font-weight:bold}
+#mobile .cancel{background:transparent;border:none;color:#974130}
+#mobile .subtle{font-size:13px;color:#526665;line-height:1.55}
+#recipe{font-size:17px;letter-spacing:.02em}
+#brewView{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:14px}
+#teaOptions,#extraOptions{display:flex;gap:4px;margin:4px 0 10px}
+#brewView button{flex:1;font-size:13px;padding:9px 1px;white-space:nowrap}
+#brewView button[aria-pressed="true"]{background:#18574e;color:white}
+#brewView small{color:#56706f}
+.teacup{position:relative;isolation:isolate;width:81px;height:116px;clip-path:polygon(0 0,100% 0,86% 100%,14% 100%);border-top:7px solid #ff9864;background:#cee1d8;display:grid;place-items:center}
+.teacup span{background:#113f43;color:#ffdf9d;border-radius:50%;padding:12px 6px;font-family:serif;transform:rotate(-7deg)}
+#liquid,#pearls{position:absolute;inset:8px 0 0;z-index:-1}
+#liquid{background:#fff9e9;box-shadow:inset 20px 0 0 #ffffff35,inset -22px 0 0 #240a0519}
+#pearls{top:auto;height:27px;background:radial-gradient(circle,var(--boba,transparent) 5px,transparent 6px) center/14px 14px}
+#teaGauge{height:20px;background:#dfdbcd;position:relative;border-radius:8px}
+#teaZone{height:100%;width:20%;background:linear-gradient(90deg,#68c9b2 35%,#125b4b 35% 65%,#68c9b2 65%);position:absolute;border-radius:5px}
+#teaNeedle{position:absolute;left:0;width:5px;height:30px;top:-5px;border-radius:4px;background:#ce4928;box-shadow:0 0 0 2px white;transform:translateX(-50%)}
+#teaNote{font-size:13px;min-height:2.9em;color:#625344}
+@media(max-width:780px),(pointer:coarse){
+ #inbox{padding:6px}#inbox span{display:none}
+ #phoneRoute{font-size:12px;padding:7px}
+ header.panel{gap:3px;padding:4px}
+}
+@media(max-width:380px){
+ #tools summary{padding:6px 3px;font-size:12px;list-style:none}
+ #brewView{grid-template-columns:68px 1fr;gap:5px}
+ .teacup{width:65px}
+ #brewView button{font-size:12px}
+}
+@media(max-height:510px){
+ #mobile .phoneBar{padding:6px 12px}
+ #teaBench{gap:6px;padding:10px 14px}
+ #brewView button{padding:6px 1px}
+ #teaNote{min-height:0}
+}
+
+#sprint,#hail{padding:6px 9px;font-size:13px}
+#sprint{background:#a53234;color:white}
+#avenueMenu{width:min(420px,92vw);padding:22px;line-height:1.65}
+#eventTitle{font-size:23px;color:#ffdb8a}
+#eventMsg{font-size:14px;color:#cee1e4}
+#avenueMenu button{display:block;margin-top:8px;width:100%}
+#eventHud{position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:12px 19px;min-width:min(370px,95vw);z-index:2;border:1px solid #b2fff656;background:#081e2dee;border-radius:17px;text-align:center;box-shadow:0 8px 24px #0a18244a}
+#eventClock{display:block;color:#fff4d8;font:italic 800 40px/1.16 system-ui;font-variant-numeric:tabular-nums}
+#eventBar{display:block;accent-color:#4cede0;width:100%;height:9px;margin:7px 0}
+#eventHint{font-size:14px}
+#eventExit{position:fixed;right:12px;top:16px;z-index:3}
+body.eventMode>:is(header,#guide,#stats,#dispatch,#framing,#pads){display:none}
+body.eventMode:not(.racing) #pads{display:none}
+body.racing #pads{display:flex}
+body.racing #pads button[data-key=" "]{display:none}
+body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
+@media(min-width:781px) and (pointer:fine){body.racing #pads{display:none}}
+@media(max-width:600px),(max-height:540px){
+ #eventHud{left:8px;top:8px;min-width:0;width:min(72vw,275px);transform:none;padding:7px 10px;font-size:12px}
+ #eventClock{font-size:25px}#eventHint{font-size:12px}#sprint,#hail{font-size:11px;padding:5px}
+}
 </style>
 </head>
 <body>
@@ -220,6 +308,7 @@ body:has(dialog[open]) #framing,body.aboard #framing{display:none}
   <address>TAIPEI　/　臺北市</address>
 </dialog>
 <header class="panel">
+<button id="inbox" aria-label="街坊手機 V" title="街坊手機 V"><svg viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="1" width="14" height="20" rx="3"/><path d="M6 4h6M7 18h4"/></svg><span>手機 V</span><i id="unread" hidden></i></button>
 <button id="sound">開聲</button>
 <button id="places">換地點</button>
 <details id="tools"><summary>選單</summary><nav>
@@ -239,18 +328,46 @@ body:has(dialog[open]) #framing,body.aboard #framing{display:none}
 <button id="look" class="accent">Google 3D／街景</button>
 </nav></details>
 <button id="retry" hidden>重新連線</button>
+<button id="phoneRoute" hidden></button>
 </header>
 <section id="dispatch" class="panel">
 <small id="ledger"></small><b id="client">街坊小幫手</b>
 <div id="task">接一趟附近的委託，或停在路人旁幫忙。</div>
 <progress id="progress" hidden max="0.8" value="0"></progress>
 <button id="jobAction" class="accent">接單 F</button>
+<button id="sprint" hidden>限時賽 X</button>
 <button id="market" hidden>套圈圈 M</button>
 <button id="board" hidden>搭車 T</button>
 <button id="sideLink">沿途任務 B　›</button>
 <button id="storyLink" hidden></button>
 </section>
 <div id="framing" hidden><button id="snap" class="accent">拍照 P</button></div>
+<div id="eventHud" hidden><b id="eventTitleHud"></b><strong id="eventClock"></strong><progress id="eventBar" max="1"></progress><span id="eventHint"></span></div>
+<button id="eventExit" hidden>退出 Q</button>
+<dialog id="avenueMenu" aria-labelledby="eventTitle">
+<strong id="eventTitle"></strong><p id="eventMsg"></p><div id="avenueActions"></div>
+<button id="eventBack">返回街上</button>
+</dialog>
+<dialog id="mobile" aria-labelledby="phoneTitle">
+  <div class="phoneBar">
+    <button id="phoneBack" aria-label="返回訊息">‹</button>
+    <div><small id="phoneKicker">街坊聊天室</small><strong id="phoneTitle">訊息</strong></div>
+    <button id="phoneClose" aria-label="收起手機">✕</button>
+  </div>
+  <div id="phoneFeed"></div>
+  <div id="teaBench" hidden>
+    <div id="recipe"></div>
+    <div id="brewView">
+      <div class="teacup"><div id="liquid"></div><div id="pearls"></div><span>阿春</span></div>
+      <div><small>茶底</small><div id="teaOptions"></div><small>加料</small><div id="extraOptions"></div></div>
+    </div>
+    <div id="sugarLabel"></div>
+    <div id="teaGauge"><div id="teaZone"></div><i id="teaNeedle"></i></div>
+    <div id="teaNote" role="status"></div>
+    <button class="cta" id="pourTea">開始加糖</button>
+  </div>
+  <div id="phoneFoot"></div>
+</dialog>
 <dialog id="sideMenu" aria-labelledby="sideTitle">
 <button id="closeSide">返回</button><h2 id="sideTitle">沿途任務</h2>
 <p id="sideDetail"></p><div id="sideActions"></div>
@@ -264,6 +381,7 @@ body:has(dialog[open]) #framing,body.aboard #framing{display:none}
 </section>
 <section id="guide" class="panel"><b id="location">準備出發</b><span id="notice" role="status">正在載入街道…</span>
 <button id="talk" class="accent" hidden>交談 E</button>
+<button id="hail" hidden>攔車 Y</button>
 <button id="mount" hidden></button>
 <div id="help">W 油門　A / D 轉向　S 減速、倒車<br>空白鍵 煞車　Q 翹孤輪　R 回到路上</div></section>
 <div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button id="reverse" data-key="s">倒車</button> <button data-key=" ">煞車</button> <button id="forward" data-key="w" class="accent">油門</button></div></div>

@@ -182,7 +182,7 @@ export class FootTraffic {
     this.hint='';
     let best=42;
     for(const c of this.crossings){
-      c.phase=phaseAt(this.time+c.offset);
+      c.phase=this.closedCourse?phaseAt(28):phaseAt(this.time+c.offset);
       const x=(c.x-p.x)*scale,z=(c.z-p.z)*scale;
       const range=Math.hypot(x,z),gap=Math.abs(x*c.dx+z*c.dz);
       if(range>130)continue;
