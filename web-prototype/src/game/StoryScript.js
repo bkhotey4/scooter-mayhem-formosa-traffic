@@ -547,6 +547,7 @@ export const MING_REACTIONS = p => ({
   orders_25: `二十五單？！${p.town}的阿伯阿姨都認得你的車了。`,
   // The counties' own quests: halfway round the island, then all of them.
   favor_first: '聽說你開始幫街坊跑腿了？很好。在這裡混，人情比小費值錢。',
+  favor_twice: `阿嬤的孫子、伴郎、廟公、里長……${p.town}每個人的後續你都跟到了。你不是外送員，你是這條街的連續劇。`,
   favor_all: `${p.town}的街坊你都幫過一輪了。以後你車拋錨在路邊，會有十個人出來幫你推。`,
   locals_half: '四個縣市的在地人都認識你了？表哥我活到現在也才認識兩個。繼續跑，把全台跑完！',
   locals_all: `八個縣市的在地任務全跑完了！我在車行牆上掛了一張全台地圖，每個縣市都插了你的旗。這 $${LOCALS_ALL_REWARD} 是表哥包的紅包。`,
@@ -1283,11 +1284,92 @@ export const STREET_FAVORS = (p, to, alt, secs) => [
     twist: { kind: 'rush', seconds: 6, text: '粉絲在洗版了！提早六秒開播，拜託快！' }
   }
 ];
+// The second time round the neighbours know the player: each favour has a
+// follow-up that picks up where the first one ended (same order as STREET_FAVORS).
+export const STREET_FAVOR_SEQUEL_REWARD = 900;
+export const STREET_FAVOR_SEQUELS = (p, to, alt, secs) => [
+  {
+    npcTitle: `${p.town}老住戶・孫子考上了`, cargo: '一鍋麻油雞',
+    dialogue: `「少年仔，又是你！我孫子月考第一名，說是吃了你送的便當。今天阿嬤燉了麻油雞，他在${to}補習，${secs} 秒內送去。有多煮你的份。」`,
+    voice: '少年仔！阿嬤燉了麻油雞！',
+    win: '他說同學都在問哪裡訂的。阿嬤說不賣，只給乖孫跟外送的少年仔。',
+    fail: '湯涼掉了啦……沒關係，回來阿嬤再幫你熱。',
+    chatter: { speaker: '買菜的阿嬤（電話）', mid: '鍋蓋有用橡皮筋綁，不要拆喔。', near: '補習班樓下，他會下來拿。', hurry: '湯要涼了啦少年仔！' },
+    twist: { kind: 'bonus', money: 300, text: '阿嬤跟隔壁講你很乖，她也包了三百說要給你。' }
+  },
+  {
+    npcTitle: '上次那場婚禮・蜜月出包中', cargo: '新郎新娘的護照',
+    dialogue: `「大哥！還記得我嗎？戒指那個伴郎。他們要去蜜月，護照放在我車上忘了拿！接駁車在${to}，${secs} 秒後開。我這輩子不要再當伴郎了。」`,
+    voice: '大哥！又是我！護照！',
+    win: '趕上了！新娘說下次小孩滿月也要找你送油飯。',
+    fail: '車開走了……我載他們去追，你有看到我的車鑰匙嗎？',
+    chatter: { speaker: '滿頭大汗的伴郎（電話）', mid: '兩本都在夾鏈袋裡，不要掉！', near: '有一對穿情侶裝在跳腳的就是！', hurry: '司機在按喇叭了啦！！' },
+    twist: { kind: 'reroute', text: `接駁車先開去${alt}載別人了！改送那邊，司機說等你一下！`, seconds: 20 }
+  },
+  {
+    npcTitle: `${p.town}土地公廟・今天遶境`, cargo: '遶境要用的鞭炮',
+    dialogue: `「年輕人，上次的平安符很靈，信徒都來還願。今天遶境，陣頭到${to}了才發現鞭炮沒帶。${secs} 秒內送到。這次可以騎快一點，神明趕時間。」`,
+    voice: '年輕人，神明又要麻煩你。',
+    win: '炮一放，整條街都醒了。神明很滿意，你今年不會爆胎。',
+    fail: '陣頭先用嘴巴喊「碰」了……神明應該不會計較。',
+    chatter: { speaker: '廟公阿水伯（電話）', mid: '鞭炮離排氣管遠一點，拜託。', near: '聽到鑼鼓聲了吧？就是那邊。', hurry: '神轎要起駕了，快！' },
+    twist: { kind: 'rush', seconds: 7, text: '神轎提早起駕了！神明說這次不能等，快七秒！' }
+  },
+  {
+    npcTitle: '上次成發爆滿・今晚有經紀人', cargo: '樂團的 DEMO 隨身碟',
+    dialogue: `「大哥！上次成發大成功，有經紀公司的人說要聽我們的 DEMO，人在${to}，只待到 ${secs} 秒後。我們的未來在這支隨身碟裡，不要弄丟！」`,
+    voice: '大哥！我們的未來拜託你了！',
+    win: '他收下了！說先聽聽看。團名我們想改成「外送大哥」，可以嗎？',
+    fail: '他走了……沒關係，我們寄 email。有 email 幹嘛叫外送啊我。',
+    chatter: { speaker: '熱音社學生（電話）', mid: '隨身碟是吉他造型的，很好認。', near: '戴墨鏡在室內的那個就是經紀人。', hurry: '他在看手錶了啦！' },
+    twist: { kind: 'time', seconds: 12, text: '我請他喝飲料拖住了，多十二秒！他點了最貴的……' }
+  },
+  {
+    npcTitle: `${p.town}夜市・今天辦桌`, cargo: '一大鍋現炸排骨酥',
+    dialogue: `「帥哥來得正好！上次瓦斯桶的事整個夜市都知道了。今天${to}有人辦桌，排骨酥是我炸的，${secs} 秒內要上桌，總舖師很兇。」`,
+    voice: '帥哥！排骨酥幫我送辦桌！',
+    win: '上桌了。總舖師說酥，沒罵人，這是他最高的稱讚。',
+    fail: '那一桌先上了水果……我會被唸到明年。',
+    chatter: { speaker: '鹹酥雞老闆（電話）', mid: '鍋子很燙，不要用腿夾！', near: '紅色塑膠椅排到馬路上那邊！', hurry: '已經上到第五道了啦！' },
+    twist: { kind: 'bonus', money: 400, text: '主人家說外送的也算客人，包了四百的紅包給你。' }
+  },
+  {
+    npcTitle: '麻糬交女朋友了・今天約會', cargo: '麻糬的蝴蝶結和零食',
+    dialogue: `「是你～麻糬上次擦了藥就好了！今天牠跟一隻柯基在${to}約會，我忘了帶牠的蝴蝶結。${secs} 秒內可以嗎？第一印象很重要。」`,
+    voice: '麻糬今天約會，幫幫牠～',
+    win: '戴上了！柯基一直聞牠，應該是喜歡。謝謝你當牠的紅娘～',
+    fail: '柯基被主人帶回家了……麻糬在嘆氣，狗真的會嘆氣耶。',
+    chatter: { speaker: '柴犬的主人（LINE）', mid: '零食不要打開，牠聞得到～', near: '草地上有兩隻在互聞的就是～', hurry: '柯基的主人說要走了啦～' },
+    twist: { kind: 'reroute', text: `牠們自己跑去${alt}了！兩隻都追不回來，改送那邊喔～`, seconds: 20 }
+  },
+  {
+    npcTitle: `${p.town}里辦公處・選舉快到了`, cargo: '一箱里長的面紙和扇子',
+    dialogue: `「少年欸！上次烤肉大家都說讚。里長要去${to}拜票，面紙跟扇子忘在辦公室。${secs} 秒內送到，對手已經在那邊握手了。」`,
+    voice: '少年欸！里長選舉靠你了！',
+    win: '發完了！有個阿桑說「里長沒看過，外送的我認識」。你要不要出來選？',
+    fail: '對手已經握完一輪了……沒關係，里長靠的是服務。',
+    chatter: { speaker: '里長伯（電話）', mid: '扇子上面有我的臉，不要坐到。', near: '有人拿麥克風喊凍蒜的那邊！', hurry: '里民都要回家煮飯了啦！' },
+    twist: { kind: 'time', seconds: 10, text: '我叫助理先去跳舞撐場面，多十秒。他跳得很爛，快來。' }
+  },
+  {
+    npcTitle: '粉絲破四千・今晚有業配', cargo: '廠商寄來的業配商品',
+    dialogue: `「外送大大！上次直播你被剪成精華，四千粉了！今天第一個業配，商品在我這、搭檔在${to}，${secs} 秒後開播。廠商在線上看，不能出包。」`,
+    voice: '外送大大！業配商品拜託！',
+    win: '順利開箱！廠商問那個外送員能不能也入鏡，你考慮一下？',
+    fail: '搭檔開箱了一個空紙箱……留言都在笑，也算有流量啦。',
+    chatter: { speaker: '開箱直播主（訊息）', mid: '盒子不能壓到，開箱要拍角角！', near: '窗戶透出環形燈的那間！', hurry: '廠商在問怎麼還沒開始！' },
+    twist: { kind: 'rush', seconds: 6, text: '廠商說提早六秒開播才有首頁推薦！衝！' }
+  }
+];
 export const STREET_FAVOR_COUNT = 8;
 export function streetFavor(p, n, secs = 45) {
   const r = favorRoute(n);
-  const list = STREET_FAVORS(p, favorSpotName(p, r.to), favorSpotName(p, r.alt), secs);
-  return { ...list[((n % list.length) + list.length) % list.length], ...r, target: favorSpotName(p, r.to), altTarget: favorSpotName(p, r.alt) };
+  const to = favorSpotName(p, r.to), alt = favorSpotName(p, r.alt);
+  const list = STREET_FAVORS(p, to, alt, secs);
+  const i = ((n % list.length) + list.length) % list.length;
+  // From the second time round each neighbour has their follow-up story.
+  const sequel = n >= list.length;
+  return { ...list[i], ...(sequel ? STREET_FAVOR_SEQUELS(p, to, alt, secs)[i] : {}), ...r, sequel, reward: sequel ? STREET_FAVOR_SEQUEL_REWARD : STREET_FAVOR_REWARD, target: to, altTarget: alt };
 }
 // Ming's message after the first favour and after every neighbour has been helped once.
-export const favorReaction = done => (done === 1 ? 'favor_first' : done === STREET_FAVOR_COUNT ? 'favor_all' : null);
+export const favorReaction = done => (done === 1 ? 'favor_first' : done === STREET_FAVOR_COUNT ? 'favor_all' : done === STREET_FAVOR_COUNT * 2 ? 'favor_twice' : null);
