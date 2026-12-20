@@ -8601,3 +8601,15 @@ test('pavement wear: brick band, joints and tactile tiles lie on the outer pavem
   assert.ok(mesh.geometry.attributes.position.count / 3 < 40000, `triangle budget (${mesh.geometry.attributes.position.count / 3})`);
   assert.equal(mesh.castShadow, false);
 });
+
+test('shophouse back walls carry balconies, stains and flues without shifting the rest of the house', async () => {
+  const src = fs.readFileSync(new URL('../src/models/BuildingModels.js', import.meta.url), 'utf8');
+  const life = src.slice(src.indexOf('function rearLife('), src.indexOf('// An exposed side wall'));
+  assert.ok(life.length > 500);
+  assert.doesNotMatch(life, /\brand\(\)/, 'own generator: the shared sequence that lays out fronts and roofs is untouched');
+  assert.match(life, /M\.stain/);
+  assert.match(life, /awning\.rotation\.x/);
+  assert.match(life, /M\.stainless/);
+  // Everything stays within a metre of the wall, clear of the pavement behind.
+  for (const m of life.matchAll(/z - (\d+(?:\.\d+)?)/g)) assert.ok(Number(m[1]) <= 0.9, `rear part ${m[0]} reaches too far`);
+});

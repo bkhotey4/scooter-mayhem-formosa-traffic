@@ -52,7 +52,9 @@ function materials() {
     shedEdge: paint(0xd6d9d6, 0.5, 0.4), roofSlab: paint(0x9c9a94, 0.9),
     pipe: paint(0xb9bcb8, 0.6), crate: paint(0x3f6fa8, 0.7), crateRed: paint(0xc0392b, 0.7), wood: paint(0x9a7650, 0.85),
     couplet: paint(0xc62828, 0.8), gold: paint(0xe0b23a, 0.5, 0.3), white: paint(0xf4f2ec, 0.6), plate: paint(0x1f4f9c, 0.5),
-    stool: paint(0xd6332b, 0.6), darkRoom: paint(0x2a2622, 0.9)
+    stool: paint(0xd6332b, 0.6), darkRoom: paint(0x2a2622, 0.9),
+    stain: paint(0x8d8a82, 0.95), grime: paint(0x6f6b64, 0.95), rust: paint(0x8a6a52, 0.9),
+    tinBlue: paint(0x4d7a9c, 0.5, 0.3), tinGreen: paint(0x4f8468, 0.5, 0.3), gasTank: paint(0x8e9aa0, 0.45, 0.5)
   };
   return shared;
 }
@@ -248,6 +250,7 @@ function shophouseUnit(g, factory, rand, width, height, depth, title, subtitle, 
   }
   for (let i = 0; i < 2; i++) if (sides[i]) sideWall(g, M, grilleMat, rand, i ? 1 : -1, width, height, depth, floors);
   rearWall(g, M, rand, width, height, depth, floors);
+  rearLife(g, M, grilleMat, width, height, depth, floors);
 
   // Drainpipe and a wall-mounted AC drip line.
   rod(g, [-width / 2 + 0.35, 0.4, front + 0.2], [-width / 2 + 0.35, height + 0.6, front + 0.2], 0.07, M.steel);
@@ -353,6 +356,59 @@ function rearWall(g, M, rand, width, height, depth, floors) {
   back(1.2, 0.9, M.darkGlass, width / 4, 2.2);
   for (const px of [-width / 2 + 0.4, width / 2 - 0.5 - rand()]) box(g, 0.09, height - 0.4, 0.09, M.pipe, px, height / 2, z - 0.06);
   if (rand() < 0.5) box(g, 0.5, 0.75, 0.5, M.crate, width / 4 + 1.2, 0.38, z - 0.35);  // bin by the back door
+}
+
+// What the years add to a back wall (後巷): rain streaks under the sills, a grimy plinth, a rear
+// balcony (後陽台) caged in iron under a tin awning with the washing out, the stainless kitchen flue
+// climbing to the roof, gas cylinders by the back door and a conduit run. Draws from its own
+// generator so it never shifts the sequence that lays out the rest of the house.
+let rearSeed = 0;
+export function resetRearLife() { rearSeed = 0; }
+function rearLife(g, M, grilleMat, width, height, depth, floors) {
+  const r = rng(++rearSeed * 7919), z = -depth / 2;
+  const back = (w, h, mat, x, y, dz) => { const p = slab(g, w, h, mat, x, y, z - dz); p.rotation.y = Math.PI; return p; };
+  back(width, 0.55, M.grime, 0, 0.275, 0.012);
+  const cols = windowColumns(width), colW = width / cols;
+  for (let fl = 0; fl < floors; fl++) {
+    const y = GROUND_H + fl * FLOOR_H + 1.8;
+    for (let c = 0; c < cols; c++) {
+      if (r() < 0.45) continue;
+      const x = -width / 2 + colW * (c + 0.5) + (r() - 0.5) * 1.0, len = 0.7 + r() * 1.6;
+      back(0.1 + r() * 0.16, len, r() < 0.3 ? M.rust : M.stain, x, y - 0.7 - len / 2, 0.012);
+    }
+  }
+  back(width, 0.3, M.stain, 0, height - 0.15, 0.012);                                  // damp line under the parapet
+  // Rear balconies on one half of the house.
+  if (r() < 0.6 && width > 5) {
+    const bw = width / 2 - 0.5, bx = (r() < 0.5 ? -1 : 1) * (width / 4), tin = [M.shedEdge, M.tinBlue, M.tinGreen][Math.floor(r() * 3)];
+    const bars = Math.max(3, Math.round(bw / 0.85));
+    for (let fl = 0; fl < floors; fl++) {
+      const y0 = GROUND_H + fl * FLOOR_H + 0.75;
+      box(g, bw, 0.14, 0.9, M.cream, bx, y0, z - 0.45);
+      box(g, bw, 0.85, 0.08, M.cream, bx, y0 + 0.5, z - 0.86);
+      if (r() < 0.75) {
+        for (let i = 0; i <= bars; i++) box(g, 0.03, 1.35, 0.03, grilleMat, bx - bw / 2 + (bw * i) / bars, y0 + 1.6, z - 0.86);
+        box(g, bw, 0.04, 0.04, grilleMat, bx, y0 + 2.28, z - 0.86);
+      }
+      const awning = box(g, bw + 0.2, 0.04, 1.15, tin, bx, y0 + 2.55, z - 0.5);
+      awning.rotation.x = -0.22;
+      if (r() < 0.7) {
+        const n = 2 + Math.floor(r() * 3);
+        for (let i = 0; i < n; i++) {
+          box(g, 0.42, 0.5 + r() * 0.25, 0.02, paint(CURTAINS[Math.floor(r() * CURTAINS.length)], 0.9), bx - bw / 2 + 0.5 + i * ((bw - 1) / Math.max(1, n - 1)), y0 + 1.75, z - 0.6);
+        }
+      }
+    }
+  }
+  if (r() < 0.4) {                                                                     // kitchen flue
+    const fx = (r() - 0.5) * (width - 1.5), top = height + 1.1;
+    box(g, 0.32, top - 2.4, 0.32, M.stainless, fx, (top + 2.4) / 2, z - 0.2);
+    box(g, 0.5, 0.1, 0.5, M.stainless, fx, top + 0.12, z - 0.2);
+  }
+  if (r() < 0.45) {
+    for (let i = 0; i < 2; i++) part(g, new THREE.CylinderGeometry(0.16, 0.16, 0.78, 8), M.gasTank, -width / 4 + 0.95 + i * 0.38, 0.39, z - 0.26);
+  }
+  box(g, width - 0.6, 0.05, 0.05, M.pipe, 0, GROUND_H - 0.35, z - 0.04);
 }
 
 // An exposed side wall (block end or taller than the neighbour): small windows,
