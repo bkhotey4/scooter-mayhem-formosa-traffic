@@ -6,6 +6,8 @@ import { taipei, buildStreets, streetMaterials } from './Streets.js';
 import { installSky } from './Light.js';
 import { dressCourier, NightCart } from './StreetDetails.js';
 import { Errands, planErrand, guidance } from './Errands.js';
+import { inMarketRange } from './Rings.js';
+import { nightMarket } from './NightMarket.js';
 import { Neighbours } from './Neighbours.js';
 import { StreetStream } from './Stream.js';
 import { inRegion, starts, project, unproject, metres, nearest, bearing } from './Geo.js';
@@ -54,6 +56,12 @@ installSky(scene,mesh,paint,el('light'));
 let origin, streets, roads=[], travelled=0, paused=false, last, roadName='', info='';
 let point=project(...starts[0].slice(1)), data=[base];
 const brake=()=>{rider.keys={};rider.speed=0;rider.clearSlide();rider.apexBoostTimer=0;};
+const market=nightMarket(factory,mesh.getObjectByName('deliveryBox'),errands,brake);
+const atMarket=()=>!paused && !errands.job && inMarketRange(cart.spot,point,metres(point),rider.getSpeedKmH());
+function enterMarket() {
+  if(atMarket()&&!viewing()&&!place.open&&!el('fair').open)market.open();
+}
+el('market').onclick=enterMarket;
 const viewing=setupViewer(()=>({...unproject(point),heading:bearing(rider.heading)}),brake);
 const names=['勁戰 125','豪邁 125','復古 150','小巧 110','瓦斯車','菜籃 50','野狼 125','跑車','街車','美式巡航'];
 RIDE_IDS.forEach((id,i)=>el('bike').add(new Option(names[i],id)));
@@ -68,7 +76,9 @@ el('camera').onclick=changeView;
 function setJob() {
   if(paused||viewing()||place.open)return;
   if(errands.job) {
-    errands.job=null;errands.receipt='已取消委託';return;
+    errands.job=null;errands.receipt='已取消委託';
+    cart.place(roads,point,x=>neighbours.wall(x),errands.count);
+    return;
   }
   const route=planErrand(roads,point,rider.heading,p=>neighbours.wall(p),errands.count);
   if(!route) {dispatchInfo='附近路線太短，換條街再試。';return;}
@@ -97,6 +107,7 @@ function jobHud() {
   el('ledger').textContent=errands.count+' 單 · $'+errands.cash;
   el('client').textContent=j?j.client+' · '+j.item:'街坊小幫手';
   el('jobAction').disabled=paused;
+  el('market').hidden=!atMarket();
   el('jobAction').textContent=j?'取消委託 F':neighbours.near?'幫忙跑腿 F':'接單 F';
   el('progress').hidden=!j||!j.hold;
   if(!j) {
@@ -198,6 +209,7 @@ window.addEventListener('keydown',e=>{
   if(e.repeat)return;
   if(e.key.toLowerCase()==='r'&&!waiting)respawn();
   if(e.key.toLowerCase()==='f')setJob();
+  if(e.key.toLowerCase()==='m')enterMarket();
   if(e.key.toLowerCase()==='c')changeView();
   if(e.key.toLowerCase()==='e'&&!e.repeat)neighbours.talk();
 });
@@ -233,6 +245,10 @@ function radar(scale) {
   for(const a of neighbours.actors)if(a.active) {
     ctx.fillStyle=a.walk?'#85ffce':'#ff9991';
     ctx.beginPath();ctx.arc((a.x-point.x)*scale,(a.z-point.z)*scale,a.walk?3:4.5,0,Math.PI*2);ctx.fill();
+  }
+  if(cart.spot&&!errands.job) {
+    const x=(cart.spot.x-point.x)*scale,z=(cart.spot.z-point.z)*scale;
+    ctx.beginPath();ctx.arc(x,z,9,0,Math.PI*2);ctx.strokeStyle='#ff946a';ctx.lineWidth=4;ctx.stroke();
   }
   ctx.fillStyle='#fbfffa';ctx.font='bold 21px system-ui';ctx.fillText('N',-164,-85);
   ctx.rotate(-rider.heading);
@@ -287,6 +303,7 @@ function frame(now) {
   const dt=Math.min(0.05,(now-(last??now))/1000); last=now;
   requestAnimationFrame(frame);
   if(viewing()||place.open||document.hidden)return;
+  if(el('fair').open){market.draw(dt,renderer);return;}
   if(online) {
     stream.update(point);
     if(dirty)refresh();
@@ -310,8 +327,9 @@ function frame(now) {
   shadow.position.set(0,0.03,0); shadow.rotation.z=rider.heading;
   let rear=[5.3,3.1,2.65][view];
   while(rear>1.3 && neighbours.wall({x:point.x-x*rear/scale,z:point.z-z*rear/scale}))rear-=0.6;
-  camera.position.set(-x*rear,view===2?1.3:1.7+0.18*rear,-z*rear);
+  camera.position.set(-x*rear,view===2?1.3:view===1?1.96:1.7+0.18*rear,-z*rear);
   if(view===2)camera.lookAt(0,0.83,0);
+  else if(view===1)camera.lookAt(x*3.2,0.53,z*3.2);
   else camera.lookAt(x*5,1.05,z*5);
   if(now>=nextHud) {
     nextHud=now+80;

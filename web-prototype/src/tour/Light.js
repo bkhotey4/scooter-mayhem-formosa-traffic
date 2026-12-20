@@ -41,7 +41,7 @@ export function installSky(scene,mesh,materials,select) {
     uniforms.horizon.value.setHex(horizon);
     scene.fog.color.setHex(horizon);
     if(lamps)lamps.intensity=beam;
-    for(const m of [materials.shop,materials.blade]) {
+    for(const m of [materials.shop,materials.blade,materials.display]) {
       m.emissive.setHex(0xffffff);m.emissiveMap=m.map;m.emissiveIntensity=glow;
     }
     materials.wall.emissiveIntensity=glow;

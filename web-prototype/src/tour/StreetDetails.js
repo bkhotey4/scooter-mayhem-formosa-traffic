@@ -10,6 +10,28 @@ const scarlet=paint(0xbf2619), jade=paint(0x006556);
 // Small parts share the animated parent that actually carries them. Dimensions in metres.
 export function dressCourier(mesh,factory) {
   const head=mesh.getObjectByName('riderHead'), upper=mesh.getObjectByName('riderUpper');
+  // Keep the tinted visor outside the elongated helmet shell as the rider turns.
+  const visor=head.children.find(o=>o.userData.partType==='visor');
+  if(visor) {
+    visor.scale.set(1.04,1.06,1.13);
+    visor.material=paint(0x193444,0.24,0.2);
+  }
+  const flap=mesh.getObjectByName('scooterMudguard');
+  flap.material=rubber;
+  const plate=document.createElement('canvas');
+  plate.width=384;plate.height=200;
+  const ctx=plate.getContext('2d');
+  ctx.fillStyle='#f9f3da';ctx.fillRect(0,0,384,200);
+  ctx.strokeStyle='#394245';ctx.lineWidth=7;ctx.strokeRect(7,7,370,186);
+  ctx.fillStyle='#192733';ctx.textAlign='center';ctx.font='900 76px monospace';
+  ctx.fillText('TW-0520',192,129);
+  for(const x of [42,342]) {
+    ctx.beginPath();ctx.arc(x,28,9,0,2*Math.PI);ctx.fill();
+  }
+  const tex=new T.CanvasTexture(plate);tex.colorSpace=T.SRGBColorSpace;
+  const decal=part(mesh,new T.PlaneGeometry(0.23,0.13),new T.MeshBasicMaterial({map:tex}));
+  let lastVehicle;
+  box(flap,0.18,0.022,0.01,piping,0,-0.125,-0.012);
   const helmet=new T.Group(), jacket=new T.Group();
   head.add(helmet);upper.add(jacket);
   // Reflective bands follow the helmet dome, with snap studs at the visor pivots.
@@ -55,6 +77,18 @@ export function dressCourier(mesh,factory) {
   flattenRigid(charm);
   let swing=0;
   return (rider,job,dt,time)=>{
+    // Match each ride kit's plate bracket, which sits above its mudguard.
+    const vehicle=mesh.userData.vehicleId;
+    if(lastVehicle!==vehicle) {
+      lastVehicle=vehicle;
+      const sport=vehicle==='bike_sport'||vehicle==='bike_naked';
+      const [y,z,tilt]=sport?[0.58,-1.02,-0.25]:
+        vehicle==='wolf125'?[0.50,flap.position.z-0.04,-0.2]:
+        vehicle==='bike_cruiser'?[0.42,flap.position.z-0.02,-0.15]:
+        [0.47,flap.position.z-0.03,-0.2];
+      decal.position.set(0,y,z-0.015);
+      decal.rotation.set(tilt,Math.PI,0);
+    }
     badge.map=labels[job?job.type+1:0];
     swing=T.MathUtils.damp(swing,-rider.rollAngle*0.9,7,dt);
     charm.rotation.z=swing+Math.sin(time*7)*Math.min(0.11,Math.abs(rider.speed)*0.007);

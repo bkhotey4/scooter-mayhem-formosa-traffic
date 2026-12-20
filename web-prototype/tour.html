@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>島嶼騎行・街坊小幫手｜福爾摩沙機車狂潮</title>
+<title>島嶼騎行・夜市套圈圈｜福爾摩沙機車狂潮</title>
 <style>
 [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#142631;color:#f5faf5;font:600 15px system-ui,"Microsoft JhengHei",sans-serif}body,canvas{overflow:hidden}
 #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
@@ -51,6 +51,44 @@ header{left:6px;top:6px;max-width:calc(100% - 12px);gap:4px;padding:6px}button,s
   #dispatch{top:60px;width:205px}#task{font-size:11px;line-height:1.25}
   #stats{bottom:92px}#location{display:none}
 }
+#market{background:#a23027;border-color:#ffb16c;color:#fff5ca;padding:6px 10px;font-size:14px}
+body.playing > :is(header,section,#pads,#credit){display:none}
+#fair{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;background:transparent;padding:0;overflow:hidden;color:#fff4d8;touch-action:manipulation}
+#fair::backdrop{background:none}
+#fair .banner,#fair footer{position:absolute;left:50%;transform:translateX(-50%);width:min(96%,750px);border:1px solid #f0b96480;background:#230f21f5;box-shadow:0 8px 30px #0e041888;border-radius:18px}
+#fair .banner{top:2%;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+#fair strong{color:#ffd472;font-size:clamp(17px,2vw,24px);letter-spacing:.12em}
+#fair button{background:#542537;color:#ffe3b2;border-color:#edaf7e70}
+#fair .accent{color:#511819;background:#ffcb55;border-color:#ffe9a5}
+#fair button:disabled{opacity:.55;cursor:default}
+#fair footer{bottom:2%;padding:13px 18px;text-align:center}
+#fair p{margin:0 0 8px;font-size:15px}
+#fair small{display:block;color:#eec9ac;margin-top:6px;font-size:13px}
+#fair kbd{font:inherit;color:#ffdb72}
+#boothActions,#aim{display:flex;justify-content:center;gap:8px;align-items:center}
+#aim button{min-width:48px;min-height:42px}
+#pitch{width:min(65%,290px);font-size:17px}
+#timing{margin:10px auto;width:92%;height:13px;background:#713441;border-radius:20px;position:relative}
+#sweet,#needle{position:absolute;left:50%;top:0;transform:translateX(-50%);border-radius:8px;height:100%;background:#57daba}
+#needle{width:6px;height:23px;top:-5px;background:white;box-shadow:0 0 7px #fff6c1}
+#fair #result{color:#fff0bf;font-size:clamp(14px,2vw,17px)}
+#fair #marketScore{color:#8ff1d8;font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+  #fair .banner,#fair footer{padding:10px 7px}
+  #marketScore{font-size:12px}
+  #fair strong{font-size:16px;letter-spacing:0}
+  #fair small{font-size:12px}
+  #market{font-size:12px}
+}
+@media(max-height:540px){
+  #fair .banner,#fair footer{padding:5px 10px;border-radius:10px}
+  #fair .banner{top:1%}#fair footer{bottom:1%}
+  #fair small{display:none}#fair p{margin:0 0 3px}
+  #fair button,#aim button{min-height:0;font-size:13px;padding:6px 11px}
+  #timing{height:9px;margin:6px auto}#needle{height:17px;top:-4px}
+  #stats{bottom:90px;width:126px;padding:5px}#speed{font-size:23px}
+  #dispatch{width:235px;padding:6px 9px}
+}
 </style>
 </head>
 <body>
@@ -71,6 +109,7 @@ header{left:6px;top:6px;max-width:calc(100% - 12px);gap:4px;padding:6px}button,s
 <div id="task">接一趟附近的委託，或停在路人旁幫忙。</div>
 <progress id="progress" hidden max="0.8" value="0"></progress>
 <button id="jobAction" class="accent">接單 F</button>
+<button id="market" hidden>套圈圈 M</button>
 </section>
 <section id="stats" class="panel">
 <b id="road">島嶼騎行</b>
@@ -82,6 +121,22 @@ header{left:6px;top:6px;max-width:calc(100% - 12px);gap:4px;padding:6px}button,s
 <div id="help">W 油門　A / D 轉向　S 減速、倒車<br>空白鍵 煞車　Q 翹孤輪　R 回到路上</div></section>
 <div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button data-key="s">倒車</button> <button data-key=" ">煞車</button> <button data-key="w" class="accent">油門</button></div></div>
 <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a>
+<dialog id="fair" aria-label="夜市套圈圈">
+  <div class="banner"><strong>夜市套圈圈</strong><span id="marketScore"></span><button id="leaveFair">回車上</button></div>
+  <footer>
+    <p id="result" role="status"></p>
+    <div id="boothActions"><button id="practice">免費練習</button><button class="accent" id="compete">挑戰 $50</button></div>
+    <div id="controls" hidden>
+      <div id="timing"><span id="sweet"></span><span id="needle"></span></div>
+      <div id="aim">
+        <button id="aimLeft" aria-label="上一個目標">◀</button>
+        <button id="pitch" class="accent">投圈</button>
+        <button id="aimRight" aria-label="下一個目標">▶</button>
+      </div>
+    </div>
+    <small id="rules"></small>
+  </footer>
+</dialog>
 <dialog id="place" aria-label="依座標出發">
 <form id="coords">
   <label>緯度 <input id="lat" type="number" step="any" min="21.7" max="26.5" required></label>

@@ -91,10 +91,13 @@ export class Errands {
   constructor(storage) {
     this.storage=storage;
     this.count=0;this.cash=0;this.job=null;this.receipt='';
+    this.best=0;this.luckyCat=false;
     try {
       const saved=JSON.parse(storage?.getItem('formosa.tour.jobs.v1'));
       if([saved?.count,saved?.cash].every(v=>Number.isSafeInteger(v)&&v>=0)) {
         this.count=saved.count;this.cash=saved.cash;
+        if(Number.isSafeInteger(saved.best)&&saved.best>=0)this.best=saved.best;
+        this.luckyCat=saved.luckyCat===true;
       }
     } catch { /* private browsing: keep this ride's earnings */ }
   }
@@ -118,6 +121,10 @@ export class Errands {
     this.cash+=reward;this.count++;
     this.receipt=job.item+' 已交件　+$'+reward+(job.clean?' · 平安送達':'')+(job.elapsed<=job.par?' · 準時':'');
     this.job=null;
-    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash:this.cash,count:this.count}));}catch {}
+    this.save();
+  }
+  save() {
+    const {cash,count,best,luckyCat}=this;
+    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat}));}catch {}
   }
 }

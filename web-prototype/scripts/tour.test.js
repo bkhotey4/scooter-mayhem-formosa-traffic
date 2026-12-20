@@ -7,6 +7,58 @@ import { decodeTile } from '../src/tour/Shortbread.js';
 import { nextRoad, safeSpeed, Neighbours } from '../src/tour/Neighbours.js';
 import { planErrand, guidance, Errands } from '../src/tour/Errands.js';
 import { cartSpot } from '../src/tour/StreetDetails.js';
+import { RingRound, inMarketRange } from '../src/tour/Rings.js';
+
+test('market access depends on both distance and stopping, including reverse',()=>{
+  const p={x:1,z:0}, spot={x:1.03,z:0};
+  assert.ok(inMarketRange(spot,p,1000,0));
+  assert.ok(!inMarketRange(spot,p,1000,-4));
+  assert.ok(!inMarketRange(spot,p,2000,0));
+  assert.ok(!inMarketRange(null,p,1000,0));
+});
+
+test('rings load previous courier saves and debit only once, even during flight',()=>{
+  let saved=JSON.stringify({cash:76,count:1});
+  const storage={getItem:()=>saved,setItem:(_,v)=>{saved=v;}};
+  const wallet=new Errands(storage), game=new RingRound(wallet);
+  const bottle={zone:0.42,value:1},cat={zone:0.14,value:5};
+  assert.ok(game.start(false));
+  assert.equal(wallet.cash,26);
+  assert.ok(!game.start(false));
+  assert.ok(game.toss(bottle));
+  assert.ok(!game.toss(bottle));
+  assert.equal(game.land(),false);
+  assert.equal(game.left,4);
+  for(const target of [cat,bottle,{...bottle},{...bottle}]) {
+    game.advance(0.25/0.45,0);
+    assert.ok(game.toss(target));
+    assert.ok(game.land());
+    assert.ok(!game.toss(target));
+    assert.equal(game.land(),undefined);
+  }
+  assert.ok(!game.active);
+  assert.ok(!game.start(false));
+  const loaded=new Errands(storage);
+  assert.equal(loaded.count,1);
+  assert.equal(loaded.cash,26);
+  assert.equal(loaded.best,8);
+  assert.ok(loaded.luckyCat);
+});
+
+test('practice is replayable with no balance and no cosmetic or score changes',()=>{
+  const wallet=new Errands(), game=new RingRound(wallet);
+  assert.ok(!game.start(false));
+  assert.ok(game.start(true));
+  for(let i=0;i<5;i++) {
+    game.advance(0.25/0.66,3);
+    game.toss({value:5,zone:0.14});game.land();
+  }
+  assert.equal(game.score,25);
+  assert.equal(wallet.cash,0);
+  assert.equal(wallet.best,0);
+  assert.equal(wallet.luckyCat,false);
+  assert.ok(game.start(true));
+});
 
 test('county starts use the same frame as the street viewer, including islands and compass wrap',()=>{
   assert.equal(starts.length,22);

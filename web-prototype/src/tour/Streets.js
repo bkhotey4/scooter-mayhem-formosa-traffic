@@ -54,14 +54,23 @@ function facade(lights=false) {
   return t;
 }
 
+const stores=[
+  ['早安豆漿','現磨豆漿','#bc3929'],['富發機車行','機車維修','#15538c'],
+  ['阿嬤茶舖','現泡好茶','#087665'],['川味牛肉麵','紅燒牛肉','#97232d'],
+  ['東區水果行','當季鮮果','#547029'],['德安藥局','健保藥局','#007e8a'],
+  ['永春五金','水電材料','#594476'],['大碗滷肉飯','古早風味','#a4501b']
+];
 function shops() {
   const c=document.createElement('canvas');
-  c.width=1024;c.height=512;
+  c.width=1024;c.height=128*stores.length;
   const ctx=c.getContext('2d');
-  for(const [i,name] of ['早安豆漿','富發機車行','手搖茶舖','牛肉麵'].entries()) {
+  for(const [i,[name,,color]] of stores.entries()) {
     const y=i*128;
-    ctx.fillStyle=['#cb4c32','#15538c','#087665','#a92732'][i];
+    ctx.fillStyle=color;
     ctx.fillRect(0,y,1024,128);
+    ctx.fillStyle='#ffcb7d';
+    for(const side of [0,1])for(const j of [0,1])
+      ctx.fillRect(side?888:24,y+52+j*15,112,6);
     ctx.font='900 92px sans-serif'; ctx.fillStyle='#fff3cb';ctx.textAlign='center';
     ctx.fillText(name.split('').join('  '),512,y+97);
   }
@@ -70,13 +79,58 @@ function shops() {
   return t;
 }
 
+// Shared shop interiors stay in a single batch even along a long commercial block.
+function windows() {
+  const c=document.createElement('canvas');
+  c.width=384;c.height=256*stores.length;
+  const ctx=c.getContext('2d');
+  for(const [i,[,,color]] of stores.entries()) {
+    const y=i*256;
+    const rect=(x,v,w,h,ink)=>{ctx.fillStyle=ink;ctx.fillRect(x,y+v,w,h);};
+    rect(0,0,384,256,'#233543');
+    rect(6,6,372,238,i%2?'#405264':'#715142');
+    rect(10,10,365,16,'#e8c395');
+    rect(17,15,350,6,'#fff5cb');
+    if(i===1||i===6) {
+      for(const x of [49,126,203]) {
+        ctx.beginPath();ctx.arc(x,95,32,0,Math.PI*2);ctx.strokeStyle='#182433';ctx.lineWidth=12;ctx.stroke();
+        ctx.beginPath();ctx.arc(x,95,23,0,Math.PI*2);ctx.strokeStyle='#b8c9cd';ctx.lineWidth=4;ctx.stroke();
+      }
+    } else if(i===0||i===3||i===7) {
+      for(const x of [45,123,201]) {
+        rect(x-23,37,46,59,'#f6d698');rect(x-16,44,32,12,color);
+        for(let k=0;k<4;k++)rect(x-14,62+k*7,26,3,'#974736');
+        rect(x-26,134,52,21,'#d0b5a1');
+      }
+    } else for(let row=0;row<3;row++) {
+      for(let k=0;k<14;k++) {
+        const height=15+(k*17+row*3+i)%13;
+        rect(14+k*16,72+row*36-height,13,height,[color,'#fbc068','#99b7ad','#ef8163','#ffffcf'][(k*3+row+i)%5]);
+      }
+      rect(8,72+row*36,234,5,'#c6b79a');
+    }
+    rect(9,159,236,79,color);rect(9,155,238,8,'#ffedba');
+    rect(259,42,106,193,'#223746');rect(264,47,96,149,'#557381');
+    rect(273,70,78,37,'#ffe4a2');
+    ctx.textAlign='center';ctx.fillStyle='#702734';ctx.font='bold 22px sans-serif';ctx.fillText('營業中',312,y+97);
+    rect(344,116,5,42,'#fff8ce');
+    for(const x of [78,166,245])rect(x,0,6,249,'#182d39');
+    for(const x of [36,87,264]) {
+      ctx.fillStyle='#d9faff24';ctx.beginPath();ctx.moveTo(x,22);
+      ctx.lineTo(x+28,22);ctx.lineTo(x+83,235);ctx.lineTo(x+55,235);ctx.fill();
+    }
+  }
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;
+  return t;
+}
+
 function blades() {
   const c=document.createElement('canvas');
-  c.width=512;c.height=512;
+  c.width=128*stores.length;c.height=512;
   const ctx=c.getContext('2d');
-  ['永和豆漿','機車修理','現泡好茶','紅燒牛肉'].forEach((text,i)=>{
-    ctx.fillStyle=['#c53728','#124885','#0b705c','#ffd458'][i];ctx.fillRect(i*128,0,128,512);
-    ctx.fillStyle=i===3?'#941713':'#fff4c6';ctx.font='900 96px sans-serif';ctx.textAlign='center';
+  stores.forEach(([,text,color],i)=>{
+    ctx.fillStyle=color;ctx.fillRect(i*128,0,128,512);
+    ctx.fillStyle='#fff4c6';ctx.font='900 96px sans-serif';ctx.textAlign='center';
     [...text].forEach((letter,j)=>ctx.fillText(letter,i*128+64,98+j*123));
   });
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
@@ -103,7 +157,7 @@ export function streetMaterials() {
   wall.emissive.setHex(0xffffff);wall.emissiveMap=facade(true);
   const glow=new T.MeshBasicMaterial({color:0xffc46a,vertexColors:true,transparent:true,
     side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});
-  return { solid:face(null),wall,shop,blade:face(blades()),road:face(asphalt()),glow };
+  return { solid:face(null),wall,shop,display:face(windows()),blade:face(blades()),road:face(asphalt()),glow };
 }
 
 class Batch {
@@ -146,7 +200,7 @@ class Batch {
 // Rebuild only the nearby blocks when the rider crosses a 90 m cell.
 // Render relative to the cell origin, never with island-scale float positions.
 export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],trees=[]) {
-  const blade=new Batch(), asphalt=new Batch(), glow=new Batch();
+  const blade=new Batch(), asphalt=new Batch(), glow=new Batch(), display=new Batch();
   const scale=metres(origin), solid=new Batch(), wall=new Batch(), shop=new Batch();
   const local=p=>new T.Vector2((p.x-origin.x)*scale,(p.z-origin.z)*scale);
   const blue=new T.Color(0x418eae);
@@ -222,17 +276,22 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
       wall.quad(a,b,b.clone(),a.clone(),3.8,h,[0xffffff,0xd8f2f9,0xf5cab2][seed%3],len/12,(h-3.8)/13);
       solid.quad(a,b,b.clone(),a.clone(),0,len>4 && len<65?2.65:3.8,0x394955);
       if(len>4 && len<65) {
-        const n=(seed+i)%4;
-        shop.quad(a,b,b.clone(),a.clone(),2.65,3.8,0xffffff,1,(n+1)/4,n/4);
+        const n=(seed+i+Math.abs(Math.floor(block.points[0].z*1e6)))%stores.length;
+        const low=1-(n+0.99)/stores.length, high=1-(n+0.01)/stores.length;
+        const units=Math.max(1,Math.round(len/9));
+        for(let k=0;k<units;k++) {
+          const l=a.clone().lerp(b,k/units),r=a.clone().lerp(b,(k+1)/units);
+          shop.quad(r,l,l.clone(),r.clone(),2.65,3.8,0xffffff,1,high,low);
+        }
         // Projecting shop signs, awnings and concrete arcade columns.
         const out=new T.Vector2(b.y-a.y,a.x-b.x).normalize();
         const along=b.clone().sub(a).normalize();
         const near=a.lengthSq()<155*155;
         if(near) {
-          solid.box(a,b,out.clone().multiplyScalar(0.96),2.52,2.65,[0xa83d35,0x21466f,0x166455,0xcda042][n]);
+          solid.box(a,b,out.clone().multiplyScalar(0.96),2.52,2.65,stores[n][2]);
           if(len>6 && h>6.2) {
             const root=a.clone().addScaledVector(along,1.4), end=root.clone().addScaledVector(out,0.88);
-            blade.quad(root,end,end.clone(),root.clone(),3.1,6.1,0xffffff,(n+1)/4,1,0,n/4);
+            blade.quad(root,end,end.clone(),root.clone(),3.1,6.1,0xffffff,(n+0.99)/stores.length,1,0,(n+0.01)/stores.length);
           }
           if(len>5 && h>6 && a.lengthSq()<90*90 && (seed+i)%2===0) {
             // Condenser, fan grille, brackets and a drain on the first floor.
@@ -256,7 +315,7 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
           if(near) {
             solid.box(u,v,out.clone().multiplyScalar(0.57),0,2.56,0xc7bca6);
             const l=u.clone().addScaledVector(along,0.26),r=u.clone().addScaledVector(along,Math.min(len-j,3.68));
-            solid.quad(l,r,r.clone(),l.clone(),0.32,2.43,0x536f7d);
+            if(len-j>0.7)display.quad(r,l,l.clone(),r.clone(),0.12,2.43,0xffffff,1,high,low);
             solid.box(l,r,out.clone().multiplyScalar(0.06),2.25,2.32,0xffdd98);
           }
         }
@@ -276,7 +335,7 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
     }
   }
   const group=new T.Group();
-  for(const [batch,mat] of [[solid,materials.solid],[wall,materials.wall],[shop,materials.shop],[blade,materials.blade],[asphalt,materials.road],[glow,materials.glow]]) {
+  for(const [batch,mat] of [[solid,materials.solid],[wall,materials.wall],[shop,materials.shop],[display,materials.display],[blade,materials.blade],[asphalt,materials.road],[glow,materials.glow]]) {
     if(batch.xyz.length)group.add(batch.build(mat));
   }
   return group;
