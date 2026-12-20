@@ -12,6 +12,51 @@ import { avenue, avenueStart, landmark } from '../src/tour/Xinyi.js';
 import { parkedNear, parking } from '../src/tour/OnFoot.js';
 import { StreetStories, canInvite, duel, friendLevel } from '../src/tour/StreetStories.js';
 import { closestStop, routesFrom, stationOrder, stops, travelPosition } from '../src/tour/Transit.js';
+import { readFileSync } from 'node:fs';
+import { taipei } from '../src/tour/Streets.js';
+import { resident } from '../src/tour/Residents.js';
+import { trainset } from '../src/tour/Trainsets.js';
+import { Box3 } from 'three';
+
+test('street and portrait rigs share geometry but keep separate poses',()=>{
+  for(let i=0;i<4;i++) {
+    const a=resident(i),b=resident(i);
+    const {head,eyes,waveArm}=a.userData;
+    assert.equal(eyes.parent,head);
+    assert.equal(eyes.children[0].geometry,b.userData.eyes.children[0].geometry);
+    head.rotation.y=.6;
+    assert.equal(b.userData.head.rotation.y,0);
+    assert.equal(waveArm.parent,a);
+    const bounds=new Box3().setFromObject(a,true);
+    assert.ok(bounds.min.y>-.01 && bounds.min.y<.015);
+    assert.ok(bounds.max.y>1.57 && bounds.max.y<2.2);
+  }
+});
+
+test('tour trains sit on the rails and fit between the parapets',()=>{
+  for(const express of [false,true]) {
+    const train=trainset(express),bounds=new Box3().setFromObject(train,true);
+    assert.ok(bounds.min.y>-.01&&bounds.min.y<.01);
+    assert.ok(bounds.max.z<2 && bounds.min.z> -2);
+    assert.ok(bounds.max.x>13 && Math.abs(bounds.max.x+bounds.min.x)<.01);
+    assert.ok(train.children.length<10);
+  }
+});
+
+test('Zhongxiao E Rd remains passable across Lane 248 in both directions',()=>{
+  const district=JSON.parse(readFileSync(new URL('../src/city/real/taipei-east.json',import.meta.url),'utf8'));
+  const {roads}=taipei(district),p=project(25.04153,121.55336),scale=metres(p);
+  assert.equal(nearest(roads,p).road.name,'忠孝東路四段248巷');
+  const road=nearest(roads,p,32/scale,{scale,margin:1.15});
+  assert.equal(road.road.name,'忠孝東路四段');
+  for(const [margin,offset] of [[1.15,0],[5,4]])for(const dir of [-1,1]) {
+    for(let i=-100;i<=100;i++){
+      const q={x:p.x+dir*i*0.16/scale,z:p.z+offset/scale};
+      assert.ok(nearest(roads,q,35/scale,{scale,margin}));
+    }
+  }
+  assert.equal(nearest([road.road],{x:p.x,z:p.z+5/scale},32/scale,{scale,margin:1.15}),null);
+});
 
 test('conversation choices persist, all three photo activities pay only once',()=>{
   let saved=JSON.stringify({cash:10,count:2});

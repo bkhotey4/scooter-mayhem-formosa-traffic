@@ -393,9 +393,9 @@ function tick(dt) {
     rider.heading+=((k.a||k.arrowleft?1:0)-(k.d||k.arrowright?1:0))*dt*2.25;
     let distance=((k.w||k.arrowup?1:0)-(k.s||k.arrowdown?1:0))*dt*(k.shift?4.5:2.25);
     const next={x:point.x+Math.sin(rider.heading)*distance/scale,z:point.z+Math.cos(rider.heading)*distance/scale};
-    const lane=nearest(roads,next,35/scale);
+    const lane=nearest(roads,next,35/scale,{scale,margin:5});
     neighbours.update(dt,point,Math.abs(distance)*3.6/dt);
-    if(lane&&lane.distance*scale<lane.road.width/2+5&&!neighbours.wall(next)&&!neighbours.blocksMove(point,next,scale)) {
+    if(lane&&!neighbours.wall(next)&&!neighbours.blocksMove(point,next,scale)) {
       point=next;roadName=lane.road.name;
     } else distance=0;
     fleet.person.step(distance);
@@ -421,20 +421,21 @@ function tick(dt) {
   rider.update(dt,null,[],[]);
   const dx=rider.position.x, dz=rider.position.z;
   const next={x:point.x+dx/scale,z:point.z+dz/scale};
-  const hit=nearest(roads,next,32/scale);
+  const surface=nearest(roads,next,32/scale,{scale,margin:1.15});
   const {lat,lng}=unproject(next);
   neighbours.update(dt,point,rider.getSpeedKmH());
   const contact=neighbours.blocksMove(point,next,scale);
   if(contact) {
     rider.speed=0; rider.clearSlide();
     info='前方有人車，請減速讓行';
-  } else if(hit && inRegion(lat,lng) && !neighbours.wall(next) && hit.distance*scale<=hit.road.width/2+1.15) {
+  } else if(surface && inRegion(lat,lng) && !neighbours.wall(next)) {
     point=next; travelled+=Math.hypot(dx,dz);
-    roadName=hit.road.name;
+    roadName=surface.road.name;
     for(const p of rider.particleGroup.children)if(p.visible){p.position.x-=dx;p.position.z-=dz;}
   } else {
     // Glancing hits keep the component parallel to the kerb. Never snap
     // through a wall, move across a dead end, or reverse the bike.
+    const hit=nearest(roads,point,32/scale,{scale,margin:1.15})??nearest(roads,next,32/scale);
     const h=hit?.heading??0, ux=Math.sin(h), uz=Math.cos(h);
     const along=dx*ux+dz*uz;
     const slip={x:point.x+along*ux/scale,z:point.z+along*uz/scale};

@@ -32,14 +32,33 @@ function facade(lights=false) {
   for(let row=0;row<4;row++) for(let col=0;col<4;col++) {
     const x=col*128, y=row*128;
     rect('#beb8aa',x,y,128,8);
+    const shade=ctx.createLinearGradient(0,y,0,y+124);
+    shade.addColorStop(0,'#8d8579');shade.addColorStop(.32,'#f1e8da');shade.addColorStop(1,'#ccc3b8');
+    rect(shade,x,y+8,128,120);
+    for(let k=0;k<16;k++)rect('#846b551e',x,y+8*k,128,1);
+    rect('#80766d',x+10,y+20,107,88);
+    rect('#373d44',x+14,y+22,100,82);
     rect('#596471',x+16,y+24,96,79);
-    rect((row*3+col*7)%5===0?'#ffd894':'#74909d',x+19,y+29,89,67);
+    const pane=ctx.createLinearGradient(0,y+26,0,y+99);
+    pane.addColorStop(0,'#93adb8');pane.addColorStop(.59,'#567080');pane.addColorStop(.6,'#424f59');pane.addColorStop(1,'#283540');
+    rect((row*3+col*7)%5===0?'#ffd894':pane,x+19,y+29,89,67);
+    const drop=9+((row+3)*(col+1)*13)%47;
+    if((row+col)%3!==2){
+      rect('#d4cdbece',x+19,y+28,89,drop);
+      for(let k=3;k<drop;k+=4)rect('#76695877',x+19,y+28+k,89,1);
+    }
+    rect('#253745',x+17,y+41,94,3);
+    rect('#cccac3',x+16,y+40,94,2);
+    rect('#1a1f24aa',x+57,y+26,6,72);
     rect('#bfc7c2',x+61,y+28,4,70);
     rect('#fff6dc',x+10,y+99,108,5);
     if((row+col)%3===0) {
       rect('#70767a',x+68,y+84,54,36);
       rect('#e4e0d9',x+68,y+80,54,34);
       rect('#7f9093',x+72,y+84,26,26);
+      ctx.beginPath();ctx.arc(x+85,y+97,12,0,Math.PI*2);ctx.fillStyle='#384552';ctx.fill();
+      for(let j=0;j<8;j++)rect('#c1cbc9',x+73,y+86+j*3,24,1);
+      rect('#454543',x+103,y+89,5,4);
     }
   }
   if(lights) {
@@ -164,7 +183,7 @@ function asphalt() {
   let seed=421;
   for(let i=0;i<bytes.length;i+=4) {
     seed=(1664525*seed+1013904223)>>>0;
-    const shade=185+(seed>>>26);
+    const shade=165+(seed>>>26)+(seed>>>18&31);
     bytes.set([shade,shade,shade,255],i);
   }
   const map=new T.DataTexture(bytes,size,size);
@@ -176,8 +195,9 @@ function asphalt() {
 export function streetMaterials() {
   const face = map => new T.MeshLambertMaterial({ map, side:T.DoubleSide, vertexColors:true });
   const shop=face(shops());
+  shop.map.anisotropy=4;
   shop.polygonOffset=true; shop.polygonOffsetFactor=-1; shop.polygonOffsetUnits=-1;
-  const wall=face(facade());
+  const wall=face(facade());wall.map.anisotropy=4;
   wall.emissive.setHex(0xffffff);wall.emissiveMap=facade(true);
   const glow=new T.MeshBasicMaterial({color:0xffc46a,vertexColors:true,transparent:true,
     side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});
@@ -244,6 +264,20 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
     const at=(s,t)=>new T.Vector2(a.x+dir.x*s-dir.y*t,a.y+dir.y*s+dir.x*t);
     asphalt.quad(at(-0.7,-half),at(len+0.7,-half),at(len+0.7,half),at(-0.7,half),0,0,0x474c55,len/5,half/2.5);
     if(len>18&&half>=3) {
+      // Patches and storm drains sit below lane paint, with no collision bodies.
+      for(let m=13;m<len-2;m+=29) {
+        const edge=half-.47;
+        strip(m,m+.87,edge,.21,.011,0x272e35);
+        for(let k=0;k<8;k++)strip(m+.033+k*.107,m+.082+k*.107,edge,.19,.014,0x62666b);
+        if(half<4||m%2)continue;
+        const centre=at(m-2,half*.43);
+        const circle=(i,r)=>at(m-2+Math.sin(i*Math.PI/10)*r,half*.43+Math.cos(i*Math.PI/10)*r);
+        for(let i=0;i<20;i++){
+          solid.quad(circle(i,.36),circle(i+1,.36),circle(i+1,.305),circle(i,.305),.011,.011,0x232832);
+          solid.quad(circle(i,.305),circle(i+1,.305),centre,centre,.012,.012,0x52565c);
+        }
+        for(let j=-3;j<=3;j++)strip(m-2.16,m-1.84,half*.43+j*.062,.013,.014,0x32363e);
+      }
       const left=road.oneway?-road.oneway:1;
       for(const side of road.oneway?[road.oneway]:[-1,1]) {
         strip(2,len-2,side*(half-0.045),0.09,0.027,0xcf3533);
@@ -301,7 +335,7 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
     for(let i=0;i<ps.length;i++) {
       const a=ps[i],b=ps[(i+1)%ps.length], len=a.distanceTo(b);
       if(len<0.1)continue;
-      wall.quad(a,b,b.clone(),a.clone(),3.8,h,[0xffffff,0xd8f2f9,0xf5cab2][seed%3],len/12,(h-3.8)/13);
+      wall.quad(a,b,b.clone(),a.clone(),3.8,h,[0xffffff,0xbad7dd,0xe9bc9f,0xc5c2b3,0xd4dbea,0xc49d91][seed%6],Math.max(.25,Math.round(len/(2.6+seed%4*.27))*.25),Math.max(.25,Math.round((h-3.8)/3.25)*.25));
       solid.quad(a,b,b.clone(),a.clone(),0,len>4 && len<65?2.65:3.8,0x394955);
       if(len>4 && len<65) {
         const n=(seed+i+Math.abs(Math.floor(block.points[0].z*1e6)))%stores.length;
@@ -309,7 +343,8 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
         const units=Math.max(1,Math.round(len/9));
         for(let k=0;k<units;k++) {
           const l=a.clone().lerp(b,k/units),r=a.clone().lerp(b,(k+1)/units);
-          shop.quad(r,l,l.clone(),r.clone(),2.65,3.8,0xffffff,1,high,low);
+          const index=(n+3*k)%stores.length;
+          shop.quad(r,l,l.clone(),r.clone(),2.65,3.8,0xffffff,1,1-(index+.01)/stores.length,1-(index+.99)/stores.length);
         }
         // Projecting shop signs, awnings and concrete arcade columns.
         const out=new T.Vector2(b.y-a.y,a.x-b.x).normalize();
@@ -333,8 +368,14 @@ export function buildStreets(roads,blocks,origin,materials,water=[],signals=[],t
             for(const x of [0.1,0.8])solid.box(unit(x,0),unit(x+0.06,0),out.clone().multiplyScalar(0.47),4.03,4.10,0x595855);
             solid.box(unit(0.95,0.12),unit(1.02,0.12),out.clone().multiplyScalar(0.07),0.1,4.27,0xb0b6ac);
           }
-          for(let floor=6.95;floor<Math.min(h,19);floor+=3.25)
-            solid.box(a,b,out.clone().multiplyScalar(0.27),floor,floor+0.14,0xbeb6a8);
+          for(let floor=6.95;floor<Math.min(h,19);floor+=3.25) {
+            const balcony=seed%3===1&&len>5&&len<26&&a.lengthSq()<100*100;
+            solid.box(a,b,out.clone().multiplyScalar(balcony?.84:.27),floor,floor+.14,0xbeb6a8);
+            if(!balcony)continue;
+            const at=d=>a.clone().addScaledVector(along,d).addScaledVector(out,.8);
+            for(const j of [.39,.68,1])solid.box(at(.16),at(len-.16),out.clone().multiplyScalar(.045),floor+j,floor+j+.048,0x46545a);
+            for(let d=.16;d<len-.13;d+=1.19)solid.box(at(d),at(d+.05),out.clone().multiplyScalar(.05),floor+.14,floor+1.03,0x495557);
+          }
         }
         for(let j=0;j<len;j+=3.8) {
           const u=a.clone().lerp(b,j/len),v=a.clone().lerp(b,Math.min(1,(j+0.24)/len));

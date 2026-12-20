@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { box, part, paint, rod } from '../models/StreetArt.js';
 import { flattenRigid } from '../models/Flatten.js';
+import { resident } from './Residents.js';
 import { walker } from './OnFoot.js';
 
 const dark=paint(0x242438), brass=paint(0xefaa57,0.32,0.45);
@@ -15,24 +16,10 @@ function cameraProp() {
   return prop;
 }
 export function localPerson(factory,id) {
-  const ped=factory.createPedestrian(id);
-  if(id===0) {
-    const head=ped.children.find(o=>o.isGroup&&Math.abs(o.position.y-1.57)<0.001);
-    for(const o of head?.children??[]) {
-      const r=o.geometry?.parameters?.radius;
-      if(r===0.128||r===0.05){o.position.y+=0.079;o.position.z-=0.023;}
-    }
-  }
-  if(id===3) {
-    const hair=paint(0x40282b);
-    part(ped,new T.SphereGeometry(0.128,18,12,0,Math.PI*2,0,1.48),hair,0,1.582,-0.012);
-    part(ped,new T.CapsuleGeometry(0.104,0.16,6,16),hair,0,1.49,-0.056).scale.x=1.21;
-    for(const s of [-1,1]){
-      part(ped,new T.CapsuleGeometry(0.032,0.23,5,10),hair,0.11*s,1.492,0.041);
-      part(ped,new T.SphereGeometry(0.016,8,6),brass,s*0.115,1.533,0.067);
-    }
-    box(ped,0.345,0.048,0.24,paint(0xf3855b),0,1.348,0,0.02);
-    const cam=cameraProp();cam.position.set(0,1.12,0.19);ped.add(cam);
+  const ped=resident(id);
+  if(id===3||id===1) {
+    const cam=cameraProp();cam.position.set(0,1.12,.186);cam.scale.setScalar(.79);
+    flattenRigid(cam);ped.add(cam);
   }
   return ped;
 }
@@ -65,8 +52,7 @@ export function portraits(scene,factory) {
   const player=walker(factory);player.step(0);
   const hero=new T.Group();hero.add(player.body);
   const {tray,toppings}=dessert();
-  const camera=cameraProp();camera.position.set(0,1.155,0.22);actors[1].add(camera);
-  const fill=new T.PointLight(0xffedcc,6.3,7);
+  const fill=new T.PointLight(0xffedcc,4.6,7);
   fill.position.set(0.3,2.4,1.55);
   root.add(...actors,hero,fill,tray);
   const shadows=Array.from({length:5},()=>{
@@ -84,12 +70,13 @@ export function portraits(scene,factory) {
     const team=mode==='team', conflict=mode==='conflict', portrait=innerWidth<720&&innerHeight>innerWidth;
     const duo=mode==='date'||conflict;
     const aspect=innerWidth/innerHeight;
-    const offset=team||portrait?0:-Math.min(0.43,0.28*aspect);
+    const offset=team||portrait||mode==='solo'&&id!==2?0:-Math.min(.43,.28*aspect);
     lens.aspect=aspect;
     lens.fov=team?52:42;lens.updateProjectionMatrix();
-    const distance=team?Math.max(3.7,4.9/aspect):portrait?Math.max(4.35,2.42/aspect):3.52;
-    const dx=team?0:portrait?0:0.47*aspect;
-    const eye=portrait&&!team?0.28:team?1.22:1.05;
+    const close=!team&&!duo&&mode!=='ice'&&id!==2;
+    const distance=team?Math.max(3.7,4.9/aspect):portrait?Math.max(4.35,2.42/aspect):close?1.89:3.52;
+    const dx=team?0:portrait?0:(close?.374:.47)*aspect;
+    const eye=portrait&&!team?0.28:team?1.22:close?1.327:1.05;
     root.visible=true;
     root.rotation.y=heading+Math.PI;
     lens.position.set(dx,eye+(mode==='ice'?1.23:0.42),distance).applyQuaternion(root.quaternion);
@@ -110,7 +97,11 @@ export function portraits(scene,factory) {
       o.position.set(team?[-1.72,-0.84,0.57,-0.11][i]:offset+(duo?-0.43:id===2?-0.24:0),0.035,team?(i===3?-0.38:0):0);
       o.rotation.y=team?(1.3-i)*0.12:duo?1.07:0.17+0.06*Math.sin(now/860);
       const u=o.userData;
-      if(!u.heldArms.includes(u.waveArm))u.waveArm.rotation.z=team&&i===3?2.47+Math.sin(now/157)*0.19:0.18;
+      const phase=now*.001+i*2.31;
+      u.head.rotation.y=team?-.08:duo?.21:-.16+.085*Math.sin(phase);
+      u.head.rotation.x=(mode==='ice'?.16:0)+.045*Math.sin(phase*2.18);
+      u.eyes.scale.y=Math.min(1,.045+Math.abs(phase%3.7-1.35)*17);
+      if(!u.heldArms.includes(u.waveArm))u.waveArm.rotation.z=team&&i===3?2.47+Math.sin(now/157)*0.19:(u.waveArm===u.leftArm?-.078:.078);
       if(shove&&i===id) {
         o.position.x-=0.16*pulse(0.43);
         o.position.x+=0.22*pulse(0.98);

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { metres } from './Geo.js';
 import { avenueStart } from './Xinyi.js';
 import { box, paint } from '../models/StreetArt.js';
-import { flattenRigid } from '../models/Flatten.js';
+import { trainset } from './Trainsets.js';
 
 const $=id=>document.getElementById(id);
 const scale=metres(avenueStart);
@@ -91,10 +91,12 @@ export class Transit {
     if(this.ride)return;
     if(!this.bridge) {
       this.bridge=this.factory.createMrtViaductSystem();
-      this.metro=this.bridge.userData.mrtTrain;
-      this.train=this.factory.createExpressTrain();
-      flattenRigid(this.train,[],{wholeBody:true});
-      this.train.position.y=this.metro.position.y;
+      const original=this.bridge.userData.mrtTrain;
+      this.bridge.remove(original);
+      this.metro=trainset(false);this.train=trainset(true);
+      this.bridge.add(this.metro);
+      this.bridge.userData.mrtTrain=this.metro;
+      this.train.position.y=this.metro.position.y=original.position.y;
       this.scene.add(this.bridge,this.train);
     }
     const {from,to,service}=route;
@@ -104,7 +106,7 @@ export class Transit {
     this.bridge.visible=true;
     this.metro.visible=service===services[0];
     this.train.visible=!this.metro.visible;
-    this.train.rotation.y=dir===1?0:Math.PI;
+    this.metro.rotation.y=this.train.rotation.y=dir===1?0:Math.PI;
     $('railName').textContent=service.name+'　'+from.name+' → '+to.name;
     $('railTrip').hidden=false;
     document.body.classList.add('aboard');
@@ -124,7 +126,7 @@ export class Transit {
   }
   frame(camera) {
     const {dir}=this.ride;
-    camera.position.set(dir*19,17,3);
+    camera.position.set(dir*20,16.25,2.6);
     camera.lookAt(dir*4,12.6,-9.85);
   }
   alight(){
