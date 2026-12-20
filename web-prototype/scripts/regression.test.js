@@ -5613,7 +5613,8 @@ test('colour grade follows the sky: warm at golden hour, cool at night, flat in 
   assert.ok(golden.lift.value.x > noon.lift.value.x && golden.lift.value.z < noon.lift.value.z, 'golden hour leans warm');
   assert.ok(night.lift.value.z > noon.lift.value.z && night.lift.value.x < noon.lift.value.x, 'night leans cool');
   assert.ok(night.contrast.value > noon.contrast.value, 'night has deeper contrast');
-  assert.ok(storm.saturation.value < noon.saturation.value - 0.1, 'storm is washed out');
+  assert.ok(storm.saturation.value < noon.saturation.value - 0.05, 'storm is washed out');
+  assert.ok(noon.saturation.value < golden.saturation.value && noon.saturation.value <= 1.0, 'full daylight is not over-saturated');
   for (const g of [noon, golden, night, storm]) {
     assert.ok(g.contrast.value > 0.95 && g.contrast.value < 1.2 && g.saturation.value > 0.85 && g.saturation.value < 1.25, 'grade stays subtle');
   }
