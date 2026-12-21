@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>島嶼騎行・台北 101｜福爾摩沙機車狂潮</title>
+<title>島嶼騎行｜信義倒數夜</title>
 <style>
 [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#142631;color:#f5faf5;font:600 15px system-ui,"Microsoft JhengHei",sans-serif}body,canvas{overflow:hidden}
 #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
@@ -415,23 +415,151 @@ body:has(#garage[open])>:is(header,section,#pads,#credit){display:none}
  #turntable span{font-size:11px}#garageLink{font-size:12px;padding:6px 8px}
 }
 @media(max-height:540px) and (orientation:landscape){#garage[open]{grid-template-columns:1fr minmax(318px,43vw)}#garageOptions{padding:12px}}
+/* Taipei premiere */
+body:has(#arrival[open]) #credit,body.inFinale>:is(header,section,#credit,#pads,#framing){display:none}
+#arrival::backdrop{background:linear-gradient(90deg,#060e1fef 0%,#0b1028bb 23%,#10112740 48%,transparent 71%),linear-gradient(0deg,#090b21c9,transparent 37%)}
+#arrival article{padding:4vh 6vw;align-items:flex-start}
+#arrival h1{font:italic 1000 clamp(56px,7.8vw,148px)/1.1 "Microsoft JhengHei",system-ui,sans-serif;letter-spacing:-.07em;margin:1.1vh 0 6vh -.04em;color:#fff7e9;text-shadow:0 4px 0 #381e37,0 10px 28px #19062777;-webkit-text-stroke:.023em;transform:skew(-5deg)}
+#arrival h1 em{color:#ffce54}
+.series{font:italic 950 clamp(13px,1.32vw,20px)/1 Arial,sans-serif;letter-spacing:.21em;color:#ffc955;display:flex;align-items:center;gap:12px}
+.series i{height:.96em;width:2.3em;display:inline-block;background:repeating-linear-gradient(90deg,#ffcb54 0 .54em,transparent .54em .76em);transform:skew(-26deg)}
+#arrival .chapter{display:flex;align-items:center;gap:14px;font-size:clamp(20px,2.15vw,34px);font-weight:900;letter-spacing:.075em}
+.chapter span{display:inline-block;background:#ff674e;color:#1a1525;font:italic 900 18px/1.45 Arial;padding:0 10px;transform:skew(-8deg)}
+#arrival p{font-size:clamp(12px,1.08vw,16px);letter-spacing:.08em;color:#f7deda;margin:10px 0 3.5vh;font-weight:750}
+#arrival button,#arrival select,#raceDialog button{border-radius:6px;border:1px solid #fff5de6b;background:#0a102cb0;color:white;font-weight:800;letter-spacing:.04em;min-height:48px}
+#arrival button:hover,#arrival select:hover,#raceDialog button:hover{background:#313250}
+#arrival #nightStart,#arrival #avenue,#raceActions button:first-child{background:#ffcf54;color:#1c1724;border-color:#ffcf54}
+#arrival #nightStart{font-size:clamp(19px,1.65vw,27px);padding:13px 20px;box-shadow:0 3px 24px #f873372b}
+#arrival #nightStart:hover,#arrival #avenue:hover,#raceActions button:first-child:hover{background:#fff0a6}
+#arrival #nightStart span{font-size:1.3em;line-height:1}
+#arrival #pickBack,#arrival #resume{border:none;padding:6px 0;background:transparent;min-height:30px}
+#arrival #pickDistrict h2{display:block;margin:16px 0 20px;font-size:24px;color:white}
+#arrival address{bottom:5vh;font-size:12px}
+#arrival address i{display:inline-block;width:8px;height:8px;margin-right:8px;background:#ff755f;border-radius:50%;box-shadow:0 0 14px #ff6541}
+#raceDialog{margin:auto auto auto 6vw;width:min(420px,90vw);padding:26px;background:#101527f2;border-color:#ffe3cb52;border-radius:12px}
+#raceDialog::backdrop{background:linear-gradient(90deg,#090e1bc9,transparent)}
+#raceHeading{font-size:clamp(23px,3.6vw,40px);font-weight:950;margin:18px 0 8px}
+#raceCopy{white-space:pre-line;font-size:15px;line-height:1.7;color:#f0e4db;margin:12px 0 20px}
+#raceActions{display:grid;gap:8px}
+#raceActions button{width:100%}
+#nightHud{position:fixed;inset:0;color:#fff9e9;pointer-events:none;font-weight:800;text-shadow:0 2px 5px #090d21;background:linear-gradient(180deg,#070d2577,transparent 23%,transparent 70%,#090e22ac)}
+#nightHud.impact{box-shadow:inset 0 0 70px #ff4626b0}
+#nightHud.boost{box-shadow:inset 0 0 80px #37dccd8a}
+#nightTrack{height:5px;background:#fff5e452}
+#nightBar{height:100%;background:#ffd053;box-shadow:0 1px 10px #ff9c36}
+.raceLeft,.raceRight,#nightDial{position:absolute;top:4vh;left:3vw;font-variant-numeric:tabular-nums}
+.raceLeft small,.raceRight small{color:#ffcf6e;font-size:12px;letter-spacing:.1em}
+#nightHud strong{font:italic 900 clamp(32px,4vw,60px)/1 Arial}
+.raceRight{left:auto;right:calc(3vw + 52px);text-align:right}
+#nightPause{pointer-events:auto;position:absolute;top:4vh;right:2vw;background:#12192b90}
+#nightFork,#nightCount,#nightDial{position:absolute;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}
+#nightFork{top:12%;padding:7px 15px;background:#0c192ae6;border-radius:6px;font-size:clamp(14px,1.7vw,27px);color:#fff5ce}
+#nightFork:empty{display:none}
+#nightCount{top:23%;font:italic 950 clamp(80px,10vw,158px) Arial;color:#ffd157;text-shadow:0 3px 14px #140f32}
+#nightDial{top:auto;bottom:4vh;width:235px}
+#nightDial strong{font-size:44px}
+.nitro{margin:6px 0;height:9px;position:relative;background:#15162eab;border:1px solid #ffeacc8c;transform:skew(-18deg)}
+.nitro:after{content:"";background:white;position:absolute;left:50%;width:2px;top:0;bottom:0}
+#nightPower{height:100%;background:#ffcc59}.ready #nightPower{background:#49ffe2;box-shadow:0 0 9px #13beaa}
+#nightTip{font-size:13px}
+body.inFinale.nightPlay #pads{display:flex}
+body.nightPlay #pads [data-key=" "]{background:#0b8679}
+@media(min-width:781px) and (pointer:fine){body.inFinale.nightPlay #pads{display:none}}
+@media(max-width:780px),(pointer:coarse){
+ #nightDial{bottom:105px;width:174px}#nightDial strong{font-size:27px}#nightTip{font-size:11px}
+ .raceLeft,.raceRight{font-size:12px;top:18px}.raceRight{right:60px}#nightPause{top:18px}
+ #nightFork{top:95px}
+ #nightDial .nitro{margin:3px 0}
+}
+@media(orientation:portrait){
+ #arrival::backdrop{background:linear-gradient(0deg,#060819f7 0%,#110e2b94 36%,transparent 60%),linear-gradient(180deg,#090e215e,transparent 33%)}
+ #arrival article{justify-content:flex-end;padding:0 6vw 4vh}
+ #arrival h1{position:absolute;top:7.4vh;left:6vw;font-size:11.3vw;margin:0}
+ #arrival .series{position:absolute;top:4.6vh;font-size:13px}
+ #arrival button,#arrival select{width:88vw;min-height:41px;margin-bottom:7px;padding:9px 14px}
+ #arrival #nightStart{padding:10px 14px}#arrival p{margin:4px 0 11px}
+ #arrival address{display:none}#raceDialog{margin:auto;padding:18px}
+ #raceDialog.finished{margin:auto auto 4vh}
+ #raceDialog.finished #raceCopy{margin:10px 0;line-height:1.5}
+ #raceDialog.finished button{min-height:40px}
+ #arrival:has(#pickDistrict:not([hidden]))::backdrop{background:#0b1129ad}
+}
+@media(max-height:560px) and (orientation:landscape){
+ #arrival h1{font-size:10vh;margin-bottom:3vh}#arrival p{margin:5px 0 10px}
+ #arrival button,#arrival select,#arrival #nightStart{font-size:14px;padding:8px 11px;min-height:30px;max-width:42vw;margin-bottom:6px}
+ #arrival .chapter{font-size:17px}#arrival #pickDistrict h2{margin:6px 0}
+ #raceDialog{padding:14px}#raceHeading{font-size:24px;margin:5px 0}#raceCopy{font-size:13px;margin:6px 0;line-height:1.4}
+ #raceActions button{min-height:30px;padding:5px}
+ #nightDial{bottom:18px;width:150px}#nightFork{top:18px}
+}
+/* Leave the street in view until the rider asks for the full list. */
+#dispatch.panel{border:1px solid #fff1cc30;border-left:3px solid #ffcf54;background:linear-gradient(115deg,#0b1126eb,#121629cd);border-radius:9px;padding:13px 15px;max-width:min(310px,45vw)}
+#dispatch.busy{border-left-color:#5ce7dd}
+#dispatch #client,#road{color:#fff1d2}#dispatch #ledger{color:#ffce58}
+#dispatch #activityList,#dispatch #nightLink{font-size:13px;padding:7px 10px;margin-top:3px;color:#e9efff;background:#353650}
+#dispatch #nightLink{background:#fb6844;color:#221527}
+#dispatch:not(.expanded) :is(#nightLink,#sprint,#localGame,#storyLink,#sideLink,#board:not(:enabled),#trashLink:not(.collect)){display:none}
+#dispatch.sideActive #sideLink,#dispatch.talking #storyLink{display:block}
+#dispatch #roadLink{background:transparent;color:#94ebdc;border-color:#86dbc846;margin:6px 0 0;font-size:12px;padding:5px 7px}
+#dispatch #board{padding:6px 0 1px}
+#dispatch.expanded{max-height:66dvh;overflow-y:auto}
+#stats.panel,#guide.panel,header.panel{background:linear-gradient(130deg,#0e1327ed,#0c1727ba);border-radius:9px;border-color:#fff0ca33}
+#guide #help{font-size:12px;color:#c7cad1}
+#stats #road{font-size:17px}#stats #speed{font-style:italic}
+#dispatch.expanded #activityList{background:#ffcf54;color:#17263c}
+#dispatch.expanded #nightLink{margin-top:7px}
+@media(max-width:780px),(pointer:coarse){
+ #dispatch.panel{padding:8px;max-width:54vw;font-size:12px}
+ #dispatch #activityList,#dispatch #nightLink,#dispatch #jobAction{padding:6px;font-size:11px}
+ #dispatch #roadLink{font-size:11px;line-height:1.32}
+ #stats #road{font-size:13px}#stats.panel{bottom:105px}
+ #guide.panel{bottom:105px;max-width:51vw}
+ #pads button{padding:7px 8px;min-height:51px}
+}
+@media(max-height:500px){#dispatch.panel{max-height:45dvh;overflow-y:auto}#dispatch.expanded{max-height:67dvh}}
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
-<dialog id="arrival" aria-label="選擇出發地">
+<dialog id="arrival" aria-label="島嶼騎行主畫面">
   <article>
-    <small>FORMOSA　/　TAIWAN</small>
-    <h1>島嶼騎行</h1>
-    <h2>選擇出發地</h2>
-    <button id="avenue">信義路・台北 101 <span>環島公路　→</span></button>
-    <button id="regions">環島護照・22 縣市 <span id="islandCount">離線挑戰　→</span></button>
-    <button id="east">台北東區 <span>離線街區　→</span></button>
-    <select id="start" aria-label="全台出發地"><option value="" disabled selected>全台地點與座標・連線</option></select>
+    <div id="homeMain">
+      <div class="series"><i></i> FORMOSA RIDE</div>
+      <h1>島嶼<em>騎行</em></h1>
+      <div class="chapter"><span>01</span> 信義倒數夜</div>
+      <p id="nightBest">1.81 KM　 /　4 位車手　 /　76 秒</p>
+      <button id="nightStart" autofocus>挑戰台北 101 <span>→</span></button>
+      <button id="freeMode">自由探索 <span>全台 22 縣市　↗</span></button>
+    </div>
+    <div id="pickDistrict" hidden>
+      <button id="pickBack">←　主畫面</button>
+      <h2>今晚從哪裡出發？</h2>
+      <button id="avenue">信義路・台北 101 <span>環島公路　→</span></button>
+      <button id="regions">環島護照・22 縣市 <span id="islandCount">離線挑戰　→</span></button>
+      <button id="east">台北東區 <span>離線街區　→</span></button>
+      <select id="start" aria-label="全台出發地"><option value="" disabled selected>全台地點與座標・連線</option></select>
+    </div>
     <button id="resume" hidden>← 回到街上</button>
   </article>
-  <address>TAIPEI　/　臺北市</address>
+  <address><i></i> TAIPEI　/　信義區</address>
 </dialog>
+<dialog id="raceDialog" aria-labelledby="raceHeading">
+  <div class="series"><i></i> XINYI　/　101</div>
+  <h2 id="raceHeading"></h2>
+  <p id="raceCopy"></p><div id="raceActions"></div>
+</dialog>
+<div id="nightHud" hidden>
+  <div id="nightTrack"><div id="nightBar"></div></div>
+  <div class="raceLeft"><small>名次　 POSITION</small><div><strong id="nightRank">4</strong> / 4</div><span id="nightTags"></span></div>
+  <div class="raceRight"><small>距離煙火</small><div><strong id="nightClock">76.0</strong> 秒</div><span id="nightDistance"></span></div>
+  <button id="nightPause" aria-label="暫停比賽">Ⅱ</button>
+  <div id="nightFork"></div>
+  <div id="nightCount"></div>
+  <div id="nightDial"><strong id="nightSpeed"></strong> km/h
+    <div class="nitro"><div id="nightPower"></div></div>
+    <span id="nightTip"></span>
+  </div>
+</div>
 <dialog id="garage" aria-labelledby="garageTitle">
  <div id="turntable" tabindex="0" aria-label="拖曳或用左右方向鍵旋轉機車"><strong id="garageModel"></strong><span>拖曳旋轉　／　← →</span></div>
  <div id="garageOptions">
@@ -508,6 +636,8 @@ body:has(#garage[open])>:is(header,section,#pads,#credit){display:none}
 <div id="task">接一趟附近的委託，或停在路人旁幫忙。</div>
 <progress id="progress" hidden max="0.8" value="0"></progress>
 <button id="jobAction" class="accent">接單 F</button>
+<button id="activityList" aria-expanded="false">城市活動 ＋</button>
+<button id="nightLink">倒數夜 N</button>
 <button id="sprint" hidden>限時賽 X</button>
 <button id="market" hidden>套圈圈 M</button>
 <button id="localGame">夜市射氣球 L</button>

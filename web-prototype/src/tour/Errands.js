@@ -1,3 +1,4 @@
+import { restoreCountdown } from './Countdown.js';
 import { restoreTuning } from './Tuning.js';
 import { restoreCleanup } from './Cleanup.js';
 import {restoreRoad} from './IslandRoad.js';
@@ -98,6 +99,7 @@ export class Errands {
   constructor(storage) {
     this.storage=storage;
     this.count=0;this.cash=0;this.job=null;this.receipt='';
+    this.countdown=restoreCountdown();
     this.tuning=restoreTuning();
     this.cleanup=restoreCleanup();this.links=restoreRoad();this.tour=restorePassport();this.records=restoreRecords();this.tea=restoreTea();this.sideStamps=0;this.best=0;this.luckyCat=false;this.story=restoreStory();
     try {
@@ -110,6 +112,7 @@ export class Errands {
         this.tour=restorePassport(saved.tour);
         this.links=restoreRoad(saved.links);
         this.cleanup=restoreCleanup(saved.cleanup);
+        this.countdown=restoreCountdown(saved.countdown);
         this.tuning=restoreTuning(saved.tuning);
         this.records=restoreRecords(saved.records);
         this.tea=restoreTea(saved.tea);
@@ -141,7 +144,7 @@ export class Errands {
     this.save();
   }
   save() {
-    const {cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning}=this;
-    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning}));}catch {}
+    const {cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown}=this;
+    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown}));}catch {}
   }
 }

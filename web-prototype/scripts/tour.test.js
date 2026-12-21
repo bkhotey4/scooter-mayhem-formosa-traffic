@@ -45,6 +45,104 @@ test('Xinyi has busy platforms, adjustable density and independently batched ped
   }
 });
 
+import { CountdownRun, length as nightLength, deadline, finishRun, restoreCountdown,
+  forks as nightForks, track as nightTrack } from '../src/tour/Countdown.js';
+
+function rideCountdown(expedite) {
+  const run=new CountdownRun();
+  let ticks=0;
+  while(!run.done&&ticks++<3200){
+    const fork=nightForks.find(f=>f.at>run.distance);
+    const side=run.side||(fork?fork.fast*(expedite?1:-1):0);
+    const pad=run.items.slice(run.index).find(e=>e.type==='pad'&&(!e.side||e.side===side));
+    // Begin the next fork in the chosen lane even if the approach pad is across the road.
+    const lane=fork&&fork.at-run.distance<55?side*3:pad?.z??0;
+    const offset=lane-run.lane-run.steer*.77;
+    run.step(.025,{w:true,' ':true,a:offset<-.15,d:offset>.15});
+  }
+  return run;
+}
+
+test('101 race forks join smoothly and only the chosen street pays out',()=>{
+  for(const f of nightForks){
+    for(const x of [f.at,f.at+310])assert.equal(nightTrack(x,-1),nightTrack(x,1));
+    assert.equal(nightTrack(f.at+120,1)-nightTrack(f.at+120,-1),26);
+  }
+  const express=rideCountdown(true),markets=rideCountdown(false);
+  assert.deepEqual(express.route,['信義快線','市府快線']);
+  assert.deepEqual(markets.route,['通化夜市','松山燈街']);
+  assert.equal(express.coins,0);
+  assert.equal(markets.coins,6*45);
+  assert.ok(express.time<markets.time);
+  for(const run of [express,markets]){
+    assert.equal(run.distance,nightLength);
+    assert.equal(run.rank,1);
+    assert.ok(run.hits>=6&&run.hits<=19);
+    assert.equal(run.side,0);
+  }
+});
+
+test('101 race drafting, braking and boost change the outcome',()=>{
+  const run=new CountdownRun();
+  run.step(.375,{w:true,d:true});
+  assert.ok(run.wake&&run.energy>42);
+  run.step(1,{w:true});
+  assert.ok(run.energy>=50);
+  run.step(.02,{w:true,' ':true});
+  assert.ok(run.burst>2&&run.energy<50);
+  const speed=run.speed;
+  run.step(.2,{s:true});
+  assert.ok(run.speed<speed);
+  const straight=new CountdownRun();
+  const cues=[];
+  straight.step(deadline,{w:true},event=>cues.push(event));
+  assert.ok(cues.includes('hit'));
+  assert.ok(straight.rank>1&&straight.time>rideCountdown(true).time);
+});
+
+test('101 race deadline freezes the run and never pays a missed finish',()=>{
+  const run=new CountdownRun(),wallet=new Errands();
+  assert.equal(finishRun(wallet,run),undefined);
+  run.step(deadline+2,{});
+  run.step(1,{w:true});
+  assert.equal(run.time,deadline);
+  assert.equal(run.distance,0);
+  assert.deepEqual(finishRun(wallet,run),{win:false,reward:0,stars:0,record:false});
+  assert.equal(wallet.cash,0);
+  assert.equal(wallet.countdown.wins,0);
+});
+
+test('101 race stores records with the wallet and only awards new stars once',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const wallet=new Errands(storage),run=rideCountdown(false);
+  const job=wallet.job={item:'宵夜'};
+  const first=finishRun(wallet,run);
+  assert.equal(first.stars,7);
+  assert.equal(first.record,true);
+  assert.equal(finishRun(wallet,run),first);
+  assert.equal(wallet.cash,first.reward);
+  assert.equal(wallet.job,job);
+  const restored=new Errands(storage);
+  assert.deepEqual(restored.countdown,{stars:7,wins:1,best:run.time});
+  const repeat=finishRun(restored,rideCountdown(false));
+  assert.equal(first.reward-repeat.reward,480);
+  assert.equal(repeat.record,false);
+  assert.equal(restored.cash,first.reward+repeat.reward);
+  assert.equal(finishRun(restored,rideCountdown(true)).record,true);
+  assert.ok(new Errands(storage).countdown.best<run.time);
+});
+
+test('old and invalid 101 logs do not lose existing tour cash or grant stars',()=>{
+  const empty={stars:0,wins:0,best:0};
+  const wallet=new Errands({getItem:()=>JSON.stringify({count:4,cash:255})});
+  assert.equal(wallet.cash,255);
+  assert.deepEqual(wallet.countdown,empty);
+  for(const stars of [-1,8,2.1,'7']){
+    assert.deepEqual(restoreCountdown({stars,wins:-2,best:2}),empty);
+  }
+});
+
 test('crosswalk waves clear the road before car green and return from the opposite kerb',()=>{
   const p=stops[0],scale=metres(p),city=avenue(),crowd=new FootTraffic(new Scene());
   const road=city.roads.find(r=>r.crossing&&nearest([r],p,14/scale));
