@@ -45,6 +45,361 @@ test('Xinyi has busy platforms, adjustable density and independently batched ped
   }
 });
 
+import { CountdownRun, length as nightLength, deadline, finishRun, restoreCountdown,
+  forks as nightForks, track as nightTrack } from '../src/tour/Countdown.js';
+
+import { duels, awardDuel, unlocked, restoreCrew, checkGate, speedGate } from '../src/tour/NightCrew.js';
+import { courseItems } from '../src/tour/Countdown.js';
+import { crewPaint } from '../src/tour/Tuning.js';
+
+import {Pursuit,contracts,settlePursuit} from '../src/tour/Pursuit.js';
+import {catalog,defaultRide,equip,restorePool,applyHandling} from '../src/tour/MotorPool.js';
+
+function drivePatrol(level,useBoost=true){
+  const run=new Pursuit(level,0);
+  let z=0,speed=0;
+  for(let i=0;i<1200&&!run.outcome;i++){
+    if(useBoost&&speed>8)run.boost(speed);
+    speed=Math.min(run.dash?24:16,speed+.7);
+    z+=speed*.05;
+    run.step(.05,{x:0,z},speed);
+  }
+  return run;
+}
+
+test('pursuit: patrol follows the route around a building without cutting the corner',()=>{
+  const p=new Pursuit(1,0);
+  for(let i=0;i<110;i++){
+    const d=i*.8;
+    p.step(.05,{x:Math.max(0,d-32),z:Math.min(d,32)},16);
+    if(p.car.z<31.99)assert.ok(Math.abs(p.car.x)<.001);
+    else assert.ok(Math.abs(p.car.z-32)<.001);
+  }
+  assert.ok(p.car.x>0&&p.car.heading>.5);
+  assert.ok(p.path.length<100);
+});
+
+test('pursuit: a long straight wins the warmup but the last job needs a burst or cover',()=>{
+  assert.equal(drivePatrol(0,false).outcome,'escaped');
+  assert.equal(drivePatrol(2,false).outcome,'timeout');
+  const r=drivePatrol(2);
+  assert.equal(r.outcome,'escaped');
+  assert.equal(r.heat,3);
+  assert.ok(r.distance>=contracts[2].goal&&r.boosts>=2);
+  assert.ok(r.path.length<180);
+});
+
+test('pursuit: interception, discontinuities, charge and timeouts have distinct conditions',()=>{
+  const r=new Pursuit(0,Math.PI/2);
+  assert.equal(r.boost(0),false);
+  assert.ok(r.boost(4));assert.equal(r.boost(4),false);
+  for(let i=0;i<200;i++)r.step(.05,{x:0,z:0},0);
+  assert.equal(r.outcome,'caught');
+  assert.equal(r.charge,0);
+  const cut=new Pursuit(0,0);
+  cut.step(.05,{x:0,z:200},8);
+  assert.equal(cut.outcome,'left');
+  assert.equal(cut.distance,0);
+  const w=new Errands();w.cash=100;
+  assert.equal(settlePursuit(w,r).amount,0);
+  assert.equal(w.cash,100);
+  assert.equal(w.pool.times.length,0);
+});
+
+test('pursuit: traffic holds back the police and a clear road releases them',()=>{
+  const r=new Pursuit(0,0);
+  const start=r.car.along;
+  for(let i=0;i<24;i++)r.step(.05,{x:0,z:i*.6},12,false,true);
+  assert.equal(r.car.along,start);
+  assert.ok(r.gap>30);
+  r.step(.05,{x:0,z:14.4},12,false,false);
+  assert.ok(r.car.along>start);
+});
+
+test('pursuit: holding the lead requires actual distance, cover can break sight and reacquisition decays progress',()=>{
+  const r=new Pursuit(1,0,24);
+  r.step(.05,{x:0,z:0},15,true);
+  assert.equal(r.evade,0);
+  r.distance=r.job.goal;
+  r.path[0].s=r.distance-24;r.path[1].s=r.distance;r.car.along=r.distance-24;
+  r.step(.05,{x:0,z:.5},15,true);
+  assert.ok(r.cooling&&r.evade>0);
+  r.step(.05,{x:0,z:1},15,false);
+  assert.equal(r.evade,0);
+});
+
+test('pursuit: prizes, replay rates and collection unlock persist without resetting a delivery',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(storage),order=w.job={item:'刈包'};
+  assert.equal(settlePursuit(w,drivePatrol(2)),undefined);
+  assert.equal(equip(w,{},'bike_cruiser'),false);
+  for(const [level,c] of contracts.entries()){
+    const r=drivePatrol(level),before=w.cash,rs=settlePursuit(w,r);
+    assert.ok(rs.first&&rs.record);
+    assert.equal(settlePursuit(w,r),rs);
+    assert.equal(w.cash,before+c.prize);
+    assert.equal(settlePursuit(w,drivePatrol(level)).amount,Math.floor(c.prize/4));
+    assert.equal(w.job,order);
+  }
+  const wallet=new Errands(storage),slot={};
+  assert.equal(wallet.cash,1250);
+  assert.ok(equip(wallet,slot,'bike_cruiser'));
+  assert.equal(wallet.cash,1250);
+  assert.equal(slot.name,'美式巡航');
+  assert.equal(new Errands(storage).pool.favorite,'bike_cruiser');
+});
+
+test('pursuit: street reports are cleared without friendship gain, rewards or a negative balance',()=>{
+  for(const escaped of [true,false]){
+    const w=new Errands();
+    w.cash=28;w.story.report=0;w.story.angry=1;
+    const r=escaped?drivePatrol(-1):new Pursuit(-1,0);
+    if(!escaped)r.outcome='stopped';
+    const result=settlePursuit(w,r);
+    assert.equal(result.win,escaped);
+    assert.equal(w.cash,escaped?28:0);
+    assert.equal(w.story.report,null);
+    assert.equal(w.story.angry,1);
+    assert.deepEqual(w.pool.times,[]);
+  }
+});
+
+test('motor pool: paid selection, free refit, starter, restored favorites and rejected invalid data',()=>{
+  const wallet=new Errands(),slot={parked:true};
+  assert.deepEqual(catalog.map(b=>b.id),RIDE_IDS);
+  assert.equal(equip(wallet,slot,'bike_sport'),false);
+  assert.ok(equip(wallet,slot,'haomai'));
+  wallet.cash=950;
+  assert.ok(equip(wallet,slot,'bike_sport'));
+  assert.equal(wallet.cash,0);
+  assert.ok(equip(wallet,slot,'bike_sport'));
+  const saved=restorePool(wallet.pool),s={};
+  defaultRide(saved,s);assert.equal(s.id,'bike_sport');
+  const rider={};tune(rider,[0,0,0,0]);applyHandling(rider,s);
+  assert.ok(rider.acceleration>18);
+  const fake=restorePool({favorite:'bike_cruiser',owned:{bike_cruiser:true},times:[-5,24,30]});
+  assert.equal(fake.favorite,null);assert.equal(fake.owned.bike_cruiser,false);
+  assert.equal(restorePool({favorite:'toString'}).favorite,null);
+});
+
+function chase(run,target=run.to,step=.025){
+  while(!run.done&&run.distance<target){
+    const d=run.duel;
+    const fork=[335,1020].find(x=>x>run.distance);
+    const side=run.side||(d.id===0||fork===1020?1:-1);
+    const pad=run.items.slice(run.index).find(e=>e.type==='pad'&&(!e.side||e.side===side));
+    const lane=fork&&fork-run.distance<52?3*side:pad?.z??0;
+    const offset=lane-run.lane-run.steer*(d.id===2?1.6:.77);
+    run.step(step,{w:true,' ':true,a:offset<-.15,d:offset>.15});
+  }
+}
+
+test('night crew: both fork pads are evaluated at the painted line, before either barrier',()=>{
+  const items=courseItems();
+  for(let i=1;i<items.length;i++)assert.ok(items[i-1].x<=items[i].x);
+  const r=new CountdownRun(duels[0]);
+  chase(r,435);
+  assert.equal(r.checked,1);
+  assert.equal(r.gates,1);
+  assert.equal(r.coins,45);
+  assert.equal(r.lastPad,435);
+  assert.ok(r.distance<436);
+});
+
+test('night crew: separate one-on-one starts and objectives at different frame rates',()=>{
+  for(const step of [.016,.05,.12])for(const supper of [false,true]){
+    const wallet=new Errands();
+    for(const d of duels){
+      const r=new CountdownRun(d,supper);
+      assert.equal(r.others.length,1);
+      assert.equal(r.others[0].id,d.rival);
+      assert.equal(r.distance,d.from);
+      assert.equal(r.energy,supper?62:42);
+      chase(r,d.to,step);
+      assert.ok(r.done&&r.gates>=d.needed&&r.rank===1);
+      assert.equal(finishRun(wallet,r),undefined);
+      assert.equal(wallet.countdown.wins,0);
+      assert.ok(awardDuel(wallet,r).first);
+    }
+    assert.equal(wallet.cash,1275);
+  }
+});
+
+test('night crew: a wrong turn, missed lanterns and a timeout do not advance the roster',()=>{
+  const wallet=new Errands();
+  for(const [keys,reason] of [[{w:true,a:true},'錯過通化夜市'],[{w:true,d:true},'紅燈籠不足'],[{},'時間到']]){
+    const r=new CountdownRun(duels[0]);
+    r.step(50,keys);
+    assert.ok(r.done&&r.distance<r.to);
+    const result=awardDuel(wallet,r);
+    assert.equal(result.reason,reason);
+    assert.equal(result.reward,0);
+    assert.ok(!unlocked(wallet.crew,1));
+  }
+  const locked=new CountdownRun(duels[1]);chase(locked);
+  assert.equal(awardDuel(wallet,locked),undefined);
+  assert.equal(wallet.cash,0);
+});
+
+test('night crew: a speed gate counts once at the threshold and two misses end the trial',()=>{
+  const r=new CountdownRun(duels[1]);
+  for(const [i,x] of duels[1].gates.entries()){
+    r.distance=x;r.speed=(speedGate-(i===0?0:.01))/3.6;
+    checkGate(r,()=>{});checkGate(r,()=>{});
+    assert.equal(r.gates,1);assert.equal(r.checked,i+1);
+    assert.equal(r.done,i===2);
+  }
+});
+
+test('night crew: personal records, once-only prizes and the exclusive finish survive reload',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(store),paint={levels:[0,0,0,0],color:crewPaint};
+  w.cash=1000;
+  assert.equal(install(w,paint),false);
+  const job=w.job={item:'既有委託'};
+  for(const d of duels){
+    const r=new CountdownRun(d);chase(r);
+    const first=awardDuel(w,r),cash=w.cash;
+    assert.equal(first.reward,d.prize+r.coins);
+    assert.equal(awardDuel(w,r),first);
+    assert.equal(w.cash,cash);
+    assert.equal(w.job,job);
+    assert.equal(new Errands(store).tuning.colors[crewPaint],d.id===2);
+    const again=new CountdownRun(d);chase(again);
+    const repeat=awardDuel(w,again);
+    assert.ok(!repeat.first&&!repeat.record);
+    assert.equal(repeat.reward,Math.floor(d.prize/4)+again.coins);
+  }
+  const restored=new Errands(store);
+  assert.deepEqual(restored.crew,w.crew);
+  assert.equal(install(restored,paint),true);
+  assert.equal(restored.cash,w.cash);
+  assert.equal(new Errands(store).tuning.color,crewPaint);
+});
+
+test('night crew: supper bonus requires actual delivery and applies only in duels',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(store),goal={x:1200,z:1350};
+  w.begin({length:222,goal},0);
+  w.job.crewSupper=true;
+  w.update(.9,goal,15);
+  assert.equal(w.crew.supper,false);
+  w.update(.9,goal,0);
+  const saved=new Errands(store);
+  assert.equal(saved.crew.supper,true);
+  assert.equal(new CountdownRun(duels[0],saved.crew.supper).energy,62);
+  assert.equal(new CountdownRun(null,saved.crew.supper).energy,42);
+});
+
+test('night crew: incomplete saves stop at the first invalid finish',()=>{
+  assert.deepEqual(restoreCrew({times:[24,null,50],supper:'yes'}),{times:[24],supper:false});
+  assert.deepEqual(restoreCrew({times:[-1,22,55]}),restoreCrew());
+  assert.deepEqual(restoreCrew({times:[24,21,71]}).times,[24,21]);
+  const colors=[];colors[crewPaint]=true;
+  const w=new Errands({getItem:()=>JSON.stringify({cash:19,count:0,tuning:{colors,color:crewPaint}})});
+  assert.equal(w.cash,19);
+  assert.deepEqual(w.crew,restoreCrew());
+  assert.equal(w.tuning.color,0);
+});
+
+function rideCountdown(expedite) {
+  const run=new CountdownRun();
+  let ticks=0;
+  while(!run.done&&ticks++<3200){
+    const fork=nightForks.find(f=>f.at>run.distance);
+    const side=run.side||(fork?fork.fast*(expedite?1:-1):0);
+    const pad=run.items.slice(run.index).find(e=>e.type==='pad'&&(!e.side||e.side===side));
+    // Begin the next fork in the chosen lane even if the approach pad is across the road.
+    const lane=fork&&fork.at-run.distance<55?side*3:pad?.z??0;
+    const offset=lane-run.lane-run.steer*.77;
+    run.step(.025,{w:true,' ':true,a:offset<-.15,d:offset>.15});
+  }
+  return run;
+}
+
+test('101 race forks join smoothly and only the chosen street pays out',()=>{
+  for(const f of nightForks){
+    for(const x of [f.at,f.at+310])assert.equal(nightTrack(x,-1),nightTrack(x,1));
+    assert.equal(nightTrack(f.at+120,1)-nightTrack(f.at+120,-1),26);
+  }
+  const express=rideCountdown(true),markets=rideCountdown(false);
+  assert.deepEqual(express.route,['信義快線','市府快線']);
+  assert.deepEqual(markets.route,['通化夜市','松山燈街']);
+  assert.equal(express.coins,0);
+  assert.equal(markets.coins,6*45);
+  assert.ok(express.time<markets.time);
+  for(const run of [express,markets]){
+    assert.equal(run.distance,nightLength);
+    assert.equal(run.rank,1);
+    assert.ok(run.hits>=6&&run.hits<=19);
+    assert.equal(run.side,0);
+  }
+});
+
+test('101 race drafting, braking and boost change the outcome',()=>{
+  const run=new CountdownRun();
+  run.step(.375,{w:true,d:true});
+  assert.ok(run.wake&&run.energy>42);
+  run.step(1,{w:true});
+  assert.ok(run.energy>=50);
+  run.step(.02,{w:true,' ':true});
+  assert.ok(run.burst>2&&run.energy<50);
+  const speed=run.speed;
+  run.step(.2,{s:true});
+  assert.ok(run.speed<speed);
+  const straight=new CountdownRun();
+  const cues=[];
+  straight.step(deadline,{w:true},event=>cues.push(event));
+  assert.ok(cues.includes('hit'));
+  assert.ok(straight.rank>1&&straight.time>rideCountdown(true).time);
+});
+
+test('101 race deadline freezes the run and never pays a missed finish',()=>{
+  const run=new CountdownRun(),wallet=new Errands();
+  assert.equal(finishRun(wallet,run),undefined);
+  run.step(deadline+2,{});
+  run.step(1,{w:true});
+  assert.equal(run.time,deadline);
+  assert.equal(run.distance,0);
+  assert.deepEqual(finishRun(wallet,run),{win:false,reward:0,stars:0,record:false});
+  assert.equal(wallet.cash,0);
+  assert.equal(wallet.countdown.wins,0);
+});
+
+test('101 race stores records with the wallet and only awards new stars once',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const wallet=new Errands(storage),run=rideCountdown(false);
+  const job=wallet.job={item:'宵夜'};
+  const first=finishRun(wallet,run);
+  assert.equal(first.stars,7);
+  assert.equal(first.record,true);
+  assert.equal(finishRun(wallet,run),first);
+  assert.equal(wallet.cash,first.reward);
+  assert.equal(wallet.job,job);
+  const restored=new Errands(storage);
+  assert.deepEqual(restored.countdown,{stars:7,wins:1,best:run.time});
+  const repeat=finishRun(restored,rideCountdown(false));
+  assert.equal(first.reward-repeat.reward,480);
+  assert.equal(repeat.record,false);
+  assert.equal(restored.cash,first.reward+repeat.reward);
+  assert.equal(finishRun(restored,rideCountdown(true)).record,true);
+  assert.ok(new Errands(storage).countdown.best<run.time);
+});
+
+test('old and invalid 101 logs do not lose existing tour cash or grant stars',()=>{
+  const empty={stars:0,wins:0,best:0};
+  const wallet=new Errands({getItem:()=>JSON.stringify({count:4,cash:255})});
+  assert.equal(wallet.cash,255);
+  assert.deepEqual(wallet.countdown,empty);
+  for(const stars of [-1,8,2.1,'7']){
+    assert.deepEqual(restoreCountdown({stars,wins:-2,best:2}),empty);
+  }
+});
+
 test('crosswalk waves clear the road before car green and return from the opposite kerb',()=>{
   const p=stops[0],scale=metres(p),city=avenue(),crowd=new FootTraffic(new Scene());
   const road=city.roads.find(r=>r.crossing&&nearest([r],p,14/scale));
@@ -679,4 +1034,57 @@ test('cleanup bonus is local, paid once, persists with orders and does not alter
   const restored=new Errands(store);assert.equal(restored.cash,630);
   assert.deepEqual(restored.cleanup,w.cleanup);assert.equal(restored.cleanup[19],8);
   assert.deepEqual(restoreCleanup([-2,10,1.5,8]).slice(0,5),[0,0,0,8,0]);
+});
+
+import {restoreTuning,estimate,install,tune,valueText} from '../src/tour/Tuning.js';
+import {RIDE_IDS,buildRide,repaintRide} from '../src/models/RideModels.js';
+
+test('workshop bills only new levels and colors, keeps the current job and allows free refits',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(store);w.begin({length:120},0);
+  const job=w.job,kit={levels:[1,2,0,1],color:2};
+  assert.equal(estimate(w.tuning,kit),620);
+  w.cash=619;assert.equal(install(w,kit),false);
+  assert.deepEqual(w.tuning,restoreTuning());assert.equal(w.cash,619);
+  w.cash=620;assert.ok(install(w,kit));assert.equal(w.cash,0);
+  assert.equal(w.job,job);assert.equal(install(w,kit),false);
+  assert.deepEqual(new Errands(store).tuning,w.tuning);
+  assert.equal(estimate(w.tuning,{levels:[2,2,0,1],color:2}),220);
+  assert.ok(install(w,{levels:[0,0,0,0],color:0}));assert.ok(install(w,kit));
+  assert.equal(w.cash,0);assert.equal(estimate(w.tuning,{levels:[0,0,-1,0],color:2}),null);
+});
+test('old saves use stock parts and corrupt selections cannot exceed ownership',()=>{
+  const w=new Errands({getItem:()=>JSON.stringify({cash:135,count:4})});
+  assert.equal(w.cash,135);assert.deepEqual(w.tuning.levels,[0,0,0,0]);
+  const t=restoreTuning({levels:[2,2,-1,12],owned:[1,3,1,2],colors:[false,1],color:1});
+  assert.deepEqual(t.levels,[1,0,0,0]);assert.equal(t.color,0);
+  assert.equal(estimate(t,{levels:[1,2,1,2],color:200}),null);
+});
+test('performance profiles use absolute settings, avoiding cumulative boosts after swapping rides',()=>{
+  const r={};tune(r,[2,2,2,2]);tune(r,[2,2,2,2]);
+  assert.ok(Math.abs(r.acceleration-23.4)<.0001);
+  assert.equal(r.brakeForce,35.84);assert.equal(r.steerAgility,1.24);
+  assert.equal(r.maxSpeed,32);assert.equal(valueText(3,2),'79 km/h');
+  tune(r,[0,0,0,0]);assert.deepEqual(r,{acceleration:18,brakeForce:28,steerAgility:1,maxSpeed:20});
+});
+test('all ten rides can change body color and restore the original paint without altering neighboring bikes',()=>{
+  const make=id=>{
+    const obj=new Scene(),{kit,stem}=buildRide(id,{materials:{}});
+    obj.add(kit,stem);obj.userData.vehicleId=id;return obj;
+  };
+  function vertices(obj){
+    const list=[];
+    obj.traverse(m=>{if(m.geometry?.attributes.color)list.push(m.geometry.attributes.color.array.slice());});
+    return list;
+  }
+  assert.equal(RIDE_IDS.length,10);
+  for(const id of RIDE_IDS){
+    const a=make(id),b=make(id),before=vertices(a);
+    repaintRide(a,0xffb316);
+    assert.ok(vertices(a).some((v,i)=>v.some((n,k)=>n!==before[i][k])),id);
+    assert.deepEqual(vertices(b),before);
+    repaintRide(a,0x13b886);repaintRide(a,null);
+    assert.deepEqual(vertices(a),before);
+  }
 });

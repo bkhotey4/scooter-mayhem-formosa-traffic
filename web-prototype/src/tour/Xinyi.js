@@ -117,16 +117,30 @@ export function skyline(scene) {
   flattenRigid(ribs,[],{wholeBody:true});
   ribs.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.fog=false;}});
   group.add(ribs);
+  const trim=new T.Group();
+  const jade=new T.MeshBasicMaterial({color:0x75ffe8,fog:false});
+  const warm=new T.MeshBasicMaterial({color:0xffd599,fog:false});
+  for(let i=0;i<8;i++){
+    const h=106+37*i;
+    box(trim,69.6,.95,69.6,i===7?warm:jade,0,h+35.7,0);
+    for(const s of [-1,1])for(const d of [-1,1]){
+      const bar=box(trim,.8,37.6,.8,jade,30.6*s,h+18.3,30.6*d);
+      bar.rotation.z=-.18*s;bar.rotation.x=.18*d;
+    }
+  }
+  for(const [h,w] of [[426,42],[444,28],[451,11],[480,7]])box(trim,w,1.6,w,warm,0,h,0);
+  flattenRigid(trim);group.add(trim);
   const beacon=part(group,new T.SphereGeometry(2.2,8,6),new T.MeshBasicMaterial({color:0xff4335,fog:false}),0,508,0);
   group.rotation.y=0.25;
   scene.add(group);
-  return (point,now,time)=>{
-    const scale=metres(point);
-    const x=(landmark.x-point.x)*scale,z=(landmark.z-point.z)*scale;
-    group.visible=x*x+z*z<1900*1900;
+  return (point,now,time,placement=null)=>{
+    const scale=placement?1:metres(point);
+    const x=placement?placement.x:(landmark.x-point.x)*scale,z=placement?placement.z:(landmark.z-point.z)*scale;
+    trim.visible=time!=='day';
+    group.visible=!!placement||x*x+z*z<1900*1900;
     if(!group.visible)return;
-    group.position.set(x,0,z);
-    distant.visible=x*x+z*z>500*500;
+    group.position.set(x,placement?.y??0,z);
+    distant.visible=!placement&&x*x+z*z>500*500;
     beacon.visible=now%1600<850;
     glass.emissive.setHex(0xffffff);
     glass.emissiveMap=glass.map;

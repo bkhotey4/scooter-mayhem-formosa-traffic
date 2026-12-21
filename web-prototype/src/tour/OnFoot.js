@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { metres, nearest } from './Geo.js';
 import { dressRider } from './StreetDetails.js';
-import { RIDE_IDS } from '../models/RideModels.js';
+import { RIDE_IDS, repaintRide } from '../models/RideModels.js';
 
-const names=['勁戰 125','豪邁 125','復古 150','小巧 110','瓦斯車','菜籃 50','野狼 125','跑車','街車','美式巡航'];
+import {catalog} from './MotorPool.js';
+const names=catalog.map(b=>b.name);
 export function parkedNear(slots,p,scale) {
   let nearestSlot=null,best=3.35;
   for(const slot of slots) {
@@ -143,6 +144,7 @@ export class StreetFleet {
       }
       const model=this.models[i];
       if(model.userData.vehicleId!==slot.id)model.userData.setVehicle(slot.id);
+      repaintRide(model,slot.visited?this.finish:null);
       const x=(slot.x-p.x)*scale,z=(slot.z-p.z)*scale;
       model.visible=true;
       model.position.set(x,0.03,z);
