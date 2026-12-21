@@ -1,5 +1,6 @@
+import { restoreCrew } from './NightCrew.js';
 import { restoreCountdown } from './Countdown.js';
-import { restoreTuning } from './Tuning.js';
+import { restoreTuning,crewPaint } from './Tuning.js';
 import { restoreCleanup } from './Cleanup.js';
 import {restoreRoad} from './IslandRoad.js';
 import {restorePassport} from './Passport.js';
@@ -99,7 +100,7 @@ export class Errands {
   constructor(storage) {
     this.storage=storage;
     this.count=0;this.cash=0;this.job=null;this.receipt='';
-    this.countdown=restoreCountdown();
+    this.countdown=restoreCountdown();this.crew=restoreCrew();
     this.tuning=restoreTuning();
     this.cleanup=restoreCleanup();this.links=restoreRoad();this.tour=restorePassport();this.records=restoreRecords();this.tea=restoreTea();this.sideStamps=0;this.best=0;this.luckyCat=false;this.story=restoreStory();
     try {
@@ -114,6 +115,9 @@ export class Errands {
         this.cleanup=restoreCleanup(saved.cleanup);
         this.countdown=restoreCountdown(saved.countdown);
         this.tuning=restoreTuning(saved.tuning);
+        this.crew=restoreCrew(saved.crew);
+        this.tuning.colors[crewPaint]=this.crew.times.length===3;
+        if(this.tuning.color===crewPaint&&!this.tuning.colors[crewPaint])this.tuning.color=0;
         this.records=restoreRecords(saved.records);
         this.tea=restoreTea(saved.tea);
         if(Number.isInteger(saved.sideStamps))this.sideStamps=saved.sideStamps&7;
@@ -140,11 +144,15 @@ export class Errands {
     const reward=job.pay+tip+(job.clean?15:0)+(job.elapsed<=job.par?10:0);
     this.cash+=reward;this.count++;
     this.receipt=job.item+' 已交件　+$'+reward+(job.clean?' · 平安送達':'')+(job.elapsed<=job.par?' · 準時':'')+(tip?' · 阿春嬤加碼 $10':'');
+    if(job.crewSupper&&!this.crew.supper){
+      this.crew.supper=true;
+      this.receipt+=' · 車隊起跑能量 +20，按 V 約戰';
+    }
     this.job=null;
     this.save();
   }
   save() {
-    const {cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown}=this;
-    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown}));}catch {}
+    const {cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew}=this;
+    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew}));}catch {}
   }
 }

@@ -517,6 +517,40 @@ body.nightPlay #pads [data-key=" "]{background:#0b8679}
  #pads button{padding:7px 8px;min-height:51px}
 }
 @media(max-height:500px){#dispatch.panel{max-height:45dvh;overflow-y:auto}#dispatch.expanded{max-height:67dvh}}
+#arrival #crewStart{background:linear-gradient(105deg,#402450db,#202040d1);border-color:#f6c6ef65}
+#arrival #crewStart:hover{background:#62375c}
+#crewProgress{color:#ffc5e7;opacity:1}
+#raceDialog.crew{background:linear-gradient(128deg,#120f24f7,#1a1937e6);border-top:4px solid var(--team)}
+#raceDialog.crew .series,#raceDialog.crew #raceHeading{color:var(--team)}
+#crewRoster:not([hidden]){display:flex;gap:7px;margin-top:19px}
+#raceDialog #crewRoster button{flex:1;font-size:14px;min-height:45px;padding:5px 2px}
+#crewRoster small{display:block;color:inherit;font:700 11px/1.5 Arial}
+#raceDialog #crewRoster button[aria-pressed=true]{background:var(--team);border-color:var(--team);color:#201732}
+#raceDialog #crewRoster button:disabled{opacity:.5}
+#duelInfo{position:absolute;top:4vh;left:50%;transform:translateX(-50%);white-space:nowrap;background:#0d1028ce;border-left:3px solid var(--team);padding:8px 14px;font-size:14px;border-radius:5px}
+#duelTask{color:var(--team);margin-left:14px}
+@media(max-width:780px),(pointer:coarse){
+ #duelInfo{top:90px;font-size:12px;padding:5px 9px}
+ #nightHud.duel #nightFork{top:125px;font-size:13px}
+}
+@media(orientation:portrait){
+ #raceDialog.crew{margin:auto auto 2vh;padding:15px 17px}
+ #raceDialog.crew #raceHeading{margin:9px 0 5px;font-size:26px}
+ #raceDialog.crew #raceCopy{font-size:14px;line-height:1.46;margin:8px 0 13px}
+ #raceDialog.crew button{min-height:37px;padding:7px}
+ #raceDialog.crew::backdrop{background:linear-gradient(0deg,#05081cbf,transparent 80%)}
+ #crewRoster:not([hidden]){margin-top:10px}
+}
+@media(max-height:560px) and (orientation:landscape){
+ #crewRoster:not([hidden]){margin-top:8px}
+ #raceDialog #crewRoster button{min-height:28px;font-size:12px}
+ #duelInfo{top:16px}
+ #nightHud.duel #nightFork{top:51px}
+}
+@media(max-width:370px){
+ #arrival button span{font-size:11px}
+ #duelInfo{font-size:11px}
+}
 </style>
 </head>
 <body>
@@ -529,6 +563,7 @@ body.nightPlay #pads [data-key=" "]{background:#0b8679}
       <div class="chapter"><span>01</span> 信義倒數夜</div>
       <p id="nightBest">1.81 KM　 /　4 位車手　 /　76 秒</p>
       <button id="nightStart" autofocus>挑戰台北 101 <span>→</span></button>
+      <button id="crewStart">夜班車隊 <span id="crewProgress">一對一約戰　0 / 3</span></button>
       <button id="freeMode">自由探索 <span>全台 22 縣市　↗</span></button>
     </div>
     <div id="pickDistrict" hidden>
@@ -544,16 +579,18 @@ body.nightPlay #pads [data-key=" "]{background:#0b8679}
   <address><i></i> TAIPEI　/　信義區</address>
 </dialog>
 <dialog id="raceDialog" aria-labelledby="raceHeading">
-  <div class="series"><i></i> XINYI　/　101</div>
+  <div class="series"><i></i><span id="raceSeries">XINYI　/　101</span></div>
+  <nav id="crewRoster" aria-label="選擇對手" hidden></nav>
   <h2 id="raceHeading"></h2>
   <p id="raceCopy"></p><div id="raceActions"></div>
 </dialog>
 <div id="nightHud" hidden>
   <div id="nightTrack"><div id="nightBar"></div></div>
-  <div class="raceLeft"><small>名次　 POSITION</small><div><strong id="nightRank">4</strong> / 4</div><span id="nightTags"></span></div>
-  <div class="raceRight"><small>距離煙火</small><div><strong id="nightClock">76.0</strong> 秒</div><span id="nightDistance"></span></div>
+  <div class="raceLeft"><small>名次　 POSITION</small><div><strong id="nightRank">4</strong> / <span id="gridSize">4</span></div><span id="nightTags"></span></div>
+  <div class="raceRight"><small id="nightLimit">距離煙火</small><div><strong id="nightClock">76.0</strong> 秒</div><span id="nightDistance"></span></div>
   <button id="nightPause" aria-label="暫停比賽">Ⅱ</button>
   <div id="nightFork"></div>
+  <div id="duelInfo" hidden><span id="matchup"></span><b id="duelTask"></b></div>
   <div id="nightCount"></div>
   <div id="nightDial"><strong id="nightSpeed"></strong> km/h
     <div class="nitro"><div id="nightPower"></div></div>

@@ -1,5 +1,5 @@
 import {bodyColor,repaintRide} from '../models/RideModels.js';
-import {upgrades,paints,estimate,install,tune,valueText} from './Tuning.js';
+import {upgrades,paints,crewPaint,estimate,install,tune,valueText} from './Tuning.js';
 import {workshopView} from './WorkshopView.js';
 
 const $=id=>document.getElementById(id);
@@ -48,13 +48,14 @@ export function workshop(factory,wallet,rider,fleet,brake,sound,near){
       b.style.backgroundColor='#'+(paints[i][1]??bodyColor(slot.id)).toString(16).padStart(6,'0');
       b.setAttribute('aria-pressed',i===choice.color);
     });
-    $('paintName').textContent=paints[choice.color][0]+(t.colors[choice.color]?'':'　$80');
+    const locked=choice.color===crewPaint&&!t.colors[crewPaint];
+    $('paintName').textContent=paints[choice.color][0]+(locked?'　車隊限定':t.colors[choice.color]?'':'　$80');
     view.preview(paints[choice.color][1]);
     const price=estimate(t,choice);
     $('balance').textContent='$'+wallet.cash;
     buy.disabled=price===null||price>wallet.cash;
-    buy.textContent=price===null?'已裝備':price>wallet.cash?'還差 $'+(price-wallet.cash):price?'確認安裝　$'+price:'免費換裝';
-    $('garageNote').textContent=message||(price>wallet.cash?'可接外送 F 或追垃圾車 U 賺獎金。':'自由騎乘全車共用，已購配件免費換裝。');
+    buy.textContent=locked?'尚未解鎖':price===null?'已裝備':price>wallet.cash?'還差 $'+(price-wallet.cash):price?'確認安裝　$'+price:'免費換裝';
+    $('garageNote').textContent=message||(locked?'在手機 V 打開夜班車隊，贏下三場對決即可免費換裝。':price>wallet.cash?'可接外送 F 或追垃圾車 U 賺獎金。':'自由騎乘全車共用，已購配件免費換裝。');
   }
   function open(){
     if(document.querySelector('dialog[open]')||rider.isCrashed||Math.abs(rider.getSpeedKmH())>=3)return;

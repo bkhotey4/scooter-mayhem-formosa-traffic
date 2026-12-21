@@ -1,3 +1,4 @@
+import { checkGate } from './NightCrew.js';
 // Distance along the closed course, with lateral offsets in metres.
 export const length=1810,deadline=76;
 export const forks=[
@@ -46,7 +47,8 @@ export function courseItems(){
       }
     }
   }
-  return list;
+  // Keep both branches in distance order so a barrier cannot delay the opposite pad.
+  return list.sort((a,b)=>a.x-b.x);
 }
 export function restoreCountdown(raw){
   const best=raw?.best;
@@ -55,7 +57,7 @@ export function restoreCountdown(raw){
     wins:Number.isSafeInteger(raw?.wins)&&raw.wins>0?raw.wins:0};
 }
 export function finishRun(wallet,run){
-  if(!run.done||run.result)return run.result;
+  if(run.duel||!run.done||run.result)return run.result;
   const log=wallet.countdown,win=run.distance>=length;
   const stars=win?1+(run.rank===1?2:0)+(run.hits>=6?4:0):0;
   const fresh=stars&~log.stars,record=win&&(!log.best||run.time<log.best);
@@ -69,17 +71,26 @@ export function finishRun(wallet,run){
   return run.result={win,reward,stars,record};
 }
 export class CountdownRun {
-  constructor(){
-    this.time=0;this.distance=0;this.lane=0;this.speed=0;this.side=0;this.steer=0;
+  constructor(duel=null,supper=false){
+    this.duel=duel;this.checked=0;this.gates=0;this.lastPad=-1;this.missedRoute=false;
+    this.from=duel?.from??0;this.to=duel?.to??length;this.limit=duel?.limit??deadline;
+    this.time=0;this.distance=this.from;this.lane=0;this.speed=0;this.side=0;this.steer=0;
     this.hits=0;this.coins=0;this.streak=0;this.energy=42;this.burst=0;
     this.route=[];this.done=false;this.items=courseItems();this.index=0;
-    this.rank=4;this.drag=0;this.wake=false;this.flash=0;
-    this.others=racers.map((r,i)=>({...r,distance:4+i*2,lane:r.line,next:0,
-      gates:this.items.filter(e=>e.type==='pad'&&(!e.side||e.side===r.side))}));
+    if(duel&&supper)this.energy+=20;
+    while(this.items[this.index]?.x<this.from)this.index++;
+    this.rank=duel?2:4;this.drag=0;this.wake=false;this.flash=0;
+    this.others=[];
+    racers.forEach((r,i)=>{
+      if(duel&&i!==duel.rival)return;
+      const side=duel?.side??r.side;
+      this.others.push({...r,id:i,side,pace:duel?.pace??r.pace,distance:this.from+4,lane:r.line,next:0,
+        gates:this.items.filter(e=>e.x>=this.from&&e.type==='pad'&&(!e.side||e.side===side))});
+    });
   }
   step(dt,keys,cue=()=>{}){
     while(dt>1e-8&&!this.done){
-      const tick=Math.min(1/60,dt,deadline-this.time);
+      const tick=Math.min(1/60,dt,this.limit-this.time);
       this.move(tick,keys,cue);
       dt-=tick;
     }
@@ -96,14 +107,15 @@ export class CountdownRun {
     const limit=this.burst?43:this.drag?18:28;
     const power=slow?-25:gas||this.burst?(this.burst?18:10):-5;
     this.speed=clamp(this.speed+power*dt,0,Math.max(limit,this.speed-dt*8));
-    this.steer+=(turn-this.steer)*(1-Math.exp(-dt*11));
+    this.steer+=(turn-this.steer)*(1-Math.exp(-dt*(this.duel?.id===2?5.5:11)));
     this.lane=clamp(this.lane+this.steer*dt*Math.min(10,this.speed*.8),-5.65,5.65);
     const prev=this.distance;
-    this.distance=Math.min(length,prev+this.speed*dt);
+    this.distance=Math.min(this.to,prev+this.speed*dt);
     for(const f of forks){
       if(prev<f.at&&this.distance>=f.at){
         this.side=this.lane<0?-1:1;
         this.route.push(this.side<0?f.left:f.right);
+        if(this.duel?.id===0&&this.side<0)this.missedRoute=true;
         cue(this.side===f.fast?'express':'market');
       }
       if(prev<f.at+310&&this.distance>=f.at+310)this.side=0;
@@ -114,6 +126,7 @@ export class CountdownRun {
       const off=Math.abs(this.lane-e.z);
       if(e.type==='pad'){
         if(off<=1.65){
+          this.lastPad=e.x;
           this.hits++;this.streak++;
           this.energy=Math.min(100,this.energy+25+Math.min(this.streak,4)*4);
           if(e.bonus)this.coins+=45;
@@ -125,10 +138,11 @@ export class CountdownRun {
         this.streak=0;cue('hit');
       }
     }
+    if(this.duel)checkGate(this,cue);
     this.rank=1;this.wake=false;
     for(const [i,r] of this.others.entries()){
       const age=this.time;
-      r.distance=4+i*2+r.pace*(age-r.delay*(1-Math.exp(-age/r.delay)))+2*Math.sin(age*.7+i);
+      r.distance=this.from+4+i*2+r.pace*(age-r.delay*(1-Math.exp(-age/r.delay)))+2*Math.sin(age*.7+i);
       // Aim through the opening beside each barrier, then fan out to pass.
       let gate=r.gates[r.next];
       if(gate&&r.distance>gate.x+12)gate=r.gates[++r.next];
@@ -148,6 +162,6 @@ export class CountdownRun {
       if(gap>2&&gap<14&&Math.abs(r.lane-beside)<1.9)this.wake=true;
     }
     if(this.wake)this.energy=Math.min(100,this.energy+dt*11);
-    this.done=this.distance>=length||this.time>=deadline;
+    this.done||=this.missedRoute||this.distance>=this.to||this.time>=this.limit;
   }
 }

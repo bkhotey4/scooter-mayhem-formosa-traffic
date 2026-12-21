@@ -1,3 +1,4 @@
+import { duels } from './NightCrew.js';
 import { orders, teas, toppings, remembers, sweetness, TeaOrders } from './TeaOrders.js';
 import { friendLevel } from './StreetStories.js';
 import { metres } from './Geo.js';
@@ -69,6 +70,13 @@ export function streetPhone(wallet,locals,sound,brake,context) {
     const intro=node('div','summary','阿春冰菓室　'+count(done)+' / 4 杯　·　完美 '+count(perfect)+' 杯');
     intro.append(node('small','',done===15?'街坊熟客獎勵已啟用，跑腿每單多 $10。':'替街坊調飲。送完四杯，以後每趟跑腿多賺 $10。'));
     feed.append(intro);
+    const stage=duels[wallet.crew.times.length],row=node('button','thread');
+    const info=node('div',''),title=node('strong','','夜班車隊');
+    info.append(title,node('small','',stage?['阿凱','阿哲','小晴'][stage.id]+' 邀你挑戰「'+stage.title+'」':'已入隊 · 隨時回來刷新紀錄'));
+    row.append(node('span','avatar','夜'),info,node('em','',wallet.crew.times.length+' / 3　›'));
+    row.firstChild.style.background='#38295f';
+    row.onclick=()=>{close();context().crew();};
+    feed.append(row);
     orders.forEach((o,i)=>{
       const id=o.id,bit=1<<i,unread=shop.unread()&bit;
       const row=node('button','thread'+(unread?' new':''),'');

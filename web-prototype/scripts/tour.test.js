@@ -48,6 +48,132 @@ test('Xinyi has busy platforms, adjustable density and independently batched ped
 import { CountdownRun, length as nightLength, deadline, finishRun, restoreCountdown,
   forks as nightForks, track as nightTrack } from '../src/tour/Countdown.js';
 
+import { duels, awardDuel, unlocked, restoreCrew, checkGate, speedGate } from '../src/tour/NightCrew.js';
+import { courseItems } from '../src/tour/Countdown.js';
+import { crewPaint } from '../src/tour/Tuning.js';
+
+function chase(run,target=run.to,step=.025){
+  while(!run.done&&run.distance<target){
+    const d=run.duel;
+    const fork=[335,1020].find(x=>x>run.distance);
+    const side=run.side||(d.id===0||fork===1020?1:-1);
+    const pad=run.items.slice(run.index).find(e=>e.type==='pad'&&(!e.side||e.side===side));
+    const lane=fork&&fork-run.distance<52?3*side:pad?.z??0;
+    const offset=lane-run.lane-run.steer*(d.id===2?1.6:.77);
+    run.step(step,{w:true,' ':true,a:offset<-.15,d:offset>.15});
+  }
+}
+
+test('night crew: both fork pads are evaluated at the painted line, before either barrier',()=>{
+  const items=courseItems();
+  for(let i=1;i<items.length;i++)assert.ok(items[i-1].x<=items[i].x);
+  const r=new CountdownRun(duels[0]);
+  chase(r,435);
+  assert.equal(r.checked,1);
+  assert.equal(r.gates,1);
+  assert.equal(r.coins,45);
+  assert.equal(r.lastPad,435);
+  assert.ok(r.distance<436);
+});
+
+test('night crew: separate one-on-one starts and objectives at different frame rates',()=>{
+  for(const step of [.016,.05,.12])for(const supper of [false,true]){
+    const wallet=new Errands();
+    for(const d of duels){
+      const r=new CountdownRun(d,supper);
+      assert.equal(r.others.length,1);
+      assert.equal(r.others[0].id,d.rival);
+      assert.equal(r.distance,d.from);
+      assert.equal(r.energy,supper?62:42);
+      chase(r,d.to,step);
+      assert.ok(r.done&&r.gates>=d.needed&&r.rank===1);
+      assert.equal(finishRun(wallet,r),undefined);
+      assert.equal(wallet.countdown.wins,0);
+      assert.ok(awardDuel(wallet,r).first);
+    }
+    assert.equal(wallet.cash,1275);
+  }
+});
+
+test('night crew: a wrong turn, missed lanterns and a timeout do not advance the roster',()=>{
+  const wallet=new Errands();
+  for(const [keys,reason] of [[{w:true,a:true},'錯過通化夜市'],[{w:true,d:true},'紅燈籠不足'],[{},'時間到']]){
+    const r=new CountdownRun(duels[0]);
+    r.step(50,keys);
+    assert.ok(r.done&&r.distance<r.to);
+    const result=awardDuel(wallet,r);
+    assert.equal(result.reason,reason);
+    assert.equal(result.reward,0);
+    assert.ok(!unlocked(wallet.crew,1));
+  }
+  const locked=new CountdownRun(duels[1]);chase(locked);
+  assert.equal(awardDuel(wallet,locked),undefined);
+  assert.equal(wallet.cash,0);
+});
+
+test('night crew: a speed gate counts once at the threshold and two misses end the trial',()=>{
+  const r=new CountdownRun(duels[1]);
+  for(const [i,x] of duels[1].gates.entries()){
+    r.distance=x;r.speed=(speedGate-(i===0?0:.01))/3.6;
+    checkGate(r,()=>{});checkGate(r,()=>{});
+    assert.equal(r.gates,1);assert.equal(r.checked,i+1);
+    assert.equal(r.done,i===2);
+  }
+});
+
+test('night crew: personal records, once-only prizes and the exclusive finish survive reload',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(store),paint={levels:[0,0,0,0],color:crewPaint};
+  w.cash=1000;
+  assert.equal(install(w,paint),false);
+  const job=w.job={item:'既有委託'};
+  for(const d of duels){
+    const r=new CountdownRun(d);chase(r);
+    const first=awardDuel(w,r),cash=w.cash;
+    assert.equal(first.reward,d.prize+r.coins);
+    assert.equal(awardDuel(w,r),first);
+    assert.equal(w.cash,cash);
+    assert.equal(w.job,job);
+    assert.equal(new Errands(store).tuning.colors[crewPaint],d.id===2);
+    const again=new CountdownRun(d);chase(again);
+    const repeat=awardDuel(w,again);
+    assert.ok(!repeat.first&&!repeat.record);
+    assert.equal(repeat.reward,Math.floor(d.prize/4)+again.coins);
+  }
+  const restored=new Errands(store);
+  assert.deepEqual(restored.crew,w.crew);
+  assert.equal(install(restored,paint),true);
+  assert.equal(restored.cash,w.cash);
+  assert.equal(new Errands(store).tuning.color,crewPaint);
+});
+
+test('night crew: supper bonus requires actual delivery and applies only in duels',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(store),goal={x:1200,z:1350};
+  w.begin({length:222,goal},0);
+  w.job.crewSupper=true;
+  w.update(.9,goal,15);
+  assert.equal(w.crew.supper,false);
+  w.update(.9,goal,0);
+  const saved=new Errands(store);
+  assert.equal(saved.crew.supper,true);
+  assert.equal(new CountdownRun(duels[0],saved.crew.supper).energy,62);
+  assert.equal(new CountdownRun(null,saved.crew.supper).energy,42);
+});
+
+test('night crew: incomplete saves stop at the first invalid finish',()=>{
+  assert.deepEqual(restoreCrew({times:[24,null,50],supper:'yes'}),{times:[24],supper:false});
+  assert.deepEqual(restoreCrew({times:[-1,22,55]}),restoreCrew());
+  assert.deepEqual(restoreCrew({times:[24,21,71]}).times,[24,21]);
+  const colors=[];colors[crewPaint]=true;
+  const w=new Errands({getItem:()=>JSON.stringify({cash:19,count:0,tuning:{colors,color:crewPaint}})});
+  assert.equal(w.cash,19);
+  assert.deepEqual(w.crew,restoreCrew());
+  assert.equal(w.tuning.color,0);
+});
+
 function rideCountdown(expedite) {
   const run=new CountdownRun();
   let ticks=0;

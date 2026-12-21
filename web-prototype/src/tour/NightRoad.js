@@ -19,7 +19,7 @@ function pavement(city){
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
   city.surface.add(new T.Mesh(geo,city.road));
 }
-function billboard(text,bg,vertical=false){
+export function billboard(text,bg,vertical=false){
   const map=texture(vertical?128:768,vertical?512:192,(c,w,h)=>{
     c.fillStyle=bg;c.fillRect(0,0,w,h);
     c.strokeStyle='#ffedd8';c.lineWidth=5;c.strokeRect(6,6,w-12,h-12);

@@ -174,7 +174,7 @@ const board=tripBoard(el,errands,sound,brake,locals,neighbours);
 el('sideLink').onclick=()=>{if(!paused&&!transit.ride&&!document.querySelector('dialog[open]'))board.open(onAvenue());};
 const phone=streetPhone(errands,locals,sound,brake,()=>({
   p:point,heading:rider.heading,mounted:!!fleet.active,paused,
-  region,station:onAvenue()&&closestStop(point),side:el('sideLink').textContent
+  crew:()=>premiere.openCrew(),region,station:onAvenue()&&closestStop(point),side:el('sideLink').textContent
 }));
 const badges=locals.map(a=>{
   const marker=new T.Mesh(new T.OctahedronGeometry(0.135),new T.MeshBasicMaterial({color:0xffcc65}));
@@ -268,7 +268,7 @@ function nightOrder(){
   el('light').value='night';el('light').onchange();
   const route=stationOrder({from:stops[2],to:stops[3]});
   beginJob(route);
-  Object.assign(errands.job,{client:'小晴',item:'散場宵夜',pay:160,
+  Object.assign(errands.job,{client:'小晴',item:'散場宵夜',pay:160,crewSupper:true,
     line:'帶熱騰騰的滷肉飯去 101 廣場！可搭車 T 或騎車 G。'});
   nextHud=0;
 }
@@ -519,7 +519,7 @@ el('reset').onclick=()=>{respawn();el('reset').blur();};
 window.addEventListener('keydown',e=>{
   if(choosing()||viewing()||place.open||e.target.matches?.('input,select'))return;
   if(e.repeat||document.querySelector('dialog[open]'))return;
-  if(e.key.toLowerCase()==='n'&&!paused)premiere.intro();
+  if(e.key.toLowerCase()==='n'&&!paused&&!events.active&&!links.riding)premiere.intro();
   if(e.key.toLowerCase()==='i')garage.open();
   if(e.key.toLowerCase()==='u')cleanup.show();
   if(e.key.toLowerCase()==='k'&&!paused)links.open();

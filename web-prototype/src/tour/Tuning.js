@@ -6,8 +6,10 @@ export const upgrades=[
 ];
 export const paints=[
   ['原車色',null],['廟埕紅',0xf13927],['芒果黃',0xffb316],
-  ['海灣藍',0x169de0],['翡翠綠',0x13b886],['珍珠白',0xfff5dc],['芋頭紫',0x9880ed]
+  ['海灣藍',0x169de0],['翡翠綠',0x13b886],['珍珠白',0xfff5dc],['芋頭紫',0x9880ed],
+  ['極光青',0x2bfff1]
 ];
+export const crewPaint=paints.length-1;
 const grade=n=>Number.isInteger(n)&&n>=0&&n<=2?n:0;
 const validPaint=i=>Number.isInteger(i)&&i>=0&&i<paints.length;
 export function restoreTuning(raw){
@@ -19,6 +21,7 @@ export function restoreTuning(raw){
 }
 export function estimate(tuning,choice){
   if(!choice||!validPaint(choice.color)||!Array.isArray(choice.levels)||choice.levels.length!==upgrades.length)return null;
+  if(choice.color===crewPaint&&!tuning.colors[crewPaint])return null;
   let price=tuning.colors[choice.color]?0:80;
   let changed=tuning.color!==choice.color;
   for(const [i,part] of upgrades.entries()){
