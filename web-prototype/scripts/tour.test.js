@@ -1088,3 +1088,122 @@ test('all ten rides can change body color and restore the original paint without
     assert.deepEqual(vertices(a),before);
   }
 });
+
+import {MarketBlock,Spar,blockHint,restoreBlock,standing,stops as blockStops,allowed,directions,distance as blockGap} from '../src/tour/MarketBlock.js';
+
+function marketSession(cash=0){
+  let saved;
+  const storage={getItem:()=>saved,setItem:(_key,json)=>{saved=json;}};
+  const w=new Errands(storage);
+  w.cash=cash;
+  const m=new MarketBlock(w);
+  return {w,m,reload:()=>new Errands(storage)};
+}
+function pursue(m,friend=true){
+  if(friend)m.act('friend');
+  assert.ok(m.act('run'));
+  for(let i=0;i<170;i++){
+    const d=blockGap(m.p,m.runner);
+    if(d<1.9)break;
+    m.step(.02,{x:(m.runner.x-m.p.x)/d,z:(m.runner.z-m.p.z)/d,sprint:true});
+  }
+  assert.equal(m.act('stop'),true);
+}
+test('old saves keep the same story, cash, collection and job when entering a market',()=>{
+  const {m,w,reload}=marketSession(25);
+  w.story.met=2;w.job={elapsed:14};w.save();
+  for(let i=0;i<150;i++)m.step(.02,{z:-1,x:0});
+  assert.deepEqual(restoreBlock({wins:-1,losses:3.2,best:Infinity,debt:'true',result:'fake'}),restoreBlock());
+  assert.equal(reload().cash,25);assert.equal(w.job.elapsed,14);assert.equal(w.story.met,2);
+  assert.deepEqual(reload().pool,w.pool);
+});
+test('walking routes to all four corners avoid the fruit carts and store counter',()=>{
+  for(const a of [...Object.values(blockStops),{x:0,z:-26}])for(const b of Object.values(blockStops)){
+    const path=directions(a,b);
+    assert.ok(path.every(t=>allowed(t.x,t.z)));
+    assert.ok(blockGap(path.at(-1)||a,b)<.41);
+  }
+  assert.equal(allowed(0,-10),false);
+  assert.equal(allowed(4,-5),false);
+});
+test('chase requires close range, times out and permits a retry',()=>{
+  const {m,w}=marketSession();
+  assert.ok(m.act('run'));assert.ok(!m.act('stop'));assert.ok(!m.act('sell'));
+  let last;
+  for(let i=0;i<500;i++)last=m.step(.02)||last;
+  assert.equal(last,'lost');assert.equal(w.cash,0);
+  pursue(m,false);assert.equal(m.phase,'deal');
+});
+test('returning the bag requires the owner, rewards once and persists the discount',()=>{
+  const {m,w,reload}=marketSession();pursue(m);
+  assert.ok(m.act('take'));assert.ok(!m.act('deliver'));
+  Object.assign(m.p,blockStops.sunny);assert.ok(m.act('deliver'));
+  assert.ok(!m.act('sell'));assert.ok(!m.act('deliver'));
+  assert.equal(w.cash,180);assert.equal(reload().story.met,8);assert.equal(m.price,10);
+  assert.match(blockHint(reload().block),/底片/);
+  assert.equal(standing(reload().block),2);
+  pursue(m,false);assert.equal(m.phase,'finish');assert.ok(!m.act('sell'));assert.ok(m.act('record'));assert.equal(w.cash,180);
+});
+test('the bribe changes the street dialogue and must be surrendered to try again',()=>{
+  const {m,w,reload}=marketSession();pursue(m);assert.ok(m.act('sell'));
+  assert.equal(w.cash,300);assert.equal(standing(reload().block),-2);assert.ok(!m.act('run'));
+  assert.match(blockHint(w.block),/封口費/);assert.ok(!m.act('sell'));
+  w.cash=299;assert.ok(!m.act('apologise'));w.cash=300;
+  assert.ok(m.act('apologise'));assert.equal(w.cash,0);assert.ok(m.act('run'));
+});
+test('an angry local will not volunteer until the street dispute is resolved',()=>{
+  const {m,w}=marketSession();w.story.angry=12;
+  assert.ok(!m.act('friend'));assert.ok(!m.act('run'));
+  const people=new StreetStories(w);people.act(2,'sorry');people.act(3,'sorry');
+  assert.ok(m.act('friend'));assert.ok(m.act('run'));
+});
+test('store requires pickup and payment, returning a bottle costs nothing',()=>{
+  const {m,w,reload}=marketSession(20);assert.ok(!m.act('pick'));
+  Object.assign(m.p,blockStops.tea);assert.ok(m.act('pick'));assert.ok(!m.act('buy'));
+  assert.ok(m.act('put'));assert.equal(w.cash,20);
+  assert.ok(m.act('pick'));Object.assign(m.p,blockStops.till);
+  assert.ok(m.act('buy'));assert.equal(reload().cash,0);assert.ok(!m.act('buy'));
+  for(let i=0;i<150;i++)m.step(.02,{x:0,z:1,sprint:true});
+  assert.ok(m.boost>50);assert.ok(m.energy>.7);assert.equal(m.phase,'walk');
+});
+test('guard follows unpaid shopper, takes the drink back and cannot overdraw cash',()=>{
+  const {m,w,reload}=marketSession(12);
+  Object.assign(m.p,blockStops.tea);m.act('pick');
+  Object.assign(m.p,{x:4.15,z:-.46});assert.equal(m.step(.02,{x:0,z:1}),'alarm');
+  assert.equal(reload().block.debt,true);let last;
+  for(let i=0;i<160;i++)last=m.step(.02)||last;
+  assert.equal(last,'caught');assert.equal(w.cash,0);assert.equal(m.fine,12);
+  assert.equal(reload().block.debt,false);assert.equal(m.boost,0);
+});
+test('escaping leaves a persistent shop debt until the player pays it back',()=>{
+  const {m,reload}=marketSession(80);
+  Object.assign(m.p,blockStops.tea);m.act('pick');Object.assign(m.p,{x:4.1,z:-.47});
+  assert.equal(m.step(.02,{x:0,z:1}),'alarm');
+  let result;
+  for(let i=0;i<120&&!result;i++){
+    const d=blockGap(m.p,blockStops.exit);
+    result=m.step(.02,{x:-m.p.x/d,z:(8.4-m.p.z)/d,sprint:true});
+  }
+  assert.equal(result,'escaped');const fresh=new MarketBlock(reload());
+  Object.assign(fresh.p,blockStops.tea);assert.ok(!fresh.act('pick'));
+  Object.assign(fresh.p,blockStops.till);assert.ok(fresh.act('repay'));assert.equal(reload().cash,40);
+  assert.ok(!fresh.act('repay'));assert.equal(reload().block.debt,false);
+});
+test('boxing differentiates a late parry, a held block and an unguarded hit',()=>{
+  for(const [delay,expect] of [[70,'parry'],[0,'block'],[110,'hurt']]){
+    const f=new Spar();let event;
+    for(let i=0;i<100;i++)event=f.step(.02,{block:i>=delay})||event;
+    assert.equal(event,expect);assert.equal(f.hp,expect==='hurt'?4:5);
+    if(expect==='parry'){assert.equal(f.step(.02,{hit:true}),'counter');assert.equal(f.foe,2);}
+  }
+});
+test('boxing win, loss and rematch are settled once, with no charge on defeat',()=>{
+  const {m,w,reload}=marketSession();
+  assert.ok(m.act('box'));assert.ok(!m.act('result'));
+  for(let i=0;i<800;i++)m.step(.02,{hit:i%31===0});
+  assert.equal(m.fight.result,'win');assert.ok(m.act('result'));assert.ok(!m.act('result'));
+  assert.equal(w.cash,160);assert.ok(m.act('box'));assert.equal(m.fight.max,6);
+  for(let i=0;i<1800;i++)m.step(.02,{block:true});
+  assert.equal(m.fight.result,'loss');assert.ok(m.act('result'));
+  assert.equal(reload().block.losses,1);assert.equal(w.cash,160);
+});

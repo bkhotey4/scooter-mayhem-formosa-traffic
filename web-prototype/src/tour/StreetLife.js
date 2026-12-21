@@ -1,5 +1,6 @@
 import { StreetStories, cast, titles, tasks, ingredients, hands, duel, friendLevel, canInvite } from './StreetStories.js';
 import { portraits } from './Portraits.js';
+import { blockHint } from './MarketBlock.js';
 
 const $=id=>document.getElementById(id);
 const greetings=[
@@ -21,7 +22,7 @@ const thanks=[
 ];
 const retorts=['夭壽喔！嘴巴放乾淨。你阿嬤沒教你禮貌？','講話客氣點，大家都是街坊。','別嚇到豆花。你有話好好說。','這樣講很不尊重人。請你離我遠一點。'];
 const labels=['初次見面','聊得來','熟面孔','好交情'];
-export function streetLife(scene,factory,wallet,brake,onDay,sound,escape) {
+export function streetLife(scene,factory,wallet,brake,onDay,sound,escape,visitMarket) {
   const stories=new StreetStories(wallet),s=stories.data;
   const dialog=$('conversation'),options=$('answers'),line=$('speech');
   let stage,id=0,mode='solo',items=[],gesture='',elapsed=0,timer,waiting=false;
@@ -60,10 +61,11 @@ export function streetLife(scene,factory,wallet,brake,onDay,sound,escape) {
     const choices=[];
     if(s.stamps===7&&!(s.angry&7))choices.push([s.photo?'再拍張合照':'集合拍照 · +$60',groupPhoto,'good']);
     if(id<3)choices.push([done?'再玩一次 · '+tasks[id]:tasks[id],[ice,focus,dog][id],done?'':'good']);
-    if(id===3&&s.date!==4)choices.push([['聊聊好感，邀她約會','繼續約會','聊聊今晚的安排','回味街拍'][s.date],date,'good']);
+    if(id===3&&s.date!==4&&wallet.block.result!=='sold')choices.push([['聊聊好感，邀她約會','繼續約會','聊聊今晚的安排','回味街拍'][s.date],date,'good']);
+    if((id===2||id===3)&&visitMarket)choices.push(['一起去廟口夜市',()=>{leave();visitMarket();}]);
     choices.push(['聊聊近況',()=>{stories.act(id,'chat');say(chat[id],[back,bye]);}],['猜拳',play],['挑釁…',conflict,'risk']);
     const opening=done?thanks[id]:id===3&&s.date===4?'我想維持普通朋友的關係。街拍的事倒是可以聊聊。':greetings[id];
-    say(opening,choices);
+    say(id===3&&blockHint(wallet.block)||opening,choices);
   }
   function stamp() {
     if(id===1)sound?.playCameraShutter();
