@@ -236,6 +236,18 @@ export class Neighbours {
         else {a.active=a.group.visible=false;continue;}
       }
       const at=pose(a,scale);
+      // Step to the outside of a wide pavement when a runner approaches.
+      // Apply to the collision centre too, and never move a vehicle or a
+      // stationary contact. The player's road lane remains unchanged.
+      if(a.walk&&a.road.width>=18){
+        const giveWay=this.crowd.onFoot&&range<5&&kmh>5;
+        a.yieldTime=giveWay?.85:Math.max(0,(a.yieldTime||0)-dt);
+        const change=(a.yieldTime>0?2.12:0)-(a.offset||0);
+        a.offset=(a.offset||0)+Math.sign(change)*Math.min(dt*4.6,Math.abs(change));
+        const side=a.dir*a.side;
+        const q={x:at.x-Math.cos(at.heading)*side*a.offset/scale,z:at.z+Math.sin(at.heading)*side*a.offset/scale};
+        if(!this.wall(q))Object.assign(at,q);
+      }
       if(a.walk && this.wall(at)) {a.dir*=-1;a.t=prev;}
       else Object.assign(a,at);
       const dx=(a.x-p.x)*scale,dz=(a.z-p.z)*scale;
@@ -266,6 +278,9 @@ export class Neighbours {
       return Math.abs(dx*cs-dz*sn)<a.radius+0.36 && Math.abs(dx*sn+dz*cs)<a.half+0.6;
     });
   }
+  get intro() {
+    return this.near?.lines??lines[this.near?.type];
+  }
   get caption() {
     if(!this.near)return '';
     if(this.near.role!=null)return '按 E 和'+cast[this.near.role]+'互動';
@@ -273,3 +288,4 @@ export class Neighbours {
     return this.chat?who+'：「'+(this.near.visits%2?a:b)+'」':'按 E 和'+who+'聊聊';
   }
 }
+

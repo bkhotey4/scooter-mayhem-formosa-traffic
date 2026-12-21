@@ -1,5 +1,88 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sidewalkTalk} from '../src/tour/SidewalkTalk.js';
+import {Exposure,restoreAlbum,aunt,exposure} from '../src/tour/Exposure.js';
+
+test('a passer-by remembers a dispute but it does not affect a stranger',()=>{
+  const one={},two={},lines=['同好','你好','又見面了'];
+  let dialog;
+  const open=sidewalkTalk((who,text,answers)=>{dialog={text,answers};},new Errands(),{playDeny(){}});
+  open(one,lines,false);dialog.answers[2][1]();
+  open(two,lines,false);assert.equal(dialog.text,'你好');
+  open(one,lines,false);assert.match(dialog.text,/不爽/);
+  dialog.answers[0][1]();open(one,lines,false);assert.equal(dialog.text,'又見面了');
+});
+test('a passer-by pays for one best-of-three win, even after a rematch',()=>{
+  const w=new Errands(),person={},random=Math.random;
+  let opts;
+  try{
+    Math.random=()=>.4;
+    const open=sidewalkTalk((who,text,answers)=>opts=answers,w,{playCash(){}});
+    open(person,['跑者','你好','嗨'],true);
+    for(let i=0;i<2;i++){opts[0][1]();opts[0][1]();opts[0][1]();}
+    assert.equal(w.cash,25);
+  }finally{Math.random=random;}
+});
+
+test('the press pass chase can finish on foot or via the douhua stand',()=>{
+  const m=new Exposure();m.begin();
+  assert.equal(m.recover(m.runner,true),false);
+  assert.equal(m.recover(aunt,false),false);
+  assert.equal(m.call({x:1000,z:0}),false);
+  assert.equal(m.call(aunt),true);
+  for(let i=0;i<800;i++)m.advance(.05);
+  assert.equal(m.runner.x,1097);
+  assert.equal(m.stage,'run');
+  assert.equal(m.recover(m.runner,false),true);
+  assert.equal(m.stage,'lift');
+  assert.equal(m.recover(m.runner,false),false);
+});
+test('a missed runner leaves a lead and a reachable pass',()=>{
+  const m=new Exposure();m.begin();
+  for(let i=0;i<600;i++)m.advance(.05);
+  assert.equal(m.stage,'miss');
+  assert.equal(m.recover(m.runner,false),false);
+  assert.equal(m.recover(aunt,false),true);
+  assert.equal(m.stage,'lift');
+});
+test('the shutter checks colour, phase, aim, and repeat exposures',()=>{
+  const m=new Exposure();
+  m.clock=1;assert.equal(m.snap(0,0),0);
+  m.stage='deck';assert.equal(m.snap(1,0),0);
+  assert.equal(m.snap(0,1.1),0);
+  assert.equal(exposure(0,2.12,0),0);
+  assert.equal(exposure(0,1,NaN),0);
+  assert.equal(m.snap(0,0),100);
+  assert.equal(m.snap(0,0),0);
+  assert.equal(m.snap(1,.2),0);
+  m.clock=3.16;assert.equal(m.snap(1,.2),93);
+  m.clock=5.32;assert.equal(m.snap(2,0),100);
+  assert.equal(m.score,293);assert.equal(m.stage,'edit');
+});
+test('cover credits and street exhibition tips persist without double-paying',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,v)=>data=v};
+  const publish=(choice)=>{
+    const m=new Exposure(),w=new Errands(store);
+    m.stage='edit';m.shots=[90,96,84];
+    const pay=m.publish(w,choice,'data:image/jpeg;base64,YWJj');
+    assert.equal(m.publish(w,choice,''),0);return pay;
+  };
+  assert.equal(publish(2),440);assert.equal(publish(1),280);assert.equal(publish(1),150);
+  const w=new Errands(store);
+  assert.equal(w.cash,870);assert.equal(w.album.best,270);assert.equal(w.album.covers,3);
+  assert.equal(w.album.last,1);
+  w.job={goal:avenueStart,elapsed:0,par:0,hold:0,pay:50,clean:false};
+  w.update(1,avenueStart,0);assert.equal(w.cash,928);assert.equal(w.count,1);
+});
+test('invalid or oversized frames are discarded without losing the save',()=>{
+  const a=restoreAlbum({image:'javascript:bad()',covers:99,last:7,best:-1});
+  assert.equal(a.image,'');assert.equal(a.best,0);
+  let saved;
+  const store={setItem:(_,s)=>{if(JSON.parse(s).album.image)throw new Error('quota');saved=s;}};
+  const w=new Errands(store);w.album.image='data:image/jpeg;base64,YWJj';w.cash=312;w.save();
+  assert.equal(JSON.parse(saved).cash,312);assert.equal(JSON.parse(saved).album.image,'');
+});
 import { starts, project, unproject, bearing, visibleTiles, metres, nearest, inRegion } from '../src/tour/Geo.js';
 import { StreetStream } from '../src/tour/Stream.js';
 import { panoramaUrl } from '../src/tour/Google.js';
@@ -1207,3 +1290,4 @@ test('boxing win, loss and rematch are settled once, with no charge on defeat',(
   assert.equal(m.fight.result,'loss');assert.ok(m.act('result'));
   assert.equal(reload().block.losses,1);assert.equal(w.cash,160);
 });
+

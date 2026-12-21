@@ -232,6 +232,11 @@ export class FootTraffic {
       a.range=x*x+z*z;
       if(a.range>112*112)continue;
       if(!a.cross) {
+        // Only sidestep on the pavement. Keep pedestrian crossings and
+        // their collision timing intact when bystanders turn to watch.
+        if(this.runner&&dist(a,this.runner)*scale<4.4){
+          a.heading=Math.atan2(this.runner.x-a.x,this.runner.z-a.z);a.moving=false;
+        }
         if(cart&&dist(a,cart)*scale<1.58)continue;
         if(this.wall(a))continue;
         if(locals.some(b=>b.active&&dist(a,b)*scale<.77))continue;
@@ -269,10 +274,17 @@ export class FootTraffic {
     const threshold=Math.cos(halfAngle)*Math.hypot(dir.x,dir.z);
     this.graphics.begin();
     for(const a of this.visible) {
+      if(!a.cross&&this.clearZone&&dist(a,this.clearZone)*scale<2.95)continue;
+      if(this.guest&&a!==this.guest&&dist(a,this.guest)*scale<1.8)continue;
       const x=(a.x-p.x)*scale,z=(a.z-p.z)*scale;
       const dx=x-camera.position.x,dz=z-camera.position.z;
       if(dx*dir.x+dz*dir.z+1.1<threshold*Math.hypot(dx,dz))continue;
-      this.graphics.draw(a,x,z,this.time,this.wet);
+      let step=0;
+      if(!a.cross&&this.runner){
+        const d=dist(a,this.runner)*scale;
+        if(d<3.6)step=Math.sign(a.z-this.runner.z)*Math.min(.84,(3.6-d)*.37);
+      }
+      this.graphics.draw(a,x,z+step,this.time,this.wet);
     }
     this.graphics.end();
   }

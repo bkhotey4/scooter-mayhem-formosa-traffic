@@ -709,10 +709,89 @@ body:has(#bazaar[open])>:is(header,section,#framing,#credit,#pads,#wanted){displ
  #blockBar b{font-size:13px}#blockBar small{letter-spacing:.06em}
  #bazaar #blockPins button{font-size:11px}
 }
+#arrival #filmStart{background:linear-gradient(100deg,#b74332ee,#482539ed);color:#fff4dc;border-color:#ffba82}
+#arrival #filmStart:hover{background:#c4523b}
+#arrival #filmStart span{color:#ffedc1}
+#arrival #homeMain h1{margin-bottom:3vh}
+#dispatch:not(.expanded) #filmLink{display:none}
+#filmHud{position:fixed;top:18px;left:16px;max-width:370px;padding:14px 18px;background:linear-gradient(110deg,#0d1227f7,#201839dc);border-radius:8px;border-left:4px solid #ff845d;box-shadow:0 6px 26px #06081e4d}
+#filmHud small,#filmWho,#proofs span{color:#ffbd85;letter-spacing:.12em}
+#filmGoal{display:block;font-size:21px;font-weight:900;color:#fff6db;margin:6px 0}
+#filmTip{font-size:13px;color:#bfeae8}
+#filmHud button{padding:7px 10px;border-radius:5px;margin:9px 6px 0 0;font-weight:800;touch-action:none;user-select:none}
+#filmHud #filmSkip{background:none;border:0;font-size:12px;color:#ccc5e2;padding-left:0}
+#filmSprint{background:#0c706b}
+body.onFilm #dispatch,body.onFilm #guide :is(#hail,#location,#garageLink),body.onFilm #phoneRoute{display:none}
+body:has(#filmTalk[open]) :is(#filmHud,#guide,#stats,#pads,header,#dispatch){visibility:hidden}
+#filmTalk{position:fixed;inset:auto 0 5vh;margin:0 auto;max-width:none;width:min(675px,92vw);max-height:52dvh;padding:20px 24px;border:none;border-top:3px solid #ff9567;border-radius:9px;background:linear-gradient(110deg,#0c1227fc,#231a38f5);color:#fff7e9;box-shadow:0 8px 32px #04072561}
+#filmTalk::backdrop{background:linear-gradient(#08081e25,transparent 40%,#07081db0)}
+#filmLine{font-size:clamp(15px,1.45vw,20px);line-height:1.65;margin:9px 0 16px}
+#filmAnswers{display:flex;gap:7px;flex-wrap:wrap}
+#filmAnswers button{background:#393852;border-radius:6px;font-weight:800}
+#filmAnswers button:first-child{background:#ffce60;color:#191629}
+#finder{position:fixed;inset:0;z-index:12;color:#fff7dc;touch-action:none;user-select:none;overflow:hidden;background:linear-gradient(#07082080,transparent 19%,transparent 72%,#0a0c23bf)}
+body.inDeck>:is(header,#dispatch,#stats,#guide,#filmHud,#credit,#pads){display:none}
+#shotArea,#filmFlash{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+#filmFlash{background:white;pointer-events:none;opacity:0}
+#finder #deckFloor{position:absolute;left:4vw;top:4.5vh;color:#ffdc74;font:italic 900 clamp(28px,4vw,58px)/1 system-ui}
+#descend{position:absolute;right:4vw;top:4.5vh;border-radius:5px;background:#10162bc9}
+#deckLabel{position:absolute;top:5vh;left:50%;transform:translateX(-50%);text-align:center;letter-spacing:.13em;pointer-events:none}
+#deckLabel small{font-size:11px;color:#ffdfaa}
+#deckHint{display:block;color:var(--shot,#fff5d6);margin-top:4px;font-size:clamp(16px,2vw,24px);text-shadow:0 1px 6px #351532}
+#crosshair,#shotRing{position:absolute;transform:translate(-50%,-50%);pointer-events:none}
+#crosshair{width:32px;height:32px;border-radius:50%;border:2px solid #fff9e7;box-shadow:0 0 4px #131228}
+#crosshair:after{content:'';position:absolute;inset:40%;background:white;border-radius:50%}
+#shotRing{width:min(25.2vw,23vh);aspect-ratio:1;border-radius:50%;border:2px dashed var(--shot);opacity:.52}
+#shotRing.lit{opacity:1;border-style:solid;box-shadow:0 0 14px var(--shot),inset 0 0 14px var(--shot)}
+#finder:not(.aiming) :is(#crosshair,#shotRing,#fire,#shootHint){display:none}
+#shootHint,#fire{position:absolute;bottom:5vh;left:50%;transform:translateX(-50%)}
+#fire{background:#fef5de;color:#1b172b;border:4px solid #14112a;box-shadow:0 0 0 2px white;border-radius:30px;font-weight:900;min-width:133px}
+#shootHint{bottom:calc(5vh + 57px);font-size:14px;background:#100d23cf;border-radius:4px;padding:6px 12px;white-space:nowrap;pointer-events:none}
+#proofs{position:absolute;left:3vw;bottom:5vh;display:flex;gap:8px;pointer-events:none}
+#proofs span{display:grid;gap:3px;text-align:center;font:900 14px system-ui;background:#11132b8c}
+#proofs img{width:min(9vw,108px);border:2px solid #fffae7;border-radius:3px}
+@media(max-height:680px){
+ #arrival #homeMain h1{font-size:clamp(30px,9vh,62px);margin-bottom:2vh}
+ #arrival #homeMain button{min-height:30px;padding:7px 12px;margin-bottom:5px;font-size:15px}
+}
+@media(max-width:780px),(pointer:coarse){
+ #filmHud{top:68px;left:8px;max-width:78vw;padding:9px 12px;font-size:13px}
+ #filmGoal{font-size:16px;margin:4px 0}
+ #filmTip,#filmHud #filmSkip{font-size:11px}
+ #filmTalk{padding:14px}
+ #proofs{flex-direction:column;gap:4px}
+ #proofs img{width:15vw}
+ #descend{padding:5px 9px}
+ #deckLabel{letter-spacing:0}
+ #deckLabel small{font-size:9px}
+}
+@media(max-height:520px){
+ #arrival #homeMain h1{font-size:31px;margin:0}
+ #arrival #homeMain button{min-height:26px;padding:4px 10px;font-size:13px;margin-bottom:4px}
+ #filmHud{top:8px;max-width:46vw}
+ #filmTalk{padding:10px 15px;bottom:2vh}
+ #filmLine{margin:4px 0;line-height:1.4;font-size:14px}
+ #proofs{flex-direction:row}#proofs img{width:8vw}
+}
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
+<section id="filmHud" hidden>
+  <small>信義路　／　追光任務</small>
+  <b id="filmGoal"></b><div id="filmTip"></div>
+  <button id="filmAct" class="accent">互動 E</button><button id="filmSprint">按住快跑</button><button id="filmSkip">暫停追蹤</button>
+</section>
+<section id="finder" hidden>
+  <div id="shotArea"></div><div id="shotRing"></div><div id="crosshair"></div>
+  <b id="deckFloor">1 F</b>
+  <div id="deckLabel"><small>TAIPEI　／　SKY DECK</small><b id="deckHint"></b></div>
+  <button id="descend">↓ 下樓</button>
+  <div id="proofs"></div><div id="shootHint"></div><button id="fire">快門　空白鍵</button><div id="filmFlash"></div>
+</section>
+<dialog id="filmTalk" aria-labelledby="filmWho">
+  <b id="filmWho"></b><p id="filmLine"></p><div id="filmAnswers"></div>
+</dialog>
 <dialog id="bazaar" aria-label="廟口夜市">
   <div id="blockBar">
     <div><small>廟口夜市　/　徒步</small><b id="blockGoal"></b></div>
@@ -744,6 +823,7 @@ body:has(#bazaar[open])>:is(header,section,#framing,#credit,#pads,#wanted){displ
       <div class="chapter"><span>01</span> 信義倒數夜</div>
       <p id="nightBest">1.81 KM　 /　4 位車手　 /　76 秒</p>
       <button id="nightStart" autofocus>挑戰台北 101 <span>→</span></button>
+      <button id="filmStart">信義追光 <span>街頭追逐　／　101 觀景台</span></button>
       <button id="bazaarStart">廟口夜市 <span>徒步劇情　／　拳館對決</span></button>
       <button id="crewStart">夜班車隊 <span id="crewProgress">一對一約戰　0 / 3</span></button>
       <button id="chaseHome">午夜追逐 <span>警車試煉　／　個人車庫</span></button>
@@ -867,6 +947,7 @@ body:has(#bazaar[open])>:is(header,section,#framing,#credit,#pads,#wanted){displ
 <progress id="progress" hidden max="0.8" value="0"></progress>
 <button id="jobAction" class="accent">接單 F</button>
 <button id="activityList" aria-expanded="false">城市活動 ＋</button>
+  <button id="filmLink">信義追光 · 101 觀景台</button>
 <button id="bazaarLink">廟口夜市 O</button>
 <button id="depotLink">午夜車行 Z</button>
 <button id="nightLink">倒數夜 N</button>
@@ -993,3 +1074,4 @@ body:has(#bazaar[open])>:is(header,section,#framing,#credit,#pads,#wanted){displ
 <script type="module" src="./src/tour/Tour.js"></script>
 </body>
 </html>
+

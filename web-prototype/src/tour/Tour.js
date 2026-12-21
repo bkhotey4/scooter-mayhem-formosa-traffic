@@ -1,3 +1,5 @@
+import {sidewalkTalk} from './SidewalkTalk.js';
+import {photoStory} from './PhotoStory.js';
 import {blockPlay} from './BlockPlay.js';
 import {patrol} from './Patrol.js';
 import {defaultRide} from './MotorPool.js';
@@ -159,6 +161,25 @@ el('density').onchange=()=>{
 };
 const onAvenue=()=>data[0]===demo&&!online;
 const districtNow=()=>onAvenue()?offlineDistrict(0):region?offlineDistrict(region.id):null;
+const film=photoStory(scene,renderer,errands,sound,rider,brake,()=>({
+  point,scale:metres(point),mounted:!!fleet.active,enabled:onAvenue()&&!paused&&!transit.ride&&!events.active&&
+    !chase.active&&!links.riding&&!choosing()&&!block.active&&!premiere.active
+}));
+el('filmStart').onclick=()=>{
+  el('arrival').close();
+  const district=offlineDistrict(0);
+  depart(district.at(1054.4),false,true);
+  point=district.at(1054.4,-12.55);rider.heading=1.84;view=0;
+  // Leave the bikes on the same side of the road as the shoot.
+  for(const [i,d] of [1053,1108.8].entries()){
+    if(fleet.slots[i])Object.assign(fleet.slots[i],district.at(d,-11.2));
+  }
+  neighbours.update(0,point,0,false,rider.heading);
+  el('light').value='sunset';el('light').onchange();
+  film.track();
+};
+el('filmLink').onclick=()=>{if(onAvenue())film.track();};
+const sidewalk=sidewalkTalk(film.say,errands,sound,setJob,film.track);
 const events=avenueEvents(scene,factory,errands,sound,rider,brake,
   ()=>({point,mounted:!!fleet.active,region,avenue:(onAvenue()||!!region)&&!paused}),
   p=>{
@@ -243,9 +264,11 @@ let selected=0,streetHeading=0;
 function interact() {
   if(paused||choosing()||viewing()||place.open||el('fair').open||life.dialog.open)return;
   el('talk').blur();
+  if(errands.story.report===null&&film.interact())return;
   if(!fleet.active&&errands.story.report===null&&board.interact(point))return;
   sound.playUiClick();
   if(neighbours.near?.role!=null||errands.story.report!==null)life.open(neighbours.near);
+  else if(neighbours.near&&!fleet.active&&!chase.active)sidewalk(neighbours.near,neighbours.intro,onAvenue());
   else neighbours.talk();
 }
 function storyHint(){
@@ -375,6 +398,8 @@ el('dispatch').addEventListener('click',e=>{
 });
 function jobHud() {
   const j=errands.job;
+  el('filmLink').hidden=!onAvenue()||paused;
+  el('pads').querySelector('[data-key=" "]').textContent=fleet.active?'煞車':'跑步';
   const parked=parkedNear(fleet.slots,point,metres(point));
   el('mount').hidden=paused||(!fleet.active&&!parked);
   el('mount').disabled=!!fleet.active&&rider.getSpeedKmH()>=3;
@@ -422,6 +447,7 @@ const links=connections(errands,sound,brake,()=>({city:districtNow(),p:point}),a
 function arriveCity({to,point:landing,dir,service}) {
   const previous=districtNow(),bike=fleet.active,job=errands.job;
   if(!previous||previous.id===to.id)return;
+  film.reset();
   cleanup.reset();
   region=to.region;point=landing;data=[to.data];pullOut=null;
   shopSigns(paint,region);el('localGame').textContent=games[region?.game??0].name+' L';
@@ -500,6 +526,7 @@ el('coords').onsubmit=e=>{
   depart(project(lat,lng),true);
 };
 function depart(p,live,avenueRide=false,destination=null) {
+  film.reset();
   region=destination;
   shopSigns(paint,region);
   el('localGame').hidden=live;
@@ -666,23 +693,26 @@ function radar(scale) {
     ctx.beginPath();ctx.arc(x/k,z/k,13,0,Math.PI*2);ctx.stroke();
   }
   chase.radar(ctx);
+  film.radar(ctx);
   ctx.rotate(-rider.heading);
   ctx.beginPath();ctx.moveTo(0,18);ctx.lineTo(12,-13);ctx.lineTo(0,-7);ctx.lineTo(-12,-13);ctx.closePath();
   ctx.fillStyle='#ffcf4e';ctx.fill();ctx.strokeStyle='#122531';ctx.lineWidth=3;ctx.stroke();
 }
 function tick(dt) {
   const scale=metres(point);
+  crowd.onFoot=!fleet.active;
   if(!fleet.active) {
     const k=rider.keys;
     rider.heading+=((k.a||k.arrowleft?1:0)-(k.d||k.arrowright?1:0))*dt*2.25;
-    let distance=((k.w||k.arrowup?1:0)-(k.s||k.arrowdown?1:0))*dt*(k.shift?4.5:2.25);
+    const guide=film.steer(dt),run=k.shift||k[' ']||guide==='run';
+    let distance=guide==='stop'?0:((guide==='run'||k.w||k.arrowup?1:0)-(k.s||k.arrowdown?1:0))*dt*(run?5.35:2.25);
     const next={x:point.x+Math.sin(rider.heading)*distance/scale,z:point.z+Math.cos(rider.heading)*distance/scale};
     const lane=nearest(roads,next,35/scale,{scale,margin:5});
     neighbours.update(dt,point,Math.abs(distance)*3.6/dt,false,rider.heading);
     if(lane&&!cleanup.blocks(point,next)&&!neighbours.wall(next)&&!neighbours.blocksMove(point,next,scale,false)) {
       point=next;roadName=lane.road.name;
     } else distance=0;
-    fleet.person.step(distance);audio.step(distance,k.shift);
+    fleet.person.step(distance);audio.step(distance,run);
     errands.update(dt,point,Math.abs(distance)*3.6/dt);
     if(Math.hypot(point.x-origin.x,point.z-origin.z)*scale>90)rebuild();
     return;
@@ -754,6 +784,8 @@ function frame(now) {
   const elapsed=Math.max(0,(now-(last??now))/1000); last=now;
   const dt=Math.min(0.05,elapsed);
   requestAnimationFrame(frame);
+  if(film.inside){film.deckFrame(Math.min(.1,elapsed));return;}
+  if(events.active||transit.ride||chase.active||links.riding||choosing()||block.active||premiere.active)film.hide();
   if(block.active){block.frame(Math.min(.1,elapsed));return;}
   if(premiere.active||choosing()){
     if(choosing())sound.setWorldActive(false);
@@ -768,7 +800,7 @@ function frame(now) {
   if(events.active||transit.ride||life.dialog.open)cleanup.hide();
   if(events.active&&!events.panel.open&&!document.hidden){eventFrame(Math.min(elapsed,.15),now);return;}
   const playing=!paused&&!document.hidden&&!transit.ride&&!document.querySelector('dialog[open]');
-  audio.update(dt,point,rider,fleet.active,neighbours,cart.spot,onAvenue()?stops:null,playing,!!errands.job,chase.siren);
+  audio.update(dt,point,rider,fleet.active,neighbours,cart.spot,onAvenue()?stops:null,playing,!!errands.job||film.running,chase.siren);
   if(chase.stop.open)return;
   if(garage.panel.open){if(!document.hidden)garage.frame(renderer);return;}
   if(cleanup.panel.open){if(!document.hidden)cleanup.frame(Math.min(.25,elapsed));return;}
@@ -776,6 +808,7 @@ function frame(now) {
   if(el('fair').open){market.draw(dt,renderer);return;}
   if(el('station').open)return;
   if(life.dialog.open) {
+    film.hide();
     life.draw(renderer,streetHeading,Math.min(0.25,elapsed),now,[mesh,shadow,drop,routeMarks,fleet.person.body,cart.group,crowd.root,...transit.entrances,
       ...fleet.models,...badges,...neighbours.actors.map(a=>a.group)]);
     return;
@@ -815,7 +848,8 @@ function frame(now) {
   }
   info='';
   crowd.wet=el('surface').value==='wet';
-  if(!paused&&!choosing()&&dt>0){
+  if(playing&&dt>0){
+    film.advance(dt);
     cleanup.tick(dt);
     tick(dt);
     chase.tick(dt);
@@ -866,6 +900,11 @@ function frame(now) {
   if(view===2)camera.lookAt(0,0.83,0);
   else if(view===1)camera.lookAt(x*3.2,0.53,z*3.2);
   else camera.lookAt(x*7.5,2.2,z*7.5);
+  film.draw(now);film.portrait(camera);
+  crowd.runner=film.bubble;
+  crowd.clearZone=film.clearZone;
+  crowd.guest=film.guest;
+  if(film.talking){mesh.visible=shadow.visible=fleet.person.body.visible=false;}
   crowd.draw(camera,point,scale);
   if(now>=nextHud) {
     nextHud=now+80;
@@ -894,3 +933,4 @@ function frame(now) {
   board.frame(camera,renderer.domElement,!fleet.active||rider.getSpeedKmH()<3);
 }
 requestAnimationFrame(frame);
+
