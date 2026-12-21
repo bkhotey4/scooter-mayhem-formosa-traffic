@@ -183,6 +183,7 @@ export class Neighbours {
       const spot=pose(a,scale), range=dist(spot,p)*scale;
       if(range<(initial?9:60)||range>(a.walk?88:130)||this.wall(spot))continue;
       if(r.crossing&&Math.abs(r.crossing-dist(r.a,r.b)*a.t*scale)<3.6+a.half)continue;
+      if(this.truck&&dist(spot,this.truck)*scale<5+a.half)continue;
       if(this.actors.some(b=>b.active&&dist(spot,b)*scale<(a.walk?3:a.half+b.half+1.8)))continue;
       Object.assign(a,spot);a.group.rotation.y=spot.heading;
       a.speed=0;a.active=true;return;
@@ -202,6 +203,7 @@ export class Neighbours {
     }
     this.crowd.update(dt,p,scale,this.actors.filter(a=>a.station),this.cart?.spot,this.chat?this.speaker:null,heading);
     const obstacles=[...this.actors,...this.crowd.onRoad,{...p,active:true,half:1,radius:0.48}];
+    if(this.truck)obstacles.push(this.truck);
     for(const a of this.actors) {
       if(a.i>=20&&a.i-20>=Math.floor(18*this.crowd.density)){a.group.visible=a.active=false;continue;}
       if(a.active&&!a.station&&dist(p,a)*scale>155)a.active=false;

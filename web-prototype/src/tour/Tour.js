@@ -1,3 +1,4 @@
+import { cleanupEvent } from './CleanupEvent.js';
 import { district as offlineDistrict, crossing, redirect, credit, names } from './IslandRoad.js';
 import { tunnels } from './Tunnels.js';
 import { connections } from './Connections.js';
@@ -310,6 +311,7 @@ function jobHud() {
     el('board').disabled=!here||!!fleet.active;
     el('board').textContent='Ⓜ '+stop.station.name+'站 · '+(here?(fleet.active?'停穩下車 G':'搭車 T'):direction(point,stop.station,rider.heading,metres(point)));
   }
+  cleanup.hud();
   links.guide(paused?null:districtNow(),point,rider.heading);
   board.hud(point,rider.heading,!!fleet.active,paused,travelled);
   el('jobAction').textContent=j?'取消委託 F':neighbours.near?'幫忙跑腿 F':'接單 F';
@@ -324,10 +326,14 @@ function jobHud() {
   el('task').textContent=(j.elapsed<3?j.line:hint)+'　'+j.name+' · $'+j.pay+
     (seconds>0?' · 準時加碼 '+seconds+' 秒':' · 不限時');
 }
+const cleanup=cleanupEvent(scene,errands,brake,sound,neighbours,()=>({
+  city:paused?null:districtNow(),p:point,yaw:rider.heading,speed:fleet.active?rider.getSpeedKmH():0
+}));
 const links=connections(errands,sound,brake,()=>({city:districtNow(),p:point}),arriveCity);
 function arriveCity({to,point:landing,dir,service}) {
   const previous=districtNow(),bike=fleet.active,job=errands.job;
   if(!previous||previous.id===to.id)return;
+  cleanup.reset();
   region=to.region;point=landing;data=[to.data];pullOut=null;
   shopSigns(paint,region);el('localGame').textContent=games[region?.game??0].name+' L';
   fleet.reset();neighbours.reset();cart.spot=null;cart.group.visible=false;
@@ -408,7 +414,7 @@ function depart(p,live,avenueRide=false,destination=null) {
   shopSigns(paint,region);
   el('localGame').hidden=live;
   el('localGame').textContent=games[region?.game??0].name+' L';
-  board.reset();phone.reset();links.clear();
+  board.reset();phone.reset();links.clear();cleanup.reset();
   errands.job=null;errands.receipt=dispatchInfo="";cart.spot=null;cart.group.visible=false;
   dirty=false; stream.reset(); neighbours.reset();fleet.reset(); brake(); point=p;online=live;
   rider.reset();travelled=0;roadName='';paused=waiting=live;
@@ -484,6 +490,7 @@ el('reset').onclick=()=>{respawn();el('reset').blur();};
 window.addEventListener('keydown',e=>{
   if(choosing()||viewing()||place.open||e.target.matches?.('input,select'))return;
   if(e.repeat||document.querySelector('dialog[open]'))return;
+  if(e.key.toLowerCase()==='u')cleanup.show();
   if(e.key.toLowerCase()==='k'&&!paused)links.open();
   if(e.key.toLowerCase()==='l')el('localGame').click();
   if(e.key.toLowerCase()==='x')events.menu();
@@ -553,6 +560,7 @@ function radar(scale) {
     if(Math.abs(x)>168||Math.abs(z)>104)continue;
     ctx.fillStyle='#48e3b4';ctx.fillRect(x-5,z-14,10,28);
   }
+  cleanup.radar(ctx);
   const tracked=phone.target();
   if(tracked?.station){
     const x=(tracked.x-point.x)*scale,z=(tracked.z-point.z)*scale;
@@ -573,7 +581,7 @@ function tick(dt) {
     const next={x:point.x+Math.sin(rider.heading)*distance/scale,z:point.z+Math.cos(rider.heading)*distance/scale};
     const lane=nearest(roads,next,35/scale,{scale,margin:5});
     neighbours.update(dt,point,Math.abs(distance)*3.6/dt,false,rider.heading);
-    if(lane&&!neighbours.wall(next)&&!neighbours.blocksMove(point,next,scale,false)) {
+    if(lane&&!cleanup.blocks(point,next)&&!neighbours.wall(next)&&!neighbours.blocksMove(point,next,scale,false)) {
       point=next;roadName=lane.road.name;
     } else distance=0;
     fleet.person.step(distance);audio.step(distance,k.shift);
@@ -608,7 +616,7 @@ function tick(dt) {
   const surface=nearest(roads,next,32/scale,{scale,margin:1.15});
   const {lat,lng}=unproject(next);
   neighbours.update(dt,point,rider.getSpeedKmH(),false,rider.heading);
-  const contact=neighbours.blocksMove(point,next,scale);
+  const contact=cleanup.blocks(point,next)||neighbours.blocksMove(point,next,scale);
   if(contact) {
     rider.speed=0; rider.clearSlide();
     info='前方有人車，請減速讓行';
@@ -626,7 +634,7 @@ function tick(dt) {
     const lane=hit&&nearest([hit.road],slip);
     if(lane && inRegion(lat,lng) && Math.abs(along)>Math.hypot(dx,dz)*0.68 &&
        lane.distance*scale<=hit.road.width/2+1.15 && !neighbours.wall(slip) &&
-       !neighbours.blocksMove(point,slip,scale)) {
+       !cleanup.blocks(point,slip)&&!neighbours.blocksMove(point,slip,scale)) {
       point=slip; travelled+=Math.abs(along);
       const yaw=h+(Math.cos(h-rider.heading)<0?Math.PI:0);
       const diff=yaw-rider.heading;
@@ -653,9 +661,11 @@ function frame(now) {
     if(!document.hidden)links.frame(renderer,camera.aspect,Math.min(.25,elapsed));
     return;
   }
+  if(events.active||transit.ride||life.dialog.open)cleanup.hide();
   if(events.active&&!events.panel.open&&!document.hidden){eventFrame(Math.min(elapsed,.15),now);return;}
   const playing=!paused&&!document.hidden&&!transit.ride&&!document.querySelector('dialog[open]');
   audio.update(dt,point,rider,fleet.active,neighbours,cart.spot,onAvenue()?stops:null,playing,!!errands.job);
+  if(cleanup.panel.open){if(!document.hidden)cleanup.frame(Math.min(.25,elapsed));return;}
   if(links.panel.open||arcade.play.open||arcade.map.open||viewing()||place.open||document.hidden||events.panel.open||phone.dialog.open||board.dialog.open)return;
   if(el('fair').open){market.draw(dt,renderer);return;}
   if(el('station').open)return;
@@ -700,12 +710,14 @@ function frame(now) {
   info='';
   crowd.wet=el('surface').value==='wet';
   if(!paused&&!choosing()&&dt>0){
+    cleanup.tick(dt);
     tick(dt);
     const handoff=crossing(districtNow(),point);
     if(handoff)arriveCity(handoff);
   }
   const scale=metres(origin);
   if(lastCount!==errands.count){lastCount=errands.count;sound.playCash();}
+  cleanup.draw(point);
   fleet.update(point,scale,rider.heading);
   mesh.visible=!!fleet.active;
   fleet.person.body.visible=!fleet.active&&!choosing()&&!paused;

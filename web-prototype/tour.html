@@ -357,6 +357,29 @@ body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
  #crossScene{bottom:4%;font-size:14px;padding:12px 15px}
 }
 @media(max-height:560px){#dispatch{max-height:62dvh;overflow-y:auto}}
+#dispatch #trashLink{background:#493b24;border:1px solid #ffda7766;color:#ffde86;text-align:left;display:block;font-size:13px;width:100%;padding:6px 9px;line-height:1.4}
+#dispatch #trashLink.collect,#dispatch #trashLink:hover{background:#ffcf60;color:#172c36}
+#sorting{width:min(475px,95vw);padding:0;background:#102937;border:1px solid #98b1b8;box-shadow:0 20px 72px #06131be6;color:#f9f4df;text-align:center}
+#sorting::backdrop{background:#061724a6;backdrop-filter:blur(4px)}
+#sorting .strip{display:flex;justify-content:space-between;align-items:center;background:#ffcf60;color:#152c38;font-weight:850;padding:13px 16px;font-size:14px}
+#sorting .sortCard{padding:18px 18px 9px}
+#sorting svg{width:114px;height:114px;display:block;margin:12px auto;background:#fcf3da;border:5px solid #ffffff55;border-radius:22px;transform:rotate(-4deg);box-shadow:0 6px #3d5a61}
+#sortName{font-size:26px;margin:14px auto 5px}
+#sortText{font-size:14px;color:#d1e1e7;line-height:1.6;min-height:23px;margin:6px 0 12px}
+#sortCount{font-size:14px;color:#92f2d8}
+#sortClock{width:100%;height:12px;accent-color:#ffce65}
+#sortChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#sortChoices button,#sortGo{background:#527289;border:0;border-bottom:4px solid #0004;font-weight:800;padding:13px 4px}
+#sortChoices button:nth-child(2){background:#197967}
+#sortChoices button:last-child{background:#9f5829}
+#sortChoices button:hover,#sortGo:hover{filter:brightness(1.18)}
+#sortChoices kbd{display:block;margin:auto auto 6px;font:800 14px system-ui;border-radius:5px;background:#fff3df;color:#1c3447;width:23px}
+#sortGo{background:#ffcf60;color:#102937;width:100%}
+#sortExit{background:transparent;color:#c8dbdf;font-size:14px;border:none;padding:6px 14px 13px}
+@media(max-width:720px),(max-height:560px){#dispatch #trashLink{font-size:11px;padding:4px}#sorting .strip{font-size:12px}#sorting .sortCard{padding:10px}}
+@media(max-width:390px){#sortChoices button{font-size:13px}#sorting .strip{font-size:11px;padding:10px 9px}}
+@media(max-height:650px){#dispatch{max-height:55dvh;overflow-y:auto}}
+@media(max-height:480px){#sorting svg{width:62px;height:62px;margin:7px auto}#sortName{font-size:20px;margin:7px auto}#sortChoices kbd{display:inline-block;margin:0 4px 0 0}#sortText{margin:4px 0}#sorting .strip{padding:7px 14px}}
 </style>
 </head>
 <body>
@@ -373,6 +396,18 @@ body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
     <button id="resume" hidden>← 回到街上</button>
   </article>
   <address>TAIPEI　/　臺北市</address>
+</dialog>
+<dialog id="sorting" aria-labelledby="sortName">
+ <div class="strip"><span id="sortCity"></span><span id="sortBest"></span></div>
+ <div class="sortCard">
+  <progress id="sortClock" value="20" max="20" aria-label="剩餘時間"></progress>
+  <div id="sortCount"></div>
+  <svg viewBox="0 0 96 96" aria-hidden="true" stroke="#1a3544" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><g id="sortArt"></g></svg>
+  <h2 id="sortName"></h2><p id="sortText" aria-live="polite"></p>
+  <div id="sortChoices"><button><kbd>1</kbd>一般垃圾</button><button><kbd>2</kbd>資源回收</button><button><kbd>3</kbd>廚餘</button></div>
+  <button id="sortGo">開始分類 U</button>
+ </div>
+ <button id="sortExit">先離開</button>
 </dialog>
 <dialog id="connections" aria-labelledby="connectionCity">
 <button id="closeLinks">返回</button>
@@ -432,6 +467,7 @@ body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
 <button id="localGame">夜市射氣球 L</button>
 <button id="board" hidden>搭車 T</button>
 <button id="roadLink" hidden>跨城 K</button>
+<button id="trashLink" hidden>追垃圾車 U</button>
 <button id="sideLink">沿途任務 B　›</button>
 <button id="storyLink" hidden></button>
 </section>

@@ -620,3 +620,63 @@ test('intercity trains and ferry produce distinct finite camera scenes',()=>{
   }
   assert.equal(frames,9);
 });
+
+import {CollectionRide,SortRun,restoreCleanup} from '../src/tour/Cleanup.js';
+
+test('collection truck pulls over three times within all 22 districts and honours both directions',()=>{
+  for(const id of [...loop,...islands]){
+    const city=district(id),[lo,hi]=city.ends;
+    for(const x of [lo-95,lo+20,0,hi-40,hi+95])for(const sign of [-1,1]){
+      const p=city.at(x,0),ride=new CollectionRide(city,p,sign*Math.PI/2);
+      const seen=new Set();
+      for(let i=0;i<1600&&!ride.finished;i++){
+        ride.update(.1,p);
+        if(!ride.wait)continue;
+        seen.add(ride.index);
+        assert.ok(ride.x>lo&&ride.x<hi);
+        assert.ok(ride.ready(ride.target,0));assert.ok(!ride.ready(ride.target,5));
+        assert.ok(!ride.ready(city.at(ride.x+13,ride.z),0));
+      }
+      assert.equal(seen.size,3);assert.ok(ride.finished);
+      assert.ok(!ride.ready(ride.target,0));
+    }
+  }
+});
+test('truck waits for riders and red lights, allows backing away and releases after service',()=>{
+  const city=district(0),r=new CollectionRide(city,city.at(0),Math.PI/2);
+  const start=r.x,a=city.at(start-4.5,r.z),b=city.at(start-3.9,r.z);
+  assert.ok(r.blocks(a,b));assert.ok(!r.blocks(b,a));
+  r.update(1,city.at(start+4,r.z));r.update(1,a,0);
+  assert.equal(r.x,start);
+  r.update(1,a);assert.ok(r.x>start);
+});
+test('sorting includes all bins and eight distinct items, penalizes mistakes and rejects late answers',()=>{
+  const run=new SortRun(5);
+  assert.equal(new Set(run.hand.map(c=>c.name)).size,8);
+  assert.equal(new Set(run.hand.map(c=>c.bin)).size,3);
+  assert.equal(run.choose(5),null);assert.ok(run.choose(run.hand[0].bin).hit);
+  assert.ok(!run.choose((run.hand[1].bin+1)%3).hit);
+  assert.equal(run.remaining,18);assert.equal(run.streak,0);
+  run.update(18);assert.ok(run.done);assert.equal(run.choose(0),null);
+  const w=new Errands();assert.equal(run.settle(w).amount,0);
+  assert.equal(w.cash,0);
+});
+test('cleanup bonus is local, paid once, persists with orders and does not alter stamps or parcel',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(store);w.begin({length:100},0);const order=w.job;
+  function play(id,n){
+    const run=new SortRun(id);
+    assert.equal(run.settle(w),undefined);
+    for(const [i,c] of run.hand.entries())run.choose(i<n?c.bin:(c.bin+1)%3);
+    const result=run.settle(w),balance=w.cash;
+    assert.equal(run.settle(w),result);assert.equal(w.cash,balance);
+    return result.amount;
+  }
+  assert.equal(play(0,6),170);assert.equal(play(0,8),140);assert.equal(play(0,8),80);
+  assert.equal(play(19,8),240);assert.equal(w.job,order);assert.equal(w.count,0);
+  assert.equal(w.links.some(Boolean),false);
+  const restored=new Errands(store);assert.equal(restored.cash,630);
+  assert.deepEqual(restored.cleanup,w.cleanup);assert.equal(restored.cleanup[19],8);
+  assert.deepEqual(restoreCleanup([-2,10,1.5,8]).slice(0,5),[0,0,0,8,0]);
+});
