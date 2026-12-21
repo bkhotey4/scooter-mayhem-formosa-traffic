@@ -94,6 +94,7 @@ export function streetPhone(wallet,locals,sound,brake,context) {
     if(target())feed.append(node('div','bubble',routeText()));
     button('回街上',close,'cta');
     if(station||region) {
+      button('環島公路與跨城接駁 K',()=>{close();$('roadLink').click();});
       button((region?.road||'信義路')+'封街賽 X',()=>{close();$('sprint').click();});
       if(!mounted)button('招手攔小黃 Y',()=>{close();$('hail').click();});
     }

@@ -8,7 +8,7 @@ const lamp=new T.MeshBasicMaterial({color:0xfff6cb});
 
 // Each row defines the height, forward reach and half-width of the cab.
 // Circular arcs wrap the tinted glass around both front corners.
-function cab(parent,at,dir,accent,express) {
+function cab(parent,at,dir,accent,express,fast) {
   const g=new T.Group();parent.add(g);g.position.x=at;g.rotation.y=dir>0?0:Math.PI;
   const tip=express?1.48:1.09;
   const profile=[
@@ -17,6 +17,13 @@ function cab(parent,at,dir,accent,express) {
     [1.44,tip-.06,1.22,glass],[2.24,tip-.27,1.19,glass],[2.46,tip-.38,1.17,rubber],
     [2.62,tip-.51,1.12,shell],[2.73,tip-.68,.94,shell],[2.77,.02,.81,steel]
   ];
+  if(fast){
+    const reach=[4.45,5.18,5.42,5.5,5.32,5.05,4.48,2.94,2.06,1.59,.93,.02];
+    profile.forEach((row,i)=>{
+      row[1]=reach[i];
+      if(i===6)row[3]=shell;
+    });
+  }
   const point=([y,l,w],i)=>{
     const a=i*Math.PI/28;
     return [l*Math.sin(a),y,w*Math.cos(a)];
@@ -31,6 +38,13 @@ function cab(parent,at,dir,accent,express) {
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setIndex(indices);geo.computeVertexNormals();
     part(g,geo,profile[j][3]);
+  }
+  if(fast){
+    for(const side of [-1,1]){
+      const led=box(g,.2,.13,.51,dir===1?lamp:paint(0xb8202a),4.72,1.27,side*.6,.06);
+      led.rotation.y=-side*.5;
+    }
+    return;
   }
   for(const s of [-1,1]) {
     const light=new T.Group();g.add(light);
@@ -48,8 +62,8 @@ function cab(parent,at,dir,accent,express) {
   }
 }
 
-export function trainset(express) {
-  const g=new T.Group(),n=express?2:4,len=express?12.6:6.28,gap=.31;
+export function trainset(express,fast=false) {
+  const g=new T.Group(),n=fast?3:express?2:4,len=express?12.6:6.28,gap=.31;
   g.name=express?'islandExpress':'cityMetro';
   const accent=paint(express?0xe55f22:0x0873b2,.32,.17);
   const trim=paint(express?0xf4ac39:0x4ed0df);
@@ -99,6 +113,6 @@ export function trainset(express) {
     }
   }
   const end=(n*len+(n-1)*gap)/2-.19;
-  for(const s of [-1,1])cab(g,s*end,s,accent,express);
+  for(const s of [-1,1])cab(g,s*end,s,accent,express,fast);
   return bakePlain(g);
 }

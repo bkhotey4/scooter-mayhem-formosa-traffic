@@ -536,3 +536,87 @@ test('each stamp and milestone pays once, records survive wallet reload and reje
   assert.equal(award(again,replay).pay,25);
   assert.equal(stampCount(restorePassport({scores:[-2,Infinity,'9']})),0);
 });
+
+import {district,adjacent,crossing,loop,islands,mode,redirect,credit} from '../src/tour/IslandRoad.js';
+import {intercityView} from '../src/tour/IntercityView.js';
+
+test('mainland loop joins all 19 districts in both directions without bouncing',()=>{
+  assert.equal(new Set([...loop,...islands]).size,22);
+  assert.equal(loop.length,19);
+  for(const dir of [-1,1]){
+    let id=0;
+    const visited=new Set();
+    for(let i=0;i<loop.length;i++){
+      visited.add(id);
+      const city=district(id),gate=city.gates.find(g=>g.dir===dir);
+      const next=adjacent(id,dir);
+      assert.equal(adjacent(next,-dir),id);
+      assert.equal(crossing(city,city.at(gate.edge-dir*.1,3)),null);
+      assert.equal(crossing(city,city.at(gate.edge+dir*.3,19)),null);
+      for(const lateral of [-11,-3,0,4,11]){
+        const p=city.at(gate.edge+dir*.35,lateral);
+        const handoff=crossing(city,p);
+        assert.equal(handoff.to.id,next);
+        const {to,point}=handoff;
+        assert.ok(Math.abs(to.z(point)-lateral)<.001);
+        assert.ok(nearest(to.data.roads,point).distance*to.scale<12);
+        assert.equal(crossing(to,point),null);
+        const back=crossing(to,to.at(to.x(point)-dir*.6,lateral));
+        assert.equal(back.to.id,id);
+      }
+      id=next;
+    }
+    assert.equal(id,0);assert.equal(visited.size,19);
+  }
+  for(const id of islands){
+    assert.equal(district(id).gates.length,0);
+    assert.equal(mode(id,0),'渡輪');
+  }
+  assert.equal(mode(0,2),'高鐵');
+  assert.equal(mode(0,18),'火車');
+});
+
+test('road awards are unique across direction changes, reloads and the full loop',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(storage);
+  assert.equal(credit(w,0,19),0);
+  for(const id of loop){
+    const to=adjacent(id,1);
+    assert.equal(credit(w,id,to),id===loop.at(-1)?1620:120);
+    assert.equal(credit(w,to,id),0);
+    assert.equal(credit(new Errands(storage),id,to),0);
+  }
+  assert.equal(w.cash,3780);
+});
+
+test('cross-city delivery redirects retain item, contact damage, payout, and elapsed time',()=>{
+  const w=new Errands();w.begin({length:140},1);
+  const j=w.job;
+  j.hold=.75;j.elapsed=40;j.clean=false;
+  const pay=j.pay,item=j.item;
+  for(const id of [...loop,...islands]){
+    const city=district(id);
+    for(const [x,dir] of [[0,1],[-380,1],[1520,-1]]){
+      redirect(j,city,city.at(x,4),dir);
+      assert.equal(j.item,item);assert.equal(j.pay,pay);
+      assert.equal(j.clean,false);assert.equal(j.elapsed,40);assert.equal(j.hold,0);
+      assert.ok(nearest(city.data.roads,j.goal).distance*city.scale<=5.51);
+      assert.ok(j.path.length&&j.path[0].length>0);
+    }
+  }
+  w.update(.81,j.goal,0);w.update(.81,j.goal,0);
+  assert.equal(w.count,1);assert.equal(w.cash,pay);
+});
+
+test('intercity trains and ferry produce distinct finite camera scenes',()=>{
+  const view=intercityView();
+  let frames=0;
+  for(const transport of ['火車','高鐵','渡輪'])for(const t of [0,.5,1]){
+    view({render(scene,camera){
+      assert.ok(camera.position.toArray().every(Number.isFinite));
+      assert.ok(scene.children.length>3);frames++;
+    }},transport,t,.7);
+  }
+  assert.equal(frames,9);
+});

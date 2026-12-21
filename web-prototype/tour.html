@@ -326,6 +326,37 @@ body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
  #arcade footer{margin-top:5px}
  #boothScreen{max-width:calc((92dvh - 125px)*1.75);margin:auto}
 }
+
+#dispatch #roadLink{display:block;text-align:left;background:#0b504c;border:1px solid #6dbe9c77;color:#c2fae1;font-size:13px;padding:6px 9px;width:100%;margin:5px 0;line-height:1.4}
+#dispatch #roadLink:hover{background:#15645c}
+#connections{width:min(690px,96vw);padding:22px 24px;background:linear-gradient(135deg,#103c45,#081d30);color:#ecf7f2}
+#connections::backdrop{background:#061421ae;backdrop-filter:blur(5px)}
+#closeLinks{float:right}
+#connections h2{margin:0 0 14px;color:#ffda87;font-size:24px;line-height:1.3}
+#connections h3{font-size:14px;color:#ffd17a;margin:10px 0 6px}
+#connections p{font-size:14px;color:#cad9df;line-height:1.6;margin:8px 0 13px}
+#connections button{font-size:14px;padding:8px 12px}
+#roadMeter{width:56%;height:9px;accent-color:#68f1c3;margin-left:10px}
+#roadLanes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#roadLanes button{background:#0d5c53;text-align:left;border-color:#559684;font-size:16px}
+#roadLanes small{display:block;font-size:12px;color:#b9e5d6;margin-top:4px}
+#tickets{display:grid;gap:8px}
+#tickets section{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+#tickets h3{grid-column:1/-1}
+#tickets button{padding:9px 3px;background:#ffffff0a}
+#tickets button:hover,#roadLanes button:hover{background:#247069}
+#crossScene{position:fixed;bottom:7%;left:50%;transform:translateX(-50%);width:min(485px,93vw);padding:16px 23px;font-size:17px;background:#0a2334e8}
+#tripTimer{float:right;color:#ffd47e}
+#tripMeter{display:block;width:100%;margin:10px 0;height:9px;accent-color:#5fdec3}
+#crossScene small{font-size:13px;color:#d4e6eb}
+@media(max-width:720px),(max-height:560px){
+ #dispatch #roadLink{font-size:11px;padding:4px;margin:3px 0}
+ #connections{padding:15px}#connections h2{font-size:19px}
+ #connections p{font-size:12px}#tickets section{grid-template-columns:repeat(4,1fr)}
+ #roadLanes button{font-size:13px;padding:7px}#roadLanes small{font-size:11px}
+ #crossScene{bottom:4%;font-size:14px;padding:12px 15px}
+}
+@media(max-height:560px){#dispatch{max-height:62dvh;overflow-y:auto}}
 </style>
 </head>
 <body>
@@ -335,7 +366,7 @@ body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
     <small>FORMOSA　/　TAIWAN</small>
     <h1>島嶼騎行</h1>
     <h2>選擇出發地</h2>
-    <button id="avenue">信義路・台北 101 <span>示範街區　→</span></button>
+    <button id="avenue">信義路・台北 101 <span>環島公路　→</span></button>
     <button id="regions">環島護照・22 縣市 <span id="islandCount">離線挑戰　→</span></button>
     <button id="east">台北東區 <span>離線街區　→</span></button>
     <select id="start" aria-label="全台出發地"><option value="" disabled selected>全台地點與座標・連線</option></select>
@@ -343,9 +374,23 @@ body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
   </article>
   <address>TAIPEI　/　臺北市</address>
 </dialog>
+<dialog id="connections" aria-labelledby="connectionCity">
+<button id="closeLinks">返回</button>
+<h2 id="connectionCity"></h2>
+<b id="roadCount"></b><progress id="roadMeter" max="19"></progress>
+<p id="roadNote"></p><div id="roadLanes"></div>
+<h3>跨城接駁　／　選目的地即出發</h3>
+<p>免費接送到站，車輛隨行。外送單改送新街區轉運站，車程計入時限。<br>遊戲路線與時間經過壓縮，搭車不計入公路紀錄。</p>
+<div id="tickets"></div>
+</dialog>
+<section id="crossScene" class="panel" hidden>
+<span id="tripTimer"></span><b id="tripLabel"></b>
+<progress id="tripMeter" max="1"></progress>
+<small>跨城接駁　·　抵達後自動回到街上</small>
+</section>
 <dialog id="passport" aria-label="環島護照">
   <button id="closePassport">返回</button><h2>環島護照　<span id="stampCount"></span></h2>
-  <p>選一站出發，按 L 挑戰夜市遊戲。集滿 5、10、15、22 枚章另有獎金。新街區集章後每筆在地外送多 $20。<br>離線示範街區採用遊戲路網。換縣市會結束手上的任務，保留獎金與紀錄。</p>
+  <p>選一站出發，按 K 跨城、L 玩夜市。集滿 5、10、15、22 枚章另有獎金。新街區集章後每筆在地外送多 $20。<br>離線示範街區採用遊戲路網。從此頁換縣市會結束手上的任務，保留獎金與紀錄。</p>
   <div id="regionGrid"></div>
 </dialog>
 <dialog id="arcade" aria-labelledby="gameTitle">
@@ -386,6 +431,7 @@ body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
 <button id="market" hidden>套圈圈 M</button>
 <button id="localGame">夜市射氣球 L</button>
 <button id="board" hidden>搭車 T</button>
+<button id="roadLink" hidden>跨城 K</button>
 <button id="sideLink">沿途任務 B　›</button>
 <button id="storyLink" hidden></button>
 </section>

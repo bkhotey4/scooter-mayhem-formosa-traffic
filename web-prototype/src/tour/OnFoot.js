@@ -104,6 +104,7 @@ export class StreetFleet {
     this.slots=this.slots.filter(s=>!s.origin||s.visited||distance(s,p)<240);
     const known=new Set(this.slots.map(s=>s.origin));
     for(const r of roads) {
+      if(r.link)continue;
       const length=distance(r.a,r.b);
       if(length<38||r.width<6)continue;
       const dx=(r.b.x-r.a.x)*scale/length,dz=(r.b.z-r.a.z)*scale/length;
