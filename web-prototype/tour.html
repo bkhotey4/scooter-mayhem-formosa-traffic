@@ -380,6 +380,41 @@ body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
 @media(max-width:390px){#sortChoices button{font-size:13px}#sorting .strip{font-size:11px;padding:10px 9px}}
 @media(max-height:650px){#dispatch{max-height:55dvh;overflow-y:auto}}
 @media(max-height:480px){#sorting svg{width:62px;height:62px;margin:7px auto}#sortName{font-size:20px;margin:7px auto}#sortChoices kbd{display:inline-block;margin:0 4px 0 0}#sortText{margin:4px 0}#sorting .strip{padding:7px 14px}}
+#garageLink{background:#ffd078;color:#142432;padding:8px 11px;margin-top:5px;font-size:13px}
+body:has(#garage[open])>:is(header,section,#pads,#credit){display:none}
+#garage[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,36vw);width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:0;background:transparent;border-radius:0}
+#garage::backdrop{background:transparent}
+#turntable{position:relative;touch-action:none;cursor:grab;user-select:none;overflow:hidden;background:linear-gradient(180deg,#06151ec9,transparent 23%,transparent 78%,#06151edb)}
+#turntable:active{cursor:grabbing}
+#turntable strong,#turntable span{position:absolute;left:6%;text-shadow:0 2px 8px #081316}
+#turntable strong{bottom:5%;font-size:clamp(19px,2.6vw,37px);font-weight:900;letter-spacing:.06em}
+#turntable span{bottom:6%;left:auto;right:5%;font-size:13px;color:#d4f4f1}
+#garageOptions{background:#10242e;border-left:1px solid #4d6e76;padding:clamp(14px,2.5vw,36px);overflow:auto;color:#fdf8ef}
+#garageOptions h2{font-size:23px;letter-spacing:.06em;margin:0}
+#garageOptions .garageHeading,#garageOptions .invoice,#garageOptions .partRow>div,#garageOptions .finishLabel,#paintList{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#garageExit{padding:5px 10px;background:transparent;font-size:13px}
+#garageOptions .garageHeading{padding-bottom:14px}
+#balance{color:#ffd580;font-size:20px;font-variant-numeric:tabular-nums}
+#garageOptions .partRow,#garageOptions .finishLabel{padding-top:12px;margin-top:12px;border-top:1px solid #38606a}
+#garageOptions .partRow span,#paintName{font-size:13px;color:#94efce}
+#garageOptions .partRow>div+div{margin-top:8px}
+#garageOptions .partRow button{flex:1;font-size:13px;white-space:nowrap;padding:9px 2px;color:#d2e1ea}
+#garageOptions .partRow button[aria-pressed=true]{background:#9df2da;color:#102632;border-color:#c4ffeb}
+#paintList{padding:12px 3px}
+#paintList button{border:1px solid #ffffff69;border-radius:50%;width:clamp(28px,3vw,40px);height:auto;aspect-ratio:1;padding:0}
+#paintList button[aria-pressed=true]{outline:2px solid #fff4c8;outline-offset:3px}
+#garageNote{font-size:13px;color:#b2c7cb;margin:4px 0 12px}
+#fitParts{flex:1}#fitParts:disabled{opacity:.63;cursor:default}
+@media(max-width:800px) and (orientation:portrait){
+ #garage[open]{grid-template-columns:1fr;grid-template-rows:clamp(185px,33dvh,400px) auto;background:transparent;overflow:auto}
+ #garageOptions{overflow:visible;padding:12px 16px 18px}
+ #garageOptions .garageHeading{padding-bottom:5px}#garageOptions h2{font-size:18px}
+ #garageOptions .partRow,#garageOptions .finishLabel{margin-top:6px;padding-top:6px;font-size:14px}
+ #garageOptions .partRow>div+div{margin-top:4px}
+ #garageOptions .partRow button{font-size:12px;padding:7px 1px}
+ #turntable span{font-size:11px}#garageLink{font-size:12px;padding:6px 8px}
+}
+@media(max-height:540px) and (orientation:landscape){#garage[open]{grid-template-columns:1fr minmax(318px,43vw)}#garageOptions{padding:12px}}
 </style>
 </head>
 <body>
@@ -396,6 +431,17 @@ body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
     <button id="resume" hidden>← 回到街上</button>
   </article>
   <address>TAIPEI　/　臺北市</address>
+</dialog>
+<dialog id="garage" aria-labelledby="garageTitle">
+ <div id="turntable" tabindex="0" aria-label="拖曳或用左右方向鍵旋轉機車"><strong id="garageModel"></strong><span>拖曳旋轉　／　← →</span></div>
+ <div id="garageOptions">
+  <div class="garageHeading"><h2 id="garageTitle">島嶼機車行</h2><b id="balance"></b><button id="garageExit">離開 I</button></div>
+  <div id="partList"></div>
+  <div class="finishLabel"><strong>車殼烤漆</strong><span id="paintName"></span></div>
+  <div id="paintList"></div>
+  <p id="garageNote" role="status"></p>
+  <div class="invoice"><button id="undoParts">撤銷預覽</button><button class="accent" id="fitParts"></button></div>
+ </div>
 </dialog>
 <dialog id="sorting" aria-labelledby="sortName">
  <div class="strip"><span id="sortCity"></span><span id="sortBest"></span></div>
@@ -513,6 +559,7 @@ body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
 <button id="talk" class="accent" hidden>交談 E</button>
 <button id="hail" hidden>攔車 Y</button>
 <button id="mount" hidden></button>
+<button id="garageLink" hidden>改裝行 I</button>
 <div id="help">W 油門　A / D 轉向　S 減速、倒車<br>空白鍵 煞車　Q 翹孤輪　R 回到路上</div></section>
 <div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button id="reverse" data-key="s">倒車</button> <button data-key=" ">煞車</button> <button id="forward" data-key="w" class="accent">油門</button></div></div>
 <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a>

@@ -680,3 +680,56 @@ test('cleanup bonus is local, paid once, persists with orders and does not alter
   assert.deepEqual(restored.cleanup,w.cleanup);assert.equal(restored.cleanup[19],8);
   assert.deepEqual(restoreCleanup([-2,10,1.5,8]).slice(0,5),[0,0,0,8,0]);
 });
+
+import {restoreTuning,estimate,install,tune,valueText} from '../src/tour/Tuning.js';
+import {RIDE_IDS,buildRide,repaintRide} from '../src/models/RideModels.js';
+
+test('workshop bills only new levels and colors, keeps the current job and allows free refits',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(store);w.begin({length:120},0);
+  const job=w.job,kit={levels:[1,2,0,1],color:2};
+  assert.equal(estimate(w.tuning,kit),620);
+  w.cash=619;assert.equal(install(w,kit),false);
+  assert.deepEqual(w.tuning,restoreTuning());assert.equal(w.cash,619);
+  w.cash=620;assert.ok(install(w,kit));assert.equal(w.cash,0);
+  assert.equal(w.job,job);assert.equal(install(w,kit),false);
+  assert.deepEqual(new Errands(store).tuning,w.tuning);
+  assert.equal(estimate(w.tuning,{levels:[2,2,0,1],color:2}),220);
+  assert.ok(install(w,{levels:[0,0,0,0],color:0}));assert.ok(install(w,kit));
+  assert.equal(w.cash,0);assert.equal(estimate(w.tuning,{levels:[0,0,-1,0],color:2}),null);
+});
+test('old saves use stock parts and corrupt selections cannot exceed ownership',()=>{
+  const w=new Errands({getItem:()=>JSON.stringify({cash:135,count:4})});
+  assert.equal(w.cash,135);assert.deepEqual(w.tuning.levels,[0,0,0,0]);
+  const t=restoreTuning({levels:[2,2,-1,12],owned:[1,3,1,2],colors:[false,1],color:1});
+  assert.deepEqual(t.levels,[1,0,0,0]);assert.equal(t.color,0);
+  assert.equal(estimate(t,{levels:[1,2,1,2],color:200}),null);
+});
+test('performance profiles use absolute settings, avoiding cumulative boosts after swapping rides',()=>{
+  const r={};tune(r,[2,2,2,2]);tune(r,[2,2,2,2]);
+  assert.ok(Math.abs(r.acceleration-23.4)<.0001);
+  assert.equal(r.brakeForce,35.84);assert.equal(r.steerAgility,1.24);
+  assert.equal(r.maxSpeed,32);assert.equal(valueText(3,2),'79 km/h');
+  tune(r,[0,0,0,0]);assert.deepEqual(r,{acceleration:18,brakeForce:28,steerAgility:1,maxSpeed:20});
+});
+test('all ten rides can change body color and restore the original paint without altering neighboring bikes',()=>{
+  const make=id=>{
+    const obj=new Scene(),{kit,stem}=buildRide(id,{materials:{}});
+    obj.add(kit,stem);obj.userData.vehicleId=id;return obj;
+  };
+  function vertices(obj){
+    const list=[];
+    obj.traverse(m=>{if(m.geometry?.attributes.color)list.push(m.geometry.attributes.color.array.slice());});
+    return list;
+  }
+  assert.equal(RIDE_IDS.length,10);
+  for(const id of RIDE_IDS){
+    const a=make(id),b=make(id),before=vertices(a);
+    repaintRide(a,0xffb316);
+    assert.ok(vertices(a).some((v,i)=>v.some((n,k)=>n!==before[i][k])),id);
+    assert.deepEqual(vertices(b),before);
+    repaintRide(a,0x13b886);repaintRide(a,null);
+    assert.deepEqual(vertices(a),before);
+  }
+});

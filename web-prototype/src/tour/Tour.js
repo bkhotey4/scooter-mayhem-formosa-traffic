@@ -1,3 +1,4 @@
+import { workshop } from './Workshop.js';
 import { cleanupEvent } from './CleanupEvent.js';
 import { district as offlineDistrict, crossing, redirect, credit, names } from './IslandRoad.js';
 import { tunnels } from './Tunnels.js';
@@ -85,6 +86,8 @@ const reflections=rainLight(renderer,paint.road,ground);
 let origin, streets, roads=[], travelled=0, paused=false, last, roadName='', info='';
 let point={...avenueStart}, data=[demo];
 const brake=()=>{rider.keys={};if(rider.hornPressed){rider.hornPressed=false;sound.hornUp();}rider.speed=0;rider.clearSlide();rider.apexBoostTimer=0;};
+const garage=workshop(factory,errands,rider,fleet,brake,sound,()=>
+  paused?null:fleet.active||parkedNear(fleet.slots,point,metres(point)));
 const market=nightMarket(factory,mesh.getObjectByName('deliveryBox'),errands,brake,sound);
 const transit=new Transit(scene,factory);
 const crowd=neighbours.crowd;
@@ -226,7 +229,7 @@ function toggleRide() {
     if(!slot)return;
     fleet.active=slot;slot.parked=false;slot.visited=true;
     point={x:slot.x,z:slot.z};
-    mesh.userData.setVehicle(slot.id);
+    mesh.userData.setVehicle(slot.id);garage.apply();
     rider.reset(0,0,slot.heading);
     // Ease away from a row of parked scooters when starting at the kerb.
     const lane=nearest(roads.filter(r=>Math.abs(Math.cos(Math.atan2(r.b.x-r.a.x,r.b.z-r.a.z)-slot.heading))>.92),
@@ -293,6 +296,7 @@ function jobHud() {
   const parked=parkedNear(fleet.slots,point,metres(point));
   el('mount').hidden=paused||(!fleet.active&&!parked);
   el('mount').disabled=!!fleet.active&&rider.getSpeedKmH()>=3;
+  el('garageLink').hidden=el('mount').hidden||el('mount').disabled||rider.isCrashed;
   el('mount').textContent=fleet.active?(el('mount').disabled?'停穩可下車':'下車 G'):parked?'上車 G · '+parked.name:'';
   el('help').textContent=fleet.active?'W 加速　A / D 轉向　S 減速　空白鍵煞車　H 喇叭':'W / S 步行　A / D 轉向　Shift 跑步　靠近車輛按 G';
   el('forward').textContent=fleet.active?'油門':'前進';
@@ -490,6 +494,7 @@ el('reset').onclick=()=>{respawn();el('reset').blur();};
 window.addEventListener('keydown',e=>{
   if(choosing()||viewing()||place.open||e.target.matches?.('input,select'))return;
   if(e.repeat||document.querySelector('dialog[open]'))return;
+  if(e.key.toLowerCase()==='i')garage.open();
   if(e.key.toLowerCase()==='u')cleanup.show();
   if(e.key.toLowerCase()==='k'&&!paused)links.open();
   if(e.key.toLowerCase()==='l')el('localGame').click();
@@ -665,6 +670,7 @@ function frame(now) {
   if(events.active&&!events.panel.open&&!document.hidden){eventFrame(Math.min(elapsed,.15),now);return;}
   const playing=!paused&&!document.hidden&&!transit.ride&&!document.querySelector('dialog[open]');
   audio.update(dt,point,rider,fleet.active,neighbours,cart.spot,onAvenue()?stops:null,playing,!!errands.job);
+  if(garage.panel.open){if(!document.hidden)garage.frame(renderer);return;}
   if(cleanup.panel.open){if(!document.hidden)cleanup.frame(Math.min(.25,elapsed));return;}
   if(links.panel.open||arcade.play.open||arcade.map.open||viewing()||place.open||document.hidden||events.panel.open||phone.dialog.open||board.dialog.open)return;
   if(el('fair').open){market.draw(dt,renderer);return;}

@@ -170,6 +170,14 @@ function wheelParts(r, width, rimColour, disc) {
       const twin = rotor.clone(); twin.rotateY(Math.PI);
       rotor.translate(side * (width * 0.44), 0, 0); twin.translate(side * (width * 0.44 + 0.002), 0, 0);
       kit.soups.metal.add(rotor, 0xb9bfc2); kit.soups.metal.add(twin, 0xb9bfc2);
+      // Low-profile rotor vents and mounting bolts, batched with the wheel.
+      for (let i = 0; i < 18; i++) {
+        const angle = i * Math.PI / 9, bolt = i % 3 === 0;
+        const d = rim * (bolt ? 0.52 : 0.735), x = side * (width * 0.44 + 0.003);
+        const y = d * Math.cos(angle), z = d * Math.sin(angle);
+        const size = rim * (bolt ? 0.054 : 0.031);
+        kit.tube('metal', bolt ? 0x9d762f : 0x1b232c, [x, y, z], [x + side * 0.002, y, z], size, size, 6);
+      }
     }
     wheelCache.set(key, [kit.soups.plastic.mesh(PLASTIC).geometry, kit.soups.metal.mesh(METAL).geometry]);
   }
@@ -418,6 +426,17 @@ function buildBike(id, factory) {
 
   if (sport || naked) {
     // Engine, radiator and frame.
+    for (const s of [-1, 1]) {
+      kit.box('metal', 0xbd4126, 0.053, 0.114, 0.056, [s * 0.079, rf + 0.084, fz - 0.135], [-0.51, 0, 0]);
+      kit.tube('metal', 0x545a62, [s * 0.095, rf, fz], [s * 0.112, rf, fz], 0.029, 0.029, 10);
+      kit.tube('metal', 0x646970, [s * 0.1, 0.423, 0.035], [s * 0.181, 0.423, 0.035], 0.139, 0.132, 18);
+      kit.tube('metal', 0x242a30, [s * 0.182, 0.423, 0.035], [s * 0.193, 0.423, 0.035], 0.112, 0.106, 18);
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI * i / 3, y = 0.423 + 0.118 * Math.cos(a), z = 0.035 + 0.118 * Math.sin(a);
+        kit.tube('metal', CHROME, [s * 0.18, y, z], [s * 0.188, y, z], 0.008, 0.008, 6);
+      }
+    }
+    for (let i = 0; i < 6; i++) kit.box('metal', 0x888e92, 0.279, 0.009, 0.16, [0, 0.56 + i * 0.022, 0.18 + i * 0.007]);
     kit.sweep('metal', 0x4b4f52, [[0.46, 0.3, 0.14, 0.15], [0.42, 0.06, 0.165, 0.17], [0.44, -0.16, 0.14, 0.13]], { exp: 4 });
     kit.box('metal', 0x3a3d40, 0.26, 0.14, 0.2, [0, 0.62, 0.2], [0.35, 0, 0]);                       // cylinder head
     kit.box('plastic', 0x151617, 0.3, 0.22, 0.03, [0, 0.52, 0.42], [-0.18, 0, 0]);                   // radiator
@@ -640,6 +659,38 @@ export function installRides(scooter, factory, parts) {
   scooter.userData.setVehicle = setVehicle;
   setVehicle('cygnus');
   return setVehicle;
+}
+
+// Each ride owns its baked body geometry, but the material and wheel meshes
+// are shared. Cache only the original body vertices, never tint the material.
+const paintedPanels = new WeakMap();
+export function bodyColor(id) {
+  return (SCOOTERS[id] || BIKES[id]).body;
+}
+export function repaintRide(scooter, colour = null) {
+  const id = scooter.userData.vehicleId;
+  const base = bodyColor(id), finish = colour ?? base;
+  const holder = scooter.getObjectByName('vehicleKit_' + id);
+  if ((holder.userData.finish ?? base) === finish) return;
+  const source = new THREE.Color(base), target = new THREE.Color(finish);
+  for (const group of [holder, scooter.getObjectByName('stemKit_' + id)]) {
+    for (const mesh of group.children) {
+      if (mesh.material !== PAINT) continue;
+      const c = mesh.geometry.getAttribute('color');
+      let indices = paintedPanels.get(c);
+      if (!indices) {
+        indices = [];
+        for (let i = 0; i < c.count; i++) {
+          if (Math.abs(c.getX(i) - source.r) + Math.abs(c.getY(i) - source.g)
+              + Math.abs(c.getZ(i) - source.b) < 1e-6) indices.push(i);
+        }
+        paintedPanels.set(c, indices);
+      }
+      for (const i of indices) c.setXYZ(i, target.r, target.g, target.b);
+      c.needsUpdate = true;
+    }
+  }
+  holder.userData.finish = finish;
 }
 
 export const LAMP_LENS = LENS;
