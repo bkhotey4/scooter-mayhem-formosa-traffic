@@ -2,7 +2,7 @@ import * as T from 'three';
 import {box,part,paint,rod} from '../models/StreetArt.js';
 import {flattenRigid} from '../models/Flatten.js';
 import {customerModels,animate} from './MartView.js';
-import {passengers} from './NightFare.js';
+import {ridingGear} from './RidingGear.js';
 
 const light=c=>new T.MeshBasicMaterial({color:c});
 const ink=paint(0x132638,.39,.34),pearl=light(0xfff3cd),mint=light(0x4feccc),gold=light(0xffba44);
@@ -75,43 +75,41 @@ function advanceSign(){
   }
   return {group,set(stop,dist){paintSign(stop,dist);map.needsUpdate=true;}};
 }
-function pillion(factory,bike){
-  const body=factory.createRider(),grip=[.192,.183,.412],parts=[];
+function pillion(factory,bike,id){
+  const body=factory.createRider(),grip=[.199,.185,.418];
   const hip=bike.getObjectByName('rider'),cargo=bike.getObjectByName('cargoMountPivot');
-  body.name='nightPassenger';body.visible=false;bike.add(body);
-  body.traverse(o=>{
-    if(o.userData.outfitOnly||o.userData.partType==='backpack')o.visible=false;
-    if(o.isMesh&&['helmet','jacket'].includes(o.userData.partType))parts.push(o);
-  });
-  const upper=body.getObjectByName('riderUpper');
-  const cushion=box(body,.334,.079,.365,ink,0,-.115,-.026,.035);
-  box(upper,.23,.24,.118,paint(0x182533),0,.242,-.174,.044);
-  box(upper,.189,.086,.025,paint(0x294854),0,.207,-.23,.012);
-  box(upper,.172,.014,.01,pearl,0,.248,-.246);
+  ridingGear(body,id+1);body.name='nightPassenger';body.visible=false;
+  const cushion=box(body,.345,.079,.366,ink,0,-.112,-.01,.034);
+  const rails=new T.Group();body.add(rails);
+  const alloy=paint(0x637684,.25,.74);
   for(const side of [-1,1]){
-    rod(upper,[side*.085,.371,-.125],[side*.119,.15,-.163],.011,ink);
-    rod(body,[side*.09,-.199,.06],[side*.235,-.438,.122],.014,ink);
-    box(body,.136,.033,.074,ink,side*.224,-.443,.122,.012);
+    rod(rails,[side*.104,-.167,.064],[side*.242,-.441,.122],.015,ink);
+    rod(rails,[side*.08,-.212,-.053],[side*.24,-.437,.122],.013,alloy);
+    box(rails,.147,.029,.083,ink,side*.227,-.441,.122,.009);
+    for(const j of [-1,0,1])box(rails,.116,.009,.011,alloy,side*.235,-.426,.122+.027*j);
+    rod(rails,[side*.116,-.122,-.08],[side*.175,-.058,-.194],.014,alloy);
   }
-  body.userData.setPose({grip,foot:[.229,-.425,.11],lean:.099});
-  let pitch=0,id=-1,loaded=false,oldCargo=true;
-  function mount(i){
+  rod(rails,[-.175,-.058,-.194],[.175,-.058,-.194],.015,alloy);
+  rod(rails,[-.085,-.058,-.194],[.085,-.058,-.194],.018,ink);
+  flattenRigid(rails);
+  let pitch=0,loaded=false,oldCargo=true;
+  function mount(){
     if(!loaded)oldCargo=cargo.visible;
-    loaded=true;id=i;pitch=0;
-    const p=passengers[i];
-    for(const obj of parts){
-      if(obj.userData.partType==='jacket')obj.material=paint(p.color,.76);
-      else if(obj.geometry.type==='SphereGeometry')obj.material=paint(p.hat,.23,.22);
-    }
+    loaded=true;pitch=0;
     const high=hip.position.z<-.12;
-    body.position.set(0,hip.position.y+(high?.142:.083),hip.position.z-.458);
+    const y=hip.position.y+(high?.131:.065);
+    body.position.set(0,y,hip.position.z-.449);
+    body.userData.setPose({grip,foot:[.231,-.422,.083],lean:high?.175:.117});
     cushion.scale.y=high?1.3:1;
-    body.visible=true;cargo.visible=false;
+    bike.add(body);body.visible=true;cargo.visible=false;
   }
-  function dismount(){if(loaded)cargo.visible=oldCargo;loaded=body.visible=false;}
+  function dismount(){
+    if(loaded)cargo.visible=oldCargo;
+    loaded=body.visible=false;body.removeFromParent();
+  }
   function frame(rider,t,dt){
     if(!loaded)return;
-    pitch=T.MathUtils.damp(pitch,T.MathUtils.clamp(-rider.longAccel*.005,-.071,.094),7,dt);
+    pitch=T.MathUtils.damp(pitch,T.MathUtils.clamp(-rider.longAccel*.004,-.06,.078),6,dt);
     const roll=-rider.rollAngle*.28;
     const look=Math.sin(t*.96+id)*.14-.18*rider.smoothedSteer;
     body.userData.followBars(null,grip,pitch,roll,look,.004*Math.sin(t*7));
@@ -127,8 +125,13 @@ function printRide(scene,renderer,s,run){
   const prev=renderer.getRenderTarget(),pixels=new Uint8Array(w*h*4);
   const cam=new T.PerspectiveCamera(51,w/h,.08,2450);
   const x=Math.sin(s.rider.heading),z=Math.cos(s.rider.heading);
-  cam.position.set(-2.34*x+1.76*z,.94,-2.34*z-1.76*x);
-  cam.lookAt(.77*x,1.28,.77*z);
+  if(s.frontShot){
+    cam.position.set(1.4*x+1.97*z,.85,1.4*z-1.97*x);
+    cam.lookAt(-.12*x,.97,-.12*z);
+  }else{
+    cam.position.set(-2.34*x+1.76*z,.94,-2.34*z-1.76*x);
+    cam.lookAt(.77*x,1.28,.77*z);
+  }
   try{
     renderer.setRenderTarget(target);renderer.render(scene,cam);
     renderer.readRenderTargetPixels(target,0,0,w,h,pixels);
@@ -175,6 +178,7 @@ export function fareView(scene,factory,bike){
   const fill=new T.PointLight(0xffe0b3,8.4,4.45);
   fill.position.set(0,2.38,-1.05);scene.add(fill);
   scene.add(root,...clients,goal);
+  const seated=[];
   let rider;
   function hide(){
     fill.visible=root.visible=goal.visible=false;
@@ -247,6 +251,6 @@ export function fareView(scene,factory,bike){
       const was=goal.visible;goal.visible=false;
       try{return printRide(scene,renderer,s,run);}finally{goal.visible=was;}
     },
-    board(id){rider??=pillion(factory,bike);rider.mount(id);},
+    board(id){rider=seated[id]??=pillion(factory,bike,id);rider.mount();},
     leave(){rider?.dismount();goodbye=null;}};
 }

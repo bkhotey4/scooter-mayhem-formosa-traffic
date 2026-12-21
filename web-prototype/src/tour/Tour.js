@@ -181,7 +181,7 @@ el('filmStart').onclick=()=>{
   el('arrival').close();
   const district=offlineDistrict(0);
   depart(district.at(1054.4),false,true);
-  point=district.at(1054.4,-12.55);rider.heading=1.84;view=0;
+  point=district.at(1054.4,-12.55);rider.heading=1.84;setView(0);
   // Leave the bikes on the same side of the road as the shoot.
   for(const [i,d] of [1053,1108.8].entries()){
     if(fleet.slots[i])Object.assign(fleet.slots[i],district.at(d,-11.2));
@@ -198,23 +198,24 @@ const mart=cornerMart(scene,renderer,errands,sound,brake,()=>({
   suspended:film.following||mart.wanted,blocked:p=>neighbours.wall(p)||!!cart.spot&&Math.hypot(p.x-cart.spot.x,p.z-cart.spot.z)*metres(p)<3,
   enabled:!paused&&!events.active&&!transit.ride&&!chase.active&&!links.riding&&!choosing()&&!block.active&&!premiere.active,
   trackFare:i=>fare.track(i),bike:!!availableBike(),chase:()=>chase.start(-2),message:text=>{dispatchInfo=text;nextHud=0;},
-  faceStreet:()=>{view=orbit=0;rider.heading=Math.PI/2;nextHud=0;}
+  faceStreet:()=>{setView(0);rider.heading=Math.PI/2;nextHud=0;}
 }));
 el('martStart').onclick=()=>{
   el('arrival').close();
   const target=offlineDistrict(0),door=doorFor(target);
   depart(target.at(target.x(door)),false,true);
-  point={...door};rider.heading=Math.PI/2;view=orbit=0;
+  point={...door};rider.heading=Math.PI/2;setView(0);
   if(fleet.slots[0])Object.assign(fleet.slots[0],target.at(target.x(door)+.72,11.36),{heading:rider.heading});
   neighbours.update(0,point,0,false,rider.heading);
   el('light').value='night';el('light').onchange();mart.enter();
 };
 const fare=rideTogether(scene,factory,mesh,errands,sound,brake,()=>({
+  frontShot:view===3,
   p:point,rider,renderer,city:districtNow(),mounted:!!fleet.active,guest:film.guest,say:film.say,
   ready:!paused&&!events.active&&!transit.ride&&!links.riding&&!chase.active&&!mart.active&&!mart.wanted&&!choosing()&&!premiere.active&&!block.active,
   busy:mart.lost.active||film.following||errands.story.report!==null,
   mount:stageFare,note:t=>{dispatchInfo=t;nextHud=0;},
-  focus:()=>{el('tools').open=false;activities(false);view=orbit=0;nextHud=0;dispatchInfo='';}
+  focus:()=>{el('tools').open=false;activities(false);setView(0);nextHud=0;dispatchInfo='';}
 }));
 function stageFare(x){
   const city=districtNow();if(!city)return false;
@@ -249,8 +250,10 @@ function stageFare(x){
     }
   }
   if(!fleet.active)return false;
-  point=landing;pullOut=null;view=orbit=0;
+  point=landing;pullOut=null;setView(0);
   rider.reset(0,0,Math.PI/2);mesh.rotation.set(0,Math.PI/2,0);
+  // The shutter can be pressed before the first animation frame after boarding.
+  mesh.visible=true;courier(rider,null,0,performance.now()/1000);
   return true;
 }
 el('fareStart').onclick=()=>{
@@ -259,7 +262,7 @@ el('fareStart').onclick=()=>{
   if(!fresh&&districtNow()){fare.track();return;}
   const city=offlineDistrict(0),stop=fareRoute(city,stops)[0];
   depart(city.at(stop.x),false,true);point=city.at(stop.x-1.35,12.48);
-  rider.heading=.7;view=orbit=0;el('light').value='night';el('light').onchange();
+  rider.heading=.7;setView(0);el('light').value='night';el('light').onchange();
   if(fleet.slots[0])Object.assign(fleet.slots[0],city.at(stop.x-.1,11.15),{heading:Math.PI/2});
   neighbours.update(0,point,0,false,rider.heading);fare.track();
 };
@@ -412,12 +415,17 @@ function toggleRide() {
 }
 el('mount').onclick=toggleRide;
 let view=0, orbit=0, dispatchInfo='', pullOut=null;
-const changeView=()=>{
-  view=(view+1)%3;orbit=0;
-  el('camera').textContent=['追車視角 C','近距離 C','環車視角 C'][view];
+const setView=mode=>{
+  view=mode;orbit=0;
+  el('camera').textContent=['追車視角 C','近距離 C','環車視角 C','車側特寫 C'][view];
+  el('fareCam').textContent=view===3?'追車':'特寫';
   el('camera').blur();
 };
+const changeView=()=>setView((view+1)%4);
 el('camera').onclick=changeView;
+el('fareCam').onclick=()=>{
+  setView(view===3?0:3);el('fareCam').blur();
+};
 function setJob() {
   if(paused||viewing()||place.open)return;
   if(errands.job) {
@@ -1038,10 +1046,17 @@ function frame(now) {
   else orbit=0;
   const x=Math.sin(rider.heading+orbit),z=Math.cos(rider.heading+orbit);
   shadow.position.set(0,0.03,0); shadow.rotation.z=rider.heading;
-  let rear=[fleet.active?4.72:5.3,3.1,2.65][view];
-  while(rear>1.3 && neighbours.wall({x:point.x-x*rear/scale,z:point.z-z*rear/scale}))rear-=0.6;
-  camera.position.set(-x*rear,view===2?1.3:view===1?1.96:1.7+0.18*rear,-z*rear);
-  if(view===2)camera.lookAt(0,0.83,0);
+  // A low front quarter at rest swings behind the rider on acceleration.
+  // In portrait orientation step back to keep both wheels in frame.
+  const side=view===3, pace=side?T.MathUtils.smoothstep(Math.abs(rider.speed),.45,7.8):0;
+  const theta=side?2.1-1.84*pace:0;
+  const dx=x*Math.cos(theta)-z*Math.sin(theta),dz=z*Math.cos(theta)+x*Math.sin(theta);
+  const portrait=side?1-T.MathUtils.smoothstep(camera.aspect,.48,.9):0;
+  let rear=[fleet.active?4.72:5.3,3.1,2.65,Math.max(1.96,1.71/camera.aspect)+1.68*pace][view];
+  while(rear>1.3 && neighbours.wall({x:point.x-dx*rear/scale,z:point.z-dz*rear/scale}))rear-=0.6;
+  camera.position.set(-dx*rear,side?.89+1.35*pace:view===2?1.3:view===1?1.96:1.7+0.18*rear,-dz*rear);
+  if(side)camera.lookAt(x*pace*3.8,.86+.25*pace-.19*portrait*(1-pace),z*pace*3.8);
+  else if(view===2)camera.lookAt(0,0.83,0);
   else if(view===1)camera.lookAt(x*3.2,0.53,z*3.2);
   else camera.lookAt(x*7.5,2.2,z*7.5);
   mart.draw();mart.lost.draw();fare.draw(now,dt);fare.frameCamera(camera,x,z,view);

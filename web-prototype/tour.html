@@ -878,7 +878,7 @@ body.carrying>:is(#dispatch,#guide,header,#filmHud,#storyLink){display:none}
 #fareHud button,#fareAnswers button{font-weight:800;touch-action:manipulation;border-radius:5px;font-size:14px;padding:8px 11px;white-space:normal}
 #fareHud button[aria-pressed=true]{background:#8fe6d2;color:#102131}
 #fareButtons,#fareAnswers{display:flex;gap:6px;flex-wrap:wrap}
-#fareButtons button{font-size:12px;padding:7px 9px}
+#fareButtons button{font-size:12px;padding:7px 6px}
 #fareQuit{background:transparent;color:#ddd6c7;border-color:transparent}
 #fareDialog{position:fixed;inset:auto 0 5vh;margin:0 auto;width:min(626px,92vw);max-width:none;max-height:54dvh;background:linear-gradient(135deg,#111d32fc,#132838fb);border:0;border-top:3px solid #80f7dc;border-radius:10px;padding:20px 24px;color:#fff7e0}
 #fareDialog::backdrop{background:linear-gradient(transparent 30%,#060c1abc)}
@@ -936,7 +936,7 @@ body:has(#fareDialog[open]) :is(#fareHud,#pads,#stats){visibility:hidden}
   <b id="fareDest"></b><div id="fareGoal"></div>
   <div class="mood"><div id="fareMood"></div></div>
   <span id="fareCue"></span>
-  <div id="fareButtons"><button id="fareCap" aria-pressed="true">限速 45 ✓</button><button id="farePhoto">旅拍 P</button><button id="fareReset">回車道 R</button><button id="fareQuit">結束接送</button></div>
+  <div id="fareButtons"><button id="fareCap" aria-pressed="true">限速 45 ✓</button><button id="fareCam" title="切換車側特寫，旅拍改從前方拍攝">特寫</button><button id="farePhoto">旅拍 P</button><button id="fareReset">回車道 R</button><button id="fareQuit">結束接送</button></div>
 </section>
 <dialog id="fareDialog" aria-labelledby="fareTitle">
   <strong id="fareTitle"></strong><img id="farePic" alt="本次雙載旅拍" hidden><div id="fareText"></div><div id="fareAnswers"></div>

@@ -1,7 +1,83 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Group,Mesh,MeshStandardMaterial} from 'three';
+import {createDetailedRider as gearRig} from '../src/models/VehicleModels.js';
+import {ridingGear,runningGear,tailTrim} from '../src/tour/RidingGear.js';
 import * as Shop from '../src/tour/Mart.js';
 import {NightFare,restoreFares,fareRoute} from '../src/tour/NightFare.js';
+
+test('riding gear stays on each rider through changes in pose, steering and head movement',()=>{
+  const mat=new MeshStandardMaterial();
+  for(const style of [0,1,2,3]){
+    const body=gearRig({materials:{skin:mat,blackPlastic:mat,glassTinted:mat,chrome:mat,taillight:mat}});
+    ridingGear(body,style);ridingGear(body,style);
+    const head=body.getObjectByName('riderHead');
+    assert.equal(head.children.filter(o=>o.name==='crashHelmet').length,1);
+    assert.ok(body.getObjectByName('streetJacket').visible);
+    for(const [grip,foot,lean] of [
+      [[.199,.185,.418],[.231,-.422,.083],.117],
+      [[.32,.17,.43],[.23,-.39,.24],.44],
+      [[.21,.04,.09],[.16,-.68,.05],0]
+    ]){
+      body.userData.setPose({grip,foot,lean});
+      body.userData.followBars(null,grip,.03,.12,.22,.005);
+      body.updateMatrixWorld(true);
+      assert.equal(head.rotation.y,.22);
+      let sleeves=0,hands=0;
+      body.traverseVisible(o=>{
+        assert.ok(o.matrixWorld.elements.every(Number.isFinite));
+        if(!o.isMesh)return;
+        assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));
+        if(o.geometry.type==='LatheGeometry')sleeves++;
+        if(o.userData.partType==='hands'){
+          hands++;
+          const coords=o.matrixWorld.elements.slice(12,15);
+          assert.ok(coords.every((n,i)=>Math.abs(Math.abs(n)-grip[i])<1e-6));
+        }
+      });
+      assert.equal(sleeves,8);assert.equal(hands,2);
+    }
+  }
+});
+
+test('wheel trim fits every vehicle and survives repeated changes without rebuilding the rims',()=>{
+  const bike=new Group(),stem=new Group(),frontWheel=new Group(),rearWheel=new Group();
+  frontWheel.name='frontWheel';rearWheel.name='rearWheel';bike.add(stem,frontWheel,rearWheel);
+  const mat=new MeshStandardMaterial();
+  const fitted=installRides(bike,{materials:{headlight:mat,turnSignal:mat,taillight:mat}},{stem,frontWheel,rearWheel});
+  const fit=runningGear(bike);
+  const rings=[frontWheel,rearWheel].map(wheel=>wheel.getObjectByName('rimDetail'));
+  assert.equal(rings[0].scale.y,bike.userData.rideLayout.wheels.front.r);
+  for(const id of [...RIDE_IDS,'cygnus','bike_sport','breeze50']){
+    fitted(id);fit();
+    for(const [i,wheel] of [frontWheel,rearWheel].entries()){
+      const dim=bike.userData.rideLayout.wheels[i?'rear':'front'];
+      assert.equal(wheel.children.filter(o=>o.name==='rimDetail').length,1);
+      assert.equal(rings[i].parent,wheel);
+      assert.deepEqual(rings[i].scale.toArray(),[dim.w,dim.r,dim.r]);
+    }
+  }
+});
+
+test('rear lamp follows the bike mount, braking and turn flashes independently',()=>{
+  const bike=new Group(),lens=new Mesh(undefined,new MeshStandardMaterial());
+  lens.name='playerBrakeLamp';bike.add(lens);
+  const update=tailTrim(bike),lights=bike.getObjectByName('tourRearLighting');
+  const colors=()=>{
+    const values=new Set();
+    lights.traverseVisible(o=>{if(o.isMesh)values.add(o.material.color.getHex());});
+    return values;
+  };
+  update({smoothedSteer:0},.1);
+  assert.ok(colors().has(0xee2022));assert.ok(!colors().has(0xffc43d));
+  lens.position.set(0,.74,-.84);lens.material.emissiveIntensity=2;
+  update({smoothedSteer:-1},.1);
+  assert.equal(lights.position.z,lens.position.z-.024);
+  assert.equal(lights.position.y,lens.position.y);
+  assert.ok(colors().has(0xff6951));assert.ok(colors().has(0xffc43d));
+  update({smoothedSteer:-1},.5);
+  assert.ok(colors().has(0xff6951));assert.ok(!colors().has(0xffc43d));
+});
 
 function fareFixture(id=0,region=0){
   const city=district(region);
@@ -1343,7 +1419,7 @@ test('cleanup bonus is local, paid once, persists with orders and does not alter
 });
 
 import {restoreTuning,estimate,install,tune,valueText} from '../src/tour/Tuning.js';
-import {RIDE_IDS,buildRide,repaintRide} from '../src/models/RideModels.js';
+import {RIDE_IDS,buildRide,repaintRide,installRides} from '../src/models/RideModels.js';
 
 test('workshop bills only new levels and colors, keeps the current job and allows free refits',()=>{
   let data;
