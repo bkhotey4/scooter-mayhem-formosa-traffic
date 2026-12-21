@@ -1,3 +1,4 @@
+import {settleMart} from './Mart.js';
 // All chase coordinates are local metres relative to the start. Following
 // the ridden path lets a patrol take actual street corners after a tile swap.
 export const contracts=[
@@ -11,7 +12,7 @@ const length=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angle=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export class Pursuit {
   constructor(level,heading,lead=21){
-    this.level=level;this.job=level===-1?incident:contracts[level];
+    this.level=level;this.job=level===-2?{...incident,title:'超商警報'}:level===-1?incident:contracts[level];
     if(!this.job)throw Error('Unknown pursuit');
     this.distance=0;this.time=0;this.evade=0;this.hold=0;this.heat=1;
     this.charge=100;this.dash=0;this.boosts=0;
@@ -61,7 +62,11 @@ export function settlePursuit(wallet,run){
   if(!run.outcome||run.result)return run.result;
   const win=run.outcome==='escaped',i=run.level,log=wallet.pool;
   let amount=0,first=false,record=false;
-  if(i===-1){
+  if(i===-2){
+    if(!wallet.mart?.debt)return;
+    amount=-settleMart(wallet,win);
+    return run.result={win,amount,first,record};
+  }else if(i===-1){
     if(wallet.story.report===null)return;
     // Running does not grant friendship, erase anger or pay a racing prize.
     wallet.story.report=null;

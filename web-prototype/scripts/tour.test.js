@@ -1,5 +1,135 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as Shop from '../src/tour/Mart.js';
+
+function martSetup(cash=0,id=0){
+  let data=JSON.stringify({cash,count:2});
+  const store={getItem:()=>data,setItem:(_,value)=>{data=value;}};
+  const w=new Errands(store);
+  return {w,m:new Shop.Mart(w,regions[id]),load:()=>new Errands(store)};
+}
+test('a mart opens on a walkable sidewalk in each of the 22 districts',()=>{
+  assert.equal(Shop.doorFor(null),null);
+  for(const {id} of regions){
+    const city=district(id),door=Shop.doorFor(city);
+    assert.ok(city.x(door)>=31.99&&city.x(door)<=55.01);
+    assert.ok(Math.abs(city.z(door)-14.1)<.001);
+    for(const {points} of city.data.blocks){
+      const xs=points.map(city.x),zs=points.map(city.z);
+      assert.ok(city.x(door)<Math.min(...xs)||city.x(door)>Math.max(...xs)||
+        city.z(door)<Math.min(...zs)||city.z(door)>Math.max(...zs));
+    }
+    const main=city.data.roads.find(r=>Math.abs(city.z(r.a))<.01&&Math.abs(city.z(r.b))<.01&&city.x(r.a)<=city.x(door)&&city.x(r.b)>=city.x(door));
+    assert.ok(main&&city.z(door)<main.width/2+5);
+    assert.ok(city.data.trees.every(t=>Shop.gap(t,door)*city.scale>1.5));
+  }
+});
+test('tap routes visit every fixture from every other fixture without crossing a shelf',()=>{
+  const {m}=martSetup();
+  for(const from of Object.values(Shop.points))for(const [k,to] of Object.entries(Shop.points)){
+    m.p={...from};m.aim(k);
+    let result;
+    for(let i=0;i<200&&!result;i++){
+      result=m.step(.035,0,0,false);
+      assert.ok(Shop.walkable(m.p.x,m.p.z));
+    }
+    assert.equal(result,k);assert.ok(Shop.gap(m.p,to)<.001);
+  }
+  m.p={...Shop.points.rice};m.aim('coffee');
+  for(let i=0;i<80;i++)m.step(.06,0,-1,true);
+  assert.ok(m.p.z>=1.32);assert.equal(m.goal,'');
+});
+test('checkout checks funds, pays only once and restores coffee and delivery benefits over older progress',()=>{
+  const {w,m,load}=martSetup(119);
+  for(const k of Shop.stock)m.pick(k);
+  assert.equal(m.begin(),false);assert.equal(m.buy(),null);assert.equal(w.cash,119);
+  assert.equal(w.mart.stamps,0);w.cash++;
+  assert.equal(m.buy().total,120);assert.equal(m.buy(),null);
+  const saved=load();assert.equal(saved.cash,0);assert.equal(saved.count,2);
+  assert.equal(saved.mart.stamps,1);assert.equal(saved.mart.coffee,90);assert.equal(saved.mart.meals,3);
+  for(let i=0;i<4;i++){
+    saved.job={goal:avenueStart,elapsed:0,par:0,hold:0,pay:50,clean:false};
+    saved.update(1,avenueStart,0);
+  }
+  assert.equal(saved.cash,260);assert.equal(load().mart.meals,0);assert.equal(load().mart.coffee,86);
+  assert.deepEqual(Shop.restoreMart({debt:-1,coffee:Infinity,meals:10,stamps:1<<22}),Shop.restoreMart());
+});
+test('local snacks give five milestone bonuses and a single full set bonus',()=>{
+  const {w,load}=martSetup(3000);let total=0;
+  for(const city of regions){
+    const m=new Shop.Mart(w,city);m.pick('special');
+    const r=m.buy();assert.equal(r.count,city.id+1);
+    total+=r.bonus;m.pick('special');assert.equal(m.buy().bonus,0);
+  }
+  assert.equal(total,2100);assert.equal(Shop.stampCount(load().mart),22);
+  assert.equal(load().cash,3000+total-22*90);
+});
+test('a zero balance can fund a shift, a wrong basket costs time and no till action awards free items',()=>{
+  const {w,m,load}=martSetup();
+  assert.ok(m.begin());assert.equal(m.begin(),false);
+  const s=m.shift;
+  m.pick(s.list[1][0]);assert.equal(m.serve(),null);assert.equal(s.time,46);
+  m.pick(s.list[1][0]);
+  for(const order of s.list){
+    for(const k of order)m.pick(k);
+    assert.equal(m.buy(),null);assert.equal(m.leaveUnpaid(),false);
+    const r=m.serve();assert.equal(r.complete,s.n===3);
+  }
+  assert.equal(w.cash,156);assert.equal(m.serve(),null);assert.equal(w.mart.best,156);
+  assert.equal(load().mart.shifts,1);assert.equal(w.mart.meals+w.mart.stamps+w.mart.coffee,0);
+  m.begin();m.pick(m.shift.list[0][0]);m.shift.time=0;
+  assert.equal(m.serve(),null);m.stop();assert.equal(m.total,0);assert.equal(w.cash,156);
+});
+test('every receipt can lead to a verified return and a single tip, even after reload',()=>{
+  for(let owner=0;owner<3;owner++){
+    const {m,w,load}=martSetup(0,21);m.begin();
+    let result;
+    for(const items of m.shift.list){for(const k of items)m.pick(k);result=m.serve();}
+    const job=new Shop.LostWallet(result.orders,m.names,owner);
+    assert.equal(new Set(job.orders).size,3);
+    const other=(owner+1)%3;
+    assert.notEqual(job.ask(other),job.receipt);assert.ok(job.excluded.has(other));
+    assert.equal(job.ask(owner),job.receipt);
+    assert.equal(job.handOver(owner,w),120);assert.equal(job.handOver(owner,w),undefined);
+    assert.equal(load().mart.returns,1);assert.equal(load().cash,result.paid+120);
+  }
+});
+test('a mistaken handover rules one person out and leaves a second chance',()=>{
+  const {m,w}=martSetup();m.begin();
+  const job=new Shop.LostWallet(m.shift.list,m.names,1);
+  assert.equal(job.handOver(0,w),0);assert.equal(job.handOver(0,w),undefined);
+  assert.equal(job.handOver(2,w),0);assert.equal(job.handOver(1,w),40);
+  assert.equal(w.cash,40);assert.equal(job.done,true);
+});
+test('unpaid exit does not grant the purchase and requires repayment even after an escape',()=>{
+  const {m,w,load}=martSetup(80);
+  m.pick('special');w.story.report=1;assert.equal(m.leaveUnpaid(),false);
+  w.story.report=null;assert.ok(m.leaveUnpaid());assert.equal(w.mart.stamps,0);
+  const run=drivePatrol(-2);
+  assert.equal(settlePursuit(w,run).win,true);assert.equal(load().mart.debt,45);
+  assert.equal(w.cash,80);assert.deepEqual(w.pool.times,[]);
+  m.pick('coffee');assert.equal(m.buy(),null);assert.equal(m.leaveUnpaid(),false);
+  assert.equal(m.payDebt(),true);assert.equal(m.payDebt(),false);assert.equal(load().cash,35);
+  assert.ok(m.buy());assert.equal(w.cash,0);
+});
+test('a store pursuit can charge a fine once and never turn a balance negative',()=>{
+  for(const cash of [12,150]){
+    const {w,m,load}=martSetup(cash);
+    m.pick('egg');m.leaveUnpaid();
+    const run=new Pursuit(-2,0);run.outcome='caught';
+    const paid=settlePursuit(w,run);
+    assert.equal(paid.amount,-Math.min(cash,62));assert.equal(settlePursuit(w,run),paid);
+    assert.equal(w.cash,Math.max(0,cash-62));assert.equal(load().mart.debt,0);
+    assert.equal(w.story.report,null);assert.deepEqual(w.pool.times,[]);
+  }
+});
+test('foot patrol catches an idle player and requires actual separation to escape',()=>{
+  for(const speed of [0,5.35]){
+    const patrol=new Shop.FootPatrol();
+    for(let i=0;i<480&&!patrol.outcome;i++)patrol.tick(.05,{x:i*.05*speed,z:0});
+    assert.equal(patrol.outcome,speed?'escaped':'caught');
+  }
+});
 import {sidewalkTalk} from '../src/tour/SidewalkTalk.js';
 import {Exposure,restoreAlbum,aunt,exposure} from '../src/tour/Exposure.js';
 
