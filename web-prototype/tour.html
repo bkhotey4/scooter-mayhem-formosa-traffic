@@ -551,6 +551,74 @@ body.nightPlay #pads [data-key=" "]{background:#0b8679}
  #arrival button span{font-size:11px}
  #duelInfo{font-size:11px}
 }
+#arrival #chaseHome{background:linear-gradient(108deg,#551c32e6,#192957de);border-color:#ff998e85}
+#arrival #chaseHome:hover{background:#842e47}
+#arrival #chaseHome span{color:#ffe7bd}
+#depotLink{margin-top:7px;background:#913141;color:white;font-size:13px;padding:7px 10px}
+#dispatch:not(.expanded) #depotLink{display:none}
+#bayTabs,#bayList{display:grid;gap:7px}
+#bayTabs{grid-template-columns:1fr 1fr 1fr;margin:14px 0 5px}
+#bayTabs button{background:#081925;color:#b8dade;padding:10px 3px;font-size:14px}
+#bayTabs button[aria-pressed=true]{color:#141f2a;background:#ffd161}
+#bayIntro{color:#88eada;font-size:14px;line-height:1.5;padding:9px 0 14px}
+#bayList button{border-radius:8px;text-align:left;display:grid;gap:4px;background:#0d1926;border:1px solid #405268;color:white;padding:10px 12px;font-size:15px}
+#bayList button[aria-pressed=true]{border-color:#ffca67;background:#333131;color:#ffda85}
+#bayList button:disabled{opacity:.52}
+#bayList small,#bayHint{font-size:13px;color:#b7cedf;line-height:1.55}
+#bayList.fleet{grid-template-columns:repeat(2,1fr)}
+#bayList.fleet button{gap:0;padding:7px 11px;font-size:14px}
+#bayDetail{padding:14px 0;white-space:pre-line;line-height:1.7;color:#fff4dc;font-size:14px}
+#bayAction{width:100%;padding:11px 9px;color:#192337;background:#ffd161;font-size:16px}
+#bayAction:disabled{opacity:.65}
+#bayHint{margin-top:10px;color:#95e5ef}
+body.pursuit>:is(#dispatch,#guide,header,#framing){display:none}
+#wanted{position:fixed;inset:0;pointer-events:none;color:white;font-feature-settings:"tnum";text-shadow:0 1px 5px #06112c}
+#wanted.danger{box-shadow:inset 0 0 85px #ff30476e}
+#wanted button{pointer-events:auto}
+#tailFeed{position:absolute;top:15px;left:50%;transform:translateX(-50%);background:transparent;width:clamp(288px,30vw,425px);border-radius:9px;border:2px solid #1c1c2e;box-shadow:0 6px 22px #03112770;overflow:hidden}
+#pursuitCam{width:100%;aspect-ratio:4/1;border-bottom:2px solid #263557}
+#heat,#targetText{background:#0a1426ed;font-size:14px;text-align:center;padding:6px 12px}
+#heat{display:flex;align-items:center;justify-content:space-between}
+#stars{letter-spacing:.12em;color:#ffbd45}
+#chaseTime{color:#ffc8c9;font-weight:850}
+#trail{height:5px;background:#121832aa}
+#trail i{display:block;height:100%;background:#ffd05b}
+#targetText{font-size:13px;color:#f3f4fb}
+#callOff{position:absolute;top:16px;right:14px;background:#071329bc}
+#jumpStart{background:#172442db;position:absolute;right:22px;bottom:5%;padding:15px 24px;font-size:19px;min-width:127px}
+#jumpStart.ready{background:#87ffe1;color:#122333;box-shadow:0 0 20px #28fbe484}
+#jumpStart b,#jumpStart small{color:inherit;text-shadow:none}
+#jumpStart small{display:block;font-size:12px;margin-top:4px}
+#chaseStop{background:linear-gradient(135deg,#1b223b,#121327);color:#fff6e4;width:min(400px,92vw);padding:24px;border-top:4px solid #ed7049}
+#chaseStop h2{font-size:29px;margin:19px 0 7px}
+#chaseStop p{white-space:pre-line;font-size:15px;line-height:1.75;color:#d6ebfa;margin:14px 0 18px}
+#chaseStop::backdrop{background:#090f2552}
+#chaseChoices{display:grid;gap:8px}
+#chaseChoices button:first-child{background:#ffcc5a;color:#11213a}
+@media(max-width:780px),(pointer:coarse){
+ #jumpStart{bottom:103px;right:10px;padding:8px 13px;font-size:15px;min-width:84px}
+ #tailFeed{top:9px;width:min(73vw,300px)}
+ #heat,#targetText{padding:5px 6px;font-size:12px}
+ #callOff{right:6px;top:9px;padding:8px}
+ #bayTabs{margin:9px 0 3px}#bayTabs button{font-size:13px;padding:8px 3px}
+ #bayIntro,#bayDetail{font-size:13px;padding:8px 0}
+ #bayList button{font-size:14px;padding:7px 9px}
+ #bayList.fleet button{padding:5px 9px}
+ #bayList small{font-size:12px}
+}
+@media(max-height:560px){
+ #tailFeed{width:242px;top:5px}
+ #heat,#targetText{font-size:11px;padding:3px 4px}
+ #arrival #homeMain button{min-height:30px;padding:7px 12px}
+ #chaseStop{padding:16px}
+ #chaseStop h2{margin:10px 0 5px;font-size:23px}
+ #chaseStop p{margin:7px 0 10px;font-size:13px}
+}
+@media(orientation:portrait) and (max-height:740px){
+ #arrival #homeMain button{min-height:34px;margin-bottom:6px;font-size:15px;padding:7px 11px}
+ #arrival .chapter{font-size:17px}
+ #arrival p{font-size:11px}
+}
 </style>
 </head>
 <body>
@@ -564,6 +632,7 @@ body.nightPlay #pads [data-key=" "]{background:#0b8679}
       <p id="nightBest">1.81 KM　 /　4 位車手　 /　76 秒</p>
       <button id="nightStart" autofocus>挑戰台北 101 <span>→</span></button>
       <button id="crewStart">夜班車隊 <span id="crewProgress">一對一約戰　0 / 3</span></button>
+      <button id="chaseHome">午夜追逐 <span>警車試煉　／　個人車庫</span></button>
       <button id="freeMode">自由探索 <span>全台 22 縣市　↗</span></button>
     </div>
     <div id="pickDistrict" hidden>
@@ -601,11 +670,21 @@ body.nightPlay #pads [data-key=" "]{background:#0b8679}
  <div id="turntable" tabindex="0" aria-label="拖曳或用左右方向鍵旋轉機車"><strong id="garageModel"></strong><span>拖曳旋轉　／　← →</span></div>
  <div id="garageOptions">
   <div class="garageHeading"><h2 id="garageTitle">島嶼機車行</h2><b id="balance"></b><button id="garageExit">離開 I</button></div>
+  <nav id="bayTabs"><button data-tab="parts">改裝行</button><button data-tab="owned">個人車庫</button><button data-tab="chase">午夜追逐</button></nav>
+  <div id="bayPanel" hidden>
+    <div id="bayIntro"></div>
+    <div id="bayList"></div>
+    <div id="bayDetail"></div>
+    <button id="bayAction"></button>
+    <div id="bayHint" role="status"></div>
+  </div>
+  <div id="partsPanel">
   <div id="partList"></div>
   <div class="finishLabel"><strong>車殼烤漆</strong><span id="paintName"></span></div>
   <div id="paintList"></div>
   <p id="garageNote" role="status"></p>
   <div class="invoice"><button id="undoParts">撤銷預覽</button><button class="accent" id="fitParts"></button></div>
+  </div>
  </div>
 </dialog>
 <dialog id="sorting" aria-labelledby="sortName">
@@ -674,6 +753,7 @@ body.nightPlay #pads [data-key=" "]{background:#0b8679}
 <progress id="progress" hidden max="0.8" value="0"></progress>
 <button id="jobAction" class="accent">接單 F</button>
 <button id="activityList" aria-expanded="false">城市活動 ＋</button>
+<button id="depotLink">午夜車行 Z</button>
 <button id="nightLink">倒數夜 N</button>
 <button id="sprint" hidden>限時賽 X</button>
 <button id="market" hidden>套圈圈 M</button>
@@ -728,6 +808,19 @@ body.nightPlay #pads [data-key=" "]{background:#0b8679}
 <button id="mount" hidden></button>
 <button id="garageLink" hidden>改裝行 I</button>
 <div id="help">W 油門　A / D 轉向　S 減速、倒車<br>空白鍵 煞車　Q 翹孤輪　R 回到路上</div></section>
+<div id="wanted" hidden>
+  <div id="tailFeed"><div id="pursuitCam"></div>
+    <div id="heat"><strong id="stars"></strong><b id="gapText"></b><span id="chaseTime"></span></div>
+    <div id="trail"><i id="escapeBar"></i></div>
+    <div id="targetText"></div>
+  </div>
+  <button id="callOff" aria-label="暫停追逐">Ⅱ</button>
+  <button id="jumpStart"><b>衝刺 Q</b><small id="charge"></small></button>
+</div>
+<dialog id="chaseStop" aria-labelledby="chaseHeading">
+  <div class="series"><i></i> MIDNIGHT　/　TW</div>
+  <h2 id="chaseHeading"></h2><p id="chaseText"></p><div id="chaseChoices"></div>
+</dialog>
 <div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button id="reverse" data-key="s">倒車</button> <button data-key=" ">煞車</button> <button id="forward" data-key="w" class="accent">油門</button></div></div>
 <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a>
 <section id="railTrip" class="panel" hidden>

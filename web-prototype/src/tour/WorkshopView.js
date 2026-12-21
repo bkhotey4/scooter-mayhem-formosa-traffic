@@ -63,7 +63,10 @@ export function workshopView(factory,stage){
   }),0,.009,0);
   patch.rotation.x=-Math.PI/2;
   flattenRigid(bay);
-  let yaw=0,drag=null;
+  let yaw=0,drag=null,cruiser;
+  const flash=new T.PointLight(0x5577ff,0,4.8);
+  flash.position.set(0,1.52,0);
+  world.add(flash);
   stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);drag=e.clientX;};
   stage.onpointermove=e=>{
     if(drag===null)return;
@@ -83,9 +86,27 @@ export function workshopView(factory,stage){
     const dist=Math.max(3.95,4.9/cam.aspect);
     cam.position.set(dist*.935,1.41,dist*.35);cam.lookAt(0,.65,0);
     bike.rotation.y=yaw;
+    if(cruiser?.visible){
+      cruiser.rotation.y=yaw;
+      const red=Math.floor(performance.now()/420)%2===0;
+      cruiser.userData.lightbarRed.material.emissiveIntensity=red?4:.1;
+      cruiser.userData.lightbarBlue.material.emissiveIntensity=red?.1:4;
+      flash.color.setHex(red?0xff2438:0x128cff);
+    }
     renderer.setViewport(x,y,w,h);renderer.setScissor(x,y,w,h);renderer.setScissorTest(true);
     try {renderer.render(world,cam);}
     finally {renderer.setScissorTest(false);renderer.setViewport(0,0,innerWidth,innerHeight);}
   }
-  return {frame,select(id){bike.userData.setVehicle(id);yaw=.22;},preview:color=>repaintRide(bike,color)};
+  function select(id){
+    const patrol=id==='patrol';
+    if(patrol&&!cruiser){
+      cruiser=factory.createPolicePatrolCar();
+      cruiser.scale.setScalar(.53);world.add(cruiser);
+    }
+    if(cruiser)cruiser.visible=patrol;
+    flash.intensity=patrol?6:0;bike.visible=!patrol;
+    if(!patrol)bike.userData.setVehicle(id);
+    yaw=patrol?.36:.22;
+  }
+  return {frame,select,preview:color=>repaintRide(bike,color)};
 }

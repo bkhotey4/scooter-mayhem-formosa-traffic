@@ -1,3 +1,5 @@
+import {patrol} from './Patrol.js';
+import {defaultRide} from './MotorPool.js';
 import { finale } from './Finale.js';
 import { workshop } from './Workshop.js';
 import { cleanupEvent } from './CleanupEvent.js';
@@ -87,8 +89,55 @@ const reflections=rainLight(renderer,paint.road,ground);
 let origin, streets, roads=[], travelled=0, paused=false, last, roadName='', info='';
 let point={...avenueStart}, data=[demo];
 const brake=()=>{rider.keys={};if(rider.hornPressed){rider.hornPressed=false;sound.hornUp();}rider.speed=0;rider.clearSlide();rider.apexBoostTimer=0;};
-const garage=workshop(factory,errands,rider,fleet,brake,sound,()=>
-  paused?null:fleet.active||parkedNear(fleet.slots,point,metres(point)));
+const availableBike=()=>paused?null:fleet.active||parkedNear(fleet.slots,point,metres(point));
+const garage=workshop(factory,errands,rider,fleet,brake,sound,availableBike,level=>chase.start(level));
+const chase=patrol(scene,factory,errands,rider,sound,brake,()=>({
+  p:point,roads,wall:p=>neighbours.wall(p),
+  canRide:!paused&&!transit.ride&&!events.active&&!links.riding&&!!availableBike(),
+  mount:prepareStart,
+  traffic:(a,b)=>cleanup.blocks(a,b)||neighbours.blocksMove(a,b,metres(a)),
+  depot:tab=>garage.open(tab)
+}));
+function prepareStart(level){
+  if(!fleet.active)toggleRide();
+  if(!fleet.active)return false;
+  // The shop stages trials in a clear lane beside the parking space.
+  // A street incident instead begins at the player's actual position.
+  if(level>=0){
+    const m=metres(point),road=nearest(roads,point,28/m,{scale:m,margin:2});
+    if(road){
+      const h=road.heading+(Math.cos(road.heading-rider.heading)<0?Math.PI:0);
+      const dx=Math.sin(h),dz=Math.cos(h);
+      for(const offset of [.45,4,2,6,8]){
+        if(offset>road.road.width/2-.85)continue;
+        const at=d=>({x:road.x+(dx*d-dz*offset)/m,z:road.z+(dz*d+dx*offset)/m});
+        let clear=true;
+        for(let i=-2;i<=14;i++){
+          const a=at(i-1),b=at(i);
+          if(neighbours.wall(b)||cleanup.blocks(a,b)||neighbours.blocksMove(a,b,m)){clear=false;break;}
+        }
+        if(!clear)continue;
+        point=at(0);rider.heading=h;pullOut=null;break;
+      }
+    }
+  }
+  return true;
+}
+function midnight(){
+  if(paused||events.active||transit.ride||links.riding||chase.active)return;
+  if(!garage.open('chase'))dispatchInfo='靠近路邊機車或騎車停穩，按 Z 進午夜車行。';
+}
+el('depotLink').onclick=midnight;
+el('chaseHome').onclick=()=>{
+  const fresh=el('resume').hidden;
+  el('arrival').close();
+  if(fresh){
+    // Start past the station crossing so the first light cannot trap a new rider.
+    depart({...avenueStart,x:avenueStart.x+35/metres(avenueStart)},false,true);
+    el('light').value='night';el('light').onchange();
+  }
+  midnight();
+};
 const premiere=finale(renderer,factory,paint,errands,rider,brake,sound,nightOrder);
 const market=nightMarket(factory,mesh.getObjectByName('deliveryBox'),errands,brake,sound);
 const transit=new Transit(scene,factory);
@@ -168,7 +217,7 @@ window.addEventListener('keydown',e=>{
 },true);
 const life=streetLife(scene,factory,errands,brake,()=>{
   el('light').value='day';el('light').onchange();
-},sound);
+},sound,{ready:()=>!!availableBike(),start:()=>chase.start(-1)});
 const locals=neighbours.actors.filter(a=>a.role!==null);
 const board=tripBoard(el,errands,sound,brake,locals,neighbours);
 el('sideLink').onclick=()=>{if(!paused&&!transit.ride&&!document.querySelector('dialog[open]'))board.open(onAvenue());};
@@ -381,6 +430,7 @@ function arriveCity({to,point:landing,dir,service}) {
   if(!bike){
     const hit=nearest(roads,block);
     const walk=fleet.arrive(roads,hit,streetHeading,p=>neighbours.wall(p));
+    defaultRide(errands.pool,fleet.slots[0]);
     if(service)point=walk;
   }
   neighbours.meetLocals(block,streetHeading);
@@ -499,7 +549,10 @@ function respawn(arriving=false) {
   if(!hit)return;
   point={x:hit.x,z:hit.z};
   rider.reset(0,0,hit.heading+(hit.road.oneway===-1?Math.PI:0));
-  if(arriving||!fleet.slots.length)point=fleet.arrive(roads,hit,rider.heading,p=>neighbours.wall(p));
+  if(arriving||!fleet.slots.length){
+    point=fleet.arrive(roads,hit,rider.heading,p=>neighbours.wall(p));
+    defaultRide(errands.pool,fleet.slots[0]);
+  }
   else if(!fleet.active) {
     const closest=[...fleet.slots].sort((a,b)=>Math.hypot(point.x-a.x,point.z-a.z)-Math.hypot(point.x-b.x,point.z-b.z))[0];
     if(closest)point={x:closest.x-Math.sin(closest.heading)*1.7/metres(point),z:closest.z-Math.cos(closest.heading)*1.7/metres(point)};
@@ -520,6 +573,7 @@ window.addEventListener('keydown',e=>{
   if(choosing()||viewing()||place.open||e.target.matches?.('input,select'))return;
   if(e.repeat||document.querySelector('dialog[open]'))return;
   if(e.key.toLowerCase()==='n'&&!paused&&!events.active&&!links.riding)premiere.intro();
+  if(e.key.toLowerCase()==='z')midnight();
   if(e.key.toLowerCase()==='i')garage.open();
   if(e.key.toLowerCase()==='u')cleanup.show();
   if(e.key.toLowerCase()==='k'&&!paused)links.open();
@@ -599,6 +653,7 @@ function radar(scale) {
     ctx.strokeStyle='#ff9176';ctx.lineWidth=4;
     ctx.beginPath();ctx.arc(x/k,z/k,13,0,Math.PI*2);ctx.stroke();
   }
+  chase.radar(ctx);
   ctx.rotate(-rider.heading);
   ctx.beginPath();ctx.moveTo(0,18);ctx.lineTo(12,-13);ctx.lineTo(0,-7);ctx.lineTo(-12,-13);ctx.closePath();
   ctx.fillStyle='#ffcf4e';ctx.fill();ctx.strokeStyle='#122531';ctx.lineWidth=3;ctx.stroke();
@@ -700,7 +755,8 @@ function frame(now) {
   if(events.active||transit.ride||life.dialog.open)cleanup.hide();
   if(events.active&&!events.panel.open&&!document.hidden){eventFrame(Math.min(elapsed,.15),now);return;}
   const playing=!paused&&!document.hidden&&!transit.ride&&!document.querySelector('dialog[open]');
-  audio.update(dt,point,rider,fleet.active,neighbours,cart.spot,onAvenue()?stops:null,playing,!!errands.job);
+  audio.update(dt,point,rider,fleet.active,neighbours,cart.spot,onAvenue()?stops:null,playing,!!errands.job,chase.siren);
+  if(chase.stop.open)return;
   if(garage.panel.open){if(!document.hidden)garage.frame(renderer);return;}
   if(cleanup.panel.open){if(!document.hidden)cleanup.frame(Math.min(.25,elapsed));return;}
   if(links.panel.open||arcade.play.open||arcade.map.open||viewing()||place.open||document.hidden||events.panel.open||phone.dialog.open||board.dialog.open)return;
@@ -749,8 +805,12 @@ function frame(now) {
   if(!paused&&!choosing()&&dt>0){
     cleanup.tick(dt);
     tick(dt);
+    chase.tick(dt);
     const handoff=crossing(districtNow(),point);
-    if(handoff)arriveCity(handoff);
+    if(handoff){
+      if(chase.active)chase.finish('left');
+      arriveCity(handoff);
+    }
   }
   const scale=metres(origin);
   if(lastCount!==errands.count){lastCount=errands.count;sound.playCash();}
@@ -817,6 +877,7 @@ function frame(now) {
   }
   reflections(scene,camera,streets,el('surface').value==='wet');
   renderer.render(scene,camera);
+  chase.mirror(renderer,now);
   board.frame(camera,renderer.domElement,!fleet.active||rider.getSpeedKmH()<3);
 }
 requestAnimationFrame(frame);

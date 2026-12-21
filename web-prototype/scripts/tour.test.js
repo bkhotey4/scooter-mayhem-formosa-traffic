@@ -52,6 +52,137 @@ import { duels, awardDuel, unlocked, restoreCrew, checkGate, speedGate } from '.
 import { courseItems } from '../src/tour/Countdown.js';
 import { crewPaint } from '../src/tour/Tuning.js';
 
+import {Pursuit,contracts,settlePursuit} from '../src/tour/Pursuit.js';
+import {catalog,defaultRide,equip,restorePool,applyHandling} from '../src/tour/MotorPool.js';
+
+function drivePatrol(level,useBoost=true){
+  const run=new Pursuit(level,0);
+  let z=0,speed=0;
+  for(let i=0;i<1200&&!run.outcome;i++){
+    if(useBoost&&speed>8)run.boost(speed);
+    speed=Math.min(run.dash?24:16,speed+.7);
+    z+=speed*.05;
+    run.step(.05,{x:0,z},speed);
+  }
+  return run;
+}
+
+test('pursuit: patrol follows the route around a building without cutting the corner',()=>{
+  const p=new Pursuit(1,0);
+  for(let i=0;i<110;i++){
+    const d=i*.8;
+    p.step(.05,{x:Math.max(0,d-32),z:Math.min(d,32)},16);
+    if(p.car.z<31.99)assert.ok(Math.abs(p.car.x)<.001);
+    else assert.ok(Math.abs(p.car.z-32)<.001);
+  }
+  assert.ok(p.car.x>0&&p.car.heading>.5);
+  assert.ok(p.path.length<100);
+});
+
+test('pursuit: a long straight wins the warmup but the last job needs a burst or cover',()=>{
+  assert.equal(drivePatrol(0,false).outcome,'escaped');
+  assert.equal(drivePatrol(2,false).outcome,'timeout');
+  const r=drivePatrol(2);
+  assert.equal(r.outcome,'escaped');
+  assert.equal(r.heat,3);
+  assert.ok(r.distance>=contracts[2].goal&&r.boosts>=2);
+  assert.ok(r.path.length<180);
+});
+
+test('pursuit: interception, discontinuities, charge and timeouts have distinct conditions',()=>{
+  const r=new Pursuit(0,Math.PI/2);
+  assert.equal(r.boost(0),false);
+  assert.ok(r.boost(4));assert.equal(r.boost(4),false);
+  for(let i=0;i<200;i++)r.step(.05,{x:0,z:0},0);
+  assert.equal(r.outcome,'caught');
+  assert.equal(r.charge,0);
+  const cut=new Pursuit(0,0);
+  cut.step(.05,{x:0,z:200},8);
+  assert.equal(cut.outcome,'left');
+  assert.equal(cut.distance,0);
+  const w=new Errands();w.cash=100;
+  assert.equal(settlePursuit(w,r).amount,0);
+  assert.equal(w.cash,100);
+  assert.equal(w.pool.times.length,0);
+});
+
+test('pursuit: traffic holds back the police and a clear road releases them',()=>{
+  const r=new Pursuit(0,0);
+  const start=r.car.along;
+  for(let i=0;i<24;i++)r.step(.05,{x:0,z:i*.6},12,false,true);
+  assert.equal(r.car.along,start);
+  assert.ok(r.gap>30);
+  r.step(.05,{x:0,z:14.4},12,false,false);
+  assert.ok(r.car.along>start);
+});
+
+test('pursuit: holding the lead requires actual distance, cover can break sight and reacquisition decays progress',()=>{
+  const r=new Pursuit(1,0,24);
+  r.step(.05,{x:0,z:0},15,true);
+  assert.equal(r.evade,0);
+  r.distance=r.job.goal;
+  r.path[0].s=r.distance-24;r.path[1].s=r.distance;r.car.along=r.distance-24;
+  r.step(.05,{x:0,z:.5},15,true);
+  assert.ok(r.cooling&&r.evade>0);
+  r.step(.05,{x:0,z:1},15,false);
+  assert.equal(r.evade,0);
+});
+
+test('pursuit: prizes, replay rates and collection unlock persist without resetting a delivery',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(storage),order=w.job={item:'刈包'};
+  assert.equal(settlePursuit(w,drivePatrol(2)),undefined);
+  assert.equal(equip(w,{},'bike_cruiser'),false);
+  for(const [level,c] of contracts.entries()){
+    const r=drivePatrol(level),before=w.cash,rs=settlePursuit(w,r);
+    assert.ok(rs.first&&rs.record);
+    assert.equal(settlePursuit(w,r),rs);
+    assert.equal(w.cash,before+c.prize);
+    assert.equal(settlePursuit(w,drivePatrol(level)).amount,Math.floor(c.prize/4));
+    assert.equal(w.job,order);
+  }
+  const wallet=new Errands(storage),slot={};
+  assert.equal(wallet.cash,1250);
+  assert.ok(equip(wallet,slot,'bike_cruiser'));
+  assert.equal(wallet.cash,1250);
+  assert.equal(slot.name,'美式巡航');
+  assert.equal(new Errands(storage).pool.favorite,'bike_cruiser');
+});
+
+test('pursuit: street reports are cleared without friendship gain, rewards or a negative balance',()=>{
+  for(const escaped of [true,false]){
+    const w=new Errands();
+    w.cash=28;w.story.report=0;w.story.angry=1;
+    const r=escaped?drivePatrol(-1):new Pursuit(-1,0);
+    if(!escaped)r.outcome='stopped';
+    const result=settlePursuit(w,r);
+    assert.equal(result.win,escaped);
+    assert.equal(w.cash,escaped?28:0);
+    assert.equal(w.story.report,null);
+    assert.equal(w.story.angry,1);
+    assert.deepEqual(w.pool.times,[]);
+  }
+});
+
+test('motor pool: paid selection, free refit, starter, restored favorites and rejected invalid data',()=>{
+  const wallet=new Errands(),slot={parked:true};
+  assert.deepEqual(catalog.map(b=>b.id),RIDE_IDS);
+  assert.equal(equip(wallet,slot,'bike_sport'),false);
+  assert.ok(equip(wallet,slot,'haomai'));
+  wallet.cash=950;
+  assert.ok(equip(wallet,slot,'bike_sport'));
+  assert.equal(wallet.cash,0);
+  assert.ok(equip(wallet,slot,'bike_sport'));
+  const saved=restorePool(wallet.pool),s={};
+  defaultRide(saved,s);assert.equal(s.id,'bike_sport');
+  const rider={};tune(rider,[0,0,0,0]);applyHandling(rider,s);
+  assert.ok(rider.acceleration>18);
+  const fake=restorePool({favorite:'bike_cruiser',owned:{bike_cruiser:true},times:[-5,24,30]});
+  assert.equal(fake.favorite,null);assert.equal(fake.owned.bike_cruiser,false);
+  assert.equal(restorePool({favorite:'toString'}).favorite,null);
+});
+
 function chase(run,target=run.to,step=.025){
   while(!run.done&&run.distance<target){
     const d=run.duel;

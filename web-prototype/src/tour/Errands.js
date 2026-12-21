@@ -1,3 +1,4 @@
+import { restorePool } from './MotorPool.js';
 import { restoreCrew } from './NightCrew.js';
 import { restoreCountdown } from './Countdown.js';
 import { restoreTuning,crewPaint } from './Tuning.js';
@@ -100,6 +101,7 @@ export class Errands {
   constructor(storage) {
     this.storage=storage;
     this.count=0;this.cash=0;this.job=null;this.receipt='';
+    this.pool=restorePool();
     this.countdown=restoreCountdown();this.crew=restoreCrew();
     this.tuning=restoreTuning();
     this.cleanup=restoreCleanup();this.links=restoreRoad();this.tour=restorePassport();this.records=restoreRecords();this.tea=restoreTea();this.sideStamps=0;this.best=0;this.luckyCat=false;this.story=restoreStory();
@@ -116,6 +118,7 @@ export class Errands {
         this.countdown=restoreCountdown(saved.countdown);
         this.tuning=restoreTuning(saved.tuning);
         this.crew=restoreCrew(saved.crew);
+        this.pool=restorePool(saved.pool);
         this.tuning.colors[crewPaint]=this.crew.times.length===3;
         if(this.tuning.color===crewPaint&&!this.tuning.colors[crewPaint])this.tuning.color=0;
         this.records=restoreRecords(saved.records);
@@ -152,7 +155,7 @@ export class Errands {
     this.save();
   }
   save() {
-    const {cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew}=this;
-    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew}));}catch {}
+    const {cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew,pool}=this;
+    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew,pool}));}catch {}
   }
 }

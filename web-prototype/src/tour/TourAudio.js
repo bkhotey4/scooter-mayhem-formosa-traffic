@@ -51,7 +51,7 @@ export function tourAudio(el) {
     walked+=Math.abs(distance);
     if(walked>=0.76){walked%=0.76;sound.playFootstep(run);}
   }
-  function update(dt,p,rider,vehicle,neighbours,cart,stops,active,busy) {
+  function update(dt,p,rider,vehicle,neighbours,cart,stops,active,busy,patrol) {
     if(!sound.initialized)return;
     if(!anchor||Math.hypot(p.x-anchor.x,p.z-anchor.z)>2) {
       anchor={...p,scale:metres(p)};
@@ -80,8 +80,8 @@ export function tourAudio(el) {
       for(const c of neighbours.crowd.crossings)if(c.phase?.stop)signals.push({...local(c),state:'RED',timer:c.phase.seconds});
     }
     const speedKmH=vehicle?rider.getSpeedKmH():0;
-    sound.tick(dt,{pos,heading,active,engineId:vehicle?.id,onFoot:!vehicle,speedKmH,nearby:nearby.slice(0,5),signals,
-      hour:light==='night'?22:light==='day'?12:18,musicIntensity:busy?0.8:Math.min(0.6,speedKmH/120)});
+    sound.tick(dt,{pos,heading,active,sirenPos:patrol?local(patrol):null,engineId:vehicle?.id,onFoot:!vehicle,speedKmH,nearby:nearby.slice(0,5),signals,
+      hour:light==='night'?22:light==='day'?12:18,musicIntensity:patrol?1:busy?0.8:Math.min(0.6,speedKmH/120)});
     if(!vehicle||!active)sound.updateEngine(0,false);
   }
   return {sound,step,update};

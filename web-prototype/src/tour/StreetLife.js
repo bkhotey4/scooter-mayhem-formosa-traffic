@@ -21,7 +21,7 @@ const thanks=[
 ];
 const retorts=['夭壽喔！嘴巴放乾淨。你阿嬤沒教你禮貌？','講話客氣點，大家都是街坊。','別嚇到豆花。你有話好好說。','這樣講很不尊重人。請你離我遠一點。'];
 const labels=['初次見面','聊得來','熟面孔','好交情'];
-export function streetLife(scene,factory,wallet,brake,onDay,sound) {
+export function streetLife(scene,factory,wallet,brake,onDay,sound,escape) {
   const stories=new StreetStories(wallet),s=stories.data;
   const dialog=$('conversation'),options=$('answers'),line=$('speech');
   let stage,id=0,mode='solo',items=[],gesture='',elapsed=0,timer,waiting=false;
@@ -140,7 +140,8 @@ export function streetLife(scene,factory,wallet,brake,onDay,sound) {
       mode='solo';
     };
     say((shove?'對方推開你，退到一旁報警。':'街坊已經報警。')+'巡邏車趕來處理糾紛。',[
-      ['道歉和解 · 最多扣 $20',()=>settle(true),'good'],['接受處分 · 最多扣 $50',()=>settle(false)]],'街頭糾紛');
+      ['道歉和解 · 最多扣 $20',()=>settle(true),'good'],['接受處分 · 最多扣 $50',()=>settle(false)],
+      ...(escape?.ready()?[['騎車離開 · 觸發追逐',()=>{leave();escape.start();},'risk']]:[])],'街頭糾紛');
     for(const b of options.children)b.disabled=true;
     timer=setTimeout(()=>{for(const b of options.children)b.disabled=false;},1800);
   }
