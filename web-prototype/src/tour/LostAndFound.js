@@ -56,7 +56,8 @@ export function lostAndFound(scene,wallet,sound,context){
         say('這個不是我的，還好你有問。去問問另外的人吧！這次謝禮少 $25。',[['繼續找']]);return;
       }
       sound.playCash();
-      say(lines[i]+'　謝禮 +$'+cash+'　／　已歸還 '+wallet.mart.returns+' 次',[['路上小心！']]);
+      say(lines[i]+'　謝禮 +$'+cash+'　／　已歸還 '+wallet.mart.returns+' 次。下次在夜班候車亭見，搭你的車再加 $25！',
+        [['帶我去找候車亭',()=>{reset();s.trackFare(i);}],['路上小心！']]);
     };
     function ask(){
       const goods=job.ask(i);

@@ -77,6 +77,30 @@ export function streetPhone(wallet,locals,sound,brake,context) {
     row.firstChild.style.background='#38295f';
     row.onclick=()=>{close();context().crew();};
     feed.append(row);
+    const fares=context().fares;
+    if(fares){
+      const fareRow=node('button','thread'),data=wallet.fares;
+      const text=node('div','');
+      text.append(node('strong','','深夜雙載'),node('small','','林姨、小芸、阿成　／　'+data.count+' 趟'));
+      fareRow.append(node('span','avatar','搭'),text,node('em','',data.stars.reduce((a,b)=>a+b,0)+' / 9 ★'));
+      fareRow.firstChild.style.background='#137772';
+      fareRow.onclick=()=>{
+        page('夜班候車亭','在站牌旁停穩按 E，選擇想接送的乘客。');
+        feed.append(node('div','summary','雙載相簿　／　'+data.photos.filter(Boolean).length+' 張'));
+        ['林姨 · 末班車','小芸 · 大夜班的早餐','阿成 · 交班前一程'].forEach((name,i)=>{
+          if(data.photos[i]){
+            const link=node('a','farePrint',''),img=node('img','');
+            img.alt=name+'的雙載合照';img.src=data.photos[i];link.href=img.src;
+            link.download='Formosa-'+(i+1)+'.jpg';
+            link.append(img,node('small','',name+'　／　下載照片'));feed.append(link);
+          }
+          const line=(data.people&(1<<i)?'熟客 +$25　':'')+(data.long&(1<<i)?'已完成加碼　':'');
+          button(name+'　'+line+'★ '+data.stars[i]+'/3',()=>{close();fares(i);},'cta');
+        });
+        button('返回街上',close);
+      };
+      feed.append(fareRow);
+    }
     orders.forEach((o,i)=>{
       const id=o.id,bit=1<<i,unread=shop.unread()&bit;
       const row=node('button','thread'+(unread?' new':''),'');

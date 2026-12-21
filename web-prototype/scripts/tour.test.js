@@ -1,6 +1,99 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as Shop from '../src/tour/Mart.js';
+import {NightFare,restoreFares,fareRoute} from '../src/tour/NightFare.js';
+
+function fareFixture(id=0,region=0){
+  const city=district(region);
+  const route=fareRoute(city,region?regions[region].stops:stops);
+  return new NightFare(id,region,route);
+}
+function stopAtGoal(fare){
+  for(let i=0;i<18;i++)fare.advance(.05,{...fare.target,kph:0});
+}
+test('night fares have a reachable curb pickup and two successive district destinations',()=>{
+  for(const region of regions){
+    const f=fareFixture(0,region.id),[pickup,a,b]=f.route;
+    assert.ok(pickup.x>=-39&&pickup.x<=-16);
+    assert.ok(pickup.z<=17&&a.z<=12&&b.z<=12);
+    assert.ok(a.x>pickup.x+145&&b.x>a.x+350);
+    assert.equal(a.name,region.id?region.stops[1].name:'光復口');
+    const city=district(region.id);
+    for(const q of [pickup,a,b]){
+      assert.ok(nearest(city.data.roads,city.at(q.x,q.z),32/city.scale,{scale:city.scale,margin:5}));
+    }
+  }
+});
+test('riding through or stopping briefly does not complete a pickup',()=>{
+  const f=fareFixture(),{w}=martSetup();
+  assert.equal(f.extend(),false);assert.equal(f.settle(w),null);
+  f.advance(2,{...f.target,kph:12});assert.equal(f.hold,0);
+  f.advance(.69,{...f.target,kph:0});
+  f.advance(.45,{...f.target,z:-3,kph:0});assert.equal(f.hold,0);
+  assert.equal(f.stage,'riding');stopAtGoal(f);assert.equal(f.stage,'arrived');
+  const result=f.settle(w);assert.equal(result.stars,3);assert.equal(result.pay,185);
+  assert.equal(f.settle(w),result);assert.equal(w.cash,185);assert.equal(f.extend(),false);
+});
+test('time, comfort and steady throttle score independently, with a cooldown on continuous contact',()=>{
+  const timed=fareFixture(),calm=fareFixture(1),stable=fareFixture(2);
+  timed.advance(timed.limit+1,{x:30,z:6,kph:4});
+  assert.equal(timed.goalMet,false);
+  for(let i=0;i<10;i++)calm.advance(.05,{x:30,z:6,kph:7,impact:true});
+  assert.equal(calm.impacts,1);assert.equal(calm.comfort,82);assert.equal(calm.goalMet,false);
+  stable.advance(2,{x:31,z:6,kph:-42});assert.equal(stable.steady,0);
+  for(let i=0;i<120;i++)stable.advance(.05,{x:31+i,z:6,kph:42});
+  assert.ok(stable.goalMet);
+  stable.advance(.05,{x:151,z:6,kph:59,braking:true});
+  assert.equal(stable.comfort,93);
+});
+test('an extension carries forward passenger history, reserves pay until the last stop and records the city once',()=>{
+  const {w,load}=martSetup();
+  const f=fareFixture(0,21);
+  f.advance(f.limit+1,{x:2,z:8,kph:12});
+  stopAtGoal(f);assert.equal(f.extend(),true);
+  assert.equal(f.firstGoal,false);assert.equal(f.hold+f.elapsed+f.steady,0);
+  assert.equal(f.settle(w),null);assert.equal(w.cash,0);
+  stopAtGoal(f);
+  const paid=f.settle(w);assert.equal(paid.extra,true);assert.equal(paid.personal,false);
+  assert.equal(paid.pay,310);assert.equal(load().fares.cities,1<<21);
+  const again=fareFixture(0,21);stopAtGoal(again);
+  assert.equal(again.settle(w).pay,135);assert.equal(load().fares.count,2);
+  assert.deepEqual(load().fares.stars,[3,0,0]);assert.equal(load().fares.long,1);
+});
+test('a store customer remembers their wallet and only that passenger tips after loading',()=>{
+  const {m,w,load}=martSetup();m.begin();
+  const job=new Shop.LostWallet(m.shift.list,m.names,1);
+  job.handOver(1,w);const saved=load();
+  const a=fareFixture(1),b=fareFixture(0);
+  stopAtGoal(a);stopAtGoal(b);
+  assert.equal(a.settle(saved).reunion,true);assert.equal(b.settle(saved).reunion,false);
+  assert.equal(saved.cash,90+185+25+135);
+});
+test('passenger can leave after excessive speed and a failed return never pays or changes a saved photo',()=>{
+  const {w}=martSetup(44);const f=fareFixture(2);
+  stopAtGoal(f);assert.ok(f.extend());f.keepPhoto('data:image/jpeg;base64,YWJj',40);
+  for(let i=0;i<300;i++)f.advance(.1,{x:400,z:7,kph:105});
+  assert.equal(f.stage,'refused');assert.equal(f.settle(w),null);
+  assert.equal(w.cash,44);assert.deepEqual(w.fares,restoreFares());
+});
+test('the chosen postcard is saved once on arrival, with a separate stable-ride tip',()=>{
+  const {w,load}=martSetup(),f=fareFixture(1);
+  f.keepPhoto('data:image/jpeg;base64,YQ==',0);assert.equal(f.bonusShot,false);
+  const photo='data:image/jpeg;base64,YWJj';f.keepPhoto(photo,44);
+  assert.equal(w.fares.photos[1],'');stopAtGoal(f);
+  assert.equal(f.settle(w).pay,245);assert.equal(f.settle(w).photo,60);
+  assert.deepEqual(load().fares.photos,['',photo,'']);
+  assert.equal(f.keepPhoto('bad',26),false);
+  assert.deepEqual(restoreFares({stars:[9,-1,NaN],cities:1<<22,count:-2,photos:['https://invalid','bad','data:image/png;base64,YQ==']}),restoreFares());
+});
+test('a browser full of postcards can still save wallet and passenger progress',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,s)=>{if(s.includes('base64'))throw Error('quota');data=s;}};
+  const w=new Errands(storage),f=fareFixture(1);
+  f.keepPhoto('data:image/jpeg;base64,YWJj',32);stopAtGoal(f);f.settle(w);
+  const saved=new Errands(storage);
+  assert.equal(saved.cash,245);assert.equal(saved.fares.count,1);
+});
 
 function martSetup(cash=0,id=0){
   let data=JSON.stringify({cash,count:2});

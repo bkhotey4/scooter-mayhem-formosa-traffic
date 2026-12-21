@@ -858,6 +858,59 @@ body.finding :is(#dispatch,#phoneRoute),body.atMart #lostHud,body.martAlert #los
  #martName strong{font-size:13px}
 }
 @media(max-height:390px){#arrival #homeMain p{display:none}#arrival #homeMain .series{font-size:11px}#martPins button{font-size:10px;padding:3px 6px}}
+#arrival #fareStart{background:linear-gradient(100deg,#263965ef,#222344e0);border-color:#88c2ff}
+#arrival #fareStart span{color:#b9eaff;opacity:1}
+#arrival #fareStart:hover{background:#285483}
+#dispatch:not(.expanded) #fareLink:not(.near){display:none}
+#dispatch #fareLink{display:block;color:#baf7e9;background:#224758;padding:7px 10px;margin-top:6px;font-size:13px}
+#dispatch #fareLink.near{background:#79f4dc;color:#102338}
+body.carrying>:is(#dispatch,#guide,header,#filmHud,#storyLink){display:none}
+#fareHud{position:fixed;left:16px;top:16px;width:min(357px,42vw);color:#fff7df;border-radius:9px;overflow:hidden;border:1px solid #b4fff94a;box-shadow:0 7px 32px #01071450;background:linear-gradient(120deg,#0c1829f0,#0d2e40e8);padding:14px 17px}
+#fareHud .tripRow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+#fareWho{color:#8dffea;letter-spacing:.05em}
+#fareCalm{color:#ffe291;white-space:nowrap}
+#fareDest{display:block;font-size:22px;line-height:1.3;margin:6px 0;font-weight:900}
+#fareHud .mood{height:5px;margin:11px 0;background:#09121c;border-radius:4px;overflow:hidden}
+#fareMood{height:100%;width:100%;background:linear-gradient(90deg,#199ec4,#6ff1d4);transition:width .25s}
+#fareHud.rough #fareMood{background:#fa7659}
+#fareGoal{color:#ffce68}
+#fareCue{display:block;font-weight:700;font-size:14px;margin:9px 0;min-height:19px}
+#fareHud button,#fareAnswers button{font-weight:800;touch-action:manipulation;border-radius:5px;font-size:14px;padding:8px 11px;white-space:normal}
+#fareHud button[aria-pressed=true]{background:#8fe6d2;color:#102131}
+#fareButtons,#fareAnswers{display:flex;gap:6px;flex-wrap:wrap}
+#fareButtons button{font-size:12px;padding:7px 9px}
+#fareQuit{background:transparent;color:#ddd6c7;border-color:transparent}
+#fareDialog{position:fixed;inset:auto 0 5vh;margin:0 auto;width:min(626px,92vw);max-width:none;max-height:54dvh;background:linear-gradient(135deg,#111d32fc,#132838fb);border:0;border-top:3px solid #80f7dc;border-radius:10px;padding:20px 24px;color:#fff7e0}
+#fareDialog::backdrop{background:linear-gradient(transparent 30%,#060c1abc)}
+body:has(#fareDialog[open]) :is(#fareHud,#pads,#stats){visibility:hidden}
+#fareTitle{font-size:20px;color:#7af3de}#fareText{white-space:pre-line;line-height:1.6;margin:9px 0 17px}
+#fareAnswers button:first-child{background:#ffd46b;color:#122233}
+@media(max-width:780px){
+ #fareHud{left:9px;top:9px;width:min(92vw,306px);padding:10px 12px}
+ #fareDest{font-size:18px;margin:5px 0}
+ #fareHud .mood{margin:7px 0}#fareCue{font-size:12px;margin:6px 0}
+ #fareDialog{padding:13px 16px}
+}
+@media(max-height:515px){
+ #fareHud{top:6px;left:6px;padding:7px 10px;width:40vw}
+ #fareHud .tripRow,#fareCue,#fareGoal{font-size:11px}
+ #fareCue{min-height:0;margin:5px 0}#fareDest{font-size:16px;margin:4px 0}
+ #fareButtons button{font-size:11px;padding:5px}
+ #fareHud .mood{margin:5px 0}
+ #fareDialog{max-height:65dvh;bottom:6px;font-size:14px}
+}
+@media(max-width:610px) and (min-height:516px){
+ #arrival #homeMain button{min-height:30px;padding:clamp(5px,1vh,11px) 12px;margin-bottom:5px}
+}
+#fareButtons #farePhoto{color:#ffdc78;border-color:#ffda7d77}
+#fareHud.ready #farePhoto{background:#ffcb58;color:#152139}
+#fareDialog.print{bottom:50%;transform:translateY(50%);width:min(780px,94vw);max-height:95dvh}
+#farePic{display:block;width:100%;max-height:55dvh;object-fit:contain;border-radius:5px;margin-top:12px}
+#fareDialog.print #fareText{font-size:14px;margin:8px 0}
+#phoneFeed .farePrint{display:block;color:#137065;text-decoration:none}
+#phoneFeed .farePrint img{display:block;width:100%;height:auto;border-radius:6px}
+@media(max-width:780px),(max-height:515px){#fareButtons button{padding:5px 6px;font-size:11px}#fareButtons{gap:4px}}
+@media(max-height:465px){#farePic{max-height:44dvh}#fareDialog.print{padding:9px 14px}}
 </style>
 </head>
 <body>
@@ -878,6 +931,16 @@ body.finding :is(#dispatch,#phoneRoute),body.atMart #lostHud,body.martAlert #los
   <b id="martRange"></b><p id="martEscape"></p><small>按住 W 快跑，靠近停好的機車按 G 上車。</small>
   <div><button id="martGetOn" class="accent">上車 G</button><button id="martSurrender">停下配合</button></div>
 </section>
+<section id="fareHud" hidden>
+  <div class="tripRow"><b id="fareWho"></b><span id="fareCalm"></span></div>
+  <b id="fareDest"></b><div id="fareGoal"></div>
+  <div class="mood"><div id="fareMood"></div></div>
+  <span id="fareCue"></span>
+  <div id="fareButtons"><button id="fareCap" aria-pressed="true">限速 45 ✓</button><button id="farePhoto">旅拍 P</button><button id="fareReset">回車道 R</button><button id="fareQuit">結束接送</button></div>
+</section>
+<dialog id="fareDialog" aria-labelledby="fareTitle">
+  <strong id="fareTitle"></strong><img id="farePic" alt="本次雙載旅拍" hidden><div id="fareText"></div><div id="fareAnswers"></div>
+</dialog>
 <section id="lostHud" hidden>
   <b>誰掉了皮夾？</b><div id="lostClue"></div><div id="lostGuide"></div>
   <button id="lostAct" class="accent">按住跑向客人</button><button id="lostStop">交給店員</button>
@@ -929,6 +992,7 @@ body.finding :is(#dispatch,#phoneRoute),body.atMart #lostHud,body.martAlert #los
       <p id="nightBest">1.81 KM　 /　4 位車手　 /　76 秒</p>
       <button id="nightStart" autofocus>挑戰台北 101 <span>→</span></button>
       <button id="filmStart">信義追光 <span>街頭追逐　／　101 觀景台</span></button>
+      <button id="fareStart">深夜雙載 <span>街頭接送　／　末班車</span></button>
       <button id="martStart">超商大夜班 <span>夜貓商店　／　深夜警報</span></button>
       <button id="bazaarStart">廟口夜市 <span>徒步劇情　／　拳館對決</span></button>
       <button id="crewStart">夜班車隊 <span id="crewProgress">一對一約戰　0 / 3</span></button>
@@ -1055,6 +1119,7 @@ body.finding :is(#dispatch,#phoneRoute),body.atMart #lostHud,body.martAlert #los
 <button id="activityList" aria-expanded="false">城市活動 ＋</button>
   <button id="filmLink">信義追光 · 101 觀景台</button>
   <button id="martLink" hidden>夜貓商店</button>
+  <button id="fareLink" hidden>深夜雙載</button>
 <button id="bazaarLink">廟口夜市 O</button>
 <button id="depotLink">午夜車行 Z</button>
 <button id="nightLink">倒數夜 N</button>

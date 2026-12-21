@@ -212,6 +212,7 @@ export class LostWallet {
     if(i!==this.owner){this.errors++;this.excluded.add(i);return 0;}
     this.done=true;
     const pay=90+Number(this.asked.has(i))*30-25*this.errors;
+    wallet.fares.people|=1<<i;
     wallet.mart.returns++;wallet.cash+=pay;wallet.save();
     return pay;
   }

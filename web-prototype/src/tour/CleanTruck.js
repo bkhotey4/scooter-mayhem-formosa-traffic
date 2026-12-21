@@ -75,14 +75,15 @@ export function cleanTruck(scene){
   ring.rotation.x=-Math.PI/2;
   const beacon=part(root,new T.OctahedronGeometry(.55),new T.MeshBasicMaterial(),0,4,0);
   root.visible=false;
-  return (ride,p)=>{
+  return (ride,p,showMarkers=true)=>{
     root.visible=!!ride&&!ride.finished;
     if(!root.visible)return;
     root.rotation.y=ride.dir===1?0:Math.PI;
     root.position.set(ride.x-ride.city.x(p),0,ride.z-ride.city.z(p));
     for(const w of wheels)w.rotation.z=-ride.dir*ride.x/.49;
     amber.color.setHex(Math.sin(ride.clock*10)>0?0xfff09e:0xe8670e);
-    ring.visible=!!ride.wait;
+    ring.visible=showMarkers&&!!ride.wait;
+    beacon.visible=showMarkers;
     beacon.material.color.setHex(ride.wait?0x72ffd2:0xffd454);
     beacon.position.y=4.12+.19*Math.sin(ride.clock*3.6);
     beacon.rotation.y=ride.clock*2;

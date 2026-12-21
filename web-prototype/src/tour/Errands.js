@@ -1,3 +1,4 @@
+import {restoreFares} from './NightFare.js';
 import {restoreMart} from './Mart.js';
 import { restoreAlbum } from './Exposure.js';
 import { restoreBlock } from './MarketBlock.js';
@@ -102,6 +103,7 @@ export function guidance(route,p,yaw) {
 
 export class Errands {
   constructor(storage) {
+    this.fares=restoreFares();
     this.storage=storage;
     this.count=0;this.cash=0;this.job=null;this.receipt='';
     this.pool=restorePool();this.block=restoreBlock();this.album=restoreAlbum();
@@ -125,6 +127,7 @@ export class Errands {
         this.pool=restorePool(saved.pool);this.block=restoreBlock(saved.block);
         this.album=restoreAlbum(saved.album);
         this.mart=restoreMart(saved.mart);
+        this.fares=restoreFares(saved.fares);
         this.tuning.colors[crewPaint]=this.crew.times.length===3;
         if(this.tuning.color===crewPaint&&!this.tuning.colors[crewPaint])this.tuning.color=0;
         this.records=restoreRecords(saved.records);
@@ -168,11 +171,13 @@ export class Errands {
   }
   save() {
     const {cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew,pool,block}=this;
-    const data={cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew,pool,block,mart:this.mart};
+    const data={cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew,pool,block,mart:this.mart,fares:this.fares};
     try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({...data,album:this.album}));}
     catch {
       // A full album should never keep a rider from saving other progress.
-      try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({...data,album:{...this.album,image:''}}));}catch {}
+      const light={...data,fares:{...this.fares,photos:[]}};
+      try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({...light,album:this.album}));}
+      catch {try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({...light,album:{...this.album,image:''}}));}catch {}}
     }
   }
 }
