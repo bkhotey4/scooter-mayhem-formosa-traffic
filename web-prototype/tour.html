@@ -619,10 +619,123 @@ body.pursuit>:is(#dispatch,#guide,header,#framing){display:none}
  #arrival .chapter{font-size:17px}
  #arrival p{font-size:11px}
 }
+#arrival #bazaarStart{background:linear-gradient(110deg,#075348eb,#11253cef);border-color:#81ffe7a3;color:#fffaeb}
+#arrival #bazaarStart span{color:#92ffdf;opacity:1}
+#arrival #bazaarStart:hover{background:#087566}
+#dispatch:not(.expanded):not(.atBazaar) #bazaarLink{display:none}
+#dispatch #bazaarLink{background:#115752;color:#afffeb}
+body:has(#bazaar[open])>:is(header,section,#framing,#credit,#pads,#wanted){display:none}
+#bazaar{position:fixed;inset:0;background:linear-gradient(#11102a66,transparent 19%,transparent 70%,#120c25b5);overflow:hidden;margin:0;padding:0;width:100vw;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0;touch-action:none;user-select:none;color:#fff5de}
+#bazaar::backdrop{background:transparent}
+#bazaar button{border-radius:6px;min-height:40px;background:#101427e8;font-weight:800;touch-action:none;padding:8px 14px}
+#bazaar button:hover{background:#26575c}
+#bazaar button:disabled{opacity:.5}
+#bazaar #blockNote{max-width:88vw;white-space:normal}
+#bazaar #blockWho{margin-bottom:6px}
+#bazaar #blockPause:focus:not(:focus-visible){outline:none}
+#blockBar button:focus-visible{outline-offset:1px}
+@media(max-width:510px){#blockBar{right:4vw}#walkBar{max-width:60vw}#blockTouch{max-width:49vw}}
+#bazaar .accent,#bazaar .accent:hover{background:#ffcf57;color:#291c23;border-color:#ffe7a7}
+#bazaar .warn{background:#73243b;color:#ffe8d1}
+#blockBar{position:absolute;left:3vw;right:3vw;top:max(3vh,env(safe-area-inset-top));display:flex;align-items:start;gap:12px;z-index:2;pointer-events:none}
+#blockBar div,#blockBar aside,#blockNote,#bout{padding:10px 16px;background:linear-gradient(105deg,#110f29f5,#161027bc);border-left:4px solid #ffcd4c;border-radius:4px;box-shadow:0 6px 16px #170c203b}
+#blockBar div{max-width:55vw}#blockBar b{font-size:clamp(14px,1.55vw,24px)}
+#blockBar aside{text-align:right;margin-left:auto;border:0;color:#ffda76}
+#blockBar small,#blockWho{display:block;letter-spacing:.13em;font-size:13px;color:#7af8d2;font-weight:900;margin:0 0 3px}
+#blockBar aside small{margin:2px 0 0;color:#ffdfc3}
+#blockPause{pointer-events:auto}
+#blockPins button{position:absolute;transform:translate(-50%,-100%);min-height:0;background:#151126de;border:1px solid #fff5da66;font-size:13px;white-space:nowrap;padding:5px 10px;box-shadow:0 3px 6px #25162252}
+#blockPins button:after{content:"";position:absolute;left:calc(50% - 5px);bottom:-7px;border:5px solid transparent;border-top:6px solid #fff9dc;border-bottom:none}
+#blockPins .aim{background:#ffcd58;color:#2a1625;border-color:#ffe798}
+#blockPins .danger{background:#bd2744;color:white}
+#blockNote,#tell{position:absolute;top:19%;left:50%;transform:translateX(-50%);text-align:center;max-width:92%;width:max-content;color:#fff1bc;pointer-events:none}
+#blockNote:empty{display:none}
+#walkBar,#blockCard{position:absolute;bottom:max(3vh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);text-align:center;max-width:94vw;width:max-content}
+#blockKeys{display:block;margin-top:8px;font-size:13px;color:#ffedd3;text-shadow:0 1px 3px #000,0 0 6px #000}
+#stamina{background:#131735da;width:124px;height:6px;margin:0 auto 9px;border-radius:3px;overflow:hidden}
+#stamina i{display:block;background:#75ffd4;height:100%;transform-origin:left}
+#waypoints{display:inline-flex;gap:4px;margin-right:6px}
+#waypoints:empty{display:none}
+#waypoints button{color:#d9fff2;font-size:14px}
+#blockCard{background:linear-gradient(111deg,#100f24fc,#16142de8);text-align:left;width:min(710px,94vw);padding:18px 22px 20px;border-radius:7px;border-left:4px solid #ffcb53;max-height:56dvh;overflow:auto;touch-action:pan-y;box-shadow:0 8px 42px #06041b80}
+#blockWho{font-size:17px;color:#ffcc62}
+#blockLine{margin:7px 0 13px;line-height:1.52;font-size:clamp(14px,1.33vw,20px);white-space:pre-line}
+#blockAnswers{display:flex;flex-wrap:wrap;gap:7px}#blockAnswers button{background:#34314b;padding:8px 12px;touch-action:pan-y}
+#bout{position:absolute;top:15%;left:50%;transform:translateX(-50%);display:flex;gap:14px;width:min(512px,95vw);align-items:center;justify-content:space-between;border:0;pointer-events:none}
+#bout meter{width:clamp(62px,12vw,164px);height:22px;vertical-align:middle}
+#bout strong{font:900 21px monospace;color:#ffd767}
+#tell{position:absolute;top:115%;font-size:18px;padding:6px 14px;background:#121027e8;border-radius:4px}
+#tell.red{background:#c12843;color:white}
+#bazaar.pain{box-shadow:inset 0 0 70px #ff374cb5}
+#stick,#blockTouch,#blockHit,#bazaar.speaking :is(#walkBar,#bout,#blockPins,#stick,#blockTouch,#blockNote,#blockPause),#bazaar.boxing :is(#useBlock,#stamina,#blockPins,#blockNote){display:none}
+#stick{position:absolute;left:5vw;bottom:5vh;width:119px;height:119px;border-radius:50%;background:#15213988;border:2px solid #fff5;place-items:center}
+#stick i{background:#ffe7a9;border:3px solid #fff9;width:40px;height:40px;border-radius:50%;pointer-events:none}
+#blockTouch{position:absolute;right:3vw;bottom:5vh;gap:8px}
+#blockTouch button{border-radius:50%;width:68px;height:68px;background:#102d40ce;color:#fff8d9}
+#blockTouch #blockHit{background:#f55b50;color:#171631}
+@media(max-height:745px){
+ #arrival #homeMain button{margin-bottom:7px;padding:9px 15px;min-height:41px}
+ #arrival #homeMain h1{margin-bottom:3vh}
+}
+@media(pointer:coarse),(max-width:780px){
+ #stick{display:grid}#blockTouch{display:flex}#bazaar.boxing #blockHit{display:block}
+ #walkBar{bottom:5vh;text-align:right;right:3vw;left:auto;transform:none}
+ #waypoints{position:fixed;top:calc(4vh + 68px);left:3vw;flex-wrap:wrap}
+ #waypoints button{padding:5px 9px;font-size:12px;min-height:33px}
+ #blockKeys{display:none}
+ #useBlock{margin-bottom:76px}#stamina{margin:0 0 6px auto}
+ #blockCard{padding:13px;bottom:2vh;max-height:53dvh}#blockAnswers button{font-size:14px;min-height:36px}
+ #blockBar{gap:6px}#blockBar div,#blockBar aside{padding:7px 9px}
+ #blockBar small{font-size:10px}#blockPause{min-height:36px;padding:6px 9px}
+ #blockNote{top:24%;font-size:13px}#blockPins button{font-size:11px;padding:5px 7px}
+ #arrival #homeMain h1{margin-bottom:2vh}
+}
+@media(max-height:540px){
+ #arrival #homeMain button{padding:5px 10px;min-height:29px;margin-bottom:4px;font-size:14px}
+ #arrival #homeMain h1{font-size:34px;margin:0}
+ #arrival #homeMain p{margin:0 0 6px}
+ #arrival .chapter{font-size:14px}
+ #stick{width:93px;height:93px}#blockBar div,#blockBar aside{padding:5px 8px}
+ #bout{top:21%;padding:3px 10px}#tell{font-size:13px}
+ #blockCard{max-height:63dvh;padding:9px 12px}#blockWho{font-size:14px}#blockLine{margin:3px 0 7px}
+ #blockNote{top:32%}
+}
+@media(max-width:480px){
+ #arrival #homeMain button{padding:9px 11px;font-size:15px;min-height:37px}
+ #arrival #homeMain button span{font-size:11px}
+ #blockBar div{max-width:57vw}
+ #blockBar aside{min-width:65px}
+ #blockBar button{padding:5px 10px}
+ #blockBar b{font-size:13px}#blockBar small{letter-spacing:.06em}
+ #bazaar #blockPins button{font-size:11px}
+}
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
+<dialog id="bazaar" aria-label="廟口夜市">
+  <div id="blockBar">
+    <div><small>廟口夜市　/　徒步</small><b id="blockGoal"></b></div>
+    <aside><b id="blockCash"></b><small id="blockRep"></small></aside>
+    <button id="blockPause" aria-label="夜市選單">Ⅱ</button>
+  </div>
+  <div id="blockPins"></div>
+  <div id="blockNote" role="status"></div>
+  <div id="bout" hidden>
+    <div>你 <meter id="myHp" min="0" max="5"></meter></div>
+    <strong id="boutTime"></strong>
+    <div><meter id="hisHp" min="0" max="4"></meter> 阿龍</div>
+    <b id="tell"></b>
+  </div>
+  <div id="walkBar"><div id="stamina"><i id="energyFill"></i></div>
+    <div id="waypoints"></div>
+    <button class="accent" id="useBlock">互動 E</button>
+    <small id="blockKeys"></small>
+  </div>
+  <div id="stick"><i></i></div>
+  <div id="blockTouch"><button id="blockHold">跑步</button><button id="blockHit">出拳</button></div>
+  <div id="blockCard" hidden><small id="blockWho"></small><p id="blockLine"></p><div id="blockAnswers"></div></div>
+</dialog>
 <dialog id="arrival" aria-label="島嶼騎行主畫面">
   <article>
     <div id="homeMain">
@@ -631,6 +744,7 @@ body.pursuit>:is(#dispatch,#guide,header,#framing){display:none}
       <div class="chapter"><span>01</span> 信義倒數夜</div>
       <p id="nightBest">1.81 KM　 /　4 位車手　 /　76 秒</p>
       <button id="nightStart" autofocus>挑戰台北 101 <span>→</span></button>
+      <button id="bazaarStart">廟口夜市 <span>徒步劇情　／　拳館對決</span></button>
       <button id="crewStart">夜班車隊 <span id="crewProgress">一對一約戰　0 / 3</span></button>
       <button id="chaseHome">午夜追逐 <span>警車試煉　／　個人車庫</span></button>
       <button id="freeMode">自由探索 <span>全台 22 縣市　↗</span></button>
@@ -753,6 +867,7 @@ body.pursuit>:is(#dispatch,#guide,header,#framing){display:none}
 <progress id="progress" hidden max="0.8" value="0"></progress>
 <button id="jobAction" class="accent">接單 F</button>
 <button id="activityList" aria-expanded="false">城市活動 ＋</button>
+<button id="bazaarLink">廟口夜市 O</button>
 <button id="depotLink">午夜車行 Z</button>
 <button id="nightLink">倒數夜 N</button>
 <button id="sprint" hidden>限時賽 X</button>

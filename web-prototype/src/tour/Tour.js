@@ -1,3 +1,4 @@
+import {blockPlay} from './BlockPlay.js';
 import {patrol} from './Patrol.js';
 import {defaultRide} from './MotorPool.js';
 import { finale } from './Finale.js';
@@ -140,6 +141,15 @@ el('chaseHome').onclick=()=>{
 };
 const premiere=finale(renderer,factory,paint,errands,rider,brake,sound,nightOrder);
 const market=nightMarket(factory,mesh.getObjectByName('deliveryBox'),errands,brake,sound);
+const block=blockPlay(renderer,factory,paint.road.map,errands,brake,sound,fresh=>{
+  el('resume').hidden=fresh;el('homeMain').hidden=false;el('pickDistrict').hidden=true;
+  premiere.homeStats();el('arrival').showModal();
+});
+el('bazaarLink').onclick=()=>{
+  if(paused||events.active||transit.ride||links.riding||chase.active)return;
+  if(fleet.active&&rider.getSpeedKmH()>=3){dispatchInfo='先停穩，再進廟口夜市。';return;}
+  block.open();
+};
 const transit=new Transit(scene,factory);
 const crowd=neighbours.crowd;
 neighbours.cart=cart;
@@ -217,7 +227,7 @@ window.addEventListener('keydown',e=>{
 },true);
 const life=streetLife(scene,factory,errands,brake,()=>{
   el('light').value='day';el('light').onchange();
-},sound,{ready:()=>!!availableBike(),start:()=>chase.start(-1)});
+},sound,{ready:()=>!!availableBike(),start:()=>chase.start(-1)},()=>block.open());
 const locals=neighbours.actors.filter(a=>a.role!==null);
 const board=tripBoard(el,errands,sound,brake,locals,neighbours);
 el('sideLink').onclick=()=>{if(!paused&&!transit.ride&&!document.querySelector('dialog[open]'))board.open(onAvenue());};
@@ -378,6 +388,7 @@ function jobHud() {
   el('client').textContent=j?j.client+' · '+j.item:region?region.name+'街坊':'街坊小幫手';
   el('jobAction').disabled=paused;
   el('market').hidden=!atMarket();
+  el('dispatch').classList.toggle('atBazaar',atMarket()&&!fleet.active);
   const stop=onAvenue()&&closestStop(point);
   el('sprint').hidden=(!stop&&!region)||paused;
   el('hail').hidden=(!stop&&!region)||!!fleet.active||paused;
@@ -573,6 +584,7 @@ window.addEventListener('keydown',e=>{
   if(choosing()||viewing()||place.open||e.target.matches?.('input,select'))return;
   if(e.repeat||document.querySelector('dialog[open]'))return;
   if(e.key.toLowerCase()==='n'&&!paused&&!events.active&&!links.riding)premiere.intro();
+  if(e.key.toLowerCase()==='o')el('bazaarLink').click();
   if(e.key.toLowerCase()==='z')midnight();
   if(e.key.toLowerCase()==='i')garage.open();
   if(e.key.toLowerCase()==='u')cleanup.show();
@@ -742,6 +754,7 @@ function frame(now) {
   const elapsed=Math.max(0,(now-(last??now))/1000); last=now;
   const dt=Math.min(0.05,elapsed);
   requestAnimationFrame(frame);
+  if(block.active){block.frame(Math.min(.1,elapsed));return;}
   if(premiere.active||choosing()){
     if(choosing())sound.setWorldActive(false);
     if(!document.hidden)premiere.frame(Math.min(.15,elapsed),now);

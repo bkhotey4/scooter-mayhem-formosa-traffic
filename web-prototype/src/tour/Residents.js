@@ -145,7 +145,7 @@ function limbs(p,id,s,skin,cloth,pants) {
   oval(elbow,skin,-s*.024,-.288,.028,.015,.035,.016,-s*.24);
   for(let i=0;i<4;i++)oval(elbow,skin,0,-.336+Math.abs(i-1.5)*.008,.029-i*.019,.014,.034,.011);
   arm.rotation.z=s*.055;
-  return {arm,leg};
+  return {arm,leg,elbow};
 }
 
 function props(p,id) {
@@ -181,6 +181,29 @@ function props(p,id) {
 
 // Bake each moving part once and share geometry across street and close-up
 // instances. Object3D.clone does not remap references inside userData.
+// Separate forearms give night-market actors a guard, jab and recoil.
+// Keep the ordinary street templates rigid for the larger crowds.
+export function marketActor(shirt,cap,gloves,id=2){
+  const g=new T.Group(),skin=paint(0xe5af87),cloth=paint(shirt);
+  const {head,eyes}=face(g,id,skin);
+  outfit(g,2,skin,cloth,paint(0x272b46));
+  if(cap){
+    oval(head,paint(cap),0,.103,-.012,.127,.068,.139);
+    oval(head,paint(cap),0,.075,.109,.116,.012,.126);
+  }
+  const arms=[];
+  for(const side of [-1,1]){
+    const {arm,leg,elbow}=limbs(g,2,side,skin,cloth,paint(0x272b46));
+    const mitt=new T.Group();elbow.add(mitt);
+    oval(mitt,paint(gloves),0,-.295,.019,.077,.096,.087);
+    box(mitt,.135,.072,.124,ivory,0,-.209,0,.016);
+    bakePlain(mitt);bakePlain(elbow,[mitt]);bakePlain(arm,[elbow]);bakePlain(leg);
+    arms.push({arm,leg,elbow,mitt,side});
+  }
+  bakePlain(g,[head,...arms.flatMap(a=>[a.arm,a.leg])]);
+  g.userData={arms,head,eyes};
+  return g;
+}
 const templates=new Map();
 export function resident(id) {
   if(!templates.has(id)) {
