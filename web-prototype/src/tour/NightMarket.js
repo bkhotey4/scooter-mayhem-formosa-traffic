@@ -78,7 +78,7 @@ function buildBooth(factory,cargo) {
   return {scene,camera,targets,cursor,rings,prize};
 }
 
-export function nightMarket(factory,cargo,wallet,brake) {
+export function nightMarket(factory,cargo,wallet,brake,sound) {
   const dialog=el('fair'), round=new RingRound(wallet);
   let booth, target, elapsed=0, result='', lastLayout='';
   function ensureBooth() {
@@ -150,6 +150,7 @@ export function nightMarket(factory,cargo,wallet,brake) {
   }
   function finish() {
     const hit=round.land();
+    if(hit)sound?.playRingTossClink();
     result=hit?'套中了！ +'+target.value+' 分':'差一點！等白線靠近正中央再投';
     if(!round.active) {
       result=(round.practice?'練習':'挑戰')+'結束 · '+round.score+' 分　'+

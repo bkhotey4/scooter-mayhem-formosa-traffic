@@ -40,14 +40,16 @@ export function visibleTiles(p, radius) {
 }
 
 // Nearest point on a street, including the ends of cul-de-sacs.
-export function nearest(roads, p, limit = Infinity) {
+export function nearest(roads, p, limit = Infinity, corridor = null) {
   let hit = null;
   for (const r of roads) {
     const dx = r.b.x - r.a.x, dz = r.b.z - r.a.z;
     const t = Math.min(1, Math.max(0, ((p.x-r.a.x)*dx + (p.z-r.a.z)*dz) / (dx*dx + dz*dz || 1)));
     const x = r.a.x + dx*t, z = r.a.z + dz*t;
     const distance = Math.hypot(x-p.x, z-p.z);
-    if (distance < limit) {
+    // At a junction a side street can be closer yet too narrow to contain p.
+    // Only let a road that actually covers p displace another valid hit.
+    if (distance < limit && (!corridor || distance*corridor.scale <= r.width/2 + corridor.margin)) {
       limit = distance;
       hit = { x, z, distance, heading: Math.atan2(dx, dz), road: r };
     }

@@ -178,6 +178,208 @@ body.aboard>:is(header,#guide,#stats,#dispatch,#pads){display:none}
 #railTrip{position:fixed;left:50%;transform:translateX(-50%);bottom:8vh;width:min(470px,94vw);padding:15px 17px}
 #railProgress{display:block;width:100%;margin:6px 0;accent-color:#6be3cf}
 @media(max-width:520px){#station,#railTrip{padding:12px;font-size:13px}#departures button{font-size:12px}}
+#tools nav{max-height:76dvh;overflow-y:auto}
+#tools input{display:block;width:100%;height:22px;padding:0;accent-color:#6ce8c8}
+#tools label{font-size:12px;margin-top:7px}
+#dispatch #sideLink,#dispatch #board{background:transparent;color:#ffda85;font-size:13px;padding:6px 2px;border:none;text-align:left;display:block;line-height:1.32}
+#dispatch #board{color:#addaff}
+#sideMenu{width:min(465px,93vw);background:linear-gradient(150deg,#14364a,#091c29);padding:22px;line-height:1.55}
+#sideMenu::backdrop{background:#04172199;backdrop-filter:blur(4px)}
+#sideMenu h2{margin:0;font-size:23px}
+#sideMenu p{font-size:14px;color:#aed5dc;margin:8px 0 15px}
+#sideMenu button:not(#closeSide){display:block;text-align:left;margin:9px 0;width:100%}
+#sideMenu small{display:block;font-weight:500;color:#d0e4e6;margin-top:5px}
+#sideMenu button:disabled{opacity:.6}
+#closeSide{float:right}
+#postcard{width:100%;border:6px solid ivory;margin-bottom:12px}
+#saveShot{display:inline-block}
+#framing{position:fixed;inset:23% 22%;outline:2px dashed #ffffffaa;border-radius:10px;pointer-events:none}
+#framing.ready{outline:3px solid #78ffcb}
+#snap{position:absolute;bottom:0;left:50%;transform:translate(-50%,50%);pointer-events:auto;white-space:nowrap}
+body:has(dialog[open]) #framing,body.aboard #framing{display:none}
+@media(max-width:700px),(max-height:540px){
+ #dispatch #sideLink,#dispatch #board{font-size:11px;padding:3px 0}
+ #tools summary{padding:7px 5px}
+ #sound{padding:7px 5px}
+ #sideMenu{padding:14px}
+}
+
+#inbox{display:flex;align-items:center;gap:5px;position:relative;color:#ffdb9e}
+#inbox svg{width:17px;height:20px}
+#unread{position:absolute;right:-5px;top:-6px;border-radius:50%;background:#ff7459;color:#221512;font:bold 12px/18px system-ui;width:18px}
+#phoneRoute{display:block;position:absolute;right:0;top:calc(100% + 9px);background:#142e36f5;border-color:#ffa2838c;color:#ffd8bd;font-size:13px;text-align:left;width:max-content;max-width:min(40vw,285px);white-space:normal;box-shadow:0 4px 14px #10161040}
+#tools[open]~#phoneRoute{display:none}
+#mobile{width:min(385px,96vw);max-height:94dvh;padding:0;border-radius:28px;color:#153541;background:#f8f4e9;border:5px solid #142931;box-shadow:0 0 0 1px #627782,0 22px 70px #02122077;font-size:15px;overscroll-behavior:contain}
+#mobile::backdrop{background:#08172082;backdrop-filter:blur(4px)}
+#mobile button{font-size:14px;color:inherit;background:#fffdf6;border:1px solid #17373d29;line-height:1.45;padding:9px 10px;border-radius:13px}
+#mobile button:hover:not(:disabled){filter:brightness(.95)}
+#mobile button:disabled{opacity:.6;cursor:default}
+#mobile .phoneBar{position:sticky;top:0;z-index:2;background:#103e42;color:#f7f8ed;display:flex;align-items:center;gap:10px;padding:16px}
+#mobile .phoneBar button{border:none;background:#ffffff14;width:36px;height:36px;font-size:17px;padding:0}
+#mobile #phoneBack{font-size:28px;line-height:1}
+#mobile .phoneBar small{color:#99e0c6;letter-spacing:.1em;font-size:11px}
+#phoneTitle{display:block;font-size:20px}
+#phoneClose{margin-left:auto}
+#phoneFeed,#phoneFoot,#teaBench{padding:14px;display:grid;gap:10px}
+#phoneFeed:empty,#phoneFoot:empty{display:none}
+#phoneFoot{padding-top:0}
+#mobile .thread{display:flex;position:relative;align-items:center;text-align:left;gap:12px;border:none;background:transparent;border-radius:0;border-bottom:1px solid #05313b18;padding:5px 0 13px}
+#mobile .thread:last-child{border:0;padding-bottom:5px}
+#mobile .thread strong{font-size:16px}
+#mobile .thread small{display:block;color:#57706f;font-size:13px;margin-top:3px;font-weight:500}
+#mobile .thread em{font-size:12px;font-style:normal;color:#086b61;margin-left:auto;white-space:nowrap}
+#mobile .thread.new em{background:#c2402a;color:#fff;padding:2px 7px;border-radius:13px}
+.avatar{display:grid;place-items:center;font:bold 20px "Microsoft JhengHei",sans-serif;width:44px;height:44px;flex-shrink:0;border-radius:50%;color:white;box-shadow:inset 0 -4px 0 #14293622}
+#mobile .summary{color:#663c21;background:#ffe3a6;border-radius:16px;padding:12px 15px;line-height:1.55;font-size:14px}
+#mobile .summary small{display:block;margin-top:6px}
+#mobile .bubble{background:#fff;border:1px solid #132c3920;padding:11px 14px;border-radius:4px 17px 17px 17px;line-height:1.55;max-width:90%;font-weight:500}
+#mobile .mine{background:#c4efdb;justify-self:end;border-radius:17px 4px 17px 17px}
+#mobile .cta{background:#126760;color:white;border-color:transparent;font-weight:bold}
+#mobile .cancel{background:transparent;border:none;color:#974130}
+#mobile .subtle{font-size:13px;color:#526665;line-height:1.55}
+#recipe{font-size:17px;letter-spacing:.02em}
+#brewView{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:14px}
+#teaOptions,#extraOptions{display:flex;gap:4px;margin:4px 0 10px}
+#brewView button{flex:1;font-size:13px;padding:9px 1px;white-space:nowrap}
+#brewView button[aria-pressed="true"]{background:#18574e;color:white}
+#brewView small{color:#56706f}
+.teacup{position:relative;isolation:isolate;width:81px;height:116px;clip-path:polygon(0 0,100% 0,86% 100%,14% 100%);border-top:7px solid #ff9864;background:#cee1d8;display:grid;place-items:center}
+.teacup span{background:#113f43;color:#ffdf9d;border-radius:50%;padding:12px 6px;font-family:serif;transform:rotate(-7deg)}
+#liquid,#pearls{position:absolute;inset:8px 0 0;z-index:-1}
+#liquid{background:#fff9e9;box-shadow:inset 20px 0 0 #ffffff35,inset -22px 0 0 #240a0519}
+#pearls{top:auto;height:27px;background:radial-gradient(circle,var(--boba,transparent) 5px,transparent 6px) center/14px 14px}
+#teaGauge{height:20px;background:#dfdbcd;position:relative;border-radius:8px}
+#teaZone{height:100%;width:20%;background:linear-gradient(90deg,#68c9b2 35%,#125b4b 35% 65%,#68c9b2 65%);position:absolute;border-radius:5px}
+#teaNeedle{position:absolute;left:0;width:5px;height:30px;top:-5px;border-radius:4px;background:#ce4928;box-shadow:0 0 0 2px white;transform:translateX(-50%)}
+#teaNote{font-size:13px;min-height:2.9em;color:#625344}
+@media(max-width:780px),(pointer:coarse){
+ #inbox{padding:6px}#inbox span{display:none}
+ #phoneRoute{font-size:12px;padding:7px}
+ header.panel{gap:3px;padding:4px}
+}
+@media(max-width:380px){
+ #tools summary{padding:6px 3px;font-size:12px;list-style:none}
+ #brewView{grid-template-columns:68px 1fr;gap:5px}
+ .teacup{width:65px}
+ #brewView button{font-size:12px}
+}
+@media(max-height:510px){
+ #mobile .phoneBar{padding:6px 12px}
+ #teaBench{gap:6px;padding:10px 14px}
+ #brewView button{padding:6px 1px}
+ #teaNote{min-height:0}
+}
+
+#sprint,#hail{padding:6px 9px;font-size:13px}
+#sprint{background:#a53234;color:white}
+#avenueMenu{width:min(420px,92vw);padding:22px;line-height:1.65}
+#eventTitle{font-size:23px;color:#ffdb8a}
+#eventMsg{font-size:14px;color:#cee1e4}
+#avenueMenu button{display:block;margin-top:8px;width:100%}
+#eventHud{position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:12px 19px;min-width:min(370px,95vw);z-index:2;border:1px solid #b2fff656;background:#081e2dee;border-radius:17px;text-align:center;box-shadow:0 8px 24px #0a18244a}
+#eventClock{display:block;color:#fff4d8;font:italic 800 40px/1.16 system-ui;font-variant-numeric:tabular-nums}
+#eventBar{display:block;accent-color:#4cede0;width:100%;height:9px;margin:7px 0}
+#eventHint{font-size:14px}
+#eventExit{position:fixed;right:12px;top:16px;z-index:3}
+body.eventMode>:is(header,#guide,#stats,#dispatch,#framing,#pads){display:none}
+body.eventMode:not(.racing) #pads{display:none}
+body.racing #pads{display:flex}
+body.racing #pads button[data-key=" "]{display:none}
+body.racing #pads button{min-width:clamp(55px,12vw,84px);touch-action:none}
+@media(min-width:781px) and (pointer:fine){body.racing #pads{display:none}}
+@media(max-width:600px),(max-height:540px){
+ #eventHud{left:8px;top:8px;min-width:0;width:min(72vw,275px);transform:none;padding:7px 10px;font-size:12px}
+ #eventClock{font-size:25px}#eventHint{font-size:12px}#sprint,#hail{font-size:11px;padding:5px}
+}
+
+#arrival #regions{background:#194743e8;border-color:#64e6bd;color:#b1ffe4}
+#arrival #regions:hover{background:#26655d}
+#passport,#arcade{width:min(780px,96vw);background:linear-gradient(155deg,#123c44,#0e1d2f);padding:22px;box-shadow:0 24px 90px #00152780}
+#passport::backdrop,#arcade::backdrop{background:#061422bc;backdrop-filter:blur(5px)}
+#passport h2,#arcade h2{margin:0;font-size:23px;color:#ffda8c}
+#passport p,#arcade p{font-size:14px;line-height:1.65;color:#dee9e3;margin:10px 0 14px}
+#closePassport,#leaveArcade{float:right;padding:6px 11px}
+#regionGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#regionGrid button{padding:10px 12px;text-align:left;background:#ffffff0a;border-radius:10px;line-height:1.55;font-size:16px;border-left:3px solid #f78270}
+#regionGrid .theme1{border-left-color:#51d4db}
+#regionGrid .theme2{border-left-color:#ffc96d}
+#regionGrid small{font-size:12px;color:#c3dbe3;display:block}
+#regionGrid button:hover{background:#ffffff25}
+#stampCount{color:#7af1ca;font-size:16px}
+#arcade{width:min(680px,97vw)}
+#boothScreen{display:block;width:100%;border-radius:12px;touch-action:none;cursor:crosshair;outline:none}
+#arcade footer{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-top:14px}
+#gameScore{color:#ffda8c;margin-right:auto}
+#dispatch #localGame{color:#f6cf9c;background:transparent;border:1px solid #ffcb8a70;font-size:13px;padding:5px 8px;margin:4px 0 0}
+@media(max-width:720px){
+  #regionGrid{grid-template-columns:repeat(2,1fr)}
+  #regionGrid button{padding:7px;font-size:14px}
+  #passport,#arcade{padding:14px}
+  #passport h2,#arcade h2{font-size:18px}
+  #dispatch #localGame{padding:3px 5px;font-size:11px}
+  #arcade footer{font-size:13px}
+}
+@media(max-height:520px){
+ #arcade{padding:9px 14px}
+ #arcade p{font-size:12px;margin:4px 0}
+ #arcade h2{font-size:16px}
+ #arcade footer{margin-top:5px}
+ #boothScreen{max-width:calc((92dvh - 125px)*1.75);margin:auto}
+}
+
+#dispatch #roadLink{display:block;text-align:left;background:#0b504c;border:1px solid #6dbe9c77;color:#c2fae1;font-size:13px;padding:6px 9px;width:100%;margin:5px 0;line-height:1.4}
+#dispatch #roadLink:hover{background:#15645c}
+#connections{width:min(690px,96vw);padding:22px 24px;background:linear-gradient(135deg,#103c45,#081d30);color:#ecf7f2}
+#connections::backdrop{background:#061421ae;backdrop-filter:blur(5px)}
+#closeLinks{float:right}
+#connections h2{margin:0 0 14px;color:#ffda87;font-size:24px;line-height:1.3}
+#connections h3{font-size:14px;color:#ffd17a;margin:10px 0 6px}
+#connections p{font-size:14px;color:#cad9df;line-height:1.6;margin:8px 0 13px}
+#connections button{font-size:14px;padding:8px 12px}
+#roadMeter{width:56%;height:9px;accent-color:#68f1c3;margin-left:10px}
+#roadLanes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#roadLanes button{background:#0d5c53;text-align:left;border-color:#559684;font-size:16px}
+#roadLanes small{display:block;font-size:12px;color:#b9e5d6;margin-top:4px}
+#tickets{display:grid;gap:8px}
+#tickets section{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+#tickets h3{grid-column:1/-1}
+#tickets button{padding:9px 3px;background:#ffffff0a}
+#tickets button:hover,#roadLanes button:hover{background:#247069}
+#crossScene{position:fixed;bottom:7%;left:50%;transform:translateX(-50%);width:min(485px,93vw);padding:16px 23px;font-size:17px;background:#0a2334e8}
+#tripTimer{float:right;color:#ffd47e}
+#tripMeter{display:block;width:100%;margin:10px 0;height:9px;accent-color:#5fdec3}
+#crossScene small{font-size:13px;color:#d4e6eb}
+@media(max-width:720px),(max-height:560px){
+ #dispatch #roadLink{font-size:11px;padding:4px;margin:3px 0}
+ #connections{padding:15px}#connections h2{font-size:19px}
+ #connections p{font-size:12px}#tickets section{grid-template-columns:repeat(4,1fr)}
+ #roadLanes button{font-size:13px;padding:7px}#roadLanes small{font-size:11px}
+ #crossScene{bottom:4%;font-size:14px;padding:12px 15px}
+}
+@media(max-height:560px){#dispatch{max-height:62dvh;overflow-y:auto}}
+#dispatch #trashLink{background:#493b24;border:1px solid #ffda7766;color:#ffde86;text-align:left;display:block;font-size:13px;width:100%;padding:6px 9px;line-height:1.4}
+#dispatch #trashLink.collect,#dispatch #trashLink:hover{background:#ffcf60;color:#172c36}
+#sorting{width:min(475px,95vw);padding:0;background:#102937;border:1px solid #98b1b8;box-shadow:0 20px 72px #06131be6;color:#f9f4df;text-align:center}
+#sorting::backdrop{background:#061724a6;backdrop-filter:blur(4px)}
+#sorting .strip{display:flex;justify-content:space-between;align-items:center;background:#ffcf60;color:#152c38;font-weight:850;padding:13px 16px;font-size:14px}
+#sorting .sortCard{padding:18px 18px 9px}
+#sorting svg{width:114px;height:114px;display:block;margin:12px auto;background:#fcf3da;border:5px solid #ffffff55;border-radius:22px;transform:rotate(-4deg);box-shadow:0 6px #3d5a61}
+#sortName{font-size:26px;margin:14px auto 5px}
+#sortText{font-size:14px;color:#d1e1e7;line-height:1.6;min-height:23px;margin:6px 0 12px}
+#sortCount{font-size:14px;color:#92f2d8}
+#sortClock{width:100%;height:12px;accent-color:#ffce65}
+#sortChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#sortChoices button,#sortGo{background:#527289;border:0;border-bottom:4px solid #0004;font-weight:800;padding:13px 4px}
+#sortChoices button:nth-child(2){background:#197967}
+#sortChoices button:last-child{background:#9f5829}
+#sortChoices button:hover,#sortGo:hover{filter:brightness(1.18)}
+#sortChoices kbd{display:block;margin:auto auto 6px;font:800 14px system-ui;border-radius:5px;background:#fff3df;color:#1c3447;width:23px}
+#sortGo{background:#ffcf60;color:#102937;width:100%}
+#sortExit{background:transparent;color:#c8dbdf;font-size:14px;border:none;padding:6px 14px 13px}
+@media(max-width:720px),(max-height:560px){#dispatch #trashLink{font-size:11px;padding:4px}#sorting .strip{font-size:12px}#sorting .sortCard{padding:10px}}
+@media(max-width:390px){#sortChoices button{font-size:13px}#sorting .strip{font-size:11px;padding:10px 9px}}
+@media(max-height:650px){#dispatch{max-height:55dvh;overflow-y:auto}}
+@media(max-height:480px){#sorting svg{width:62px;height:62px;margin:7px auto}#sortName{font-size:20px;margin:7px auto}#sortChoices kbd{display:inline-block;margin:0 4px 0 0}#sortText{margin:4px 0}#sorting .strip{padding:7px 14px}}
 </style>
 </head>
 <body>
@@ -187,36 +389,121 @@ body.aboard>:is(header,#guide,#stats,#dispatch,#pads){display:none}
     <small>FORMOSA　/　TAIWAN</small>
     <h1>島嶼騎行</h1>
     <h2>選擇出發地</h2>
-    <button id="avenue">信義路・台北 101 <span>示範街區　→</span></button>
+    <button id="avenue">信義路・台北 101 <span>環島公路　→</span></button>
+    <button id="regions">環島護照・22 縣市 <span id="islandCount">離線挑戰　→</span></button>
     <button id="east">台北東區 <span>離線街區　→</span></button>
     <select id="start" aria-label="全台出發地"><option value="" disabled selected>全台地點與座標・連線</option></select>
     <button id="resume" hidden>← 回到街上</button>
   </article>
   <address>TAIPEI　/　臺北市</address>
 </dialog>
+<dialog id="sorting" aria-labelledby="sortName">
+ <div class="strip"><span id="sortCity"></span><span id="sortBest"></span></div>
+ <div class="sortCard">
+  <progress id="sortClock" value="20" max="20" aria-label="剩餘時間"></progress>
+  <div id="sortCount"></div>
+  <svg viewBox="0 0 96 96" aria-hidden="true" stroke="#1a3544" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><g id="sortArt"></g></svg>
+  <h2 id="sortName"></h2><p id="sortText" aria-live="polite"></p>
+  <div id="sortChoices"><button><kbd>1</kbd>一般垃圾</button><button><kbd>2</kbd>資源回收</button><button><kbd>3</kbd>廚餘</button></div>
+  <button id="sortGo">開始分類 U</button>
+ </div>
+ <button id="sortExit">先離開</button>
+</dialog>
+<dialog id="connections" aria-labelledby="connectionCity">
+<button id="closeLinks">返回</button>
+<h2 id="connectionCity"></h2>
+<b id="roadCount"></b><progress id="roadMeter" max="19"></progress>
+<p id="roadNote"></p><div id="roadLanes"></div>
+<h3>跨城接駁　／　選目的地即出發</h3>
+<p>免費接送到站，車輛隨行。外送單改送新街區轉運站，車程計入時限。<br>遊戲路線與時間經過壓縮，搭車不計入公路紀錄。</p>
+<div id="tickets"></div>
+</dialog>
+<section id="crossScene" class="panel" hidden>
+<span id="tripTimer"></span><b id="tripLabel"></b>
+<progress id="tripMeter" max="1"></progress>
+<small>跨城接駁　·　抵達後自動回到街上</small>
+</section>
+<dialog id="passport" aria-label="環島護照">
+  <button id="closePassport">返回</button><h2>環島護照　<span id="stampCount"></span></h2>
+  <p>選一站出發，按 K 跨城、L 玩夜市。集滿 5、10、15、22 枚章另有獎金。新街區集章後每筆在地外送多 $20。<br>離線示範街區採用遊戲路網。從此頁換縣市會結束手上的任務，保留獎金與紀錄。</p>
+  <div id="regionGrid"></div>
+</dialog>
+<dialog id="arcade" aria-labelledby="gameTitle">
+  <button id="leaveArcade">回街上</button><h2 id="gameTitle"></h2>
+  <p id="gameStatus" role="status"></p>
+  <canvas id="boothScreen" tabindex="0" width="1280" height="728" aria-label="夜市遊戲"></canvas>
+  <footer><b id="gameTime"></b><span id="gameScore"></span><button id="playBooth" class="accent">開始挑戰</button><button id="nextCity" hidden>下一站</button></footer>
+</dialog>
 <header class="panel">
+<button id="inbox" aria-label="街坊手機 V" title="街坊手機 V"><svg viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="1" width="14" height="20" rx="3"/><path d="M6 4h6M7 18h4"/></svg><span>手機 V</span><i id="unread" hidden></i></button>
+<button id="sound">開聲</button>
 <button id="places">換地點</button>
 <details id="tools"><summary>選單</summary><nav>
 <a id="home" href="./index.html">← 主選單</a>
+<button id="testSound">開聲試音 ♪</button>
+<label>總音量<input type="range" min="0" max="100" id="vol-master"></label>
+<label>環境與音效<input type="range" min="0" max="100" id="vol-sfx"></label>
+<label>背景音樂<input type="range" min="0" max="100" id="vol-music"></label>
 <button id="choosePlace">選擇地點</button>
 <select id="light" aria-label="天色"><option value="sunset">黃昏</option><option value="day">晴天</option><option value="night">夜景</option></select>
 <select id="surface" aria-label="路面"><option value="wet">雨後反光</option><option value="dry">乾燥路面 · 省電</option></select>
+<select id="density" aria-label="街道人潮"><option value="1">人潮 · 下班尖峰</option><option value="0.58">人潮 · 一般</option><option value="0.25">人潮 · 輕量</option></select>
+<small id="headcount" style="color:#98e8d3;padding:5px 0"></small>
 <button id="camera">追車視角 C</button>
 <button id="locate">座標</button>
 <button id="reset">回到路上</button>
 <button id="look" class="accent">Google 3D／街景</button>
 </nav></details>
 <button id="retry" hidden>重新連線</button>
+<button id="phoneRoute" hidden></button>
 </header>
 <section id="dispatch" class="panel">
 <small id="ledger"></small><b id="client">街坊小幫手</b>
 <div id="task">接一趟附近的委託，或停在路人旁幫忙。</div>
 <progress id="progress" hidden max="0.8" value="0"></progress>
 <button id="jobAction" class="accent">接單 F</button>
+<button id="sprint" hidden>限時賽 X</button>
 <button id="market" hidden>套圈圈 M</button>
+<button id="localGame">夜市射氣球 L</button>
 <button id="board" hidden>搭車 T</button>
+<button id="roadLink" hidden>跨城 K</button>
+<button id="trashLink" hidden>追垃圾車 U</button>
+<button id="sideLink">沿途任務 B　›</button>
 <button id="storyLink" hidden></button>
 </section>
+<div id="framing" hidden><button id="snap" class="accent">拍照 P</button></div>
+<div id="eventHud" hidden><b id="eventTitleHud"></b><strong id="eventClock"></strong><progress id="eventBar" max="1"></progress><span id="eventHint"></span></div>
+<button id="eventExit" hidden>退出 Q</button>
+<dialog id="avenueMenu" aria-labelledby="eventTitle">
+<strong id="eventTitle"></strong><p id="eventMsg"></p><div id="avenueActions"></div>
+<button id="eventBack">返回街上</button>
+</dialog>
+<dialog id="mobile" aria-labelledby="phoneTitle">
+  <div class="phoneBar">
+    <button id="phoneBack" aria-label="返回訊息">‹</button>
+    <div><small id="phoneKicker">街坊聊天室</small><strong id="phoneTitle">訊息</strong></div>
+    <button id="phoneClose" aria-label="收起手機">✕</button>
+  </div>
+  <div id="phoneFeed"></div>
+  <div id="teaBench" hidden>
+    <div id="recipe"></div>
+    <div id="brewView">
+      <div class="teacup"><div id="liquid"></div><div id="pearls"></div><span>阿春</span></div>
+      <div><small>茶底</small><div id="teaOptions"></div><small>加料</small><div id="extraOptions"></div></div>
+    </div>
+    <div id="sugarLabel"></div>
+    <div id="teaGauge"><div id="teaZone"></div><i id="teaNeedle"></i></div>
+    <div id="teaNote" role="status"></div>
+    <button class="cta" id="pourTea">開始加糖</button>
+  </div>
+  <div id="phoneFoot"></div>
+</dialog>
+<dialog id="sideMenu" aria-labelledby="sideTitle">
+<button id="closeSide">返回</button><h2 id="sideTitle">沿途任務</h2>
+<p id="sideDetail"></p><div id="sideActions"></div>
+<img id="postcard" alt="小黃街拍明信片" hidden>
+<a id="saveShot" download="FormosaTaxi.png" hidden>儲存街拍照片</a>
+</dialog>
 <section id="stats" class="panel">
 <b id="road">島嶼騎行</b>
 <span id="speed">0</span> <span id="units">km/h</span>　<small id="km">0 km</small>
@@ -224,6 +511,7 @@ body.aboard>:is(header,#guide,#stats,#dispatch,#pads){display:none}
 </section>
 <section id="guide" class="panel"><b id="location">準備出發</b><span id="notice" role="status">正在載入街道…</span>
 <button id="talk" class="accent" hidden>交談 E</button>
+<button id="hail" hidden>攔車 Y</button>
 <button id="mount" hidden></button>
 <div id="help">W 油門　A / D 轉向　S 減速、倒車<br>空白鍵 煞車　Q 翹孤輪　R 回到路上</div></section>
 <div id="pads"><div><button data-key="a">◀</button> <button data-key="d">▶</button></div><div><button id="reverse" data-key="s">倒車</button> <button data-key=" ">煞車</button> <button id="forward" data-key="w" class="accent">油門</button></div></div>

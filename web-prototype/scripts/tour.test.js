@@ -12,6 +12,108 @@ import { avenue, avenueStart, landmark } from '../src/tour/Xinyi.js';
 import { parkedNear, parking } from '../src/tour/OnFoot.js';
 import { StreetStories, canInvite, duel, friendLevel } from '../src/tour/StreetStories.js';
 import { closestStop, routesFrom, stationOrder, stops, travelPosition } from '../src/tour/Transit.js';
+import { readFileSync } from 'node:fs';
+import { taipei } from '../src/tour/Streets.js';
+import { resident } from '../src/tour/Residents.js';
+import { trainset } from '../src/tour/Trainsets.js';
+import { Box3, Scene, PerspectiveCamera } from 'three';
+import { FootTraffic, phaseAt, capacity } from '../src/tour/FootTraffic.js';
+import { sweptContact } from '../src/tour/Neighbours.js';
+
+test('Xinyi has busy platforms, adjustable density and independently batched pedestrian limbs',()=>{
+  const city=avenue(),n=Object.create(Neighbours.prototype);
+  n.setRoads(city.roads,city.blocks);
+  const scene=new Scene(),crowd=new FootTraffic(scene);
+  const camera=new PerspectiveCamera(64,1.7,.1,400);
+  camera.position.set(-5,2,0);camera.lookAt(9,1,0);
+  for(const p of [stops[0],stops[3]]){
+    const scale=metres(p);
+    crowd.rebuild(city.roads,p,q=>n.wall(q),stops,city.trees);
+    for(const density of [1,.58,.25]){
+      crowd.density=density;
+      crowd.update(0,p,scale,[],null,null,Math.PI/2);
+      crowd.draw(camera,p,scale);
+      assert.equal(crowd.visible.length,Math.round(capacity*density));
+      assert.ok(crowd.visible.some(a=>a.station));
+      assert.ok(crowd.visible.every(a=>!n.wall(a)));
+      assert.ok(crowd.graphics.coats.count>0&&crowd.graphics.coats.count<crowd.visible.length);
+      assert.equal(crowd.graphics.hands.count,crowd.graphics.coats.count*2);
+      assert.equal(crowd.graphics.legs.count,crowd.graphics.coats.count*2);
+      assert.equal(crowd.graphics.batches.length,12);
+      if(density===1)assert.ok(crowd.visible.filter(a=>a.range<1600).length>=100);
+    }
+  }
+});
+
+test('crosswalk waves clear the road before car green and return from the opposite kerb',()=>{
+  const p=stops[0],scale=metres(p),city=avenue(),crowd=new FootTraffic(new Scene());
+  const road=city.roads.find(r=>r.crossing&&nearest([r],p,14/scale));
+  crowd.rebuild([road],p,()=>false,[],[]);
+  const c=crowd.crossings[0];
+  const car={x:c.x-4/scale,z:p.z,dir:1,road,half:2,cruise:9};
+  const advance=dt=>crowd.update(dt,p,scale,[],null,null,Math.PI/2);
+  advance(0);
+  assert.equal(crowd.onRoad.length,24);
+  assert.equal(crowd.limitSpeed(car,scale),0);
+  advance(12);
+  assert.equal(crowd.onRoad.length,0);
+  assert.ok(crowd.visible.filter(a=>a.cross).every(a=>Math.abs(a.z-c.z)*scale>road.width/2));
+  assert.equal(crowd.limitSpeed(car,scale),car.cruise);
+  assert.equal(phaseAt(34).amber,true);
+  const walker=crowd.visible.find(a=>a.cross);
+  assert.equal(walker.z,walker.B.z);
+  advance(16);
+  assert.equal(walker.z,walker.B.z);
+  advance(20);
+  assert.equal(walker.z,walker.A.z);
+});
+
+test('a fast scooter cannot skip a crossing walker, and can always back away',()=>{
+  const a={x:0,z:0};
+  assert.ok(sweptContact({x:0,z:-1.1},{x:0,z:1.1},a,1));
+  assert.ok(!sweptContact({x:0,z:-.1},{x:0,z:-.4},a,1));
+  assert.ok(!sweptContact({x:2,z:-1.1},{x:2,z:1.1},a,1));
+});
+
+test('street and portrait rigs share geometry but keep separate poses',()=>{
+  for(let i=0;i<4;i++) {
+    const a=resident(i),b=resident(i);
+    const {head,eyes,waveArm}=a.userData;
+    assert.equal(eyes.parent,head);
+    assert.equal(eyes.children[0].geometry,b.userData.eyes.children[0].geometry);
+    head.rotation.y=.6;
+    assert.equal(b.userData.head.rotation.y,0);
+    assert.equal(waveArm.parent,a);
+    const bounds=new Box3().setFromObject(a,true);
+    assert.ok(bounds.min.y>-.01 && bounds.min.y<.015);
+    assert.ok(bounds.max.y>1.57 && bounds.max.y<2.2);
+  }
+});
+
+test('tour trains sit on the rails and fit between the parapets',()=>{
+  for(const express of [false,true]) {
+    const train=trainset(express),bounds=new Box3().setFromObject(train,true);
+    assert.ok(bounds.min.y>-.01&&bounds.min.y<.01);
+    assert.ok(bounds.max.z<2 && bounds.min.z> -2);
+    assert.ok(bounds.max.x>13 && Math.abs(bounds.max.x+bounds.min.x)<.01);
+    assert.ok(train.children.length<10);
+  }
+});
+
+test('Zhongxiao E Rd remains passable across Lane 248 in both directions',()=>{
+  const district=JSON.parse(readFileSync(new URL('../src/city/real/taipei-east.json',import.meta.url),'utf8'));
+  const {roads}=taipei(district),p=project(25.04153,121.55336),scale=metres(p);
+  assert.equal(nearest(roads,p).road.name,'忠孝東路四段248巷');
+  const road=nearest(roads,p,32/scale,{scale,margin:1.15});
+  assert.equal(road.road.name,'忠孝東路四段');
+  for(const [margin,offset] of [[1.15,0],[5,4]])for(const dir of [-1,1]) {
+    for(let i=-100;i<=100;i++){
+      const q={x:p.x+dir*i*0.16/scale,z:p.z+offset/scale};
+      assert.ok(nearest(roads,q,35/scale,{scale,margin}));
+    }
+  }
+  assert.equal(nearest([road.road],{x:p.x,z:p.z+5/scale},32/scale,{scale,margin:1.15}),null);
+});
 
 test('conversation choices persist, all three photo activities pay only once',()=>{
   let saved=JSON.stringify({cash:10,count:2});
@@ -271,4 +373,310 @@ test('night market carts stay clear of streets and skip a blocked sidewalk',()=>
   assert.ok(spot.z<p.z);
   assert.ok(nearest(roads,spot).distance*m>5.35);
   assert.equal(cartSpot(roads,p,()=>true),null);
+});
+
+import { SideTrips, direction } from '../src/tour/SideTrips.js';
+
+test('side jobs require the clue, save once and do not replace an active delivery',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,s)=>{data=s;}};
+  const wallet=new Errands(store),board=new SideTrips(wallet);
+  wallet.begin({length:100},0);
+  const order=wallet.job;
+  assert.equal(board.start(0,false),true);
+  assert.equal(board.start(1,true),false);
+  assert.equal(board.advance('film'),0);
+  assert.equal(board.advance('clue'),0);
+  assert.equal(board.advance('film'),90);
+  assert.equal(board.advance('film'),0);
+  assert.equal(wallet.job,order);
+  assert.equal(wallet.count,0);
+  const reload=new Errands(store),next=new SideTrips(reload);
+  assert.equal(reload.cash,90);
+  assert.equal(next.reward(0),45);
+  next.start(1,false);
+  assert.equal(next.advance('clue'),0);
+  assert.equal(next.advance('taxi'),120);
+  assert.equal(reload.sideStamps,3);
+});
+
+test('rail relay counts two distinct services in either order and can be cancelled',()=>{
+  const board=new SideTrips(new Errands());
+  assert.equal(board.start(2,false),false);
+  board.start(2,true);board.advance('捷運');board.reset();
+  board.start(2,true);
+  assert.equal(board.advance('台鐵快車'),0);
+  assert.equal(board.advance('台鐵快車'),0);
+  assert.equal(board.advance('捷運'),180);
+  board.start(2,true);
+  assert.equal(board.advance('捷運'),0);
+  assert.equal(board.advance('台鐵快車'),90);
+  assert.equal(direction({x:0,z:0},{x:0,z:1},Math.PI/2,12),'右側 12 m');
+});
+
+import { TeaOrders, orders, restoreTea, sweetness } from '../src/tour/TeaOrders.js';
+import { Sprint, courses, settleSprint, restoreRecords } from '../src/tour/Sprint.js';
+
+test('tea orders are gated by friendships and resolve independently of errands',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,s)=>{data=s;}};
+  const w=new Errands(storage),tea=new TeaOrders(w);
+  w.begin({length:300},0);const job=w.job;
+  assert.equal(tea.unread(),1);
+  assert.equal(tea.accept(1),false);
+  w.story.stamps=4;
+  assert.equal(tea.unread(),3);
+  w.story.angry=4;
+  assert.equal(tea.accept(1),false);
+  w.story.angry=0;
+  assert.equal(tea.accept(0),true);
+  assert.equal(tea.accept(1),false);
+  assert.equal(tea.mix(1,2,50),false);
+  assert.equal(tea.mix(2,0,39),false);
+  assert.equal(tea.mix(2,0,50),true);
+  assert.equal(tea.deliver(2),0);
+  assert.equal(tea.deliver(1),110);
+  assert.equal(tea.deliver(1),0);
+  assert.equal(w.job,job);
+  const reload=new Errands(storage);
+  assert.equal(reload.cash,110);
+  assert.equal(new TeaOrders(reload).accept(0),false);
+  for(let i=1;i<4;i++){
+    const o=orders[i];
+    assert.equal(tea.accept(i),true);
+    assert.equal(tea.mix(o.tea,o.extra,o.sugar+8),true);
+    assert.equal(tea.deliver(o.id),o.pay);
+  }
+  assert.equal(w.tea.done,15);
+  assert.equal(w.tea.perfect,1);
+  assert.equal(tea.unread(),0);
+  assert.deepEqual(restoreTea({done:42,read:NaN,perfect:15}),{done:0,read:0,perfect:0});
+  assert.deepEqual([0,1000,2000,3000].map(sweetness),[0,50,100,50]);
+});
+
+test('both sprint courses can be cleared, settle once and keep the best time',()=>{
+  for(const [i,course] of courses.entries()){
+    const wallet=new Errands();
+    const r=new Sprint(i);
+    for(let n=0;!r.finished&&n<3600;n++){
+      const delta=course.lanes[r.next]-r.z;
+      r.step(.02,{w:true,d:delta>.55,a:delta<-.55});
+    }
+    assert.equal(r.won,true);
+    assert.equal(r.hits,course.lanes.length);
+    assert.equal(settleSprint(wallet,i,r),course.prize+5*r.hits);
+    assert.equal(settleSprint(wallet,i,r),0);
+    assert.equal(wallet.records[i],r.split);
+    const late=new Sprint(i);late.step(70,{});
+    assert.equal(late.finished,true);assert.equal(late.won,false);
+    assert.equal(settleSprint(wallet,i,late),0);
+    const straight=new Sprint(i);straight.step(60,{w:true});
+    assert.ok(straight.penalty>0);
+  }
+  assert.deepEqual(restoreRecords([-2,Infinity]),[0,0]);
+});
+
+import {regions,districtMap} from '../src/tour/Regions.js';
+import {games,BoothRound,award,stampCount,restorePassport} from '../src/tour/Passport.js';
+
+test('21 new districts have accessible starts, taxi stops and uninterrupted sprint lanes',()=>{
+  assert.equal(new Set(regions.map(r=>r.name)).size,22);
+  for(const r of regions.slice(1)){
+    const map=districtMap(r);
+    assert.ok(map.blocks.length&&map.trees.length);
+    const origin=nearest(map.roads,r.origin);
+    assert.equal(origin.road.name,r.road);
+    assert.ok(parking(map.roads,origin,origin.heading,()=>false).length);
+    assert.ok(planErrand(map.roads,r.origin,origin.heading,()=>false,0));
+    for(const stop of r.stops)assert.ok(nearest(map.roads,stop).distance*r.scale<12);
+    for(let x=0;x<1120;x+=5)assert.ok(nearest(map.roads,r.at(x,0)).distance*r.scale<.01);
+    for(let j=0;j<2;j++){
+      const race=new Sprint(j,r.id);
+      for(let n=0;n<2600&&!race.finished;n++){
+        const drift=race.lanes[race.next]-race.z;
+        race.step(.02,{w:true,d:drift>.6,a:drift<-.6});
+      }
+      assert.ok(race.won,r.name);
+    }
+  }
+});
+
+test('night market has cooldowns, moving fish and matched cards that cannot score twice',()=>{
+  const balloons=new BoothRound(regions[0]);balloons.tick(0);
+  assert.equal(balloons.hit(0),2);assert.equal(balloons.hit(0),undefined);
+  assert.equal(balloons.hit(3),-2);assert.equal(balloons.score,0);
+  const fish=new BoothRound(regions[2]);fish.fish[0].phase=.5;
+  assert.equal(fish.hit(0),1);assert.equal(fish.hit(0),undefined);
+  fish.tick(1);assert.notEqual(fish.fishX(fish.fish[0]),320);
+  const pair=new BoothRound(regions[1]);
+  pair.hit(0);pair.hit(0);assert.equal(pair.score,0);
+  pair.hit(pair.deck.lastIndexOf(pair.deck[0]));
+  assert.equal(pair.score,1);
+  for(let i=0;i<6;i++){
+    pair.hit(pair.deck.indexOf(i));pair.hit(pair.deck.lastIndexOf(i));
+  }
+  assert.equal(pair.score,6);assert.equal(pair.left,0);
+});
+
+test('each stamp and milestone pays once, records survive wallet reload and reject invalid saves',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,s)=>{data=s;}};
+  const wallet=new Errands(storage);
+  for(const r of regions){
+    const round=new BoothRound(r);
+    assert.equal(award(wallet,round),null);
+    round.score=games[r.game].goal;round.tick(60);
+    assert.equal(award(wallet,round).fresh,true);
+    assert.equal(award(wallet,round),null);
+  }
+  assert.equal(wallet.cash,22*120+3000);
+  const again=new Errands(storage);
+  assert.equal(stampCount(again.tour),22);
+  const replay=new BoothRound(regions[2]);replay.score=7;replay.tick(30);
+  assert.equal(award(again,replay).pay,25);
+  assert.equal(stampCount(restorePassport({scores:[-2,Infinity,'9']})),0);
+});
+
+import {district,adjacent,crossing,loop,islands,mode,redirect,credit} from '../src/tour/IslandRoad.js';
+import {intercityView} from '../src/tour/IntercityView.js';
+
+test('mainland loop joins all 19 districts in both directions without bouncing',()=>{
+  assert.equal(new Set([...loop,...islands]).size,22);
+  assert.equal(loop.length,19);
+  for(const dir of [-1,1]){
+    let id=0;
+    const visited=new Set();
+    for(let i=0;i<loop.length;i++){
+      visited.add(id);
+      const city=district(id),gate=city.gates.find(g=>g.dir===dir);
+      const next=adjacent(id,dir);
+      assert.equal(adjacent(next,-dir),id);
+      assert.equal(crossing(city,city.at(gate.edge-dir*.1,3)),null);
+      assert.equal(crossing(city,city.at(gate.edge+dir*.3,19)),null);
+      for(const lateral of [-11,-3,0,4,11]){
+        const p=city.at(gate.edge+dir*.35,lateral);
+        const handoff=crossing(city,p);
+        assert.equal(handoff.to.id,next);
+        const {to,point}=handoff;
+        assert.ok(Math.abs(to.z(point)-lateral)<.001);
+        assert.ok(nearest(to.data.roads,point).distance*to.scale<12);
+        assert.equal(crossing(to,point),null);
+        const back=crossing(to,to.at(to.x(point)-dir*.6,lateral));
+        assert.equal(back.to.id,id);
+      }
+      id=next;
+    }
+    assert.equal(id,0);assert.equal(visited.size,19);
+  }
+  for(const id of islands){
+    assert.equal(district(id).gates.length,0);
+    assert.equal(mode(id,0),'渡輪');
+  }
+  assert.equal(mode(0,2),'高鐵');
+  assert.equal(mode(0,18),'火車');
+});
+
+test('road awards are unique across direction changes, reloads and the full loop',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(storage);
+  assert.equal(credit(w,0,19),0);
+  for(const id of loop){
+    const to=adjacent(id,1);
+    assert.equal(credit(w,id,to),id===loop.at(-1)?1620:120);
+    assert.equal(credit(w,to,id),0);
+    assert.equal(credit(new Errands(storage),id,to),0);
+  }
+  assert.equal(w.cash,3780);
+});
+
+test('cross-city delivery redirects retain item, contact damage, payout, and elapsed time',()=>{
+  const w=new Errands();w.begin({length:140},1);
+  const j=w.job;
+  j.hold=.75;j.elapsed=40;j.clean=false;
+  const pay=j.pay,item=j.item;
+  for(const id of [...loop,...islands]){
+    const city=district(id);
+    for(const [x,dir] of [[0,1],[-380,1],[1520,-1]]){
+      redirect(j,city,city.at(x,4),dir);
+      assert.equal(j.item,item);assert.equal(j.pay,pay);
+      assert.equal(j.clean,false);assert.equal(j.elapsed,40);assert.equal(j.hold,0);
+      assert.ok(nearest(city.data.roads,j.goal).distance*city.scale<=5.51);
+      assert.ok(j.path.length&&j.path[0].length>0);
+    }
+  }
+  w.update(.81,j.goal,0);w.update(.81,j.goal,0);
+  assert.equal(w.count,1);assert.equal(w.cash,pay);
+});
+
+test('intercity trains and ferry produce distinct finite camera scenes',()=>{
+  const view=intercityView();
+  let frames=0;
+  for(const transport of ['火車','高鐵','渡輪'])for(const t of [0,.5,1]){
+    view({render(scene,camera){
+      assert.ok(camera.position.toArray().every(Number.isFinite));
+      assert.ok(scene.children.length>3);frames++;
+    }},transport,t,.7);
+  }
+  assert.equal(frames,9);
+});
+
+import {CollectionRide,SortRun,restoreCleanup} from '../src/tour/Cleanup.js';
+
+test('collection truck pulls over three times within all 22 districts and honours both directions',()=>{
+  for(const id of [...loop,...islands]){
+    const city=district(id),[lo,hi]=city.ends;
+    for(const x of [lo-95,lo+20,0,hi-40,hi+95])for(const sign of [-1,1]){
+      const p=city.at(x,0),ride=new CollectionRide(city,p,sign*Math.PI/2);
+      const seen=new Set();
+      for(let i=0;i<1600&&!ride.finished;i++){
+        ride.update(.1,p);
+        if(!ride.wait)continue;
+        seen.add(ride.index);
+        assert.ok(ride.x>lo&&ride.x<hi);
+        assert.ok(ride.ready(ride.target,0));assert.ok(!ride.ready(ride.target,5));
+        assert.ok(!ride.ready(city.at(ride.x+13,ride.z),0));
+      }
+      assert.equal(seen.size,3);assert.ok(ride.finished);
+      assert.ok(!ride.ready(ride.target,0));
+    }
+  }
+});
+test('truck waits for riders and red lights, allows backing away and releases after service',()=>{
+  const city=district(0),r=new CollectionRide(city,city.at(0),Math.PI/2);
+  const start=r.x,a=city.at(start-4.5,r.z),b=city.at(start-3.9,r.z);
+  assert.ok(r.blocks(a,b));assert.ok(!r.blocks(b,a));
+  r.update(1,city.at(start+4,r.z));r.update(1,a,0);
+  assert.equal(r.x,start);
+  r.update(1,a);assert.ok(r.x>start);
+});
+test('sorting includes all bins and eight distinct items, penalizes mistakes and rejects late answers',()=>{
+  const run=new SortRun(5);
+  assert.equal(new Set(run.hand.map(c=>c.name)).size,8);
+  assert.equal(new Set(run.hand.map(c=>c.bin)).size,3);
+  assert.equal(run.choose(5),null);assert.ok(run.choose(run.hand[0].bin).hit);
+  assert.ok(!run.choose((run.hand[1].bin+1)%3).hit);
+  assert.equal(run.remaining,18);assert.equal(run.streak,0);
+  run.update(18);assert.ok(run.done);assert.equal(run.choose(0),null);
+  const w=new Errands();assert.equal(run.settle(w).amount,0);
+  assert.equal(w.cash,0);
+});
+test('cleanup bonus is local, paid once, persists with orders and does not alter stamps or parcel',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  const w=new Errands(store);w.begin({length:100},0);const order=w.job;
+  function play(id,n){
+    const run=new SortRun(id);
+    assert.equal(run.settle(w),undefined);
+    for(const [i,c] of run.hand.entries())run.choose(i<n?c.bin:(c.bin+1)%3);
+    const result=run.settle(w),balance=w.cash;
+    assert.equal(run.settle(w),result);assert.equal(w.cash,balance);
+    return result.amount;
+  }
+  assert.equal(play(0,6),170);assert.equal(play(0,8),140);assert.equal(play(0,8),80);
+  assert.equal(play(19,8),240);assert.equal(w.job,order);assert.equal(w.count,0);
+  assert.equal(w.links.some(Boolean),false);
+  const restored=new Errands(store);assert.equal(restored.cash,630);
+  assert.deepEqual(restored.cleanup,w.cleanup);assert.equal(restored.cleanup[19],8);
+  assert.deepEqual(restoreCleanup([-2,10,1.5,8]).slice(0,5),[0,0,0,8,0]);
 });

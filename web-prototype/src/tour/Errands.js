@@ -1,3 +1,8 @@
+import { restoreCleanup } from './Cleanup.js';
+import {restoreRoad} from './IslandRoad.js';
+import {restorePassport} from './Passport.js';
+import { restoreRecords } from './Sprint.js';
+import { restoreTea } from './TeaOrders.js';
 import { metres, nearest } from './Geo.js';
 import { restoreStory } from './StreetStories.js';
 
@@ -92,7 +97,7 @@ export class Errands {
   constructor(storage) {
     this.storage=storage;
     this.count=0;this.cash=0;this.job=null;this.receipt='';
-    this.best=0;this.luckyCat=false;this.story=restoreStory();
+    this.cleanup=restoreCleanup();this.links=restoreRoad();this.tour=restorePassport();this.records=restoreRecords();this.tea=restoreTea();this.sideStamps=0;this.best=0;this.luckyCat=false;this.story=restoreStory();
     try {
       const saved=JSON.parse(storage?.getItem('formosa.tour.jobs.v1'));
       if([saved?.count,saved?.cash].every(v=>Number.isSafeInteger(v)&&v>=0)) {
@@ -100,6 +105,12 @@ export class Errands {
         if(Number.isSafeInteger(saved.best)&&saved.best>=0)this.best=saved.best;
         this.luckyCat=saved.luckyCat===true;
         this.story=restoreStory(saved.story);
+        this.tour=restorePassport(saved.tour);
+        this.links=restoreRoad(saved.links);
+        this.cleanup=restoreCleanup(saved.cleanup);
+        this.records=restoreRecords(saved.records);
+        this.tea=restoreTea(saved.tea);
+        if(Number.isInteger(saved.sideStamps))this.sideStamps=saved.sideStamps&7;
       }
     } catch { /* private browsing: keep this ride's earnings */ }
   }
@@ -119,14 +130,15 @@ export class Errands {
     const stopped=gap(p,job.goal)*metres(p)<=6 && Math.abs(speed)<5;
     job.hold=stopped?job.hold+dt:0;
     if(job.hold<0.8)return;
-    const reward=job.pay+(job.clean?15:0)+(job.elapsed<=job.par?10:0);
+    const tip=this.tea.done===15?10:0;
+    const reward=job.pay+tip+(job.clean?15:0)+(job.elapsed<=job.par?10:0);
     this.cash+=reward;this.count++;
-    this.receipt=job.item+' 已交件　+$'+reward+(job.clean?' · 平安送達':'')+(job.elapsed<=job.par?' · 準時':'');
+    this.receipt=job.item+' 已交件　+$'+reward+(job.clean?' · 平安送達':'')+(job.elapsed<=job.par?' · 準時':'')+(tip?' · 阿春嬤加碼 $10':'');
     this.job=null;
     this.save();
   }
   save() {
-    const {cash,count,best,luckyCat,story}=this;
-    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story}));}catch {}
+    const {cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup}=this;
+    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup}));}catch {}
   }
 }

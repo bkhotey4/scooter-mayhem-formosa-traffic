@@ -191,7 +191,7 @@ export function createStreetPedestrian(factory, type = 0) {
   return ped;
 }
 
-function createShiba() {
+export function createShiba() {
   const dog = new THREE.Group();
   const tan = paint(0xd2802f, 0.8), cream = paint(0xf6ead4, 0.85), dark = paint(0x1a1210, 0.4);
   const body = part(dog, new THREE.CapsuleGeometry(0.11, 0.3, 4, 10), tan, 0, 0.3, 0);
