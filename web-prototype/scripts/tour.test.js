@@ -1,5 +1,387 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Group,Mesh,MeshStandardMaterial} from 'three';
+import {createDetailedRider as gearRig} from '../src/models/VehicleModels.js';
+import {ridingGear,runningGear,tailTrim} from '../src/tour/RidingGear.js';
+import * as Shop from '../src/tour/Mart.js';
+import {NightFare,restoreFares,fareRoute} from '../src/tour/NightFare.js';
+
+test('riding gear stays on each rider through changes in pose, steering and head movement',()=>{
+  const mat=new MeshStandardMaterial();
+  for(const style of [0,1,2,3]){
+    const body=gearRig({materials:{skin:mat,blackPlastic:mat,glassTinted:mat,chrome:mat,taillight:mat}});
+    ridingGear(body,style);ridingGear(body,style);
+    const head=body.getObjectByName('riderHead');
+    assert.equal(head.children.filter(o=>o.name==='crashHelmet').length,1);
+    assert.ok(body.getObjectByName('streetJacket').visible);
+    for(const [grip,foot,lean] of [
+      [[.199,.185,.418],[.231,-.422,.083],.117],
+      [[.32,.17,.43],[.23,-.39,.24],.44],
+      [[.21,.04,.09],[.16,-.68,.05],0]
+    ]){
+      body.userData.setPose({grip,foot,lean});
+      body.userData.followBars(null,grip,.03,.12,.22,.005);
+      body.updateMatrixWorld(true);
+      assert.equal(head.rotation.y,.22);
+      let sleeves=0,hands=0;
+      body.traverseVisible(o=>{
+        assert.ok(o.matrixWorld.elements.every(Number.isFinite));
+        if(!o.isMesh)return;
+        assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));
+        if(o.geometry.type==='LatheGeometry')sleeves++;
+        if(o.userData.partType==='hands'){
+          hands++;
+          const coords=o.matrixWorld.elements.slice(12,15);
+          assert.ok(coords.every((n,i)=>Math.abs(Math.abs(n)-grip[i])<1e-6));
+        }
+      });
+      assert.equal(sleeves,8);assert.equal(hands,2);
+    }
+  }
+});
+
+test('wheel trim fits every vehicle and survives repeated changes without rebuilding the rims',()=>{
+  const bike=new Group(),stem=new Group(),frontWheel=new Group(),rearWheel=new Group();
+  frontWheel.name='frontWheel';rearWheel.name='rearWheel';bike.add(stem,frontWheel,rearWheel);
+  const mat=new MeshStandardMaterial();
+  const fitted=installRides(bike,{materials:{headlight:mat,turnSignal:mat,taillight:mat}},{stem,frontWheel,rearWheel});
+  const fit=runningGear(bike);
+  const rings=[frontWheel,rearWheel].map(wheel=>wheel.getObjectByName('rimDetail'));
+  assert.equal(rings[0].scale.y,bike.userData.rideLayout.wheels.front.r);
+  for(const id of [...RIDE_IDS,'cygnus','bike_sport','breeze50']){
+    fitted(id);fit();
+    for(const [i,wheel] of [frontWheel,rearWheel].entries()){
+      const dim=bike.userData.rideLayout.wheels[i?'rear':'front'];
+      assert.equal(wheel.children.filter(o=>o.name==='rimDetail').length,1);
+      assert.equal(rings[i].parent,wheel);
+      assert.deepEqual(rings[i].scale.toArray(),[dim.w,dim.r,dim.r]);
+    }
+  }
+});
+
+test('rear lamp follows the bike mount, braking and turn flashes independently',()=>{
+  const bike=new Group(),lens=new Mesh(undefined,new MeshStandardMaterial());
+  lens.name='playerBrakeLamp';bike.add(lens);
+  const update=tailTrim(bike),lights=bike.getObjectByName('tourRearLighting');
+  const colors=()=>{
+    const values=new Set();
+    lights.traverseVisible(o=>{if(o.isMesh)values.add(o.material.color.getHex());});
+    return values;
+  };
+  update({smoothedSteer:0},.1);
+  assert.ok(colors().has(0xee2022));assert.ok(!colors().has(0xffc43d));
+  lens.position.set(0,.74,-.84);lens.material.emissiveIntensity=2;
+  update({smoothedSteer:-1},.1);
+  assert.equal(lights.position.z,lens.position.z-.024);
+  assert.equal(lights.position.y,lens.position.y);
+  assert.ok(colors().has(0xff6951));assert.ok(colors().has(0xffc43d));
+  update({smoothedSteer:-1},.5);
+  assert.ok(colors().has(0xff6951));assert.ok(!colors().has(0xffc43d));
+});
+
+function fareFixture(id=0,region=0){
+  const city=district(region);
+  const route=fareRoute(city,region?regions[region].stops:stops);
+  return new NightFare(id,region,route);
+}
+function stopAtGoal(fare){
+  for(let i=0;i<18;i++)fare.advance(.05,{...fare.target,kph:0});
+}
+test('night fares have a reachable curb pickup and two successive district destinations',()=>{
+  for(const region of regions){
+    const f=fareFixture(0,region.id),[pickup,a,b]=f.route;
+    assert.ok(pickup.x>=-39&&pickup.x<=-16);
+    assert.ok(pickup.z<=17&&a.z<=12&&b.z<=12);
+    assert.ok(a.x>pickup.x+145&&b.x>a.x+350);
+    assert.equal(a.name,region.id?region.stops[1].name:'光復口');
+    const city=district(region.id);
+    for(const q of [pickup,a,b]){
+      assert.ok(nearest(city.data.roads,city.at(q.x,q.z),32/city.scale,{scale:city.scale,margin:5}));
+    }
+  }
+});
+test('riding through or stopping briefly does not complete a pickup',()=>{
+  const f=fareFixture(),{w}=martSetup();
+  assert.equal(f.extend(),false);assert.equal(f.settle(w),null);
+  f.advance(2,{...f.target,kph:12});assert.equal(f.hold,0);
+  f.advance(.69,{...f.target,kph:0});
+  f.advance(.45,{...f.target,z:-3,kph:0});assert.equal(f.hold,0);
+  assert.equal(f.stage,'riding');stopAtGoal(f);assert.equal(f.stage,'arrived');
+  const result=f.settle(w);assert.equal(result.stars,3);assert.equal(result.pay,185);
+  assert.equal(f.settle(w),result);assert.equal(w.cash,185);assert.equal(f.extend(),false);
+});
+test('time, comfort and steady throttle score independently, with a cooldown on continuous contact',()=>{
+  const timed=fareFixture(),calm=fareFixture(1),stable=fareFixture(2);
+  timed.advance(timed.limit+1,{x:30,z:6,kph:4});
+  assert.equal(timed.goalMet,false);
+  for(let i=0;i<10;i++)calm.advance(.05,{x:30,z:6,kph:7,impact:true});
+  assert.equal(calm.impacts,1);assert.equal(calm.comfort,82);assert.equal(calm.goalMet,false);
+  stable.advance(2,{x:31,z:6,kph:-42});assert.equal(stable.steady,0);
+  for(let i=0;i<120;i++)stable.advance(.05,{x:31+i,z:6,kph:42});
+  assert.ok(stable.goalMet);
+  stable.advance(.05,{x:151,z:6,kph:59,braking:true});
+  assert.equal(stable.comfort,93);
+});
+test('an extension carries forward passenger history, reserves pay until the last stop and records the city once',()=>{
+  const {w,load}=martSetup();
+  const f=fareFixture(0,21);
+  f.advance(f.limit+1,{x:2,z:8,kph:12});
+  stopAtGoal(f);assert.equal(f.extend(),true);
+  assert.equal(f.firstGoal,false);assert.equal(f.hold+f.elapsed+f.steady,0);
+  assert.equal(f.settle(w),null);assert.equal(w.cash,0);
+  stopAtGoal(f);
+  const paid=f.settle(w);assert.equal(paid.extra,true);assert.equal(paid.personal,false);
+  assert.equal(paid.pay,310);assert.equal(load().fares.cities,1<<21);
+  const again=fareFixture(0,21);stopAtGoal(again);
+  assert.equal(again.settle(w).pay,135);assert.equal(load().fares.count,2);
+  assert.deepEqual(load().fares.stars,[3,0,0]);assert.equal(load().fares.long,1);
+});
+test('a store customer remembers their wallet and only that passenger tips after loading',()=>{
+  const {m,w,load}=martSetup();m.begin();
+  const job=new Shop.LostWallet(m.shift.list,m.names,1);
+  job.handOver(1,w);const saved=load();
+  const a=fareFixture(1),b=fareFixture(0);
+  stopAtGoal(a);stopAtGoal(b);
+  assert.equal(a.settle(saved).reunion,true);assert.equal(b.settle(saved).reunion,false);
+  assert.equal(saved.cash,90+185+25+135);
+});
+test('passenger can leave after excessive speed and a failed return never pays or changes a saved photo',()=>{
+  const {w}=martSetup(44);const f=fareFixture(2);
+  stopAtGoal(f);assert.ok(f.extend());f.keepPhoto('data:image/jpeg;base64,YWJj',40);
+  for(let i=0;i<300;i++)f.advance(.1,{x:400,z:7,kph:105});
+  assert.equal(f.stage,'refused');assert.equal(f.settle(w),null);
+  assert.equal(w.cash,44);assert.deepEqual(w.fares,restoreFares());
+});
+test('the chosen postcard is saved once on arrival, with a separate stable-ride tip',()=>{
+  const {w,load}=martSetup(),f=fareFixture(1);
+  f.keepPhoto('data:image/jpeg;base64,YQ==',0);assert.equal(f.bonusShot,false);
+  const photo='data:image/jpeg;base64,YWJj';f.keepPhoto(photo,44);
+  assert.equal(w.fares.photos[1],'');stopAtGoal(f);
+  assert.equal(f.settle(w).pay,245);assert.equal(f.settle(w).photo,60);
+  assert.deepEqual(load().fares.photos,['',photo,'']);
+  assert.equal(f.keepPhoto('bad',26),false);
+  assert.deepEqual(restoreFares({stars:[9,-1,NaN],cities:1<<22,count:-2,photos:['https://invalid','bad','data:image/png;base64,YQ==']}),restoreFares());
+});
+test('a browser full of postcards can still save wallet and passenger progress',()=>{
+  let data;
+  const storage={getItem:()=>data,setItem:(_,s)=>{if(s.includes('base64'))throw Error('quota');data=s;}};
+  const w=new Errands(storage),f=fareFixture(1);
+  f.keepPhoto('data:image/jpeg;base64,YWJj',32);stopAtGoal(f);f.settle(w);
+  const saved=new Errands(storage);
+  assert.equal(saved.cash,245);assert.equal(saved.fares.count,1);
+});
+
+function martSetup(cash=0,id=0){
+  let data=JSON.stringify({cash,count:2});
+  const store={getItem:()=>data,setItem:(_,value)=>{data=value;}};
+  const w=new Errands(store);
+  return {w,m:new Shop.Mart(w,regions[id]),load:()=>new Errands(store)};
+}
+test('a mart opens on a walkable sidewalk in each of the 22 districts',()=>{
+  assert.equal(Shop.doorFor(null),null);
+  for(const {id} of regions){
+    const city=district(id),door=Shop.doorFor(city);
+    assert.ok(city.x(door)>=31.99&&city.x(door)<=55.01);
+    assert.ok(Math.abs(city.z(door)-14.1)<.001);
+    for(const {points} of city.data.blocks){
+      const xs=points.map(city.x),zs=points.map(city.z);
+      assert.ok(city.x(door)<Math.min(...xs)||city.x(door)>Math.max(...xs)||
+        city.z(door)<Math.min(...zs)||city.z(door)>Math.max(...zs));
+    }
+    const main=city.data.roads.find(r=>Math.abs(city.z(r.a))<.01&&Math.abs(city.z(r.b))<.01&&city.x(r.a)<=city.x(door)&&city.x(r.b)>=city.x(door));
+    assert.ok(main&&city.z(door)<main.width/2+5);
+    assert.ok(city.data.trees.every(t=>Shop.gap(t,door)*city.scale>1.5));
+  }
+});
+test('tap routes visit every fixture from every other fixture without crossing a shelf',()=>{
+  const {m}=martSetup();
+  for(const from of Object.values(Shop.points))for(const [k,to] of Object.entries(Shop.points)){
+    m.p={...from};m.aim(k);
+    let result;
+    for(let i=0;i<200&&!result;i++){
+      result=m.step(.035,0,0,false);
+      assert.ok(Shop.walkable(m.p.x,m.p.z));
+    }
+    assert.equal(result,k);assert.ok(Shop.gap(m.p,to)<.001);
+  }
+  m.p={...Shop.points.rice};m.aim('coffee');
+  for(let i=0;i<80;i++)m.step(.06,0,-1,true);
+  assert.ok(m.p.z>=1.32);assert.equal(m.goal,'');
+});
+test('checkout checks funds, pays only once and restores coffee and delivery benefits over older progress',()=>{
+  const {w,m,load}=martSetup(119);
+  for(const k of Shop.stock)m.pick(k);
+  assert.equal(m.begin(),false);assert.equal(m.buy(),null);assert.equal(w.cash,119);
+  assert.equal(w.mart.stamps,0);w.cash++;
+  assert.equal(m.buy().total,120);assert.equal(m.buy(),null);
+  const saved=load();assert.equal(saved.cash,0);assert.equal(saved.count,2);
+  assert.equal(saved.mart.stamps,1);assert.equal(saved.mart.coffee,90);assert.equal(saved.mart.meals,3);
+  for(let i=0;i<4;i++){
+    saved.job={goal:avenueStart,elapsed:0,par:0,hold:0,pay:50,clean:false};
+    saved.update(1,avenueStart,0);
+  }
+  assert.equal(saved.cash,260);assert.equal(load().mart.meals,0);assert.equal(load().mart.coffee,86);
+  assert.deepEqual(Shop.restoreMart({debt:-1,coffee:Infinity,meals:10,stamps:1<<22}),Shop.restoreMart());
+});
+test('local snacks give five milestone bonuses and a single full set bonus',()=>{
+  const {w,load}=martSetup(3000);let total=0;
+  for(const city of regions){
+    const m=new Shop.Mart(w,city);m.pick('special');
+    const r=m.buy();assert.equal(r.count,city.id+1);
+    total+=r.bonus;m.pick('special');assert.equal(m.buy().bonus,0);
+  }
+  assert.equal(total,2100);assert.equal(Shop.stampCount(load().mart),22);
+  assert.equal(load().cash,3000+total-22*90);
+});
+test('a zero balance can fund a shift, a wrong basket costs time and no till action awards free items',()=>{
+  const {w,m,load}=martSetup();
+  assert.ok(m.begin());assert.equal(m.begin(),false);
+  const s=m.shift;
+  m.pick(s.list[1][0]);assert.equal(m.serve(),null);assert.equal(s.time,46);
+  m.pick(s.list[1][0]);
+  for(const order of s.list){
+    for(const k of order)m.pick(k);
+    assert.equal(m.buy(),null);assert.equal(m.leaveUnpaid(),false);
+    const r=m.serve();assert.equal(r.complete,s.n===3);
+  }
+  assert.equal(w.cash,156);assert.equal(m.serve(),null);assert.equal(w.mart.best,156);
+  assert.equal(load().mart.shifts,1);assert.equal(w.mart.meals+w.mart.stamps+w.mart.coffee,0);
+  m.begin();m.pick(m.shift.list[0][0]);m.shift.time=0;
+  assert.equal(m.serve(),null);m.stop();assert.equal(m.total,0);assert.equal(w.cash,156);
+});
+test('every receipt can lead to a verified return and a single tip, even after reload',()=>{
+  for(let owner=0;owner<3;owner++){
+    const {m,w,load}=martSetup(0,21);m.begin();
+    let result;
+    for(const items of m.shift.list){for(const k of items)m.pick(k);result=m.serve();}
+    const job=new Shop.LostWallet(result.orders,m.names,owner);
+    assert.equal(new Set(job.orders).size,3);
+    const other=(owner+1)%3;
+    assert.notEqual(job.ask(other),job.receipt);assert.ok(job.excluded.has(other));
+    assert.equal(job.ask(owner),job.receipt);
+    assert.equal(job.handOver(owner,w),120);assert.equal(job.handOver(owner,w),undefined);
+    assert.equal(load().mart.returns,1);assert.equal(load().cash,result.paid+120);
+  }
+});
+test('a mistaken handover rules one person out and leaves a second chance',()=>{
+  const {m,w}=martSetup();m.begin();
+  const job=new Shop.LostWallet(m.shift.list,m.names,1);
+  assert.equal(job.handOver(0,w),0);assert.equal(job.handOver(0,w),undefined);
+  assert.equal(job.handOver(2,w),0);assert.equal(job.handOver(1,w),40);
+  assert.equal(w.cash,40);assert.equal(job.done,true);
+});
+test('unpaid exit does not grant the purchase and requires repayment even after an escape',()=>{
+  const {m,w,load}=martSetup(80);
+  m.pick('special');w.story.report=1;assert.equal(m.leaveUnpaid(),false);
+  w.story.report=null;assert.ok(m.leaveUnpaid());assert.equal(w.mart.stamps,0);
+  const run=drivePatrol(-2);
+  assert.equal(settlePursuit(w,run).win,true);assert.equal(load().mart.debt,45);
+  assert.equal(w.cash,80);assert.deepEqual(w.pool.times,[]);
+  m.pick('coffee');assert.equal(m.buy(),null);assert.equal(m.leaveUnpaid(),false);
+  assert.equal(m.payDebt(),true);assert.equal(m.payDebt(),false);assert.equal(load().cash,35);
+  assert.ok(m.buy());assert.equal(w.cash,0);
+});
+test('a store pursuit can charge a fine once and never turn a balance negative',()=>{
+  for(const cash of [12,150]){
+    const {w,m,load}=martSetup(cash);
+    m.pick('egg');m.leaveUnpaid();
+    const run=new Pursuit(-2,0);run.outcome='caught';
+    const paid=settlePursuit(w,run);
+    assert.equal(paid.amount,-Math.min(cash,62));assert.equal(settlePursuit(w,run),paid);
+    assert.equal(w.cash,Math.max(0,cash-62));assert.equal(load().mart.debt,0);
+    assert.equal(w.story.report,null);assert.deepEqual(w.pool.times,[]);
+  }
+});
+test('foot patrol catches an idle player and requires actual separation to escape',()=>{
+  for(const speed of [0,5.35]){
+    const patrol=new Shop.FootPatrol();
+    for(let i=0;i<480&&!patrol.outcome;i++)patrol.tick(.05,{x:i*.05*speed,z:0});
+    assert.equal(patrol.outcome,speed?'escaped':'caught');
+  }
+});
+import {sidewalkTalk} from '../src/tour/SidewalkTalk.js';
+import {Exposure,restoreAlbum,aunt,exposure} from '../src/tour/Exposure.js';
+
+test('a passer-by remembers a dispute but it does not affect a stranger',()=>{
+  const one={},two={},lines=['同好','你好','又見面了'];
+  let dialog;
+  const open=sidewalkTalk((who,text,answers)=>{dialog={text,answers};},new Errands(),{playDeny(){}});
+  open(one,lines,false);dialog.answers[2][1]();
+  open(two,lines,false);assert.equal(dialog.text,'你好');
+  open(one,lines,false);assert.match(dialog.text,/不爽/);
+  dialog.answers[0][1]();open(one,lines,false);assert.equal(dialog.text,'又見面了');
+});
+test('a passer-by pays for one best-of-three win, even after a rematch',()=>{
+  const w=new Errands(),person={},random=Math.random;
+  let opts;
+  try{
+    Math.random=()=>.4;
+    const open=sidewalkTalk((who,text,answers)=>opts=answers,w,{playCash(){}});
+    open(person,['跑者','你好','嗨'],true);
+    for(let i=0;i<2;i++){opts[0][1]();opts[0][1]();opts[0][1]();}
+    assert.equal(w.cash,25);
+  }finally{Math.random=random;}
+});
+
+test('the press pass chase can finish on foot or via the douhua stand',()=>{
+  const m=new Exposure();m.begin();
+  assert.equal(m.recover(m.runner,true),false);
+  assert.equal(m.recover(aunt,false),false);
+  assert.equal(m.call({x:1000,z:0}),false);
+  assert.equal(m.call(aunt),true);
+  for(let i=0;i<800;i++)m.advance(.05);
+  assert.equal(m.runner.x,1097);
+  assert.equal(m.stage,'run');
+  assert.equal(m.recover(m.runner,false),true);
+  assert.equal(m.stage,'lift');
+  assert.equal(m.recover(m.runner,false),false);
+});
+test('a missed runner leaves a lead and a reachable pass',()=>{
+  const m=new Exposure();m.begin();
+  for(let i=0;i<600;i++)m.advance(.05);
+  assert.equal(m.stage,'miss');
+  assert.equal(m.recover(m.runner,false),false);
+  assert.equal(m.recover(aunt,false),true);
+  assert.equal(m.stage,'lift');
+});
+test('the shutter checks colour, phase, aim, and repeat exposures',()=>{
+  const m=new Exposure();
+  m.clock=1;assert.equal(m.snap(0,0),0);
+  m.stage='deck';assert.equal(m.snap(1,0),0);
+  assert.equal(m.snap(0,1.1),0);
+  assert.equal(exposure(0,2.12,0),0);
+  assert.equal(exposure(0,1,NaN),0);
+  assert.equal(m.snap(0,0),100);
+  assert.equal(m.snap(0,0),0);
+  assert.equal(m.snap(1,.2),0);
+  m.clock=3.16;assert.equal(m.snap(1,.2),93);
+  m.clock=5.32;assert.equal(m.snap(2,0),100);
+  assert.equal(m.score,293);assert.equal(m.stage,'edit');
+});
+test('cover credits and street exhibition tips persist without double-paying',()=>{
+  let data;
+  const store={getItem:()=>data,setItem:(_,v)=>data=v};
+  const publish=(choice)=>{
+    const m=new Exposure(),w=new Errands(store);
+    m.stage='edit';m.shots=[90,96,84];
+    const pay=m.publish(w,choice,'data:image/jpeg;base64,YWJj');
+    assert.equal(m.publish(w,choice,''),0);return pay;
+  };
+  assert.equal(publish(2),440);assert.equal(publish(1),280);assert.equal(publish(1),150);
+  const w=new Errands(store);
+  assert.equal(w.cash,870);assert.equal(w.album.best,270);assert.equal(w.album.covers,3);
+  assert.equal(w.album.last,1);
+  w.job={goal:avenueStart,elapsed:0,par:0,hold:0,pay:50,clean:false};
+  w.update(1,avenueStart,0);assert.equal(w.cash,928);assert.equal(w.count,1);
+});
+test('invalid or oversized frames are discarded without losing the save',()=>{
+  const a=restoreAlbum({image:'javascript:bad()',covers:99,last:7,best:-1});
+  assert.equal(a.image,'');assert.equal(a.best,0);
+  let saved;
+  const store={setItem:(_,s)=>{if(JSON.parse(s).album.image)throw new Error('quota');saved=s;}};
+  const w=new Errands(store);w.album.image='data:image/jpeg;base64,YWJj';w.cash=312;w.save();
+  assert.equal(JSON.parse(saved).cash,312);assert.equal(JSON.parse(saved).album.image,'');
+});
 import { starts, project, unproject, bearing, visibleTiles, metres, nearest, inRegion } from '../src/tour/Geo.js';
 import { StreetStream } from '../src/tour/Stream.js';
 import { panoramaUrl } from '../src/tour/Google.js';
@@ -1037,7 +1419,7 @@ test('cleanup bonus is local, paid once, persists with orders and does not alter
 });
 
 import {restoreTuning,estimate,install,tune,valueText} from '../src/tour/Tuning.js';
-import {RIDE_IDS,buildRide,repaintRide} from '../src/models/RideModels.js';
+import {RIDE_IDS,buildRide,repaintRide,installRides} from '../src/models/RideModels.js';
 
 test('workshop bills only new levels and colors, keeps the current job and allows free refits',()=>{
   let data;
@@ -1207,3 +1589,4 @@ test('boxing win, loss and rematch are settled once, with no charge on defeat',(
   assert.equal(m.fight.result,'loss');assert.ok(m.act('result'));
   assert.equal(reload().block.losses,1);assert.equal(w.cash,160);
 });
+

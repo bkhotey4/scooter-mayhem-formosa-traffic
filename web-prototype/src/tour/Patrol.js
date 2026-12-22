@@ -76,7 +76,8 @@ export function patrol(scene,factory,wallet,rider,sound,brake,context){
     if(run||document.querySelector('dialog[open]'))return false;
     const c=context();
     if(!c.canRide||(level===-1)!==(wallet.story.report!==null))return false;
-    if(level!==-1&&(!contracts[level]||level>wallet.pool.times.length))return false;
+    if(level===-2&&!wallet.mart?.debt)return false;
+    if(level!==-1&&level!==-2&&(!contracts[level]||level>wallet.pool.times.length))return false;
     if(!c.mount(level))return false;
     brake();
     const {p,roads,wall}=context();
@@ -118,11 +119,12 @@ export function patrol(scene,factory,wallet,rider,sound,brake,context){
     const title=win?'成功甩開警車':r.outcome==='left'?'離開試車區':r.outcome==='timeout'?'追逐時間到':
       r.outcome==='caught'?'被警車攔下':'已靠邊停車';
     const summary=r.job.title+'　'+Math.floor(r.distance)+' m　／　'+r.time.toFixed(1)+' 秒';
-    let copy=level===-1?(win?'這次沒被攔下，街坊仍在生氣。':'處理街坊糾紛，扣除 $'+Math.abs(amount)+'。'):
+    let copy=level===-2?(win?'警車跟丟了。下次到超商要先補繳 $'+wallet.mart.debt+'。':'商品已追回，扣除 $'+Math.abs(amount)+'。'):
+      level===-1?(win?'這次沒被攔下，街坊仍在生氣。':'處理街坊糾紛，扣除 $'+Math.abs(amount)+'。'):
       win?'試車獎金 +$'+amount+(record?'　個人最佳！':''):'留意行人，切到空曠車道再衝刺。試車失敗不扣錢。';
     if(first&&level===contracts.length-1)copy+='\n美式巡航已入庫，按 Z 即可免費換車。';
     const choices=[];
-    if(level!==-1){
+    if(level>=0){
       if(win&&level<contracts.length-1)choices.push(['下一場　'+contracts[level+1].title,()=>start(level+1)]);
       if(win&&level===contracts.length-1)choices.push(['打開個人車庫',()=>context().depot('owned')]);
       choices.push(['再試一次',()=>start(level)]);
@@ -135,8 +137,8 @@ export function patrol(scene,factory,wallet,rider,sound,brake,context){
     audio(false);rider.keys={};
     if(rider.hornPressed){rider.hornPressed=false;sound.hornUp();}
     menu('暫停追逐',run.job.title+'　·　已騎 '+Math.floor(run.distance)+' m\n'+
-      (run.level===-1?'靠邊接受處分最多扣 $50。':'結束試車不扣錢。'),
-      [['繼續騎乘',()=>audio(true)],[run.level===-1?'靠邊接受處分':'結束試車',()=>finish('stopped')]]);
+      (run.level===-2?'停車將追回商品，最多扣 $'+(wallet.mart.debt+50)+'。':run.level===-1?'靠邊接受處分最多扣 $50。':'結束試車不扣錢。'),
+      [['繼續騎乘',()=>audio(true)],[run.level<0?'靠邊接受處分':'結束試車',()=>finish('stopped')]]);
   }
   function boost(){
     if(run&&!stop.open&&run.boost(Math.abs(rider.speed))){

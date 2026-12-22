@@ -145,6 +145,6 @@ export function cleanupEvent(scene,wallet,brake,sound,neighbours,state){
   button.onclick=show;$('sortGo').onclick=start;$('sortExit').onclick=()=>panel.close();
   [...$('sortChoices').children].forEach((b,i)=>b.onclick=()=>answer(i));
   panel.onclose=()=>{run=null;brake();button.blur();};
-  return {panel,tick,hud,radar,reset,show,frame,hide:()=>truck(null),draw:p=>truck(ride,p),
+  return {panel,tick,hud,radar,reset,show,frame,hide:()=>truck(null),draw:(p,markers)=>truck(ride,p,markers),
     blocks:(a,b)=>ride?.blocks(a,b),get ride(){return ride;}};
 }

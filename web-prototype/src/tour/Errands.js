@@ -1,3 +1,6 @@
+import {restoreFares} from './NightFare.js';
+import {restoreMart} from './Mart.js';
+import { restoreAlbum } from './Exposure.js';
 import { restoreBlock } from './MarketBlock.js';
 import { restorePool } from './MotorPool.js';
 import { restoreCrew } from './NightCrew.js';
@@ -100,9 +103,11 @@ export function guidance(route,p,yaw) {
 
 export class Errands {
   constructor(storage) {
+    this.fares=restoreFares();
     this.storage=storage;
     this.count=0;this.cash=0;this.job=null;this.receipt='';
-    this.pool=restorePool();this.block=restoreBlock();
+    this.pool=restorePool();this.block=restoreBlock();this.album=restoreAlbum();
+    this.mart=restoreMart();
     this.countdown=restoreCountdown();this.crew=restoreCrew();
     this.tuning=restoreTuning();
     this.cleanup=restoreCleanup();this.links=restoreRoad();this.tour=restorePassport();this.records=restoreRecords();this.tea=restoreTea();this.sideStamps=0;this.best=0;this.luckyCat=false;this.story=restoreStory();
@@ -120,6 +125,9 @@ export class Errands {
         this.tuning=restoreTuning(saved.tuning);
         this.crew=restoreCrew(saved.crew);
         this.pool=restorePool(saved.pool);this.block=restoreBlock(saved.block);
+        this.album=restoreAlbum(saved.album);
+        this.mart=restoreMart(saved.mart);
+        this.fares=restoreFares(saved.fares);
         this.tuning.colors[crewPaint]=this.crew.times.length===3;
         if(this.tuning.color===crewPaint&&!this.tuning.colors[crewPaint])this.tuning.color=0;
         this.records=restoreRecords(saved.records);
@@ -137,6 +145,7 @@ export class Errands {
     return true;
   }
   update(dt,p,speed,contact=false) {
+    if(this.mart.coffee>0)this.mart.coffee=Math.max(0,this.mart.coffee-dt);
     const job=this.job;
     if(!job)return;
     job.elapsed+=dt;
@@ -145,9 +154,14 @@ export class Errands {
     job.hold=stopped?job.hold+dt:0;
     if(job.hold<0.8)return;
     const tip=this.tea.done===15?10:0;
-    const reward=job.pay+tip+(job.clean?15:0)+(job.elapsed<=job.par?10:0);
+    const exhibition=this.album.covers&1?8:0;
+    const meal=this.mart.meals?20:0;
+    if(meal)this.mart.meals--;
+    const reward=job.pay+tip+exhibition+meal+(job.clean?15:0)+(job.elapsed<=job.par?10:0);
     this.cash+=reward;this.count++;
     this.receipt=job.item+' 已交件　+$'+reward+(job.clean?' · 平安送達':'')+(job.elapsed<=job.par?' · 準時':'')+(tip?' · 阿春嬤加碼 $10':'');
+    if(exhibition)this.receipt+=' · 聯展加碼 $8';
+    if(meal)this.receipt+=' · 超商補給 $20';
     if(job.crewSupper&&!this.crew.supper){
       this.crew.supper=true;
       this.receipt+=' · 車隊起跑能量 +20，按 V 約戰';
@@ -157,6 +171,13 @@ export class Errands {
   }
   save() {
     const {cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew,pool,block}=this;
-    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew,pool,block}));}catch {}
+    const data={cash,count,best,luckyCat,story,sideStamps,tea,records,tour,links,cleanup,tuning,countdown,crew,pool,block,mart:this.mart,fares:this.fares};
+    try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({...data,album:this.album}));}
+    catch {
+      // A full album should never keep a rider from saving other progress.
+      const light={...data,fares:{...this.fares,photos:[]}};
+      try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({...light,album:this.album}));}
+      catch {try {this.storage?.setItem('formosa.tour.jobs.v1',JSON.stringify({...light,album:{...this.album,image:''}}));}catch {}}
+    }
   }
 }

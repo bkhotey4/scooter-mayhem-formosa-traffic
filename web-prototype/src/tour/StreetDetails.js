@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {ridingGear,runningGear,tailTrim} from './RidingGear.js';
 import { box, paint, part, rod, createLantern } from '../models/StreetArt.js';
 import { flattenRigid } from '../models/Flatten.js';
 import { metres, nearest } from './Geo.js';
@@ -9,41 +10,12 @@ const scarlet=paint(0xbf2619), jade=paint(0x006556);
 
 // Keep the same courier gear when getting on and off a scooter.
 export function dressRider(mesh) {
-  const head=mesh.getObjectByName('riderHead'), upper=mesh.getObjectByName('riderUpper');
-  // Keep the tinted visor outside the elongated helmet shell as the rider turns.
-  const visor=head.children.find(o=>o.userData.partType==='visor');
-  if(visor) {
-    visor.scale.set(1.04,1.06,1.13);
-    visor.material=paint(0x193444,0.24,0.2);
-  }
-  const helmet=new T.Group(), jacket=new T.Group();
-  head.add(helmet);upper.add(jacket);
-  // Reflective bands follow the helmet dome, with snap studs at the visor pivots.
-  for(const s of [-1,1]) {
-    const band=part(helmet,new T.SphereGeometry(0.154,10,18,Math.PI*1.5+s*0.20-0.05,0.10,0.05,1.83),
-      piping,0,0.14,0.02);
-    band.scale.set(1,1.04,1.1);
-    part(helmet,new T.CylinderGeometry(0.023,0.023,0.012,12),gold,s*0.153,0.127,0.03).rotation.z=Math.PI/2;
-    rod(jacket,[s*0.112,0.42,-0.053],[s*0.121,0.36,-0.247],0.016,rubber);
-    box(jacket,0.037,0.15,0.023,rubber,s*0.105,0.28,-0.278,0.005);
-    box(jacket,0.044,0.028,0.026,gold,s*0.105,0.224,-0.283,0.004);
-    box(jacket,0.132,0.025,0.014,piping,s*0.06,0.282,-0.296).rotation.z=s*0.41;
-  }
-  box(jacket,0.233,0.084,0.035,jade,0,0.168,-0.283,0.012);
-  box(jacket,0.218,0.009,0.007,rubber,0,0.193,-0.304);
-  for(const side of [-1,1]) {
-    const sleeve=box(jacket,.082,.033,.088,piping,side*.173,.385,-.008,.013);
-    sleeve.rotation.z=-side*.32;
-    rod(jacket,[side*.125,.135,-.28],[side*.125,.373,-.28],.007,rubber);
-    box(helmet,.037,.018,.018,rubber,side*.054,.214,-.112,.005).rotation.z=side*.29;
-  }
-  box(helmet,.126,.023,.017,rubber,0,.123,-.149,.007);
-  box(helmet,.081,.01,.01,piping,0,.123,-.16);
-  flattenRigid(helmet);flattenRigid(jacket);
+  ridingGear(mesh.getObjectByName('rider')||mesh);
 }
 
 export function dressCourier(mesh,factory) {
   dressRider(mesh);
+  const rearLights=tailTrim(mesh),fitWheels=runningGear(mesh);
   const flap=mesh.getObjectByName('scooterMudguard');
   flap.material=rubber;
   const plate=document.createElement('canvas');
@@ -100,10 +72,12 @@ export function dressCourier(mesh,factory) {
   flattenRigid(charm);
   let swing=0;
   return (rider,job,dt,time)=>{
+    rearLights(rider,time);
     // Match each ride kit's plate bracket, which sits above its mudguard.
     const vehicle=mesh.userData.vehicleId;
     if(lastVehicle!==vehicle) {
       lastVehicle=vehicle;
+      fitWheels();
       const sport=vehicle==='bike_sport'||vehicle==='bike_naked';
       const [y,z,tilt]=sport?[0.58,-1.02,-0.25]:
         vehicle==='wolf125'?[0.50,flap.position.z-0.04,-0.2]:
